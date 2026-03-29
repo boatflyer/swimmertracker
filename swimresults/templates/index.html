@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FMC Swim Results</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      <nav class="app-nav">
+        <a class="app-nav-link active" href="{{ url_for('index') }}">Results App</a>
+        <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
+      </nav>
+
+      <header class="hero">
+        <div>
+          <p class="eyebrow">FMC Results Console</p>
+          <h1>Swimmer Results</h1>
+          <p class="lede">Browse ready swimmers only, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
+        </div>
+        <div class="legend">
+          <span class="status-pill standard-b">B</span>
+          <span class="status-pill standard-bb">BB</span>
+          <span class="status-pill standard-a">A</span>
+          <span class="status-pill standard-aa">AA</span>
+          <span class="status-pill standard-aaa">AAA</span>
+          <span class="status-pill standard-aaaa">AAAA</span>
+          <span class="status-pill cutoff-regional">Regionals</span>
+          <span class="status-pill cutoff-age-group">Age Groups</span>
+          <span class="status-pill standard-none">None</span>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="panel sidebar">
+          <div class="panel-head">
+            <h2>Roster</h2>
+            <span id="swimmer-count" class="muted"></span>
+          </div>
+
+          <form id="swimmer-filters" class="filters">
+            <label>
+              <span>Search</span>
+              <input id="search" name="search" type="search" placeholder="Name">
+            </label>
+            <label>
+              <span>Gender</span>
+              <select id="gender" name="gender">
+                <option value="">All</option>
+                <option value="M">Male</option>
+                <option value="F">Female</option>
+              </select>
+            </label>
+            <label>
+              <span>Age Group</span>
+              <select id="age-group" name="age_group">
+                <option value="">All</option>
+                <option value="10 & under">10 & under</option>
+                <option value="11-12">11-12</option>
+                <option value="13-14">13-14</option>
+                <option value="15-16">15-16</option>
+                <option value="17-18">17-18</option>
+              </select>
+            </label>
+          </form>
+
+          <div id="swimmer-list" class="swimmer-list"></div>
+        </aside>
+
+        <section class="panel detail">
+          <div id="detail-empty" class="empty-state">
+            <h2>Select a swimmer</h2>
+            <p>Pick a swimmer from the roster to view ready results and national-standard coloring.</p>
+          </div>
+
+          <div id="detail-view" class="detail-view hidden">
+            <div class="detail-header">
+              <div>
+                <p id="detail-status-line" class="eyebrow"></p>
+                <h2 id="detail-name"></h2>
+                <p id="detail-meta" class="lede small"></p>
+              </div>
+              <div class="summary-grid">
+                <div class="summary-card">
+                  <span>Results</span>
+                  <strong id="summary-results"></strong>
+                </div>
+                <div class="summary-card">
+                  <span>Events</span>
+                  <strong id="summary-events"></strong>
+                </div>
+                <div class="summary-card">
+                  <span>Meets</span>
+                  <strong id="summary-meets"></strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="detail-toolbar">
+              <label>
+                <span>Event Search</span>
+                <input id="event-search" type="search" placeholder="Event name">
+              </label>
+              <label>
+                <span>Course</span>
+                <select id="course-filter">
+                  <option value="">All</option>
+                </select>
+              </label>
+              <label>
+                <span>Season</span>
+                <select id="season-filter">
+                  <option value="">All</option>
+                </select>
+              </label>
+              <label class="checkbox-label">
+                <span>Personal Bests</span>
+                <input id="pb-only" type="checkbox">
+              </label>
+            </div>
+
+            <div id="detail-error" class="callout hidden"></div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Meet</th>
+                    <th>Date</th>
+                    <th>Event</th>
+                    <th>Time</th>
+                    <th>Standard</th>
+                    <th>Round</th>
+                    <th>Place</th>
+                    <th>Flags</th>
+                  </tr>
+                </thead>
+                <tbody id="results-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='app.js') }}"></script>
+  </body>
+</html>

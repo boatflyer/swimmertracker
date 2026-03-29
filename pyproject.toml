@@ -1,0 +1,16 @@
+[project]
+name = "swimresults"
+version = "0.1.0"
+description = "Utilities for collecting swim standards and swimmer data"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "beautifulsoup4>=4.13.5",
+    "flask>=3.1.2",
+    "pypdf>=6.1.1",
+]
+
+[project.scripts]
+export-standards = "swimresults.standards:main"
+sync-fmc-times = "swimresults.fmc:main"
+serve-fmc-web = "swimresults.webapp:main"

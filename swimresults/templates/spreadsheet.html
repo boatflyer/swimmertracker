@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en" class="spreadsheet-page-root">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FMC Spreadsheet</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='sheet.css') }}">
+  </head>
+  <body class="spreadsheet-page">
+    <div class="app-shell">
+      <nav class="app-nav">
+        <a class="app-nav-link" href="{{ url_for('index') }}">Results App</a>
+        <a class="app-nav-link active" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
+      </nav>
+
+      <header class="hero">
+        <div>
+          <p class="eyebrow">FMC Spreadsheet Console</p>
+          <h1>Group Sheets</h1>
+          <p class="lede">Generate a spreadsheet-style view for a whole roster group by season, age group, and gender.</p>
+        </div>
+      </header>
+
+      <section class="panel sheet-panel">
+        <form id="sheet-filters" class="sheet-filters">
+          <label>
+            <span>Season</span>
+            <select id="sheet-season"></select>
+          </label>
+          <label>
+            <span>Gender</span>
+            <select id="sheet-gender"></select>
+          </label>
+          <label>
+            <span>Age Group</span>
+            <select id="sheet-age-group"></select>
+          </label>
+          <div class="sheet-actions">
+            <button id="sheet-generate" type="submit">Generate</button>
+          </div>
+        </form>
+
+        <div class="sheet-summary">
+          <div>
+            <p class="eyebrow">Current Sheet</p>
+            <h2 id="sheet-title">Spreadsheet</h2>
+            <p id="sheet-meta" class="lede small"></p>
+          </div>
+          <div class="sheet-summary-grid">
+            <div class="summary-card">
+              <span>Athletes</span>
+              <strong id="sheet-athlete-count">0</strong>
+            </div>
+            <div class="summary-card">
+              <span>Events</span>
+              <strong id="sheet-event-count">0</strong>
+            </div>
+            <div class="summary-card">
+              <span>Course</span>
+              <strong id="sheet-course">SCY</strong>
+            </div>
+          </div>
+        </div>
+
+        <div id="sheet-empty" class="empty-state">
+          <h2>No Sheet Yet</h2>
+          <p>Choose season, gender, and age group to generate a spreadsheet view.</p>
+        </div>
+
+        <div id="sheet-wrap" class="sheet-wrap hidden" tabindex="0" aria-label="Spreadsheet grid">
+          <table id="sheet-table" class="sheet-table">
+            <thead id="sheet-head"></thead>
+            <tbody id="sheet-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <script src="{{ url_for('static', filename='sheet.js') }}"></script>
+  </body>
+</html>
