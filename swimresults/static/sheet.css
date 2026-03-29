@@ -7,7 +7,7 @@
 .spreadsheet-page .app-shell {
   max-width: none;
   height: 100vh;
-  padding: 1rem;
+  padding: 0.7rem 0.9rem;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -22,16 +22,38 @@
 .spreadsheet-page .app-nav,
 .spreadsheet-page .hero {
   flex: 0 0 auto;
+  transition:
+    max-height 180ms ease,
+    margin 180ms ease,
+    opacity 140ms ease,
+    transform 180ms ease;
 }
 
 .spreadsheet-page .hero {
-  margin-bottom: 1rem;
+  margin-bottom: 0.5rem;
+  align-items: center;
+}
+
+.spreadsheet-page .hero h1 {
+  font-size: clamp(1.45rem, 2vw, 2rem);
+  line-height: 1;
+}
+
+.spreadsheet-page .eyebrow {
+  margin-bottom: 0.15rem;
+  font-size: 0.62rem;
+}
+
+.spreadsheet-page .lede {
+  max-width: none;
+  font-size: 0.85rem;
 }
 
 .sheet-panel {
-  padding: 1.25rem;
+  padding: 0.8rem;
   display: flex;
   flex-direction: column;
+  gap: 0.7rem;
   flex: 1 1 auto;
   min-height: 0;
   overflow: hidden;
@@ -40,8 +62,24 @@
 .sheet-filters {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0.9rem;
-  margin-bottom: 1.25rem;
+  gap: 0.55rem;
+  align-items: end;
+  transition:
+    max-height 180ms ease,
+    margin 180ms ease,
+    opacity 140ms ease,
+    transform 180ms ease;
+}
+
+.sheet-filters label {
+  gap: 0.2rem;
+  font-size: 0.78rem;
+}
+
+.sheet-filters input,
+.sheet-filters select {
+  padding: 0.5rem 0.7rem;
+  border-radius: 0.7rem;
 }
 
 .sheet-actions {
@@ -52,8 +90,8 @@
 .sheet-actions button {
   width: 100%;
   border: 1px solid rgba(20, 33, 61, 0.15);
-  border-radius: 0.9rem;
-  padding: 0.8rem 1rem;
+  border-radius: 0.7rem;
+  padding: 0.55rem 0.8rem;
   background: linear-gradient(135deg, #14213d, #243b67);
   color: #fffaf0;
   font: inherit;
@@ -66,14 +104,30 @@
   justify-content: space-between;
   gap: 1rem;
   align-items: start;
-  margin-bottom: 1rem;
   flex: 0 0 auto;
+  transition:
+    max-height 180ms ease,
+    margin 180ms ease,
+    opacity 140ms ease,
+    transform 180ms ease;
 }
 
 .sheet-summary-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(6rem, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(3, minmax(5.2rem, 1fr));
+  gap: 0.45rem;
+}
+
+.spreadsheet-page .sheet-summary .summary-card {
+  padding: 0.6rem 0.7rem;
+}
+
+.spreadsheet-page .sheet-summary .summary-card span {
+  font-size: 0.74rem;
+}
+
+.spreadsheet-page .sheet-summary .summary-card strong {
+  font-size: 1.05rem;
 }
 
 .sheet-wrap {
@@ -85,10 +139,33 @@
   min-height: 0;
   overscroll-behavior: contain;
   scrollbar-gutter: stable both-edges;
+  transition: border-radius 180ms ease, box-shadow 180ms ease;
 }
 
 .sheet-wrap:focus {
   outline: none;
+}
+
+.spreadsheet-page.sheet-immersive .app-nav,
+.spreadsheet-page.sheet-immersive .hero,
+.spreadsheet-page.sheet-immersive .sheet-filters,
+.spreadsheet-page.sheet-immersive .sheet-summary {
+  max-height: 0;
+  margin: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateY(-0.5rem);
+}
+
+.spreadsheet-page.sheet-immersive .sheet-panel {
+  gap: 0;
+  padding-top: 0;
+}
+
+.spreadsheet-page.sheet-immersive .sheet-wrap {
+  border-radius: 0.85rem;
+  box-shadow: 0 10px 24px rgba(20, 33, 61, 0.08);
 }
 
 .sheet-table {
@@ -167,6 +244,21 @@
   font-weight: 600;
 }
 
+.sheet-meet-row-inactive th,
+.sheet-meet-row-inactive td {
+  background: rgba(20, 33, 61, 0.045);
+  color: rgba(20, 33, 61, 0.45);
+}
+
+.sheet-meet-row-inactive .sheet-meet-label,
+.sheet-meet-row-inactive .sticky-col-1 {
+  background: rgba(20, 33, 61, 0.06);
+}
+
+.sheet-meet-row-inactive .sheet-empty-cell {
+  background: rgba(20, 33, 61, 0.055);
+}
+
 .sheet-cut-label {
   background: rgba(20, 33, 61, 0.04);
 }
@@ -190,27 +282,27 @@
 }
 
 .sheet-time.standard-b {
-  background: rgba(141, 110, 99, 0.14);
+  background: #f1c9d2;
 }
 
 .sheet-time.standard-bb {
-  background: rgba(127, 85, 57, 0.12);
+  background: #f8edc6;
 }
 
 .sheet-time.standard-a {
-  background: rgba(47, 133, 90, 0.14);
+  background: #d9e7c8;
 }
 
 .sheet-time.standard-aa {
-  background: rgba(43, 108, 176, 0.14);
+  background: #d6e4f1;
 }
 
 .sheet-time.standard-aaa {
-  background: rgba(107, 70, 193, 0.14);
+  background: #cdc5df;
 }
 
 .sheet-time.standard-aaaa {
-  background: rgba(180, 35, 24, 0.16);
+  background: #cfcfcf;
 }
 
 .sheet-time.cell-regional {

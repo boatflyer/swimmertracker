@@ -359,6 +359,7 @@ def build_spreadsheet_payload(
                 s.name,
                 s.gender,
                 s.swimmer_age AS current_swimmer_age,
+                s.last_error,
                 r.swimmer_id,
                 r.season_id,
                 r.swimmer_age,
@@ -377,44 +378,48 @@ def build_spreadsheet_payload(
             LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE r.season_id = ?
               AND s.gender = ?
-              AND COALESCE(r.event_course, '') = ?
             ORDER BY
                 r.swimmer_id ASC,
                 m.meet_date ASC,
                 m.meet_id ASC,
                 r.time_seconds ASC
             """,
-            (season_id_value, gender, SPREADSHEET_COURSE_CODE),
+            (season_id_value, gender),
         ).fetchall()
     ]
     if not rows:
         return payload
 
     athletes: dict[int, dict[str, Any]] = {}
+    season_meets: dict[int, dict[str, Any]] = {}
     column_set = set(columns)
     for row in rows:
+        current_age_group = age_group_for_age(row.get("current_swimmer_age"))
+        if row.get("last_error") or current_age_group != age_group:
+            continue
+
         athlete = athletes.setdefault(
             row["swimmer_id"],
             {
                 "swimmer_id": row["swimmer_id"],
                 "name": row["name"],
                 "swimmer_age": row.get("swimmer_age") or row.get("current_swimmer_age"),
-                "age_group": age_group_for_age(row.get("swimmer_age"))
-                or age_group_for_age(row.get("current_swimmer_age"))
-                or age_group_for_event_age(row.get("event_age")),
+                "age_group": current_age_group,
                 "season_best": {},
                 "meets": {},
+                "participated_meet_ids": set(),
             },
         )
-        if athlete["age_group"] is None:
-            athlete["age_group"] = (
-                age_group_for_age(row.get("swimmer_age"))
-                or age_group_for_age(row.get("current_swimmer_age"))
-                or age_group_for_event_age(row.get("event_age"))
-            )
         if athlete["swimmer_age"] is None:
             athlete["swimmer_age"] = row.get("swimmer_age") or row.get("current_swimmer_age")
-        if athlete["age_group"] != age_group:
+        athlete["participated_meet_ids"].add(row["meet_id"])
+        season_meets[row["meet_id"]] = {
+            "meet_id": row["meet_id"],
+            "meet_name": row["meet_name"],
+            "meet_date": row["meet_date"],
+        }
+
+        if row.get("event_course") != SPREADSHEET_COURSE_CODE:
             continue
         event = standards_event_name(row)
         if event not in column_set:
@@ -434,6 +439,7 @@ def build_spreadsheet_payload(
                 "meet_name": row["meet_name"],
                 "meet_date": row["meet_date"],
                 "cells": {},
+                "participated": True,
             },
         )
         existing_meet_value = meet["cells"].get(event)
@@ -444,21 +450,34 @@ def build_spreadsheet_payload(
         ):
             meet["cells"][event] = spreadsheet_cell_payload(row, gender)
 
-    payload["athletes"] = [
-        {
-            "swimmer_id": athlete["swimmer_id"],
-            "name": athlete["name"],
-            "swimmer_age": athlete["swimmer_age"],
-            "age_group": athlete["age_group"],
-            "season_best": athlete["season_best"],
-            "meets": sorted(
-                athlete["meets"].values(),
-                key=lambda meet: (meet["meet_date"] or "", meet["meet_name"] or ""),
-            ),
-        }
-        for athlete in athletes.values()
-        if athlete["age_group"] == age_group and (athlete["season_best"] or athlete["meets"])
-    ]
+    sorted_season_meets = sorted(season_meets.values(), key=lambda meet: (meet["meet_date"] or "", meet["meet_name"] or ""))
+    payload["athletes"] = []
+    for athlete in athletes.values():
+        athlete_meets: list[dict[str, Any]] = []
+        for meet in sorted_season_meets:
+            athlete_meet = athlete["meets"].get(
+                meet["meet_id"],
+                {
+                    "meet_id": meet["meet_id"],
+                    "meet_name": meet["meet_name"],
+                    "meet_date": meet["meet_date"],
+                    "cells": {},
+                    "participated": False,
+                },
+            )
+            athlete_meet["participated"] = meet["meet_id"] in athlete["participated_meet_ids"]
+            athlete_meets.append(athlete_meet)
+        if athlete["season_best"] or athlete_meets:
+            payload["athletes"].append(
+                {
+                    "swimmer_id": athlete["swimmer_id"],
+                    "name": athlete["name"],
+                    "swimmer_age": athlete["swimmer_age"],
+                    "age_group": athlete["age_group"],
+                    "season_best": athlete["season_best"],
+                    "meets": athlete_meets,
+                }
+            )
     payload["athletes"].sort(key=lambda athlete: athlete["name"])
     distinct_ages = sorted(
         {

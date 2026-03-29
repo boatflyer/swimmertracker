@@ -167,6 +167,126 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(payload["athletes"][0]["season_best"]["100 FR"]["time_text"], "52.10")
         self.assertEqual(payload["top_cut_rows"], [])
         self.assertEqual(len(payload["athletes"][0]["meets"]), 1)
+        self.assertTrue(payload["athletes"][0]["meets"][0]["participated"])
+
+    def test_build_spreadsheet_payload_uses_current_age_group_and_full_season_meets(self) -> None:
+        connection = sqlite3.connect(self.db_path)
+        connection.row_factory = sqlite3.Row
+        upsert_swimmers(
+            connection,
+            [
+                Swimmer(
+                    swimmer_id=3,
+                    name="Cara Other",
+                    gender="F",
+                    hometown="Oak Brook, IL",
+                    roster_page=1,
+                    roster_url="https://example.com/roster",
+                    swimmer_url="https://example.com/swimmer/3",
+                ),
+                Swimmer(
+                    swimmer_id=4,
+                    name="Dylan Aging",
+                    gender="M",
+                    hometown="Naperville, IL",
+                    roster_page=1,
+                    roster_url="https://example.com/roster",
+                    swimmer_url="https://example.com/swimmer/4",
+                ),
+            ],
+            synced_at="2026-03-28T12:00:00+00:00",
+        )
+        replace_swimmer_results(
+            connection,
+            swimmer_id=3,
+            swimmer_age=15,
+            meets=[
+                MeetReference(
+                    swimmer_id=3,
+                    meet_id=20,
+                    meet_name="April Invite",
+                    meet_date="2026-04-02",
+                    meet_url="https://example.com/results/20",
+                    source_url="https://example.com/api",
+                )
+            ],
+            results=[
+                SwimResult(
+                    swimmer_id=3,
+                    meet_id=20,
+                    meet_name="April Invite",
+                    meet_date="2026-04-02",
+                    season_id=29,
+                    swimmer_age=15,
+                    event_age="15-16",
+                    event_id="1|100|Y|1",
+                    event_name="100 Y Free",
+                    event_course="Y",
+                    event_distance=100,
+                    event_stroke="1",
+                    num_legs=1,
+                    round_name="PRE",
+                    time_text="54.10",
+                    time_seconds=54.10,
+                    place_text="3",
+                    improvement_text=None,
+                    flags="PB",
+                    result_url="https://example.com/results/20/time/1",
+                    source_url="https://example.com/api",
+                ),
+            ],
+            synced_at="2026-03-28T12:00:00+00:00",
+        )
+        replace_swimmer_results(
+            connection,
+            swimmer_id=4,
+            swimmer_age=13,
+            meets=[
+                MeetReference(
+                    swimmer_id=4,
+                    meet_id=30,
+                    meet_name="Winter Invite",
+                    meet_date="2026-01-11",
+                    meet_url="https://example.com/results/30",
+                    source_url="https://example.com/api",
+                )
+            ],
+            results=[
+                SwimResult(
+                    swimmer_id=4,
+                    meet_id=30,
+                    meet_name="Winter Invite",
+                    meet_date="2026-01-11",
+                    season_id=29,
+                    swimmer_age=12,
+                    event_age="11-12",
+                    event_id="1|100|Y|1",
+                    event_name="100 Y Free",
+                    event_course="Y",
+                    event_distance=100,
+                    event_stroke="1",
+                    num_legs=1,
+                    round_name="PRE",
+                    time_text="58.10",
+                    time_seconds=58.10,
+                    place_text="2",
+                    improvement_text=None,
+                    flags="PB",
+                    result_url="https://example.com/results/30/time/1",
+                    source_url="https://example.com/api",
+                ),
+            ],
+            synced_at="2026-03-28T12:00:00+00:00",
+        )
+        payload = build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16")
+        male_payload = build_spreadsheet_payload(connection, season_id="29", gender="M", age_group="11-12")
+        connection.close()
+        self.assertEqual([athlete["name"] for athlete in payload["athletes"]], ["Alice Example", "Cara Other"])
+        alice = payload["athletes"][0]
+        self.assertEqual([meet["meet_id"] for meet in alice["meets"]], [10, 20])
+        self.assertTrue(alice["meets"][0]["participated"])
+        self.assertFalse(alice["meets"][1]["participated"])
+        self.assertEqual(male_payload["athletes"], [])
 
     def test_classify_illinois_qualifiers(self) -> None:
         result = {

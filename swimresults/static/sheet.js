@@ -3,9 +3,11 @@ const state = {
   options: null,
   spreadsheet: null,
   selectedCell: { row: 0, col: 0 },
+  wrapListenersBound: false,
 };
 
 const elements = {
+  page: document.body,
   season: document.getElementById("sheet-season"),
   gender: document.getElementById("sheet-gender"),
   ageGroup: document.getElementById("sheet-age-group"),
@@ -184,6 +186,14 @@ function spreadsheetQuery() {
   return `/api/spreadsheet?${params.toString()}`;
 }
 
+function setImmersiveMode(enabled) {
+  elements.page.classList.toggle("sheet-immersive", Boolean(enabled));
+}
+
+function syncImmersiveModeFromScroll() {
+  setImmersiveMode(elements.wrap.scrollTop > 1 || elements.wrap.scrollLeft > 1);
+}
+
 function spreadsheetCells() {
   return Array.from(elements.body.querySelectorAll("td[data-row-index][data-col-index]"));
 }
@@ -226,6 +236,35 @@ function bindSpreadsheetInteractions() {
     };
   }
   selectCell(state.selectedCell.row, state.selectedCell.col, { scroll: false });
+  if (!state.wrapListenersBound) {
+    elements.wrap.addEventListener(
+      "scroll",
+      syncImmersiveModeFromScroll,
+      { passive: true },
+    );
+    elements.wrap.addEventListener(
+      "wheel",
+      (event) => {
+        if (event.deltaY < 0 && elements.wrap.scrollTop <= 1 && elements.wrap.scrollLeft <= 1) {
+          setImmersiveMode(false);
+          return;
+        }
+        if (event.deltaY !== 0 || event.deltaX !== 0) {
+          setImmersiveMode(true);
+        }
+      },
+      { passive: true },
+    );
+    elements.wrap.addEventListener(
+      "touchstart",
+      () => {
+        setImmersiveMode(true);
+      },
+      { passive: true },
+    );
+    state.wrapListenersBound = true;
+  }
+  syncImmersiveModeFromScroll();
 }
 
 function handleSpreadsheetKeydown(event) {
@@ -268,6 +307,7 @@ function handleSpreadsheetKeydown(event) {
 function renderSpreadsheet() {
   const sheet = state.spreadsheet;
   if (!sheet || !sheet.columns.length) {
+    setImmersiveMode(false);
     elements.empty.classList.remove("hidden");
     elements.wrap.classList.add("hidden");
     elements.title.textContent = "Spreadsheet";
@@ -281,7 +321,7 @@ function renderSpreadsheet() {
   elements.empty.classList.add("hidden");
   elements.wrap.classList.remove("hidden");
   elements.title.textContent = `${sheet.filters.age_group} ${sheet.filters.gender === "M" ? "Boys" : "Girls"} ${sheet.filters.season_label}`;
-  elements.meta.textContent = `${sheet.filters.course} spreadsheet for the selected roster group`;
+  elements.meta.textContent = `${sheet.filters.course} sheet across ${sheet.athletes.length} swimmers and the full season meet list`;
   elements.athleteCount.textContent = String(sheet.athletes.length);
   elements.eventCount.textContent = String(sheet.columns.length);
   elements.course.textContent = sheet.filters.course;
@@ -346,7 +386,7 @@ function renderSpreadsheet() {
     for (const meet of athlete.meets) {
       cellMarkup.columnIndex = 0;
       bodyRows.push(`
-        <tr>
+        <tr class="${meet.participated ? "sheet-meet-row" : "sheet-meet-row sheet-meet-row-inactive"}">
           <th class="sticky-col-1"></th>
           <th class="sticky-col-2 sheet-meet-label">${escapeHtml(formatMeetLabel(meet))}</th>
           ${sheet.columns

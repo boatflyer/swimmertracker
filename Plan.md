@@ -78,6 +78,13 @@
   - CSV exports no longer include hometown
   - the web app no longer shows or searches hometown
 - Added web-app tests for summary queries, detail queries, and API routes.
+- Added repo-local GitHub CLI auth setup for this repo only:
+  - local wrapper script `gh-local`
+  - local GitHub CLI config stored under `.gh-cli/`
+  - repo-local HTTPS git credential helper using the local `gh` token
+  - remote `origin` now points at the GitHub repo over HTTPS
+- Pushed the current local `main` branch to GitHub and force-aligned the remote branch to the local repo state.
+- Replit hosting was set up as the current publishing target.
 
 ## Current FMC Source Options
 - Swimcloud roster source:
@@ -106,6 +113,8 @@
 - The FMC collector currently writes:
   - `results/fmc_swimcloud.sqlite`
   - `results/fmc_swim_times.csv`
+- The code is now published to GitHub at:
+  - `https://github.com/boatflyer/fmc-swim-tracker`
 - The local web app reads from:
   - `results/fmc_swimcloud.sqlite`
 - The web app now has two views:
@@ -134,6 +143,10 @@
 - The local web app now prefers `swimmers.swimmer_age` for roster age-group filtering and uses that as a fallback for standards coloring when a result row does not carry its own age.
 - The spreadsheet-style app currently targets SCY event columns, uses national standards rows as the spreadsheet header reference, and adds Illinois regional/age-group cut rows per athlete when an exact swimmer age is available.
 - Season labels in the web UI now display as compact swim-year labels such as `25-26`.
+- Replit Git integration currently appears to require explicit Git operations for remote sync:
+  - official docs describe importing from GitHub
+  - official docs describe an explicit `Pull changes` action in the Git pane
+  - there is no documented always-on auto-pull behavior noted in the current docs
 
 ## Next Steps
 - Add standards matching on top of the synced FMC results, starting with events where course is explicit in Swimcloud event text.
