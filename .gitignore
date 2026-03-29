@@ -1,4 +1,11 @@
 .gh-cli/
-swimresults/__pycache__/
-.venv/
 tests/
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+# Virtual environments
+.venv
