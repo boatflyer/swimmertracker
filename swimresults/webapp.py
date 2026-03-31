@@ -759,7 +759,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Serve a local FMC results web app.")
     parser.add_argument("--db", default=str(DEFAULT_DB_PATH))
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=7614)
+    parser.add_argument("--port", type=int, default=80)
     parser.add_argument("--debug", action="store_true")
     return parser
 
