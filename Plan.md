@@ -1,0 +1,164 @@
+# Plan
+
+## Done
+- Identified the official national standards source as the USA Swimming 2024-2028 motivational standards PDF.
+- Identified the official Illinois standards sources as the Illinois Swimming 2025-2026 regional and age-group championship standards PDFs.
+- Added a local exporter at `swimresults/standards.py` to parse those PDFs and write:
+  - `national_standards.csv`
+  - `illinois_standards.csv`
+- Fixed the Illinois parser in `swimresults/standards.py` to handle previously dropped individual-event rows:
+  - glued event names such as `100 Breast1:53...`
+  - short `100 IM` rows with fewer columns
+  - combined free-distance rows such as `400/500 Free`, `800/1000 Free`, and `1500/1650 Free`
+- Regenerated `illinois_standards.csv` with expanded individual-event coverage.
+- Added parser tests in `tests/test_standards.py`.
+- Generated the current CSV exports in the repo root:
+  - `national_standards.csv`
+  - `illinois_standards.csv`
+- Updated project metadata in `pyproject.toml` and `uv.lock` so the standards exporter can run with `uv`.
+- Confirmed the upstream `SwimScraper` package is not a viable FMC source in its current state:
+  - missing undeclared dependencies
+  - broken webdriver bootstrap at import time
+  - outdated Swimcloud HTML assumptions
+  - no practical support for full FMC roster/time sync in this environment
+- Added a local FMC Swimcloud collector at `swimresults/fmc.py`.
+- Added parser tests for the local FMC collector in `tests/test_fmc.py`.
+- Switched the FMC collector from meet-fragment scraping to Swimcloud's public API-backed event-history path:
+  - `profile_fastest_times`
+  - `times_by_event`
+- Added concurrent swimmer syncing with a shared global rate limiter capped at 10 requests per second.
+- Added live debug logging for roster fetches, swimmer progress, event fetch progress, stored results, and rate-limit cooldowns.
+- Added automatic retry handling for `HTTP 429` responses.
+- Replaced the simple rate limiter with a shared request scheduler that coordinates:
+  - request pacing
+  - per-request sleep
+  - shared global cooldowns after `429` responses
+  - retry timing with jitter
+- Added configurable cooldown control through the CLI.
+- Restricted stored FMC results to the 2025-2026 season and later by default:
+  - collector now keeps `season_id >= 29`
+  - older historical swims are dropped from synced results and CSV exports
+  - override remains available via CLI if needed
+- Reverted roster discovery back to the default current FMC roster pages by gender.
+  - the age-group roster pages currently miss 22 swimmers that are present on the live default roster
+- Added a local FMC web app backed by the SQLite results database.
+- Added API endpoints and a frontend for:
+  - swimmer search
+  - adjustable roster filters
+  - swimmer detail views with result filtering by event text, course, and season
+- Added a second spreadsheet-style web app view for roster groups with filters for:
+  - season
+  - gender
+  - age group
+- Added spreadsheet APIs for:
+  - available season/filter options
+  - group spreadsheet payloads with standards rows, athlete season-best rows, and meet rows
+- Added Illinois qualifier support to both web apps from `illinois_standards.csv`:
+  - results app now shows supplemental `Regionals` and `Age Groups` qualifiers per swim
+  - `Regionals` is rendered italic
+  - `Age Groups` is rendered bold
+  - spreadsheet athlete blocks now include Illinois cut rows keyed by exact swimmer age when available
+- Updated the spreadsheet app so athlete grouping is derived from season result rows, with fallbacks from:
+  - `results.swimmer_age`
+  - `swimmers.swimmer_age`
+  - mappable `results.event_age`
+- Fixed time parsing/formatting for spreadsheet cells:
+  - backend now accepts raw total-second strings like `112.27`
+  - frontend consistently renders times as `ss.ss` or `m:ss.ss`
+- Updated the local web app to:
+  - show ready swimmers only
+  - filter the roster by gender and age group
+  - color-code result rows by national standards from `national_standards.csv`
+- Extended FMC result storage and export to include swimmer-age metadata used by the web app:
+  - `results.swimmer_age`
+  - `results.event_age`
+- Added swimmer-level age persistence on `swimmers.swimmer_age` so the roster sidebar can filter by age group without depending entirely on per-result age fields.
+- Removed hometown from the active scrape/output path:
+  - roster parsing no longer captures hometown
+  - CSV exports no longer include hometown
+  - the web app no longer shows or searches hometown
+- Added web-app tests for summary queries, detail queries, and API routes.
+- Added repo-local GitHub CLI auth setup for this repo only:
+  - local wrapper script `gh-local`
+  - local GitHub CLI config stored under `.gh-cli/`
+  - repo-local HTTPS git credential helper using the local `gh` token
+  - remote `origin` now points at the GitHub repo over HTTPS
+- Pushed the current local `main` branch to GitHub and force-aligned the remote branch to the local repo state.
+- Replit hosting was set up as the current publishing target.
+
+## Current FMC Source Options
+- Swimcloud roster source:
+  - Team page: `https://www.swimcloud.com/team/8756/roster/`
+  - Example filtered roster page: `https://www.swimcloud.com/team/8756/roster/?page=1&gender=M&season_id=29&agegroup=1112&sort=name`
+  - Swimmer page pattern: `https://www.swimcloud.com/swimmer/{id}`
+- Public full-history ingestion path now targets Swimcloud directly:
+  - current roster from the FMC roster pages
+  - event catalog from `https://www.swimcloud.com/api/swimmers/{id}/profile_fastest_times/`
+  - full event history from `https://www.swimcloud.com/api/swimmers/{id}/times_by_event/?event={event_id}`
+- `https://www.swimcloud.com/swimmer/{id}/times/` remains the user-facing full-times page. The local collector now uses its public API backing instead of scraping meet fragments.
+- Swim Standards remains useful as a secondary public source for cross-checking times and standards, but its full roster API is blocked outside browser flow.
+
+## Notes
+- Illinois relay rows are not exported yet. The relay columns in the Illinois PDFs do not extract with reliable age labels, so the current CSV focuses on individual-event standards.
+- The national CSV includes the USA Swimming motivational standards rows parsed from the official PDF.
+- The Illinois CSV currently combines both official Illinois PDFs:
+  - regional standards
+  - age-group championship standards
+  - current Illinois qualifier rendering in the web apps is sourced from this CSV only
+  - current coverage is limited to the exact ages present in that export: `9&U`, `10`, `11`, `12`, `13`, `14`
+  - current coverage is also limited to the individual events present in that export, so missing Illinois rows in the UI usually mean:
+    - the swimmer is older than 14
+    - the event is not in `illinois_standards.csv`
+    - the course is not the course currently being rendered
+- The FMC collector currently writes:
+  - `results/fmc_swimcloud.sqlite`
+  - `results/fmc_swim_times.csv`
+- The code is now published to GitHub at:
+  - `https://github.com/boatflyer/fmc-swim-tracker`
+- The local web app reads from:
+  - `results/fmc_swimcloud.sqlite`
+- The web app now has two views:
+  - the existing swimmer results app at `/`
+  - a spreadsheet-style group app at `/spreadsheet`
+- The local web app now uses both standards CSVs:
+  - USA national motivational standards for primary standards coloring
+  - Illinois regional and age-group championship standards for supplemental qualifiers
+- The FMC collector syncs:
+  - swimmer id, name, gender, roster source page
+  - a current swimmer age persisted on the swimmer record when Swimcloud exposes it
+  - event ids derived from Swimcloud's own event encoding: `stroke|distance|course|numlegs`
+  - each full event-history row from `times_by_event`
+  - swimmer age and event age when Swimcloud provides them
+  - meet metadata reconstructed from the API rows
+- The CSV export now includes all rostered swimmers, even when they currently have no stored result rows, and exposes sync metadata like `last_error`.
+- The FMC collector now supports concurrent swimmer sync with:
+  - configurable worker count
+  - a shared request scheduler capped at 10 requests per second total across all threads
+  - fixed per-request sleep of `0.25s`
+  - adjustable cooldown after `429` responses
+  - configurable minimum season id, defaulting to `29`
+- The FMC collector does not yet normalize every event into standards-ready canonical event IDs beyond Swimcloud's own event-id encoding.
+- The local web app now hides non-ready swimmers from the roster and colors result rows by national standard level when the event can be matched.
+- The local web app's age-group filter is driven from the most recent known swimmer age in the synced results.
+- The local web app now prefers `swimmers.swimmer_age` for roster age-group filtering and uses that as a fallback for standards coloring when a result row does not carry its own age.
+- The spreadsheet-style app currently targets SCY event columns, uses national standards rows as the spreadsheet header reference, and adds Illinois regional/age-group cut rows per athlete when an exact swimmer age is available.
+- Season labels in the web UI now display as compact swim-year labels such as `25-26`.
+- Replit Git integration currently appears to require explicit Git operations for remote sync:
+  - official docs describe importing from GitHub
+  - official docs describe an explicit `Pull changes` action in the Git pane
+  - there is no documented always-on auto-pull behavior noted in the current docs
+
+## Next Steps
+- Add standards matching on top of the synced FMC results, starting with events where course is explicit in Swimcloud event text.
+- Improve data quality for edge cases:
+  - relay result rows
+  - missing place/improvement values
+  - course inference
+  - duplicate results across repeated meet fetches
+- Tune default scheduler settings based on Swimcloud's real-world rate limiting behavior.
+- Cross-check suspicious or missing Swimcloud times against Swim Standards where public pages exist.
+- Improve standards matching for edge cases that still do not map cleanly:
+  - relays
+  - non-standard event naming
+  - ambiguous or missing course codes
+- Re-sync the SQLite database when needed so older rows pick up `swimmer_age` and `event_age` values for filtering and standards coloring.
