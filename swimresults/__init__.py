@@ -1,1 +1,0 @@
-"""swimresults package."""
