@@ -197,6 +197,8 @@ select:focus {
   background: rgba(255, 255, 255, 0.72);
   padding: 0.95rem;
   cursor: pointer;
+  color: var(--ink);
+  text-decoration: none;
   transition: transform 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
 }
 
@@ -335,6 +337,70 @@ tbody tr.standard-none { background: rgba(20, 33, 61, 0.04); }
   background: var(--error-soft);
   color: var(--error);
   border: 1px solid rgba(180, 35, 24, 0.2);
+}
+
+.callout-info {
+  background: var(--ready-soft);
+  color: var(--ready);
+  border-color: rgba(27, 127, 90, 0.2);
+}
+
+.test-actions {
+  display: flex;
+  gap: 0.75rem;
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.button-primary,
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  border-radius: 0.9rem;
+  padding: 0.75rem 1rem;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button-primary {
+  border: 1px solid rgba(217, 93, 57, 0.45);
+  background: var(--accent);
+  color: #fff;
+}
+
+.button-secondary {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+}
+
+.upload-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.top-gap {
+  margin-top: 1rem;
+}
+
+.compact-empty {
+  min-height: 12rem;
+}
+
+.inset-panel {
+  margin-top: 1rem;
+  padding: 1rem;
+}
+
+.raw-record {
+  display: block;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-size: 0.82rem;
 }
 
 .empty-state {

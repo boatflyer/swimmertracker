@@ -3,32 +3,115 @@ from __future__ import annotations
 import argparse
 import csv
 import sqlite3
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, redirect, render_template, request, url_for
+from werkzeug.utils import secure_filename
 
 try:
-    from .fmc import init_db
+    from .fmc import init_db as init_results_db
+    from .hy3tosqlite import export_csv as export_hy3_csv
+    from .hy3tosqlite import fetch_import_rows, fetch_member_records, fetch_member_summaries, import_hy3_paths, init_db as init_hy3_db
 except ImportError:  # pragma: no cover - script fallback.
-    from fmc import init_db
+    from fmc import init_db as init_results_db
+    from hy3tosqlite import export_csv as export_hy3_csv
+    from hy3tosqlite import fetch_import_rows, fetch_member_records, fetch_member_summaries, import_hy3_paths, init_db as init_hy3_db
 
 
 DEFAULT_DB_PATH = Path("results/fmc_swimcloud.sqlite")
+DEFAULT_HY3_DB_PATH = Path("results/hy3_swimmers.sqlite")
 NATIONAL_STANDARDS_PATH = Path("national_standards.csv")
 ILLINOIS_STANDARDS_PATH = Path("illinois_standards.csv")
 AGE_GROUPS = ["10 & under", "11-12", "13-14", "15-16", "17-18"]
 STANDARD_LABEL_ORDER = ["B", "BB", "A", "AA", "AAA", "AAAA"]
 SPREADSHEET_COURSE_CODE = "Y"
 SPREADSHEET_COURSE = "SCY"
+HY3_UPLOAD_DIR = Path("results/hy3_uploads")
 
 
-def connect_db(db_path: Path) -> sqlite3.Connection:
+def connect_results_db(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
-    init_db(connection)
+    init_results_db(connection)
     return connection
+
+
+def connect_hy3_db(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    init_hy3_db(connection)
+    return connection
+
+
+def migrate_hy3_tables(*, results_db_path: Path, hy3_db_path: Path) -> None:
+    results_db_path.parent.mkdir(parents=True, exist_ok=True)
+    source = sqlite3.connect(results_db_path)
+    source.row_factory = sqlite3.Row
+    try:
+        source_tables = {row["name"] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        hy3_tables = {"hy3_imports", "hy3_members", "hy3_swimmer_records"}
+        if not hy3_tables.issubset(source_tables):
+            return
+        source_count = source.execute("SELECT COUNT(*) FROM hy3_swimmer_records").fetchone()[0]
+        target = connect_hy3_db(hy3_db_path)
+        try:
+            if source_count > 0:
+                target.executemany(
+                    "INSERT OR REPLACE INTO hy3_imports (source_file, imported_at, row_count) VALUES (?, ?, ?)",
+                    source.execute("SELECT source_file, imported_at, row_count FROM hy3_imports").fetchall(),
+                )
+                target.executemany(
+                    """
+                    INSERT OR REPLACE INTO hy3_members (
+                        member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender, last_name, first_name,
+                        preferred_name, middle_initial, dob, latest_age, latest_team_code, last_imported_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    source.execute(
+                        """
+                        SELECT
+                            member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender, last_name, first_name,
+                            preferred_name, middle_initial, dob, latest_age, latest_team_code, last_imported_at
+                        FROM hy3_members
+                        """
+                    ).fetchall(),
+                )
+                target.executemany(
+                    """
+                    INSERT OR REPLACE INTO hy3_swimmer_records (
+                        source_file, line_number, member_key, usaswimming_id, fmc_swimmer_id, hy3_member_number,
+                        gender, last_name, first_name, preferred_name, middle_initial, age, dob, team_code,
+                        raw_record, imported_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    source.execute(
+                        """
+                        SELECT
+                            source_file, line_number, member_key, usaswimming_id, fmc_swimmer_id, hy3_member_number,
+                            gender, last_name, first_name, preferred_name, middle_initial, age, dob, team_code,
+                            raw_record, imported_at
+                        FROM hy3_swimmer_records
+                        """
+                    ).fetchall(),
+                )
+                target.commit()
+            source.executescript(
+                """
+                DROP TABLE IF EXISTS hy3_swimmer_records;
+                DROP TABLE IF EXISTS hy3_members;
+                DROP TABLE IF EXISTS hy3_imports;
+                """
+            )
+            source.commit()
+        finally:
+            target.close()
+    finally:
+        source.close()
 
 
 def compute_status(*, result_count: int, last_error: str | None) -> str:
@@ -37,6 +120,40 @@ def compute_status(*, result_count: int, last_error: str | None) -> str:
     if result_count > 0:
         return "ready"
     return "empty"
+
+
+def hy3_display_name(row: dict[str, Any]) -> str:
+    return " ".join(part for part in [row.get("preferred_name") or row.get("first_name"), row.get("last_name")] if part)
+
+
+def hy3_summary_counts(connection: sqlite3.Connection) -> dict[str, int]:
+    member_count = connection.execute("SELECT COUNT(*) FROM hy3_members").fetchone()[0]
+    record_count = connection.execute("SELECT COUNT(*) FROM hy3_swimmer_records").fetchone()[0]
+    source_count = connection.execute("SELECT COUNT(*) FROM hy3_imports").fetchone()[0]
+    return {
+        "member_count": member_count,
+        "record_count": record_count,
+        "source_count": source_count,
+    }
+
+
+def save_uploaded_hy3_files(upload_dir: Path, uploaded_files: list[Any]) -> list[Path]:
+    upload_dir.mkdir(parents=True, exist_ok=True)
+    saved_paths: list[Path] = []
+    timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+    for index, uploaded_file in enumerate(uploaded_files, start=1):
+        original_name = (uploaded_file.filename or "").strip()
+        if not original_name:
+            continue
+        safe_name = secure_filename(Path(original_name).name)
+        if not safe_name or not safe_name.lower().endswith(".hy3"):
+            raise ValueError(f"Unsupported upload '{original_name}'. Only .hy3 files are accepted.")
+        target_path = upload_dir / f"{timestamp}-{index:02d}-{safe_name}"
+        uploaded_file.save(target_path)
+        saved_paths.append(target_path)
+    if not saved_paths:
+        raise ValueError("Choose at least one .hy3 file to upload.")
+    return saved_paths
 
 
 def age_group_for_age(age: int | None) -> str | None:
@@ -676,9 +793,12 @@ def fetch_swimmer_detail(
     }
 
 
-def create_app(db_path: Path = DEFAULT_DB_PATH) -> Flask:
+def create_app(db_path: Path = DEFAULT_DB_PATH, hy3_db_path: Path = DEFAULT_HY3_DB_PATH) -> Flask:
     app = Flask(__name__, template_folder="templates", static_folder="static")
     app.config["DB_PATH"] = str(db_path)
+    app.config["RESULTS_DB_PATH"] = str(db_path)
+    app.config["HY3_DB_PATH"] = str(hy3_db_path)
+    migrate_hy3_tables(results_db_path=Path(app.config["RESULTS_DB_PATH"]), hy3_db_path=Path(app.config["HY3_DB_PATH"]))
 
     @app.get("/")
     def index() -> str:
@@ -688,9 +808,69 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> Flask:
     def spreadsheet() -> str:
         return render_template("spreadsheet.html")
 
+    @app.get("/test/")
+    def test_sandbox() -> str:
+        connection = connect_hy3_db(Path(app.config["HY3_DB_PATH"]))
+        try:
+            imports = [dict(row) for row in fetch_import_rows(connection)]
+            source_file = request.args.get("source_file", "")
+            members = [dict(row) for row in fetch_member_summaries(connection, search=request.args.get("search", ""), source_file=source_file)]
+            for member in members:
+                member["display_name"] = hy3_display_name(member)
+            selected_member_key = request.args.get("member_key", "") or (members[0]["member_key"] if members else "")
+            selected_member = next((member for member in members if member["member_key"] == selected_member_key), None)
+            selected_records = [dict(row) for row in fetch_member_records(connection, selected_member_key)] if selected_member_key else []
+            counts = hy3_summary_counts(connection)
+            return render_template(
+                "test.html",
+                counts=counts,
+                imports=imports,
+                members=members,
+                selected_member=selected_member,
+                selected_records=selected_records,
+                search=request.args.get("search", ""),
+                source_file=source_file,
+                selected_member_key=selected_member_key,
+                upload_message=request.args.get("upload_message", ""),
+            )
+        finally:
+            connection.close()
+
+    @app.route("/test/upload/", methods=["GET", "POST"])
+    def test_upload() -> str:
+        errors: list[str] = []
+        imports: list[dict[str, Any]] = []
+        saved_paths: list[str] = []
+        if request.method == "POST":
+            uploaded_files = [item for item in request.files.getlist("hy3_files") if item is not None]
+            try:
+                paths = save_uploaded_hy3_files(HY3_UPLOAD_DIR, uploaded_files)
+                connection = connect_hy3_db(Path(app.config["HY3_DB_PATH"]))
+                roster_connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
+                try:
+                    imports = import_hy3_paths(connection, paths, roster_connection=roster_connection)
+                finally:
+                    roster_connection.close()
+                    connection.close()
+                saved_paths = [str(path) for path in paths]
+                if imports:
+                    imported_total = sum(int(item["imported_count"]) for item in imports)
+                    excluded_total = sum(int(item["excluded_count"]) for item in imports)
+                    return redirect(
+                        url_for(
+                            "test_sandbox",
+                            upload_message=f"Imported {imported_total} FMC HY3 roster rows and filtered out {excluded_total} non-FMC rows.",
+                            source_file=str(imports[-1]["source_file"]),
+                        )
+                    )
+            except (OSError, ValueError) as error:
+                errors.append(str(error))
+
+        return render_template("test_upload.html", errors=errors, imports=imports, saved_paths=saved_paths)
+
     @app.get("/api/swimmers")
     def swimmers() -> Any:
-        connection = connect_db(Path(app.config["DB_PATH"]))
+        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
         try:
             payload = fetch_swimmer_summaries(
                 connection,
@@ -708,7 +888,7 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> Flask:
 
     @app.get("/api/spreadsheet/options")
     def spreadsheet_options() -> Any:
-        connection = connect_db(Path(app.config["DB_PATH"]))
+        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
         try:
             return jsonify(
                 {
@@ -722,7 +902,7 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> Flask:
 
     @app.get("/api/spreadsheet")
     def spreadsheet_data() -> Any:
-        connection = connect_db(Path(app.config["DB_PATH"]))
+        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
         try:
             payload = build_spreadsheet_payload(
                 connection,
@@ -736,7 +916,7 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> Flask:
 
     @app.get("/api/swimmers/<int:swimmer_id>")
     def swimmer_detail(swimmer_id: int) -> Any:
-        connection = connect_db(Path(app.config["DB_PATH"]))
+        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
         try:
             payload = fetch_swimmer_detail(
                 connection,
@@ -752,12 +932,47 @@ def create_app(db_path: Path = DEFAULT_DB_PATH) -> Flask:
         finally:
             connection.close()
 
+    @app.post("/api/hy3/import")
+    def hy3_import() -> Any:
+        payload = request.get_json(silent=True) or {}
+        raw_paths = payload.get("paths")
+        csv_path_raw = payload.get("csv_path")
+        if not isinstance(raw_paths, list) or not raw_paths or any(not isinstance(item, str) or not item.strip() for item in raw_paths):
+            return jsonify({"error": "Provide a JSON body with a non-empty 'paths' list."}), 400
+        if csv_path_raw is not None and (not isinstance(csv_path_raw, str) or not csv_path_raw.strip()):
+            return jsonify({"error": "If provided, 'csv_path' must be a non-empty string."}), 400
+
+        connection = connect_hy3_db(Path(app.config["HY3_DB_PATH"]))
+        roster_connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
+        try:
+            imports = import_hy3_paths(connection, [Path(item) for item in raw_paths], roster_connection=roster_connection)
+            csv_exported = None
+            if csv_path_raw:
+                csv_path = Path(csv_path_raw)
+                csv_exported = {
+                    "path": str(csv_path),
+                    "row_count": export_hy3_csv(
+                        connection,
+                        csv_path,
+                        source_files=[str(item["source_file"]) for item in imports],
+                    ),
+                }
+            return jsonify({"imports": imports, "csv_exported": csv_exported})
+        except FileNotFoundError as error:
+            return jsonify({"error": f"Input file not found: {error.filename}"}), 404
+        except OSError as error:
+            return jsonify({"error": str(error)}), 400
+        finally:
+            roster_connection.close()
+            connection.close()
+
     return app
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Serve a local FMC results web app.")
     parser.add_argument("--db", default=str(DEFAULT_DB_PATH))
+    parser.add_argument("--hy3-db", default=str(DEFAULT_HY3_DB_PATH))
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=80)
     parser.add_argument("--debug", action="store_true")
@@ -767,7 +982,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
-    app = create_app(Path(args.db))
+    app = create_app(Path(args.db), Path(args.hy3_db))
     app.run(host=args.host, port=args.port, debug=args.debug)
     return 0
 

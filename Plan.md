@@ -78,6 +78,31 @@
   - CSV exports no longer include hometown
   - the web app no longer shows or searches hometown
 - Added web-app tests for summary queries, detail queries, and API routes.
+- Added a local HY3 swimmer importer at `swimresults/hy3tosqlite.py`:
+  - imports `D1` swimmer roster rows into `results/hy3_swimmers.sqlite`
+  - supports optional CSV export as a derived output
+  - includes parser/storage tests in `tests/test_hy3tosqlite.py`
+- Wired the HY3 importer into `swimresults/webapp.py` through a local POST API route:
+  - `/api/hy3/import`
+  - imports HY3 rows into the separate HY3 SQLite database used by the web app
+- Added HY3 sandbox routes in `swimresults/webapp.py`:
+  - `/test/` for browsing imported HY3 members and raw record rows
+  - `/test/upload/` for uploading `.hy3` files into the app database from the browser
+- Reworked HY3 storage to be member-centered:
+  - canonical swimmer identity now uses `usaswimming_id` when a valid 14-character USA Swimming ID is present
+  - HY3 member summaries are stored separately from per-file roster records
+  - a deterministic fallback member key is used when the source row does not carry a valid USA Swimming ID
+- Updated HY3 D1 USA-ID parsing to support both observed offset layouts for 14-character IDs:
+  - legacy slice `[71:85]`
+  - newer slice `[69:83]` used by files with new hex-style USA Swimming IDs
+- Confirmed that meet exports with the new 14-character hex-style USA Swimming IDs are now indexed canonically by `usaswimming_id`.
+- Restricted HY3 imports to FMC-matched swimmers when the destination database contains the local FMC roster:
+  - non-FMC swimmers are filtered out during import
+  - current IHSA sample HY3 files still do not populate USA Swimming IDs in `D1` rows, so FMC matching there falls back to exact roster-name matching
+- Split HY3 storage out of `results/fmc_swimcloud.sqlite` into a separate database:
+  - FMC results remain in `results/fmc_swimcloud.sqlite`
+  - HY3 imports now live in `results/hy3_swimmers.sqlite`
+  - the web app now uses separate DB connections for FMC results and HY3 sandbox data
 - Added repo-local GitHub CLI auth setup for this repo only:
   - local wrapper script `gh-local`
   - local GitHub CLI config stored under `.gh-cli/`
@@ -162,3 +187,4 @@
   - non-standard event naming
   - ambiguous or missing course codes
 - Re-sync the SQLite database when needed so older rows pick up `swimmer_age` and `event_age` values for filtering and standards coloring.
+- Extend the HY3 importer beyond `D1` swimmer rows if you want HY3 meet results to feed standards matching or the web app directly.

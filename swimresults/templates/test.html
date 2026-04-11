@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>HY3 Sandbox</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      <nav class="app-nav">
+        <a class="app-nav-link" href="{{ url_for('index') }}">Results App</a>
+        <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
+        <a class="app-nav-link active" href="{{ url_for('test_sandbox') }}">HY3 Sandbox</a>
+        <a class="app-nav-link" href="{{ url_for('test_upload') }}">Upload HY3</a>
+      </nav>
+
+      <header class="hero">
+        <div>
+          <p class="eyebrow">HY3 Sandbox</p>
+          <h1>Member-Centered HY3 Explorer</h1>
+          <p class="lede">Inspect uploaded HY3 roster rows, grouped around a canonical USA Swimming ID when one is present, with a deterministic fallback member key when the source row does not include a valid 14-character ID.</p>
+        </div>
+        <div class="summary-grid">
+          <div class="summary-card">
+            <span>Members</span>
+            <strong>{{ counts.member_count }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>Records</span>
+            <strong>{{ counts.record_count }}</strong>
+          </div>
+          <div class="summary-card">
+            <span>Sources</span>
+            <strong>{{ counts.source_count }}</strong>
+          </div>
+        </div>
+      </header>
+
+      {% if upload_message %}
+      <div class="callout callout-info">{{ upload_message }}</div>
+      {% endif %}
+
+      <main class="layout">
+        <aside class="panel sidebar">
+          <div class="panel-head">
+            <h2>Members</h2>
+            <span class="muted">{{ members|length }} shown</span>
+          </div>
+
+          <form method="get" action="{{ url_for('test_sandbox') }}" class="filters">
+            <label>
+              <span>Search</span>
+              <input type="search" name="search" value="{{ search }}" placeholder="Name, team, or USA ID">
+            </label>
+            <label>
+              <span>Source File</span>
+              <select name="source_file">
+                <option value="">All imports</option>
+                {% for item in imports %}
+                <option value="{{ item.source_file }}" {% if item.source_file == source_file %}selected{% endif %}>{{ item.source_file }}</option>
+                {% endfor %}
+              </select>
+            </label>
+            <div class="test-actions">
+              <button type="submit" class="button-primary">Filter</button>
+              <a class="button-secondary" href="{{ url_for('test_upload') }}">Upload HY3</a>
+            </div>
+          </form>
+
+          <div class="swimmer-list">
+            {% if members %}
+                {% for member in members %}
+              <a class="swimmer-card {% if member.member_key == selected_member_key %}active{% endif %}" href="{{ url_for('test_sandbox', search=search, source_file=source_file, member_key=member.member_key) }}">
+                <div class="swimmer-meta">
+                  <span>{{ member.gender or "—" }}</span>
+                  <span>{{ member.latest_team_code or "No team" }}</span>
+                </div>
+                <h3>{{ member.display_name or member.member_key }}</h3>
+                <div class="swimmer-stats">
+                  <span>{{ member.usaswimming_id or member.member_key }}</span>
+                  <span>FMC #{{ member.fmc_swimmer_id or "—" }}</span>
+                  <span>{{ member.record_count }} records</span>
+                  <span>{{ member.source_count }} files</span>
+                </div>
+              </a>
+              {% endfor %}
+            {% else %}
+              <div class="empty-state compact-empty">
+                <p>No HY3 members match the current filters.</p>
+              </div>
+            {% endif %}
+          </div>
+        </aside>
+
+        <section class="panel detail">
+          {% if selected_member %}
+          <div class="detail-header">
+            <div>
+              <p class="eyebrow">Selected Member</p>
+              <h2>{{ selected_member.display_name }}</h2>
+              <p class="lede small">
+                {{ selected_member.gender or "—" }}
+                {% if selected_member.latest_age is not none %} • Age {{ selected_member.latest_age }}{% endif %}
+                {% if selected_member.dob %} • DOB {{ selected_member.dob }}{% endif %}
+                {% if selected_member.latest_team_code %} • Team {{ selected_member.latest_team_code }}{% endif %}
+              </p>
+              <p class="lede small">USA Swimming ID: {{ selected_member.usaswimming_id or "Not present in source row" }}</p>
+              <p class="lede small">FMC swimmer match: {{ selected_member.fmc_name or "—" }}{% if selected_member.fmc_swimmer_id %} ({{ selected_member.fmc_swimmer_id }}){% endif %}</p>
+              <p class="lede small">Internal member key: {{ selected_member.member_key }}</p>
+            </div>
+            <div class="summary-grid">
+              <div class="summary-card">
+                <span>Rows</span>
+                <strong>{{ selected_records|length }}</strong>
+              </div>
+              <div class="summary-card">
+                <span>Imports</span>
+                <strong>{{ selected_member.source_count }}</strong>
+              </div>
+              <div class="summary-card">
+                <span>Last Import</span>
+                <strong>{{ selected_member.last_imported_at or "—" }}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Source File</th>
+                  <th>Line</th>
+                  <th>HY3 Member #</th>
+                  <th>FMC Swimmer #</th>
+                  <th>USA ID</th>
+                  <th>Team</th>
+                  <th>Raw Record</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for row in selected_records %}
+                <tr class="standard-none">
+                  <td>{{ row.source_file }}</td>
+                  <td>{{ row.line_number }}</td>
+                  <td>{{ row.hy3_member_number or "—" }}</td>
+                  <td>{{ row.fmc_swimmer_id or "—" }}</td>
+                  <td>{{ row.usaswimming_id or "—" }}</td>
+                  <td>{{ row.team_code or "—" }}</td>
+                  <td><code class="raw-record">{{ row.raw_record }}</code></td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          <section class="panel inset-panel">
+            <div class="panel-head">
+              <h2>Recent Imports</h2>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Imported At</th>
+                    <th>Source File</th>
+                    <th>Rows</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for item in imports %}
+                  <tr class="standard-none">
+                    <td>{{ item.imported_at }}</td>
+                    <td>{{ item.source_file }}</td>
+                    <td>{{ item.row_count }}</td>
+                  </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          {% else %}
+          <div class="empty-state">
+            <div>
+              <h2>No HY3 Member Selected</h2>
+              <p>Select a member from the left, or <a href="{{ url_for('test_upload') }}">upload a `.hy3` file</a> first.</p>
+            </div>
+          </div>
+          {% endif %}
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
