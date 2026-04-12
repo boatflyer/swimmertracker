@@ -29,4 +29,4 @@ package = true
 py-modules = ["webapp"]
 
 [tool.setuptools.packages.find]
-include = ["intake*"]
+include = ["intake*", "shared*", "infra*", "auth*", "swimmers*", "standards*", "spreadsheet*", "hy3*"]

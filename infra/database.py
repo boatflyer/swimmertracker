@@ -1,0 +1,102 @@
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+from typing import Callable
+
+
+def connect_results_db(
+    db_path: Path,
+    *,
+    init_results_db_fn: Callable[[sqlite3.Connection], None],
+    init_auth_db_fn: Callable[[sqlite3.Connection], None],
+) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    init_results_db_fn(connection)
+    init_auth_db_fn(connection)
+    return connection
+
+
+def connect_hy3_db(
+    db_path: Path,
+    *,
+    init_hy3_db_fn: Callable[[sqlite3.Connection], None],
+) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    init_hy3_db_fn(connection)
+    return connection
+
+
+def migrate_hy3_tables(
+    *,
+    results_db_path: Path,
+    hy3_db_path: Path,
+    connect_hy3_db_fn: Callable[[Path], sqlite3.Connection],
+) -> None:
+    results_db_path.parent.mkdir(parents=True, exist_ok=True)
+    source = sqlite3.connect(results_db_path)
+    source.row_factory = sqlite3.Row
+    try:
+        source_tables = {row["name"] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        hy3_tables = {"hy3_imports", "hy3_members", "hy3_swimmer_records"}
+        if not hy3_tables.issubset(source_tables):
+            return
+        source_count = source.execute("SELECT COUNT(*) FROM hy3_swimmer_records").fetchone()[0]
+        target = connect_hy3_db_fn(hy3_db_path)
+        try:
+            if source_count > 0:
+                target.executemany(
+                    "INSERT OR REPLACE INTO hy3_imports (source_file, imported_at, row_count) VALUES (?, ?, ?)",
+                    source.execute("SELECT source_file, imported_at, row_count FROM hy3_imports").fetchall(),
+                )
+                target.executemany(
+                    """
+                    INSERT OR REPLACE INTO hy3_members (
+                        member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender, last_name, first_name,
+                        preferred_name, middle_initial, dob, latest_age, latest_team_code, last_imported_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    source.execute(
+                        """
+                        SELECT
+                            member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender, last_name, first_name,
+                            preferred_name, middle_initial, dob, latest_age, latest_team_code, last_imported_at
+                        FROM hy3_members
+                        """
+                    ).fetchall(),
+                )
+                target.executemany(
+                    """
+                    INSERT OR REPLACE INTO hy3_swimmer_records (
+                        source_file, line_number, member_key, usaswimming_id, fmc_swimmer_id, hy3_member_number,
+                        gender, last_name, first_name, preferred_name, middle_initial, age, dob, team_code,
+                        raw_record, imported_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    source.execute(
+                        """
+                        SELECT
+                            source_file, line_number, member_key, usaswimming_id, fmc_swimmer_id, hy3_member_number,
+                            gender, last_name, first_name, preferred_name, middle_initial, age, dob, team_code,
+                            raw_record, imported_at
+                        FROM hy3_swimmer_records
+                        """
+                    ).fetchall(),
+                )
+                target.commit()
+            source.executescript(
+                """
+                DROP TABLE IF EXISTS hy3_swimmer_records;
+                DROP TABLE IF EXISTS hy3_members;
+                DROP TABLE IF EXISTS hy3_imports;
+                """
+            )
+            source.commit()
+        finally:
+            target.close()
+    finally:
+        source.close()
