@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import re
+import sqlite3
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -146,6 +147,8 @@ ILLINOIS_INDIVIDUAL_EVENT_PATTERNS = (
     ("200 IM", "200 IM"),
     ("100 IM", "100 IM"),
 )
+
+DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
 
 
 @dataclass(frozen=True)
@@ -363,19 +366,151 @@ def parse_illinois_text(text: str, source_name: str, source_url: str, meet_level
     return rows
 
 
-def write_csv(path: Path, rows: Iterable[dict[str, str]]) -> None:
-    rows = list(rows)
-    if not rows:
-        raise ValueError(f"No rows to write for {path}")
+def normalize_illinois_event_for_lookup(event: str) -> str:
+    text = " ".join((event or "").replace("-", " ").split()).title()
+    if not text:
+        return ""
+    try:
+        distance_text, stroke_text = text.split(" ", 1)
+        distance = int(distance_text)
+    except ValueError:
+        return text
+    stroke = {
+        "Free": "FR",
+        "Back": "BK",
+        "Breast": "BR",
+        "Fly": "FL",
+        "Im": "IM",
+    }.get(stroke_text)
+    if stroke is None:
+        return text
+    return f"{distance} {stroke}"
 
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
-        writer.writeheader()
-        writer.writerows(rows)
+
+def connect_standards_db(db_path: Path) -> sqlite3.Connection:
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path)
+    connection.row_factory = sqlite3.Row
+    return connection
 
 
-def export_standards(output_dir: Path) -> tuple[Path, Path]:
+def init_standards_db(connection: sqlite3.Connection) -> None:
+    connection.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS national_standards (
+            source TEXT NOT NULL,
+            source_url TEXT NOT NULL,
+            age_group TEXT NOT NULL,
+            gender TEXT NOT NULL,
+            event TEXT NOT NULL,
+            course TEXT NOT NULL,
+            standard TEXT NOT NULL,
+            time TEXT NOT NULL,
+            seconds REAL NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_national_lookup
+        ON national_standards (age_group, gender, event, course, seconds);
+
+        CREATE TABLE IF NOT EXISTS illinois_standards (
+            source TEXT NOT NULL,
+            source_url TEXT NOT NULL,
+            meet_level TEXT NOT NULL,
+            gender TEXT NOT NULL,
+            section TEXT NOT NULL,
+            age_group TEXT NOT NULL,
+            event TEXT NOT NULL,
+            event_normalized TEXT NOT NULL,
+            course TEXT NOT NULL,
+            time TEXT NOT NULL,
+            seconds REAL NOT NULL
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_illinois_lookup
+        ON illinois_standards (age_group, gender, event_normalized, course, meet_level, seconds);
+        """
+    )
+    connection.commit()
+
+
+def write_standards_sqlite(db_path: Path, national_rows: Iterable[dict[str, str]], illinois_rows: Iterable[dict[str, str]]) -> Path:
+    national = list(national_rows)
+    illinois = list(illinois_rows)
+    if not national or not illinois:
+        raise ValueError("Both national and Illinois rows are required to write standards SQLite data.")
+
+    connection = connect_standards_db(db_path)
+    try:
+        init_standards_db(connection)
+        connection.execute("DELETE FROM national_standards")
+        connection.execute("DELETE FROM illinois_standards")
+        connection.executemany(
+            """
+            INSERT INTO national_standards (
+                source, source_url, age_group, gender, event, course, standard, time, seconds
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    row["source"],
+                    row["source_url"],
+                    row["age_group"],
+                    row["gender"],
+                    row["event"],
+                    row["course"],
+                    row["standard"],
+                    row["time"],
+                    float(row["seconds"]),
+                )
+                for row in national
+            ],
+        )
+        connection.executemany(
+            """
+            INSERT INTO illinois_standards (
+                source, source_url, meet_level, gender, section, age_group, event,
+                event_normalized, course, time, seconds
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                (
+                    row["source"],
+                    row["source_url"],
+                    row["meet_level"],
+                    row["gender"],
+                    row["section"],
+                    row["age_group"],
+                    row["event"],
+                    normalize_illinois_event_for_lookup(row["event"]),
+                    row["course"],
+                    row["time"],
+                    float(row["seconds"]),
+                )
+                for row in illinois
+            ],
+        )
+        connection.commit()
+    finally:
+        connection.close()
+    return db_path
+
+
+def _read_csv_rows(path: Path) -> list[dict[str, str]]:
+    with path.open(newline="", encoding="utf-8") as handle:
+        return [dict(row) for row in csv.DictReader(handle)]
+
+
+def import_legacy_csv_to_sqlite(
+    db_path: Path,
+    national_csv_path: Path,
+    illinois_csv_path: Path,
+) -> Path:
+    national_rows = _read_csv_rows(national_csv_path)
+    illinois_rows = _read_csv_rows(illinois_csv_path)
+    return write_standards_sqlite(db_path, national_rows, illinois_rows)
+
+
+def export_standards(output_dir: Path) -> Path:
     national_rows = parse_national_text(fetch_pdf_text(NATIONAL_SOURCE["url"]))
 
     illinois_rows: list[dict[str, str]] = []
@@ -389,26 +524,21 @@ def export_standards(output_dir: Path) -> tuple[Path, Path]:
             )
         )
 
-    national_csv = output_dir / "national_standards.csv"
-    illinois_csv = output_dir / "illinois_standards.csv"
-    write_csv(national_csv, national_rows)
-    write_csv(illinois_csv, illinois_rows)
-    return national_csv, illinois_csv
+    return write_standards_sqlite(output_dir / "standards.sqlite", national_rows, illinois_rows)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export national and Illinois swim standards CSV files.")
+    parser = argparse.ArgumentParser(description="Export national and Illinois swim standards to a single SQLite file.")
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=Path.cwd(),
-        help="Directory where national_standards.csv and illinois_standards.csv will be written.",
+        default=DEFAULT_STANDARDS_DB_PATH.parent,
+        help="Directory where standards.sqlite will be written.",
     )
     args = parser.parse_args()
 
-    national_csv, illinois_csv = export_standards(args.output_dir)
-    print(f"Wrote {national_csv}")
-    print(f"Wrote {illinois_csv}")
+    standards_db = export_standards(args.output_dir)
+    print(f"Wrote {standards_db}")
 
 
 if __name__ == "__main__":

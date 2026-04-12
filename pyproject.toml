@@ -1,8 +1,12 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "swimresults"
 version = "0.1.0"
 description = "Utilities for collecting swim standards and swimmer data"
-readme = "README.md"
+readme = "docs/README.md"
 requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.13.5",
@@ -12,8 +16,17 @@ dependencies = [
 ]
 
 [project.scripts]
-export-standards = "swimresults.standards:main"
-sync-fmc-times = "swimresults.fmc:main"
-serve-fmc-web = "swimresults.webapp:main"
-sync-gomotion-results = "swimresults.gomotion:main"
-import-hy3-swimmers = "swimresults.hy3tosqlite:main"
+export-standards = "intake.standards:main"
+sync-fmc-times = "intake.fmc:main"
+serve-fmc-web = "webapp:main"
+sync-gomotion-results = "intake.gomotion:main"
+import-hy3-swimmers = "intake.hy3tosqlite:main"
+
+[tool.uv]
+package = true
+
+[tool.setuptools]
+py-modules = ["webapp"]
+
+[tool.setuptools.packages.find]
+include = ["intake*"]

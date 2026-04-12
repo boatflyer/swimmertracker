@@ -8,11 +8,23 @@ Local tools for:
 
 ## Commands
 
+First sync the environment so project script entry points are installed:
+
+```bash
+uv sync
+```
+
+Command rule of thumb:
+- Preferred: `uv run <project-script>`
+- Fallback: `uv run python -m <module>`
+
 Export standards:
 
 ```bash
 uv run export-standards
 ```
+
+This writes a single standards database to `standards/standards.sqlite`.
 
 Sync FMC results:
 
@@ -67,16 +79,32 @@ uv run playwright install chromium
 Run the local web app:
 
 ```bash
-uv run python -m swimresults.webapp
+uv run serve-fmc-web
 ```
 
-By default the web app reads FMC results from `results/fmc_swimcloud.sqlite`, reads and writes HY3 data in `results/hy3_swimmers.sqlite`, and serves on `http://127.0.0.1:7614`.
+By default the web app reads FMC results from `results/fmc_swimcloud.sqlite`, reads and writes HY3 data in `results/hy3_swimmers.sqlite`, reads standards from `standards/standards.sqlite`, and serves on `http://127.0.0.1:7614`.
+
+Equivalent module form (also valid):
+
+```bash
+uv run python -m webapp
+```
 
 If needed, you can override the HY3 database path separately:
 
 ```bash
-uv run python -m swimresults.webapp --hy3-db results/hy3_swimmers.sqlite
+uv run serve-fmc-web --hy3-db results/hy3_swimmers.sqlite
 ```
+
+You can also override the standards database path:
+
+```bash
+uv run serve-fmc-web --standards-db standards/standards.sqlite
+```
+
+Project layout note:
+- app runtime lives at repo root: `webapp.py`, `static/`, `templates/`
+- data intake modules live under `intake/`: `intake/fmc.py`, `intake/gomotion.py`, `intake/hy3tosqlite.py`, `intake/standards.py`
 
 Available views:
 - Results app: `http://127.0.0.1:7614/`
@@ -111,11 +139,11 @@ For a remote SSH VS Code environment, this repo now includes:
 The debug config launches:
 
 ```bash
-python -m swimresults.webapp --host 127.0.0.1 --port 5000 --debug
+python -m webapp --host 127.0.0.1 --port 5000 --debug
 ```
 
 The task runs:
 
 ```bash
-uv run python -m swimresults.webapp --host 127.0.0.1 --port 5000
+uv run serve-fmc-web --host 127.0.0.1 --port 5000
 ```

@@ -8,12 +8,18 @@
   </head>
   <body>
     <div class="app-shell">
+      {% if show_nav %}
       <nav class="app-nav">
         <a class="app-nav-link" href="{{ url_for('index') }}">Results App</a>
         <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
         <a class="app-nav-link active" href="{{ url_for('test_sandbox') }}">HY3 Sandbox</a>
+        {% if is_coach %}
         <a class="app-nav-link" href="{{ url_for('test_upload') }}">Upload HY3</a>
+        <a class="app-nav-link" href="{{ url_for('share_links') }}">Parent Share Links</a>
+        {% endif %}
+        <a class="app-nav-link" href="{{ url_for('logout') }}">Log Out</a>
       </nav>
+      {% endif %}
 
       <header class="hero">
         <div>
@@ -64,7 +70,9 @@
             </label>
             <div class="test-actions">
               <button type="submit" class="button-primary">Filter</button>
+              {% if is_coach %}
               <a class="button-secondary" href="{{ url_for('test_upload') }}">Upload HY3</a>
+              {% endif %}
             </div>
           </form>
 

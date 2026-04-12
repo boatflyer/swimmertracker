@@ -35,6 +35,14 @@ body {
   padding: 2rem;
 }
 
+.auth-shell {
+  max-width: 42rem;
+}
+
+.auth-panel {
+  padding: 1.5rem;
+}
+
 .app-nav {
   display: flex;
   gap: 0.75rem;
@@ -329,6 +337,8 @@ tbody tr.standard-aa { background: rgba(43, 108, 176, 0.1); }
 tbody tr.standard-aaa { background: rgba(107, 70, 193, 0.1); }
 tbody tr.standard-aaaa { background: rgba(180, 35, 24, 0.12); }
 tbody tr.standard-none { background: rgba(20, 33, 61, 0.04); }
+tbody tr.cutoff-regional { background: rgba(246, 234, 209, 0.28); }
+tbody tr.cutoff-age-group { background: rgba(255, 241, 168, 0.32); }
 
 .callout {
   border-radius: 1rem;

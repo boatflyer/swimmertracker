@@ -124,6 +124,10 @@
 - Swim Standards remains useful as a secondary public source for cross-checking times and standards, but its full roster API is blocked outside browser flow.
 
 ## Notes
+- `uv` command usage clarification (to avoid the earlier confusion):
+  - run `uv sync` first so project scripts are installed
+  - preferred command style is `uv run <project-script>` (for example: `uv run serve-fmc-web`)
+  - module style is still valid as fallback (for example: `uv run python -m webapp`)
 - Illinois relay rows are not exported yet. The relay columns in the Illinois PDFs do not extract with reliable age labels, so the current CSV focuses on individual-event standards.
 - The national CSV includes the USA Swimming motivational standards rows parsed from the official PDF.
 - The Illinois CSV currently combines both official Illinois PDFs:

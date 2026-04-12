@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Parent Share Links</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  </head>
+  <body>
+    <div class="app-shell">
+      {% if show_nav %}
+      <nav class="app-nav">
+        <a class="app-nav-link" href="{{ url_for('index') }}">Results App</a>
+        <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
+        <a class="app-nav-link" href="{{ url_for('test_sandbox') }}">HY3 Sandbox</a>
+        <a class="app-nav-link active" href="{{ url_for('share_links') }}">Parent Share Links</a>
+        <a class="app-nav-link" href="{{ url_for('logout') }}">Log Out</a>
+      </nav>
+      {% endif %}
+
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Parent Access</p>
+          <h1>Share Links</h1>
+          <p class="lede">Create expiring read-only links for parents to view full FMC data.</p>
+        </div>
+      </header>
+
+      {% if error %}
+      <div class="callout">{{ error }}</div>
+      {% endif %}
+      {% if created_link_url %}
+      <div class="callout callout-info">
+        <p><strong>New link created.</strong></p>
+        <p><a href="{{ created_link_url }}">{{ created_link_url }}</a></p>
+      </div>
+      {% endif %}
+
+      <section class="panel detail">
+        <form method="post" action="{{ url_for('share_links') }}" class="filters">
+          <label>
+            <span>Label</span>
+            <input type="text" name="label" placeholder="Parent Full Access">
+          </label>
+          <label>
+            <span>Scope</span>
+            <select name="share_scope" id="share-scope">
+              <option value="results_page">Results Page</option>
+              <option value="spreadsheet_all">Spreadsheet App</option>
+              <option value="spreadsheet_group">Spreadsheet Group (Season/Gender/Age)</option>
+            </select>
+          </label>
+          <label>
+            <span>Expires In (Hours)</span>
+            <input type="number" min="1" name="expires_hours" value="168" required>
+          </label>
+          <label>
+            <span>Max Uses (Optional)</span>
+            <input type="number" min="1" name="max_uses" placeholder="Unlimited when empty">
+          </label>
+          <label>
+            <span>Group Season</span>
+            <select name="allowed_season_id" id="share-season">
+              <option value="">Select season</option>
+              {% for season in seasons %}
+              <option value="{{ season.id }}">{{ season.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <label>
+            <span>Group Gender</span>
+            <select name="allowed_gender" id="share-gender">
+              <option value="">Select gender</option>
+              <option value="M">Male</option>
+              <option value="F">Female</option>
+            </select>
+          </label>
+          <label>
+            <span>Group Age Group</span>
+            <select name="allowed_age_group" id="share-age-group">
+              <option value="">Select age group</option>
+              {% for item in age_groups %}
+              <option value="{{ item }}">{{ item }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="test-actions">
+            <button type="submit" class="button-primary">Create Link</button>
+          </div>
+        </form>
+
+        <div class="table-wrap top-gap">
+          <table>
+            <thead>
+              <tr>
+                <th>Label</th>
+                <th>Scope</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Expires</th>
+                <th>Uses</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for link in links %}
+              <tr class="standard-none">
+                <td>{{ link.label }}</td>
+                <td>
+                  {{ link.scope_label }}
+                  {% if link.share_scope == "spreadsheet_group" %}
+                  <br>
+                  {{ link.allowed_season_id }} / {{ link.allowed_gender }} / {{ link.allowed_age_group }}
+                  {% endif %}
+                </td>
+                <td>{{ "Active" if link.is_active else "Inactive" }}</td>
+                <td>{{ link.created_at }}</td>
+                <td>{{ link.expires_at }}</td>
+                <td>
+                  {{ link.use_count }}
+                  {% if link.max_uses %}/ {{ link.max_uses }}{% endif %}
+                </td>
+                <td>
+                  {% if link.is_active %}
+                  <form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}">
+                    <button class="button-secondary" type="submit">Revoke</button>
+                  </form>
+                  {% else %}
+                  —
+                  {% endif %}
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <script>
+      const scopeSelect = document.getElementById("share-scope");
+      const groupFieldIds = ["share-season", "share-gender", "share-age-group"];
+
+      function updateGroupFields() {
+        const groupRequired = scopeSelect && scopeSelect.value === "spreadsheet_group";
+        for (const fieldId of groupFieldIds) {
+          const field = document.getElementById(fieldId);
+          if (field) {
+            field.required = groupRequired;
+          }
+        }
+      }
+
+      if (scopeSelect) {
+        scopeSelect.addEventListener("change", updateGroupFields);
+        updateGroupFields();
+      }
+    </script>
+  </body>
+</html>

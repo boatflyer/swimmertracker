@@ -321,7 +321,7 @@ function renderSpreadsheet() {
   elements.empty.classList.add("hidden");
   elements.wrap.classList.remove("hidden");
   elements.title.textContent = `${sheet.filters.age_group} ${sheet.filters.gender === "M" ? "Boys" : "Girls"} ${sheet.filters.season_label}`;
-  elements.meta.textContent = `${sheet.filters.course} sheet across ${sheet.athletes.length} swimmers and the full season meet list`;
+  elements.meta.textContent = `${sheet.filters.course} sheet across ${sheet.athletes.length} swimmers and the filtered FMC meet calendar`;
   elements.athleteCount.textContent = String(sheet.athletes.length);
   elements.eventCount.textContent = String(sheet.columns.length);
   elements.course.textContent = sheet.filters.course;

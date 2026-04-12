@@ -136,6 +136,16 @@ function ageGroupForAge(age) {
 }
 
 function classifyStandard(result, swimmer) {
+  if (
+    result &&
+    (Object.prototype.hasOwnProperty.call(result, "standard_label") ||
+      Object.prototype.hasOwnProperty.call(result, "standard_class"))
+  ) {
+    return {
+      standard_label: result.standard_label || null,
+      standard_class: result.standard_class || "standard-none",
+    };
+  }
   const ageGroup = ageGroupForAge(result.swimmer_age) || ageGroupForAge(result.current_swimmer_age) || swimmer.age_group || null;
   const gender = swimmerGenderLabel(swimmer.gender);
   const event = standardsEventName(result);
@@ -188,13 +198,14 @@ function seasonLabel(seasonId) {
 
 function renderStandardBadges(result, swimmer) {
   const national = classifyStandard(result, swimmer);
+  const primaryLabel = String(national.standard_label || "");
   const badges = [
     `<span class="status-pill ${escapeHtml(national.standard_class)}">${escapeHtml(national.standard_label || "None")}</span>`,
   ];
-  if (result.regional_qualified) {
+  if (result.regional_qualified && primaryLabel !== "Regionals") {
     badges.push(`<span class="status-pill cutoff-regional">Regionals</span>`);
   }
-  if (result.age_group_qualified) {
+  if (result.age_group_qualified && primaryLabel !== "Age Groups") {
     badges.push(`<span class="status-pill cutoff-age-group">Age Groups</span>`);
   }
   return badges.join(" ");
