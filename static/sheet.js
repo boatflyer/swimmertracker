@@ -4,6 +4,7 @@ const state = {
   spreadsheet: null,
   selectedCell: { row: 0, col: 0 },
   wrapListenersBound: false,
+  pendingRequestId: 0,
 };
 
 const elements = {
@@ -145,14 +146,37 @@ function formatMeetLabel(meet) {
   if (!meet.meet_date) {
     return meet.meet_name || "Meet";
   }
-  const [year, month, day] = meet.meet_date.split("-");
-  return `${meet.meet_name || "Meet"} ${month}/${day}`;
+  const match = String(meet.meet_date).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) {
+    return `${meet.meet_name || "Meet"} ${meet.meet_date}`;
+  }
+  return `${meet.meet_name || "Meet"} ${match[2]}/${match[3]}/${match[1].slice(-2)}`;
 }
 
 function populateSelect(select, rows, valueKey = "value", labelKey = "label") {
   select.innerHTML = rows
     .map((row) => `<option value="${escapeHtml(row[valueKey])}">${escapeHtml(row[labelKey])}</option>`)
     .join("");
+}
+
+function populateSelectWithPlaceholder(
+  select,
+  rows,
+  {
+    valueKey = "value",
+    labelKey = "label",
+    placeholderValue = "",
+    placeholderLabel = "Select...",
+  } = {},
+) {
+  select.innerHTML =
+    `<option value="${escapeHtml(placeholderValue)}">${escapeHtml(placeholderLabel)}</option>` +
+    rows.map((row) => `<option value="${escapeHtml(row[valueKey])}">${escapeHtml(row[labelKey])}</option>`).join("");
+  select.value = placeholderValue;
+}
+
+function hasCompleteFilters() {
+  return Boolean(elements.season.value && elements.gender.value && elements.ageGroup.value);
 }
 
 async function loadOptions() {
@@ -163,18 +187,19 @@ async function loadOptions() {
   state.options = options;
   loadNationalStandardsMap(standards.standards);
 
-  populateSelect(elements.season, options.seasons, "id", "label");
-  populateSelect(elements.gender, options.genders);
-  populateSelect(
+  populateSelectWithPlaceholder(elements.season, options.seasons, {
+    valueKey: "id",
+    labelKey: "label",
+    placeholderLabel: "Select season",
+  });
+  populateSelectWithPlaceholder(elements.gender, options.genders, {
+    placeholderLabel: "Select gender",
+  });
+  populateSelectWithPlaceholder(
     elements.ageGroup,
     options.age_groups.map((ageGroup) => ({ value: ageGroup, label: ageGroup })),
+    { placeholderLabel: "Select age group" },
   );
-
-  if (options.seasons.length) {
-    elements.season.value = String(options.seasons[0].id);
-  }
-  elements.gender.value = "M";
-  elements.ageGroup.value = "11-12";
 }
 
 function spreadsheetQuery() {
@@ -311,7 +336,7 @@ function renderSpreadsheet() {
     elements.empty.classList.remove("hidden");
     elements.wrap.classList.add("hidden");
     elements.title.textContent = "Spreadsheet";
-    elements.meta.textContent = "Choose filters to build a group sheet.";
+    elements.meta.textContent = "Choose season, gender, and age group to view a sheet.";
     elements.athleteCount.textContent = "0";
     elements.eventCount.textContent = "0";
     elements.course.textContent = "SCY";
@@ -407,8 +432,31 @@ function renderSpreadsheet() {
 }
 
 async function loadSpreadsheet() {
-  state.spreadsheet = await fetchJson(spreadsheetQuery());
-  renderSpreadsheet();
+  if (!hasCompleteFilters()) {
+    state.spreadsheet = null;
+    renderSpreadsheet();
+    return;
+  }
+
+  const requestId = ++state.pendingRequestId;
+  try {
+    const payload = await fetchJson(spreadsheetQuery());
+    if (requestId !== state.pendingRequestId) {
+      return;
+    }
+    state.spreadsheet = payload;
+    renderSpreadsheet();
+  } catch (error) {
+    if (requestId !== state.pendingRequestId) {
+      return;
+    }
+    state.spreadsheet = null;
+    renderSpreadsheet();
+    elements.empty.innerHTML = `<h2>Error Loading Sheet</h2><p>${error.message}</p>`;
+    elements.empty.classList.remove("hidden");
+    elements.wrap.classList.add("hidden");
+    console.error(error);
+  }
 }
 
 elements.form.addEventListener("submit", (event) => {
@@ -416,9 +464,21 @@ elements.form.addEventListener("submit", (event) => {
   void loadSpreadsheet();
 });
 
+elements.season.addEventListener("change", () => {
+  void loadSpreadsheet();
+});
+
+elements.gender.addEventListener("change", () => {
+  void loadSpreadsheet();
+});
+
+elements.ageGroup.addEventListener("change", () => {
+  void loadSpreadsheet();
+});
+
 window.addEventListener("keydown", handleSpreadsheetKeydown);
 
 void (async () => {
   await loadOptions();
-  await loadSpreadsheet();
+  renderSpreadsheet();
 })();

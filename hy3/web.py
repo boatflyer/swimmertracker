@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import secrets
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from flask import Flask, jsonify, redirect, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 
 def register_hy3_routes(
@@ -20,12 +22,35 @@ def register_hy3_routes(
     save_uploaded_hy3_files_fn: Callable[[Path, list[Any]], list[Path]],
     import_hy3_paths_fn: Callable[..., list[dict[str, Any]]],
     export_hy3_csv_fn: Callable[..., int],
+    csrf_enabled: bool = True,
 ) -> None:
+    def format_datetime_label(value: str | None) -> str:
+        if not value:
+            return "—"
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return str(value)
+        return f"{parsed:%H:%M} {parsed:%b} {parsed.day}"
+
+    def is_valid_csrf() -> bool:
+        if not csrf_enabled:
+            return True
+        expected = session.get("csrf_token")
+        provided = request.form.get("csrf_token", "")
+        if not isinstance(expected, str) or not expected:
+            return False
+        if not provided:
+            return False
+        return secrets.compare_digest(expected, provided)
+
     @app.get("/test/")
     def test_sandbox() -> str:
         connection = connect_hy3_db_fn(Path(app.config["HY3_DB_PATH"]))
         try:
             imports = [dict(row) for row in fetch_import_rows_fn(connection)]
+            for item in imports:
+                item["imported_at_display"] = format_datetime_label(item.get("imported_at"))
             source_file = request.args.get("source_file", "")
             members = [
                 dict(row)
@@ -37,6 +62,7 @@ def register_hy3_routes(
             ]
             for member in members:
                 member["display_name"] = hy3_display_name_fn(member)
+                member["last_imported_at_display"] = format_datetime_label(member.get("last_imported_at"))
             selected_member_key = request.args.get("member_key", "") or (members[0]["member_key"] if members else "")
             selected_member = next((member for member in members if member["member_key"] == selected_member_key), None)
             selected_records = [dict(row) for row in fetch_member_records_fn(connection, selected_member_key)] if selected_member_key else []
@@ -62,6 +88,8 @@ def register_hy3_routes(
         imports: list[dict[str, Any]] = []
         saved_paths: list[str] = []
         if request.method == "POST":
+            if not is_valid_csrf():
+                return render_template("test_upload.html", errors=["Invalid request token."], imports=[], saved_paths=[]), 400
             uploaded_files = [item for item in request.files.getlist("hy3_files") if item is not None]
             try:
                 paths = save_uploaded_hy3_files_fn(hy3_upload_dir, uploaded_files)

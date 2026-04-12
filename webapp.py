@@ -8,6 +8,13 @@ from typing import Any
 
 from flask import Flask
 
+try:
+    from flask_limiter import Limiter
+    from flask_limiter.util import get_remote_address
+except ImportError:  # pragma: no cover - dependency is expected in deployed environments
+    Limiter = None
+    get_remote_address = None
+
 from auth.repository import (
     create_share_link as auth_create_share_link,
     fetch_share_link_by_id as auth_fetch_share_link_by_id,
@@ -390,7 +397,7 @@ def fetch_swimmer_detail(
     )
 
 
-def register_app_routes(app: Flask) -> None:
+def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
     register_auth_routes(
         app,
         coach_login_email=COACH_LOGIN_EMAIL,
@@ -418,6 +425,10 @@ def register_app_routes(app: Flask) -> None:
         create_share_link_fn=auth_create_share_link,
         list_share_links_fn=auth_list_share_links,
         revoke_share_link_fn=auth_revoke_share_link,
+        limiter=limiter,
+        login_rate_limit=str(app.config.get("LOGIN_RATE_LIMIT", "10/minute")),
+        share_access_rate_limit=str(app.config.get("SHARE_ACCESS_RATE_LIMIT", "20/minute")),
+        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
     register_swimmer_routes(
@@ -455,6 +466,7 @@ def register_app_routes(app: Flask) -> None:
         save_uploaded_hy3_files_fn=save_uploaded_hy3_files,
         import_hy3_paths_fn=import_hy3_paths,
         export_hy3_csv_fn=export_hy3_csv,
+        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
 
@@ -473,7 +485,20 @@ def create_app(
         ensure_standards_db_fn=ensure_standards_db,
         migrate_hy3_tables_fn=migrate_hy3_tables,
     )
-    register_app_routes(app)
+    app.config.setdefault("CSRF_ENABLED", True)
+    app.config.setdefault("LOGIN_RATE_LIMIT", "10/minute")
+    app.config.setdefault("SHARE_ACCESS_RATE_LIMIT", "20/minute")
+
+    limiter: Any | None = None
+    if Limiter is not None and get_remote_address is not None:
+        limiter = Limiter(
+            key_func=get_remote_address,
+            app=app,
+            default_limits=[],
+            storage_uri="memory://",
+        )
+
+    register_app_routes(app, limiter=limiter)
 
     return app
 

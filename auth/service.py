@@ -90,7 +90,12 @@ def verify_coach_credentials(
     coach_login_email: str,
     coach_login_password_hash: str,
 ) -> bool:
-    return hmac.compare_digest(email.strip().lower(), coach_login_email) and check_password_hash(
-        coach_login_password_hash,
-        password,
-    )
+    if not coach_login_password_hash:
+        return False
+    try:
+        return hmac.compare_digest(email.strip().lower(), coach_login_email) and check_password_hash(
+            coach_login_password_hash,
+            password,
+        )
+    except ValueError:
+        return False

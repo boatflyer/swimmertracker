@@ -1,29 +1,10 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>HY3 Sandbox</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-  </head>
-  <body>
-    <div class="app-shell">
-      {% if show_nav %}
-      <nav class="app-nav">
-        <a class="app-nav-link" href="{{ url_for('index') }}">Results App</a>
-        <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
-        <a class="app-nav-link active" href="{{ url_for('test_sandbox') }}">HY3 Sandbox</a>
-        {% if is_coach %}
-        <a class="app-nav-link" href="{{ url_for('test_upload') }}">Upload HY3</a>
-        <a class="app-nav-link" href="{{ url_for('share_links') }}">Parent Share Links</a>
-        {% endif %}
-        <a class="app-nav-link" href="{{ url_for('logout') }}">Log Out</a>
-      </nav>
-      {% endif %}
+{% extends "base.html" %}
+{% block title %}HY3 Sandbox{% endblock %}
+{% block nav_hy3 %}active{% endblock %}
 
+{% block content %}
       <header class="hero">
         <div>
-          <p class="eyebrow">HY3 Sandbox</p>
           <h1>Member-Centered HY3 Explorer</h1>
           <p class="lede">Inspect uploaded HY3 roster rows, grouped around a canonical USA Swimming ID when one is present, with a deterministic fallback member key when the source row does not include a valid 14-character ID.</p>
         </div>
@@ -128,7 +109,7 @@
               </div>
               <div class="summary-card">
                 <span>Last Import</span>
-                <strong>{{ selected_member.last_imported_at or "—" }}</strong>
+                <strong>{{ selected_member.last_imported_at_display }}</strong>
               </div>
             </div>
           </div>
@@ -178,7 +159,7 @@
                 <tbody>
                   {% for item in imports %}
                   <tr class="standard-none">
-                    <td>{{ item.imported_at }}</td>
+                    <td>{{ item.imported_at_display }}</td>
                     <td>{{ item.source_file }}</td>
                     <td>{{ item.row_count }}</td>
                   </tr>
@@ -191,12 +172,14 @@
           <div class="empty-state">
             <div>
               <h2>No HY3 Member Selected</h2>
+              {% if is_coach %}
               <p>Select a member from the left, or <a href="{{ url_for('test_upload') }}">upload a `.hy3` file</a> first.</p>
+              {% else %}
+              <p>Select a member from the left to view their records.</p>
+              {% endif %}
             </div>
           </div>
           {% endif %}
         </section>
       </main>
-    </div>
-  </body>
-</html>
+{% endblock %}

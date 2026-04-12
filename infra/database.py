@@ -4,6 +4,13 @@ import sqlite3
 from pathlib import Path
 from typing import Callable
 
+from .migrations import run_migrations
+
+
+_MIGRATIONS_ROOT = Path(__file__).resolve().parent.parent / "migrations"
+_RESULTS_MIGRATIONS_DIR = _MIGRATIONS_ROOT / "results"
+_HY3_MIGRATIONS_DIR = _MIGRATIONS_ROOT / "hy3"
+
 
 def _configure_sqlite_runtime(connection: sqlite3.Connection) -> None:
     # Tuned defaults reduce lock contention and enforce FK checks.
@@ -24,6 +31,7 @@ def connect_results_db(
     _configure_sqlite_runtime(connection)
     init_results_db_fn(connection)
     init_auth_db_fn(connection)
+    run_migrations(connection, _RESULTS_MIGRATIONS_DIR)
     return connection
 
 
@@ -37,6 +45,7 @@ def connect_hy3_db(
     connection.row_factory = sqlite3.Row
     _configure_sqlite_runtime(connection)
     init_hy3_db_fn(connection)
+    run_migrations(connection, _HY3_MIGRATIONS_DIR)
     return connection
 
 

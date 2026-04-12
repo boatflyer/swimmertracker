@@ -1,28 +1,11 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>FMC Swim Results</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-  </head>
-  <body>
-    <div class="app-shell">
-      {% if show_nav %}
-      <nav class="app-nav">
-        <a class="app-nav-link active" href="{{ url_for('index') }}">Results App</a>
-        <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
-        <a class="app-nav-link" href="{{ url_for('test_sandbox') }}">HY3 Sandbox</a>
-        {% if is_coach %}
-        <a class="app-nav-link" href="{{ url_for('share_links') }}">Parent Share Links</a>
-        {% endif %}
-        <a class="app-nav-link" href="{{ url_for('logout') }}">Log Out</a>
-      </nav>
-      {% endif %}
+{% extends "base.html" %}
+{% block title %}FMC Swim Results{% endblock %}
+{% block body_attrs %}class="results-page"{% endblock %}
+{% block nav_results %}active{% endblock %}
 
+{% block content %}
       <header class="hero">
         <div>
-          <p class="eyebrow">FMC Results Console</p>
           <h1>Swimmer Results</h1>
           <p class="lede">Browse ready swimmers only, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
         </div>
@@ -63,7 +46,7 @@
               <span>Age Group</span>
               <select id="age-group" name="age_group">
                 <option value="">All</option>
-                <option value="10 & under">10 & under</option>
+                <option value="10 &amp; under">10 &amp; under</option>
                 <option value="11-12">11-12</option>
                 <option value="13-14">13-14</option>
                 <option value="15-16">15-16</option>
@@ -76,6 +59,7 @@
         </aside>
 
         <section class="panel detail">
+          <button id="mobile-back" class="mobile-back">Back to roster</button>
           <div id="detail-empty" class="empty-state">
             <h2>Select a swimmer</h2>
             <p>Pick a swimmer from the roster to view ready results and national-standard coloring.</p>
@@ -149,8 +133,8 @@
           </div>
         </section>
       </main>
-    </div>
+{% endblock %}
 
+{% block scripts %}
     <script src="{{ url_for('static', filename='app.js') }}"></script>
-  </body>
-</html>
+{% endblock %}

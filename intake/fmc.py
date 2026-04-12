@@ -569,14 +569,6 @@ def init_db(connection: sqlite3.Connection) -> None:
         );
         """
     )
-    existing_columns = {row[1] for row in connection.execute("PRAGMA table_info(results)")}
-    if "swimmer_age" not in existing_columns:
-        connection.execute("ALTER TABLE results ADD COLUMN swimmer_age INTEGER")
-    if "event_age" not in existing_columns:
-        connection.execute("ALTER TABLE results ADD COLUMN event_age TEXT")
-    swimmer_columns = {row[1] for row in connection.execute("PRAGMA table_info(swimmers)")}
-    if "swimmer_age" not in swimmer_columns:
-        connection.execute("ALTER TABLE swimmers ADD COLUMN swimmer_age INTEGER")
     connection.commit()
 
 

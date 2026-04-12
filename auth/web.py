@@ -36,11 +36,48 @@ def register_auth_routes(
     create_share_link_fn: Callable[..., None],
     list_share_links_fn: Callable[[Any], list[dict[str, Any]]],
     revoke_share_link_fn: Callable[..., None],
+    limiter: Any | None = None,
+    login_rate_limit: str = "10/minute",
+    share_access_rate_limit: str = "20/minute",
+    csrf_enabled: bool = True,
 ) -> None:
     public_endpoints = {"login", "logout", "share_access", "static"}
     coach_only_endpoints = {"test_upload", "hy3_import", "share_links", "share_link_revoke"}
     parent_results_endpoints = {"index", "swimmers", "swimmer_detail", "national_standards"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards"}
+
+    def _limit(limit_value: str, *, methods: list[str] | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        if limiter is None:
+            return lambda func: func
+        return limiter.limit(limit_value, methods=methods)
+
+    def get_or_create_csrf_token() -> str:
+        token = session.get("csrf_token")
+        if isinstance(token, str) and token:
+            return token
+        token = secrets.token_urlsafe(32)
+        session["csrf_token"] = token
+        return token
+
+    def is_valid_csrf() -> bool:
+        if not csrf_enabled:
+            return True
+        expected = session.get("csrf_token")
+        provided = request.form.get("csrf_token", "")
+        if not isinstance(expected, str) or not expected:
+            return False
+        if not provided:
+            return False
+        return secrets.compare_digest(expected, provided)
+
+    def format_datetime_label(value: str | None) -> str:
+        if not value:
+            return "—"
+        try:
+            parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except ValueError:
+            return str(value)
+        return f"{parsed:%H:%M} {parsed:%b} {parsed.day}"
 
     def unauthorized_response() -> Response | tuple[Response, int]:
         if request.path.startswith("/api/"):
@@ -90,6 +127,7 @@ def register_auth_routes(
             "is_parent": role == "parent",
             "show_nav": role != "parent",
             "coach_email": session.get("coach_email", ""),
+            "csrf_token": get_or_create_csrf_token(),
         }
 
     @app.before_request
@@ -111,6 +149,7 @@ def register_auth_routes(
         return unauthorized_response()
 
     @app.route("/login", methods=["GET", "POST"])
+    @_limit(login_rate_limit, methods=["POST"])
     def login() -> str | Response:
         if is_coach_session():
             return redirect(url_for("index"))
@@ -118,6 +157,13 @@ def register_auth_routes(
         error = ""
         next_target = request.args.get("next", "")
         if request.method == "POST":
+            if not is_valid_csrf():
+                return render_template(
+                    "login.html",
+                    error="Invalid request token.",
+                    next_target=next_target,
+                    default_email=coach_login_email,
+                ), 400
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
             next_target = request.form.get("next", "")
@@ -139,6 +185,7 @@ def register_auth_routes(
         return redirect(url_for("login"))
 
     @app.get("/share/access/<token>")
+    @_limit(share_access_rate_limit, methods=["GET"])
     def share_access(token: str) -> str | Response:
         connection = connect_results_db_fn(Path(app.config["RESULTS_DB_PATH"]))
         try:
@@ -171,71 +218,82 @@ def register_auth_routes(
             season_rows = available_seasons_fn(connection)
             available_season_ids = {int(row["id"]) for row in season_rows}
             if request.method == "POST":
-                label = request.form.get("label", "").strip() or share_link_default_label
-                expires_hours_text = request.form.get("expires_hours", "").strip() or str(share_link_default_hours)
-                max_uses_text = request.form.get("max_uses", "").strip()
-                share_scope = normalize_parent_share_scope_fn(request.form.get("share_scope", ""))
-                allowed_season_text = request.form.get("allowed_season_id", "").strip()
-                allowed_gender = request.form.get("allowed_gender", "").strip()
-                allowed_age_group = request.form.get("allowed_age_group", "").strip()
-                try:
-                    expires_hours = int(expires_hours_text)
-                    if expires_hours <= 0:
-                        raise ValueError("hours")
-                except ValueError:
-                    error = "Expiration hours must be a positive integer."
-                    expires_hours = share_link_default_hours
-
-                max_uses: int | None = None
-                if not error and max_uses_text:
+                if not is_valid_csrf():
+                    error = "Invalid request token."
+                else:
+                    label = request.form.get("label", "").strip() or share_link_default_label
+                    expires_hours_text = request.form.get("expires_hours", "").strip() or str(share_link_default_hours)
+                    max_uses_text = request.form.get("max_uses", "").strip()
+                    share_scope = normalize_parent_share_scope_fn(request.form.get("share_scope", ""))
+                    allowed_season_text = request.form.get("allowed_season_id", "").strip()
+                    allowed_gender = request.form.get("allowed_gender", "").strip()
+                    allowed_age_group = request.form.get("allowed_age_group", "").strip()
                     try:
-                        parsed_max_uses = int(max_uses_text)
-                        if parsed_max_uses <= 0:
-                            raise ValueError("uses")
-                        max_uses = parsed_max_uses
+                        expires_hours = int(expires_hours_text)
+                        if expires_hours <= 0:
+                            raise ValueError("hours")
                     except ValueError:
-                        error = "Max uses must be a positive integer when provided."
+                        error = "Expiration hours must be a positive integer."
+                        expires_hours = share_link_default_hours
 
-                allowed_season_id: int | None = None
-                if not error and share_scope == parent_share_scope_spreadsheet_group:
-                    try:
-                        allowed_season_id = int(allowed_season_text)
-                    except ValueError:
-                        error = "Season is required for spreadsheet group sharing."
-                    if not error and allowed_season_id not in available_season_ids:
-                        error = "Selected season is not valid."
-                    if not error and allowed_gender not in {"M", "F"}:
-                        error = "Gender is required for spreadsheet group sharing."
-                    if not error and allowed_age_group not in age_groups:
-                        error = "Age group is required for spreadsheet group sharing."
+                    max_uses: int | None = None
+                    if not error and max_uses_text:
+                        try:
+                            parsed_max_uses = int(max_uses_text)
+                            if parsed_max_uses <= 0:
+                                raise ValueError("uses")
+                            max_uses = parsed_max_uses
+                        except ValueError:
+                            error = "Max uses must be a positive integer when provided."
 
-                if share_scope != parent_share_scope_spreadsheet_group:
-                    allowed_season_id = None
-                    allowed_gender = ""
-                    allowed_age_group = ""
+                    allowed_season_id: int | None = None
+                    if not error and share_scope == parent_share_scope_spreadsheet_group:
+                        try:
+                            allowed_season_id = int(allowed_season_text)
+                        except ValueError:
+                            error = "Season is required for spreadsheet group sharing."
+                        if not error and allowed_season_id not in available_season_ids:
+                            error = "Selected season is not valid."
+                        if not error and allowed_gender not in {"M", "F"}:
+                            error = "Gender is required for spreadsheet group sharing."
+                        if not error and allowed_age_group not in age_groups:
+                            error = "Age group is required for spreadsheet group sharing."
 
-                if not error:
-                    token = secrets.token_urlsafe(32)
-                    now = datetime.now(UTC)
-                    create_share_link_fn(
-                        connection,
-                        token_hash=hash_share_token_fn(token),
-                        label=label,
-                        created_by=session.get("coach_email", coach_login_email),
-                        created_at=now.isoformat(),
-                        expires_at=(now + timedelta(hours=expires_hours)).isoformat(),
-                        max_uses=max_uses,
-                        share_scope=share_scope,
-                        allowed_season_id=allowed_season_id,
-                        allowed_gender=allowed_gender,
-                        allowed_age_group=allowed_age_group,
-                    )
-                    created_link_url = url_for("share_access", token=token, _external=True)
+                    if share_scope != parent_share_scope_spreadsheet_group:
+                        allowed_season_id = None
+                        allowed_gender = ""
+                        allowed_age_group = ""
+
+                    if not error:
+                        token = secrets.token_urlsafe(32)
+                        now = datetime.now(UTC)
+                        create_share_link_fn(
+                            connection,
+                            token_hash=hash_share_token_fn(token),
+                            label=label,
+                            created_by=session.get("coach_email", coach_login_email),
+                            created_at=now.isoformat(),
+                            expires_at=(now + timedelta(hours=expires_hours)).isoformat(),
+                            max_uses=max_uses,
+                            share_scope=share_scope,
+                            allowed_season_id=allowed_season_id,
+                            allowed_gender=allowed_gender,
+                            allowed_age_group=allowed_age_group,
+                        )
+                        created_link_url = url_for("share_access", token=token, _external=True)
 
             rows = list_share_links_fn(connection)
             for row in rows:
                 row["is_active"] = bool(not row["revoked_at"] and not is_expired_fn(row["expires_at"]))
                 row["scope_label"] = parent_share_scope_label_fn(row.get("share_scope"))
+                row["created_at_display"] = format_datetime_label(row.get("created_at"))
+                row["expires_at_display"] = format_datetime_label(row.get("expires_at"))
+                sid = row.get("allowed_season_id")
+                if sid is not None:
+                    start_year = 1996 + int(sid)
+                    row["season_label"] = f"{str(start_year)[-2:]}-{str(start_year + 1)[-2:]}"
+                else:
+                    row["season_label"] = None
             return render_template(
                 "share_links.html",
                 links=rows,
@@ -251,6 +309,8 @@ def register_auth_routes(
     def share_link_revoke(share_link_id: int) -> Response:
         if not is_coach_session():
             return forbidden_response()
+        if not is_valid_csrf():
+            return Response("Invalid request token.", status=400)
         connection = connect_results_db_fn(Path(app.config["RESULTS_DB_PATH"]))
         try:
             revoke_share_link_fn(connection, share_link_id, revoked_at=datetime.now(UTC).isoformat())

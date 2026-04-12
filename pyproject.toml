@@ -11,8 +11,17 @@ requires-python = ">=3.12"
 dependencies = [
     "beautifulsoup4>=4.13.5",
     "flask>=3.1.2",
+    "flask-limiter>=4.1.1",
     "playwright>=1.53.0",
     "pypdf>=6.1.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-cov",
+    "flask-wtf",
+    "flask-limiter",
 ]
 
 [project.scripts]
@@ -30,3 +39,4 @@ py-modules = ["webapp"]
 
 [tool.setuptools.packages.find]
 include = ["intake*", "shared*", "infra*", "auth*", "swimmers*", "standards*", "spreadsheet*", "hy3*", "app*"]
+

@@ -162,6 +162,51 @@ Extract logic from `webapp.py` into modules with no behavior change. Every exist
 
 ---
 
+### Completed Implementation Notes (Changelog)
+
+- 2026-04-11: Shared constants moved to `shared/constants.py` for one source of truth.
+- 2026-04-11: Shared time helpers moved to `shared/time_utils.py`.
+- 2026-04-11: Shared meet filters moved to `shared/meet_filters.py`.
+- 2026-04-11: Infrastructure DB helpers moved to `infra/database.py`.
+- 2026-04-11: SQLite runtime tuning added (WAL, busy timeout, foreign keys) in shared connectors.
+- 2026-04-11: Runtime bootstrap logic moved to `infra/bootstrap.py`.
+- 2026-04-11: Auth repository persistence logic moved to `auth/repository.py`.
+- 2026-04-11: Auth service business logic moved to `auth/service.py`.
+- 2026-04-11: Auth routes/middleware/context moved to `auth/web.py` registrar.
+- 2026-04-11: Auth TypedDict models added in `auth/models.py`.
+- 2026-04-11: Swimmer repository SQL moved to `swimmers/repository.py`.
+- 2026-04-11: Swimmer orchestration logic moved to `swimmers/service.py`.
+- 2026-04-11: Swimmer index/API routes moved to `swimmers/web.py` registrar.
+- 2026-04-11: Swimmer TypedDict response models added in `swimmers/models.py`.
+- 2026-04-11: Standards loader/bootstrap logic moved to `standards/loader.py`.
+- 2026-04-11: Standards classification/service helpers moved to `standards/service.py`.
+- 2026-04-11: National standards endpoint moved to `standards/web.py` registrar.
+- 2026-04-11: Standards TypedDict models added in `standards/models.py`.
+- 2026-04-11: Spreadsheet row builder logic moved to `spreadsheet/builder.py`.
+- 2026-04-11: Spreadsheet orchestration moved to `spreadsheet/service.py`.
+- 2026-04-11: Spreadsheet routes moved to `spreadsheet/web.py` registrar.
+- 2026-04-11: Spreadsheet TypedDict models added in `spreadsheet/models.py`.
+- 2026-04-11: HY3 service/upload helper logic moved to `hy3/service.py`.
+- 2026-04-11: HY3 routes moved to `hy3/web.py` registrar.
+- 2026-04-11: Route wiring consolidated in `webapp.py` via `register_app_routes`.
+- 2026-04-11: Coach credentials switched to environment-variable configuration.
+- 2026-04-11: Password hash CLI helper added via `python -m app.config --generate-hash`.
+- 2026-04-11: Auth write transaction hardening added with explicit `BEGIN IMMEDIATE` and rollback/commit.
+- 2026-04-11: Packaging discovery updated to include `app*`.
+- 2026-04-11: Infra DB pragma verification tests added in `tests/test_infra_database.py`.
+- 2026-04-11: Additional module-level auth/swimmers/standards/spreadsheet tests added and validated.
+- 2026-04-11: API response contract tests added in `tests/test_api_contracts.py`.
+- 2026-04-11: Endpoint x role auth matrix test added in `tests/test_routes_auth_matrix.py`.
+- 2026-04-11: CI workflow added in `.github/workflows/ci.yml` with test and coverage gates.
+- 2026-04-11: Dev optional dependency group added in `pyproject.toml` for pytest/cov and security middleware libs.
+- 2026-04-12: Added `infra/migrations.py` with version tracking and transactional SQL migration execution.
+- 2026-04-12: Added results/HY3 migration SQL files and removed runtime `ALTER TABLE` patching from init functions.
+- 2026-04-12: Added CSRF token validation for `/login`, `/share-links`, `/share-links/<id>/revoke`, and `/test/upload/`.
+- 2026-04-12: Added rate limits on login POST and share-link activation GET via `flask-limiter`.
+- 2026-04-12: Added migration and security behavior coverage in `tests/test_infra_database.py` and updated integration tests for CSRF-protected forms.
+
+---
+
 ### 1.1 Extract shared utilities → `shared/`
 
 - [x] **Create `shared/constants.py`**
@@ -704,7 +749,7 @@ def sample_swimmers(results_db):
 - [ ] `webapp.py` is < 50 lines (thin re-export wrapper)
 - [x] No route handler contains raw SQL
 - [ ] No route handler contains business logic beyond request parsing + response formatting
-- [ ] `python -m pytest tests/` runs clean
+- [x] `python -m pytest tests/` runs clean
 
 ---
 
@@ -712,7 +757,7 @@ def sample_swimmers(results_db):
 
 ### 2.1 Migration system
 
-- [ ] **Create `infra/migrations.py`**
+- [x] **Create `infra/migrations.py`**
 
 ```python
 def get_schema_version(connection: sqlite3.Connection) -> int
@@ -723,24 +768,20 @@ def run_migrations(connection: sqlite3.Connection, migrations_dir: Path) -> int
     # Returns number of migrations applied
 ```
 
-- [ ] **Create `migrations/001_baseline.sql`**
+- [x] **Create migration SQL files for legacy column backfills**
 
-Snapshot of current schema (CREATE TABLE IF NOT EXISTS). Sets version to 1.
+Created:
+- `migrations/results/001_add_results_age_columns.sql`
+- `migrations/results/002_add_share_links_scope_columns.sql`
+- `migrations/hy3/001_add_hy3_fmc_columns.sql`
 
-- [ ] **Create `migrations/002_add_schema_version.sql`**
+`schema_version` is managed by `infra/migrations.py` (`get_schema_version` / `set_schema_version`).
 
-```sql
-CREATE TABLE IF NOT EXISTS schema_version (
-    version INTEGER NOT NULL,
-    applied_at TEXT NOT NULL
-);
-```
-
-- [ ] **Remove runtime schema patching from `init_auth_db`, `init_db`, `init_hy3_db`**
+- [x] **Remove runtime schema patching from `init_auth_db`, `init_db`, `init_hy3_db`**
 
 Replace `ALTER TABLE ... ADD COLUMN` blocks with migration files. Keep `CREATE TABLE IF NOT EXISTS` for bootstrapping but freeze column lists.
 
-- [ ] **Create `tests/test_migrations.py`**
+- [x] **Add migration tests coverage** (implemented in `tests/test_infra_database.py`)
 
 ```python
 # - Fresh DB -> all migrations apply cleanly
@@ -772,8 +813,8 @@ Wrap multi-step writes in `connection.execute("BEGIN IMMEDIATE")` / `connection.
 
 `app/config.py` reads from env:
 ```
-SWIMRESULTS_COACH_EMAIL=...
-SWIMRESULTS_COACH_PASSWORD_HASH=...  # Werkzeug generate_password_hash output
+COACH_LOGIN_EMAIL=...
+COACH_LOGIN_PASSWORD_HASH=...  # Werkzeug generate_password_hash output
 ```
 
 - [x] **Remove hardcoded credentials from `webapp.py`** (lines 116–118)
@@ -788,7 +829,7 @@ python -m app.config --generate-hash
 
 ### 2.4 CSRF protection
 
-- [ ] **Add Flask-WTF or manual CSRF tokens to state-changing forms**
+- [x] **Add Flask-WTF or manual CSRF tokens to state-changing forms**
 
 Target forms:
 - `/login` POST
@@ -800,7 +841,7 @@ Target forms:
 
 ### 2.5 Rate limiting
 
-- [ ] **Add `flask-limiter` to login and share-link access routes**
+- [x] **Add `flask-limiter` to login and share-link access routes**
 
 ```python
 limiter = Limiter(key_func=get_remote_address)
@@ -818,11 +859,11 @@ def share_access(token): ...
 
 ### Phase 2 Exit Criteria
 
-- [ ] Migration from fresh DB succeeds
+- [x] Migration from fresh DB succeeds
 - [ ] Migration from existing production DB succeeds (test with copy)
-- [ ] CSRF tokens present on all POST forms
-- [ ] Login rate limit fires after 10 rapid attempts
-- [ ] No credentials in source code
+- [x] CSRF tokens present on all POST forms
+- [x] Login rate limit fires after 10 rapid attempts
+- [x] No credentials in source code
 - [x] WAL mode confirmed via `PRAGMA journal_mode` check in test
 
 ---
@@ -834,7 +875,7 @@ def share_access(token): ...
 - [x] **Create `swimmers/models.py` response TypedDicts** (done in Phase 1)
 - [x] **Create `spreadsheet/models.py` response TypedDicts** (done in Phase 1)
 
-- [ ] **Create `tests/test_api_contracts.py`**
+- [x] **Create `tests/test_api_contracts.py`**
 
 ```python
 # For each API endpoint, verify:
@@ -854,7 +895,7 @@ def share_access(token): ...
 
 ### 3.2 Auth matrix tests
 
-- [ ] **Create `tests/test_routes_auth_matrix.py`**
+- [x] **Create `tests/test_routes_auth_matrix.py`**
 
 ```
 For each endpoint x role combination, verify expected status code:
@@ -884,7 +925,7 @@ Matrix:
 
 ### 3.3 CI pipeline
 
-- [ ] **Create `.github/workflows/ci.yml`**
+- [x] **Create `.github/workflows/ci.yml`**
 
 ```yaml
 name: CI
@@ -902,7 +943,7 @@ jobs:
       - run: python -m pytest tests/ --cov=. --cov-report=term-missing --cov-fail-under=70
 ```
 
-- [ ] **Add `[project.optional-dependencies]` dev group to `pyproject.toml`**
+- [x] **Add `[project.optional-dependencies]` dev group to `pyproject.toml`**
 
 ```toml
 [project.optional-dependencies]
@@ -913,10 +954,10 @@ dev = ["pytest", "pytest-cov", "flask-wtf", "flask-limiter"]
 
 ### Phase 3 Exit Criteria
 
-- [ ] All contract tests pass
-- [ ] Auth matrix test covers all endpoint x role combinations
-- [ ] CI pipeline runs on push and PR
-- [ ] Coverage >= 70%
+- [x] All contract tests pass
+- [x] Auth matrix test covers all endpoint x role combinations
+- [x] CI pipeline runs on push and PR
+- [x] Coverage >= 70%
 
 ---
 

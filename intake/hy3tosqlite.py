@@ -258,15 +258,6 @@ def init_db(connection: sqlite3.Connection) -> None:
         ON hy3_swimmer_records (last_name, first_name);
         """
     )
-    member_columns = {row[1] for row in connection.execute("PRAGMA table_info(hy3_members)")}
-    if "fmc_swimmer_id" not in member_columns:
-        connection.execute("ALTER TABLE hy3_members ADD COLUMN fmc_swimmer_id INTEGER")
-    if "fmc_name" not in member_columns:
-        connection.execute("ALTER TABLE hy3_members ADD COLUMN fmc_name TEXT")
-
-    record_columns = {row[1] for row in connection.execute("PRAGMA table_info(hy3_swimmer_records)")}
-    if "fmc_swimmer_id" not in record_columns:
-        connection.execute("ALTER TABLE hy3_swimmer_records ADD COLUMN fmc_swimmer_id INTEGER")
     connection.commit()
 
 

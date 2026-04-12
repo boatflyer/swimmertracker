@@ -6,6 +6,7 @@ const state = {
 };
 
 const elements = {
+  layout: document.querySelector(".layout"),
   swimmerCount: document.getElementById("swimmer-count"),
   swimmerList: document.getElementById("swimmer-list"),
   detailEmpty: document.getElementById("detail-empty"),
@@ -25,7 +26,30 @@ const elements = {
   courseFilter: document.getElementById("course-filter"),
   seasonFilter: document.getElementById("season-filter"),
   pbOnly: document.getElementById("pb-only"),
+  mobileBack: document.getElementById("mobile-back"),
 };
+
+function isMobile() {
+  return window.innerWidth <= 768;
+}
+
+function showMobileDetail() {
+  if (elements.layout) {
+    elements.layout.classList.add("detail-active");
+  }
+}
+
+function hideMobileDetail() {
+  if (elements.layout) {
+    elements.layout.classList.remove("detail-active");
+  }
+}
+
+function renderSkeletonCards(count = 5) {
+  return Array.from({ length: count },
+    () => `<div class="skeleton-card"><div class="skeleton-line"></div><div class="skeleton-line"></div><div class="skeleton-line"></div></div>`
+  ).join("");
+}
 
 function resetRosterFilters() {
   elements.search.value = "";
@@ -186,6 +210,34 @@ function formatTimeValue(result) {
   return raw;
 }
 
+function formatDateTimeLabel(value) {
+  if (!value) {
+    return "—";
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return String(value);
+  }
+  const hhmm = parsed.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+  const month = parsed.toLocaleString("en-US", { month: "short" });
+  return `${hhmm} ${month} ${parsed.getDate()}`;
+}
+
+function formatMeetResultDate(value) {
+  if (!value) {
+    return "—";
+  }
+  const match = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    return `${match[2]}/${match[3]}/${match[1].slice(-2)}`;
+  }
+  return String(value);
+}
+
 function seasonLabel(seasonId) {
   const numericSeasonId = Number(seasonId);
   if (Number.isNaN(numericSeasonId) || numericSeasonId < 1) {
@@ -238,10 +290,11 @@ function renderSwimmerList() {
   }
 
   elements.swimmerList.innerHTML = state.swimmers
-    .map((swimmer) => {
+    .map((swimmer, index) => {
       const activeClass = swimmer.swimmer_id === state.selectedSwimmerId ? "active" : "";
+      const delay = Math.min(index * 30, 300);
       return `
-        <article class="swimmer-card ${activeClass}" data-swimmer-id="${swimmer.swimmer_id}">
+        <article class="swimmer-card ${activeClass}" data-swimmer-id="${swimmer.swimmer_id}" style="animation-delay: ${delay}ms">
           <div class="swimmer-meta">
             <span>${escapeHtml(swimmer.gender || "—")}</span>
             <span>${escapeHtml(swimmer.age_group || "Unknown age group")}</span>
@@ -261,6 +314,9 @@ function renderSwimmerList() {
     node.addEventListener("click", () => {
       state.selectedSwimmerId = Number(node.dataset.swimmerId);
       renderSwimmerList();
+      if (isMobile()) {
+        showMobileDetail();
+      }
       void loadSwimmerDetail();
     });
   });
@@ -278,9 +334,10 @@ function renderDetail() {
   elements.detailView.classList.remove("hidden");
   elements.detailStatusLine.textContent = "Ready results only";
   elements.detailName.textContent = swimmer.name;
-  elements.detailMeta.textContent = [swimmer.gender, swimmer.last_synced_at].filter(Boolean).join(" • ");
+  const formattedSyncTime = formatDateTimeLabel(swimmer.last_synced_at);
+  elements.detailMeta.textContent = [swimmer.gender, formattedSyncTime].filter(Boolean).join(" • ");
   if (swimmer.age_group) {
-    elements.detailMeta.textContent = [swimmer.gender, swimmer.age_group, swimmer.last_synced_at].filter(Boolean).join(" • ");
+    elements.detailMeta.textContent = [swimmer.gender, swimmer.age_group, formattedSyncTime].filter(Boolean).join(" • ");
   }
   elements.summaryResults.textContent = swimmer.result_count;
   elements.summaryEvents.textContent = swimmer.event_count;
@@ -328,7 +385,7 @@ function renderDetail() {
       return `
         <tr class="${courseClass}">
           <td>${meetName}</td>
-          <td>${escapeHtml(result.meet_date || "—")}</td>
+          <td>${escapeHtml(formatMeetResultDate(result.meet_date))}</td>
           <td><span class="course-pill">${escapeHtml(result.event_course || "—")}</span> ${escapeHtml(result.event_name || "—")}</td>
           <td>${escapeHtml(formatTimeValue(result))}</td>
           <td><div class="standard-badge-stack">${renderStandardBadges(result, swimmer)}</div></td>
@@ -342,13 +399,12 @@ function renderDetail() {
 }
 
 async function loadSwimmers() {
+  elements.swimmerList.innerHTML = renderSkeletonCards(5);
   try {
     const data = await fetchJson(swimmerQuery());
     state.swimmers = data.swimmers;
-    if (!state.selectedSwimmerId && state.swimmers.length) {
-      state.selectedSwimmerId = state.swimmers[0].swimmer_id;
-    } else if (state.selectedSwimmerId && !state.swimmers.some((item) => item.swimmer_id === state.selectedSwimmerId)) {
-      state.selectedSwimmerId = state.swimmers[0]?.swimmer_id ?? null;
+    if (state.selectedSwimmerId && !state.swimmers.some((item) => item.swimmer_id === state.selectedSwimmerId)) {
+      state.selectedSwimmerId = null;
     }
     renderSwimmerList();
     if (state.selectedSwimmerId) {
@@ -379,8 +435,14 @@ async function loadSwimmerDetail() {
     renderDetail();
     return;
   }
-  state.detail = await fetchJson(detailQuery(state.selectedSwimmerId));
-  renderDetail();
+  try {
+    state.detail = await fetchJson(detailQuery(state.selectedSwimmerId));
+    renderDetail();
+  } catch (error) {
+    elements.detailError.textContent = `Failed to load swimmer detail: ${error.message}`;
+    elements.detailError.classList.remove("hidden");
+    console.error(error);
+  }
 }
 
 const debouncedLoadSwimmers = debounce(() => {
@@ -398,6 +460,12 @@ elements.eventSearch.addEventListener("input", debouncedLoadDetail);
 elements.courseFilter.addEventListener("change", () => void loadSwimmerDetail());
 elements.seasonFilter.addEventListener("change", () => void loadSwimmerDetail());
 elements.pbOnly.addEventListener("change", () => void loadSwimmerDetail());
+
+if (elements.mobileBack) {
+  elements.mobileBack.addEventListener("click", () => {
+    hideMobileDetail();
+  });
+}
 
 resetRosterFilters();
 void (async () => {

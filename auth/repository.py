@@ -28,15 +28,6 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
         ON share_links (expires_at);
         """
     )
-    columns = {row[1] for row in connection.execute("PRAGMA table_info(share_links)")}
-    if "share_scope" not in columns:
-        connection.execute("ALTER TABLE share_links ADD COLUMN share_scope TEXT NOT NULL DEFAULT 'results_page'")
-    if "allowed_season_id" not in columns:
-        connection.execute("ALTER TABLE share_links ADD COLUMN allowed_season_id INTEGER")
-    if "allowed_gender" not in columns:
-        connection.execute("ALTER TABLE share_links ADD COLUMN allowed_gender TEXT")
-    if "allowed_age_group" not in columns:
-        connection.execute("ALTER TABLE share_links ADD COLUMN allowed_age_group TEXT")
     connection.commit()
 
 

@@ -1,26 +1,10 @@
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Parent Share Links</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-  </head>
-  <body>
-    <div class="app-shell">
-      {% if show_nav %}
-      <nav class="app-nav">
-        <a class="app-nav-link" href="{{ url_for('index') }}">Results App</a>
-        <a class="app-nav-link" href="{{ url_for('spreadsheet') }}">Spreadsheet App</a>
-        <a class="app-nav-link" href="{{ url_for('test_sandbox') }}">HY3 Sandbox</a>
-        <a class="app-nav-link active" href="{{ url_for('share_links') }}">Parent Share Links</a>
-        <a class="app-nav-link" href="{{ url_for('logout') }}">Log Out</a>
-      </nav>
-      {% endif %}
+{% extends "base.html" %}
+{% block title %}Parent Share Links{% endblock %}
+{% block nav_share %}active{% endblock %}
 
+{% block content %}
       <header class="hero">
         <div>
-          <p class="eyebrow">Parent Access</p>
           <h1>Share Links</h1>
           <p class="lede">Create expiring read-only links for parents to view full FMC data.</p>
         </div>
@@ -38,6 +22,7 @@
 
       <section class="panel detail">
         <form method="post" action="{{ url_for('share_links') }}" class="filters">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>
             <span>Label</span>
             <input type="text" name="label" placeholder="Parent Full Access">
@@ -58,32 +43,36 @@
             <span>Max Uses (Optional)</span>
             <input type="number" min="1" name="max_uses" placeholder="Unlimited when empty">
           </label>
-          <label>
-            <span>Group Season</span>
-            <select name="allowed_season_id" id="share-season">
-              <option value="">Select season</option>
-              {% for season in seasons %}
-              <option value="{{ season.id }}">{{ season.label }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>
-            <span>Group Gender</span>
-            <select name="allowed_gender" id="share-gender">
-              <option value="">Select gender</option>
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-            </select>
-          </label>
-          <label>
-            <span>Group Age Group</span>
-            <select name="allowed_age_group" id="share-age-group">
-              <option value="">Select age group</option>
-              {% for item in age_groups %}
-              <option value="{{ item }}">{{ item }}</option>
-              {% endfor %}
-            </select>
-          </label>
+          <div id="group-fields" style="display: none; grid-column: 1 / -1;">
+            <div class="filters" style="margin-bottom: 0;">
+              <label>
+                <span>Group Season</span>
+                <select name="allowed_season_id" id="share-season">
+                  <option value="">Select season</option>
+                  {% for season in seasons %}
+                  <option value="{{ season.id }}">{{ season.label }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+              <label>
+                <span>Group Gender</span>
+                <select name="allowed_gender" id="share-gender">
+                  <option value="">Select gender</option>
+                  <option value="M">Male</option>
+                  <option value="F">Female</option>
+                </select>
+              </label>
+              <label>
+                <span>Group Age Group</span>
+                <select name="allowed_age_group" id="share-age-group">
+                  <option value="">Select age group</option>
+                  {% for item in age_groups %}
+                  <option value="{{ item }}">{{ item }}</option>
+                  {% endfor %}
+                </select>
+              </label>
+            </div>
+          </div>
           <div class="test-actions">
             <button type="submit" class="button-primary">Create Link</button>
           </div>
@@ -110,12 +99,12 @@
                   {{ link.scope_label }}
                   {% if link.share_scope == "spreadsheet_group" %}
                   <br>
-                  {{ link.allowed_season_id }} / {{ link.allowed_gender }} / {{ link.allowed_age_group }}
+                  {{ link.season_label or link.allowed_season_id }} / {{ link.allowed_gender }} / {{ link.allowed_age_group }}
                   {% endif %}
                 </td>
                 <td>{{ "Active" if link.is_active else "Inactive" }}</td>
-                <td>{{ link.created_at }}</td>
-                <td>{{ link.expires_at }}</td>
+                <td>{{ link.created_at_display }}</td>
+                <td>{{ link.expires_at_display }}</td>
                 <td>
                   {{ link.use_count }}
                   {% if link.max_uses %}/ {{ link.max_uses }}{% endif %}
@@ -123,7 +112,8 @@
                 <td>
                   {% if link.is_active %}
                   <form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}">
-                    <button class="button-secondary" type="submit">Revoke</button>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                    <button class="button-secondary" type="submit" onclick="return confirm('Revoke this share link? This cannot be undone.')">Revoke</button>
                   </form>
                   {% else %}
                   —
@@ -135,13 +125,19 @@
           </table>
         </div>
       </section>
-    </div>
+{% endblock %}
+
+{% block scripts %}
     <script>
       const scopeSelect = document.getElementById("share-scope");
+      const groupFields = document.getElementById("group-fields");
       const groupFieldIds = ["share-season", "share-gender", "share-age-group"];
 
       function updateGroupFields() {
         const groupRequired = scopeSelect && scopeSelect.value === "spreadsheet_group";
+        if (groupFields) {
+          groupFields.style.display = groupRequired ? "" : "none";
+        }
         for (const fieldId of groupFieldIds) {
           const field = document.getElementById(fieldId);
           if (field) {
@@ -155,5 +151,4 @@
         updateGroupFields();
       }
     </script>
-  </body>
-</html>
+{% endblock %}

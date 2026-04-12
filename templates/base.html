@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en" {% block html_attrs %}{% endblock %}>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}FMC Swim Results{% endblock %}</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏊</text></svg>">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+    {% block extra_head %}{% endblock %}
+  </head>
+  <body {% block body_attrs %}{% endblock %}>
+    <div class="app-shell {% block shell_class %}{% endblock %}{% if show_nav %} with-nav{% endif %}">
+      {% if show_nav %}
+      <header class="app-header">
+        <button id="nav-toggle" class="nav-toggle" aria-label="Open navigation">
+          <span class="nav-toggle-bar"></span>
+          <span class="nav-toggle-bar"></span>
+          <span class="nav-toggle-bar"></span>
+        </button>
+        <span class="app-header-title">FMC Swim</span>
+      </header>
+      <div id="nav-backdrop" class="nav-backdrop"></div>
+      <nav id="app-nav" class="app-nav">
+        <div class="nav-header">
+          <span class="nav-header-title">FMC Swim</span>
+          <button id="nav-collapse-toggle" class="nav-collapse-toggle" aria-label="Collapse sidebar" aria-pressed="false">&lsaquo;</button>
+          <button id="nav-close" class="nav-close" aria-label="Close navigation">&times;</button>
+        </div>
+        <a class="app-nav-link {% block nav_results %}{% endblock %}" href="{{ url_for('index') }}">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 11H9v-2h2v2zm0-4H9V5h2v4z"/></svg>
+          <span class="nav-link-label">Results</span>
+        </a>
+        <a class="app-nav-link {% block nav_spreadsheet %}{% endblock %}" href="{{ url_for('spreadsheet') }}">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 3h14a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V4a1 1 0 011-1zm1 4v3h5V7H4zm0 5v3h5v-3H4zm7-5v3h5V7h-5zm0 5v3h5v-3h-5z"/></svg>
+          <span class="nav-link-label">Spreadsheet</span>
+        </a>
+        <a class="app-nav-link {% block nav_hy3 %}{% endblock %}" href="{{ url_for('test_sandbox') }}">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 0v12h8V4H6z"/></svg>
+          <span class="nav-link-label">HY3 Sandbox</span>
+        </a>
+        {% if is_coach %}
+        <a class="app-nav-link {% block nav_upload %}{% endblock %}" href="{{ url_for('test_upload') }}">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm7-15a1 1 0 011 1v7.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 10.586V3a1 1 0 011-1z"/></svg>
+          <span class="nav-link-label">Upload HY3</span>
+        </a>
+        <a class="app-nav-link {% block nav_share %}{% endblock %}" href="{{ url_for('share_links') }}">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
+          <span class="nav-link-label">Share Links</span>
+        </a>
+        {% endif %}
+        <div class="nav-spacer"></div>
+        <a class="app-nav-link nav-link-logout" href="{{ url_for('logout') }}">
+          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 3a1 1 0 011-1h6a1 1 0 110 2H5v10h5a1 1 0 110 2H4a1 1 0 01-1-1V3zm11.293 3.293a1 1 0 011.414 0l3 3a1 1 0 010 1.414l-3 3a1 1 0 01-1.414-1.414L15.586 11H8a1 1 0 110-2h7.586l-1.293-1.293a1 1 0 010-1.414z"/></svg>
+          <span class="nav-link-label">Log Out</span>
+        </a>
+      </nav>
+      {% elif is_parent %}
+      <div class="parent-bar">
+        <span><span class="parent-bar-label">FMC Swim Results</span> · Shared View</span>
+        <a href="{{ url_for('logout') }}">End Session</a>
+      </div>
+      {% endif %}
+
+      <div class="app-main">
+      {% block content %}{% endblock %}
+      </div>
+    </div>
+
+    {% block scripts %}{% endblock %}
+    {% if show_nav %}
+    <script>
+      (function() {
+        const toggle = document.getElementById("nav-toggle");
+        const close = document.getElementById("nav-close");
+        const collapseToggle = document.getElementById("nav-collapse-toggle");
+        const backdrop = document.getElementById("nav-backdrop");
+        const nav = document.getElementById("app-nav");
+        const shell = document.querySelector(".app-shell.with-nav");
+        const storageKey = "swimresults.navCollapsed";
+        const isMobile = () => window.matchMedia("(max-width: 768px)").matches;
+
+        if (!nav) {
+          return;
+        }
+
+        function open() {
+          if (!isMobile()) {
+            return;
+          }
+          nav.classList.add("nav-open");
+          backdrop.classList.add("nav-backdrop-visible");
+          document.body.style.overflow = "hidden";
+        }
+        function shut() {
+          nav.classList.remove("nav-open");
+          backdrop.classList.remove("nav-backdrop-visible");
+          document.body.style.overflow = "";
+        }
+
+        function setCollapsed(collapsed) {
+          if (!shell) {
+            return;
+          }
+          shell.classList.toggle("nav-collapsed", collapsed);
+          if (collapseToggle) {
+            collapseToggle.setAttribute("aria-pressed", collapsed ? "true" : "false");
+            collapseToggle.setAttribute("aria-label", collapsed ? "Expand sidebar" : "Collapse sidebar");
+          }
+        }
+
+        function restoreCollapsedState() {
+          if (isMobile()) {
+            return;
+          }
+          try {
+            setCollapsed(window.localStorage.getItem(storageKey) === "1");
+          } catch (error) {
+            setCollapsed(false);
+          }
+        }
+
+        function persistCollapsedState(collapsed) {
+          try {
+            window.localStorage.setItem(storageKey, collapsed ? "1" : "0");
+          } catch (error) {
+            /* Ignore localStorage access issues. */
+          }
+        }
+
+        if (toggle) toggle.addEventListener("click", open);
+        if (close) close.addEventListener("click", shut);
+        if (collapseToggle) {
+          collapseToggle.addEventListener("click", function() {
+            if (isMobile() || !shell) {
+              return;
+            }
+            const collapsed = !shell.classList.contains("nav-collapsed");
+            setCollapsed(collapsed);
+            persistCollapsedState(collapsed);
+          });
+        }
+        if (backdrop) backdrop.addEventListener("click", shut);
+        window.addEventListener("resize", function() {
+          if (!isMobile()) {
+            shut();
+            restoreCollapsedState();
+          }
+        });
+        nav.querySelectorAll(".app-nav-link").forEach(function(link) {
+          link.addEventListener("click", shut);
+        });
+        restoreCollapsedState();
+      })();
+    </script>
+    {% endif %}
+  </body>
+</html>
