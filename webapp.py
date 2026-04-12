@@ -3,11 +3,10 @@ from __future__ import annotations
 import argparse
 import os
 import sqlite3
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, g, jsonify, redirect, render_template, request, url_for
+from flask import Flask
 
 from auth.repository import (
     create_share_link as auth_create_share_link,
@@ -34,6 +33,7 @@ from auth.web import register_auth_routes
 from intake.fmc import init_db as init_results_db
 from intake.hy3tosqlite import export_csv as export_hy3_csv
 from intake.hy3tosqlite import fetch_import_rows, fetch_member_records, fetch_member_summaries, import_hy3_paths, init_db as init_hy3_db
+from infra.bootstrap import configure_runtime_app
 from infra.database import (
     connect_hy3_db as infra_connect_hy3_db,
     connect_results_db as infra_connect_results_db,
@@ -86,17 +86,21 @@ from standards.service import (
     spreadsheet_cut_rows as standards_spreadsheet_cut_rows,
     spreadsheet_standard_rows as standards_spreadsheet_standard_rows,
 )
+from standards.web import register_standards_routes
 from hy3.service import (
     hy3_display_name as hy3_service_display_name,
     hy3_summary_counts as hy3_service_summary_counts,
     save_uploaded_hy3_files as hy3_service_save_uploaded_hy3_files,
 )
+from hy3.web import register_hy3_routes
 from spreadsheet.service import build_spreadsheet_payload as spreadsheet_build_spreadsheet_payload
+from spreadsheet.web import register_spreadsheet_routes
 from swimmers.service import (
     available_seasons as swimmers_available_seasons,
     fetch_swimmer_detail as swimmers_fetch_swimmer_detail,
     fetch_swimmer_summaries as swimmers_fetch_swimmer_summaries,
 )
+from swimmers.web import register_swimmer_routes
 
 
 DEFAULT_DB_PATH = Path("results/fmc_swimcloud.sqlite")
@@ -386,25 +390,7 @@ def fetch_swimmer_detail(
     )
 
 
-def create_app(
-    db_path: Path = DEFAULT_DB_PATH,
-    hy3_db_path: Path = DEFAULT_HY3_DB_PATH,
-    standards_db_path: Path = DEFAULT_STANDARDS_DB_PATH,
-) -> Flask:
-    app = Flask(__name__, template_folder="templates", static_folder="static")
-    app.secret_key = os.getenv("SWIMRESULTS_SECRET_KEY", "swimresults-local-dev-secret")
-    app.config["SESSION_COOKIE_HTTPONLY"] = True
-    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
-    app.config["SESSION_COOKIE_SECURE"] = False
-    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
-    app.config["DB_PATH"] = str(db_path)
-    app.config["RESULTS_DB_PATH"] = str(db_path)
-    app.config["HY3_DB_PATH"] = str(hy3_db_path)
-    app.config["STANDARDS_DB_PATH"] = str(standards_db_path)
-    set_active_standards_db_path(Path(app.config["STANDARDS_DB_PATH"]))
-    ensure_standards_db(Path(app.config["STANDARDS_DB_PATH"]))
-    migrate_hy3_tables(results_db_path=Path(app.config["RESULTS_DB_PATH"]), hy3_db_path=Path(app.config["HY3_DB_PATH"]))
-
+def register_app_routes(app: Flask) -> None:
     register_auth_routes(
         app,
         coach_login_email=COACH_LOGIN_EMAIL,
@@ -434,198 +420,60 @@ def create_app(
         revoke_share_link_fn=auth_revoke_share_link,
     )
 
-    @app.get("/")
-    def index() -> str:
-        return render_template("index.html")
+    register_swimmer_routes(
+        app,
+        connect_results_db_fn=connect_results_db,
+        fetch_swimmer_summaries_fn=fetch_swimmer_summaries,
+        fetch_swimmer_detail_fn=fetch_swimmer_detail,
+    )
 
-    @app.get("/spreadsheet")
-    def spreadsheet() -> str:
-        return render_template("spreadsheet.html")
+    register_spreadsheet_routes(
+        app,
+        age_groups=AGE_GROUPS,
+        parent_share_scope_spreadsheet_group=PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
+        connect_results_db_fn=connect_results_db,
+        season_label_fn=season_label,
+        available_seasons_fn=available_seasons,
+        build_spreadsheet_payload_fn=build_spreadsheet_payload,
+    )
 
-    @app.get("/test/")
-    def test_sandbox() -> str:
-        connection = connect_hy3_db(Path(app.config["HY3_DB_PATH"]))
-        try:
-            imports = [dict(row) for row in fetch_import_rows(connection)]
-            source_file = request.args.get("source_file", "")
-            members = [dict(row) for row in fetch_member_summaries(connection, search=request.args.get("search", ""), source_file=source_file)]
-            for member in members:
-                member["display_name"] = hy3_display_name(member)
-            selected_member_key = request.args.get("member_key", "") or (members[0]["member_key"] if members else "")
-            selected_member = next((member for member in members if member["member_key"] == selected_member_key), None)
-            selected_records = [dict(row) for row in fetch_member_records(connection, selected_member_key)] if selected_member_key else []
-            counts = hy3_summary_counts(connection)
-            return render_template(
-                "test.html",
-                counts=counts,
-                imports=imports,
-                members=members,
-                selected_member=selected_member,
-                selected_records=selected_records,
-                search=request.args.get("search", ""),
-                source_file=source_file,
-                selected_member_key=selected_member_key,
-                upload_message=request.args.get("upload_message", ""),
-            )
-        finally:
-            connection.close()
+    register_standards_routes(
+        app,
+        national_standards_payload_fn=national_standards_payload,
+    )
 
-    @app.route("/test/upload/", methods=["GET", "POST"])
-    def test_upload() -> str:
-        errors: list[str] = []
-        imports: list[dict[str, Any]] = []
-        saved_paths: list[str] = []
-        if request.method == "POST":
-            uploaded_files = [item for item in request.files.getlist("hy3_files") if item is not None]
-            try:
-                paths = save_uploaded_hy3_files(HY3_UPLOAD_DIR, uploaded_files)
-                connection = connect_hy3_db(Path(app.config["HY3_DB_PATH"]))
-                roster_connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
-                try:
-                    imports = import_hy3_paths(connection, paths, roster_connection=roster_connection)
-                finally:
-                    roster_connection.close()
-                    connection.close()
-                saved_paths = [str(path) for path in paths]
-                if imports:
-                    imported_total = sum(int(item["imported_count"]) for item in imports)
-                    excluded_total = sum(int(item["excluded_count"]) for item in imports)
-                    return redirect(
-                        url_for(
-                            "test_sandbox",
-                            upload_message=f"Imported {imported_total} FMC HY3 roster rows and filtered out {excluded_total} non-FMC rows.",
-                            source_file=str(imports[-1]["source_file"]),
-                        )
-                    )
-            except (OSError, ValueError) as error:
-                errors.append(str(error))
+    register_hy3_routes(
+        app,
+        hy3_upload_dir=HY3_UPLOAD_DIR,
+        connect_hy3_db_fn=connect_hy3_db,
+        connect_results_db_fn=connect_results_db,
+        fetch_import_rows_fn=fetch_import_rows,
+        fetch_member_summaries_fn=fetch_member_summaries,
+        fetch_member_records_fn=fetch_member_records,
+        hy3_display_name_fn=hy3_display_name,
+        hy3_summary_counts_fn=hy3_summary_counts,
+        save_uploaded_hy3_files_fn=save_uploaded_hy3_files,
+        import_hy3_paths_fn=import_hy3_paths,
+        export_hy3_csv_fn=export_hy3_csv,
+    )
 
-        return render_template("test_upload.html", errors=errors, imports=imports, saved_paths=saved_paths)
 
-    @app.get("/api/swimmers")
-    def swimmers() -> Any:
-        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
-        try:
-            payload = fetch_swimmer_summaries(
-                connection,
-                search=request.args.get("search", ""),
-                gender=request.args.get("gender", ""),
-                age_group=request.args.get("age_group", ""),
-            )
-            return jsonify({"swimmers": payload})
-        finally:
-            connection.close()
-
-    @app.get("/api/national-standards")
-    def national_standards() -> Any:
-        return jsonify({"standards": national_standards_payload()})
-
-    @app.get("/api/spreadsheet/options")
-    def spreadsheet_options() -> Any:
-        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
-        try:
-            parent_permissions = getattr(g, "parent_permissions", None)
-            if parent_permissions and parent_permissions["scope"] == PARENT_SHARE_SCOPE_SPREADSHEET_GROUP:
-                return jsonify(
-                    {
-                        "seasons": [
-                            {
-                                "id": parent_permissions["allowed_season_id"],
-                                "label": season_label(parent_permissions["allowed_season_id"]),
-                            }
-                        ],
-                        "genders": [
-                            {
-                                "value": parent_permissions["allowed_gender"],
-                                "label": "Male" if parent_permissions["allowed_gender"] == "M" else "Female",
-                            }
-                        ],
-                        "age_groups": [parent_permissions["allowed_age_group"]],
-                    }
-                )
-            return jsonify(
-                {
-                    "seasons": available_seasons(connection),
-                    "genders": [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}],
-                    "age_groups": AGE_GROUPS,
-                }
-            )
-        finally:
-            connection.close()
-
-    @app.get("/api/spreadsheet")
-    def spreadsheet_data() -> Any:
-        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
-        try:
-            parent_permissions = getattr(g, "parent_permissions", None)
-            season_id = request.args.get("season_id", "")
-            gender = request.args.get("gender", "")
-            age_group = request.args.get("age_group", "")
-            if parent_permissions and parent_permissions["scope"] == PARENT_SHARE_SCOPE_SPREADSHEET_GROUP:
-                season_id = str(parent_permissions["allowed_season_id"])
-                gender = parent_permissions["allowed_gender"]
-                age_group = parent_permissions["allowed_age_group"]
-            payload = build_spreadsheet_payload(
-                connection,
-                season_id=season_id,
-                gender=gender,
-                age_group=age_group,
-            )
-            return jsonify(payload)
-        finally:
-            connection.close()
-
-    @app.get("/api/swimmers/<int:swimmer_id>")
-    def swimmer_detail(swimmer_id: int) -> Any:
-        connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
-        try:
-            payload = fetch_swimmer_detail(
-                connection,
-                swimmer_id,
-                event_search=request.args.get("event_search", ""),
-                course=request.args.get("course", ""),
-                season_id=request.args.get("season_id", ""),
-                pb_only=request.args.get("pb_only", "").lower() in {"1", "true", "yes", "on"},
-            )
-            if payload is None:
-                return jsonify({"error": "Swimmer not found"}), 404
-            return jsonify(payload)
-        finally:
-            connection.close()
-
-    @app.post("/api/hy3/import")
-    def hy3_import() -> Any:
-        payload = request.get_json(silent=True) or {}
-        raw_paths = payload.get("paths")
-        csv_path_raw = payload.get("csv_path")
-        if not isinstance(raw_paths, list) or not raw_paths or any(not isinstance(item, str) or not item.strip() for item in raw_paths):
-            return jsonify({"error": "Provide a JSON body with a non-empty 'paths' list."}), 400
-        if csv_path_raw is not None and (not isinstance(csv_path_raw, str) or not csv_path_raw.strip()):
-            return jsonify({"error": "If provided, 'csv_path' must be a non-empty string."}), 400
-
-        connection = connect_hy3_db(Path(app.config["HY3_DB_PATH"]))
-        roster_connection = connect_results_db(Path(app.config["RESULTS_DB_PATH"]))
-        try:
-            imports = import_hy3_paths(connection, [Path(item) for item in raw_paths], roster_connection=roster_connection)
-            csv_exported = None
-            if csv_path_raw:
-                csv_path = Path(csv_path_raw)
-                csv_exported = {
-                    "path": str(csv_path),
-                    "row_count": export_hy3_csv(
-                        connection,
-                        csv_path,
-                        source_files=[str(item["source_file"]) for item in imports],
-                    ),
-                }
-            return jsonify({"imports": imports, "csv_exported": csv_exported})
-        except FileNotFoundError as error:
-            return jsonify({"error": f"Input file not found: {error.filename}"}), 404
-        except OSError as error:
-            return jsonify({"error": str(error)}), 400
-        finally:
-            roster_connection.close()
-            connection.close()
+def create_app(
+    db_path: Path = DEFAULT_DB_PATH,
+    hy3_db_path: Path = DEFAULT_HY3_DB_PATH,
+    standards_db_path: Path = DEFAULT_STANDARDS_DB_PATH,
+) -> Flask:
+    app = Flask(__name__, template_folder="templates", static_folder="static")
+    configure_runtime_app(
+        app,
+        db_path=db_path,
+        hy3_db_path=hy3_db_path,
+        standards_db_path=standards_db_path,
+        set_active_standards_db_path_fn=set_active_standards_db_path,
+        ensure_standards_db_fn=ensure_standards_db,
+        migrate_hy3_tables_fn=migrate_hy3_tables,
+    )
+    register_app_routes(app)
 
     return app
 

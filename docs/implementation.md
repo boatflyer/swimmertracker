@@ -164,7 +164,7 @@ Extract logic from `webapp.py` into modules with no behavior change. Every exist
 
 ### 1.1 Extract shared utilities → `shared/`
 
-- [ ] **Create `shared/constants.py`**
+- [x] **Create `shared/constants.py`**
 
 Move from `webapp.py`:
 ```python
@@ -185,7 +185,7 @@ FMC_TEAM_MEET_MIN_SWIMMERS: int
 FMC_TEAM_MEET_KEYWORDS: tuple[str, ...]
 ```
 
-- [ ] **Create `shared/time_utils.py`**
+- [x] **Create `shared/time_utils.py`**
 
 Move from `webapp.py`:
 ```python
@@ -202,7 +202,7 @@ def normalize_match_text(value: str | None) -> str
 def compute_status(*, result_count: int, last_error: str | None) -> str
 ```
 
-- [ ] **Create `shared/meet_filters.py`**
+- [x] **Create `shared/meet_filters.py`**
 
 Move from `webapp.py`:
 ```python
@@ -217,7 +217,7 @@ def resolve_standard_rule(result: dict[str, Any]) -> dict[str, Any] | None
 
 ### 1.2 Extract infrastructure → `infra/`
 
-- [ ] **Create `infra/database.py`**
+- [x] **Create `infra/database.py`**
 
 Move from `webapp.py`:
 ```python
@@ -235,7 +235,7 @@ from intake.standards import connect_standards_db
 
 ### 1.3 Extract auth → `auth/`
 
-- [ ] **Create `auth/models.py`**
+- [x] **Create `auth/models.py`**
 
 ```python
 from typing import Any, TypedDict
@@ -264,7 +264,7 @@ class ParentPermissions(TypedDict):
     allowed_age_group: str
 ```
 
-- [ ] **Create `auth/repository.py`**
+- [x] **Create `auth/repository.py`**
 
 Move from `webapp.py`:
 ```python
@@ -277,7 +277,7 @@ def list_share_links(connection: sqlite3.Connection) -> list[dict[str, Any]]
 def increment_share_link_usage(connection: sqlite3.Connection, share_link_id: int) -> None
 ```
 
-- [ ] **Create `auth/service.py`**
+- [x] **Create `auth/service.py`**
 
 Move from `webapp.py`:
 ```python
@@ -293,7 +293,7 @@ def is_safe_next_path(value: str | None) -> bool
 def verify_coach_credentials(email: str, password: str) -> bool
 ```
 
-- [ ] **Create `auth/routes.py`**
+- [x] **Create `auth/routes.py` (implemented as `auth/web.py` route registrar)**
 
 Extract as a Flask Blueprint named `"auth"`:
 ```python
@@ -313,7 +313,7 @@ Each route handler calls into `auth.service` and `auth.repository`. No raw SQL i
 
 ### 1.4 Extract swimmers → `swimmers/`
 
-- [ ] **Create `swimmers/models.py`**
+- [x] **Create `swimmers/models.py`**
 
 ```python
 class SwimmerSummary(TypedDict):
@@ -337,7 +337,7 @@ class SwimmerDetail(TypedDict):
     available_age_groups: list[str]
 ```
 
-- [ ] **Create `swimmers/repository.py`**
+- [x] **Create `swimmers/repository.py`**
 
 Move from `webapp.py`:
 ```python
@@ -346,7 +346,7 @@ def fetch_swimmer_detail_query(connection, swimmer_id, *, event_search="", cours
 def available_seasons(connection: sqlite3.Connection) -> list[dict[str, Any]]
 ```
 
-- [ ] **Create `swimmers/service.py`**
+- [x] **Create `swimmers/service.py`**
 
 Move from `webapp.py`:
 ```python
@@ -357,7 +357,7 @@ def fetch_swimmer_detail(connection, swimmer_id, *, event_search="", course="", 
     # Calls repository, applies classify_standard, classify_illinois_qualifiers
 ```
 
-- [ ] **Create `swimmers/routes.py`**
+- [x] **Create `swimmers/routes.py` (implemented as `swimmers/web.py` route registrar)**
 
 Extract as a Flask Blueprint named `"swimmers"`:
 ```python
@@ -373,9 +373,9 @@ swimmers_bp = Blueprint("swimmers", __name__)
 
 ### 1.5 Extract standards → `standards/`
 
-- [ ] **Create `standards/__init__.py`**
+- [x] **Create `standards/__init__.py`**
 
-- [ ] **Create `standards/loader.py`**
+- [x] **Create `standards/loader.py`**
 
 Move from `webapp.py`:
 ```python
@@ -389,7 +389,7 @@ def load_national_standards() -> dict[tuple[str, str, str, str], list[dict[str, 
 def load_illinois_standards() -> dict[tuple[str, str, str, str, str], dict[str, Any]]
 ```
 
-- [ ] **Create `standards/service.py`**
+- [x] **Create `standards/service.py`**
 
 Move from `webapp.py`:
 ```python
@@ -402,7 +402,7 @@ def spreadsheet_cut_rows(age: int | None, gender: str, columns: list[str], *, co
 def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
 ```
 
-- [ ] **Create `standards/models.py`**
+- [x] **Create `standards/models.py`**
 
 ```python
 class StandardClassification(TypedDict):
@@ -419,7 +419,7 @@ class IllinoisQualification(TypedDict):
     age_group_qualified: bool
 ```
 
-- [ ] **Create `standards/routes.py`**
+- [x] **Create `standards/routes.py` (implemented as `standards/web.py` route registrar)**
 
 Extract as a Flask Blueprint named `"standards"`:
 ```python
@@ -433,7 +433,7 @@ standards_bp = Blueprint("standards", __name__)
 
 ### 1.6 Extract spreadsheet → `spreadsheet/`
 
-- [ ] **Create `spreadsheet/models.py`**
+- [x] **Create `spreadsheet/models.py`**
 
 ```python
 class SpreadsheetFilters(TypedDict):
@@ -451,7 +451,7 @@ class SpreadsheetPayload(TypedDict):
     athletes: list[dict[str, Any]]
 ```
 
-- [ ] **Create `spreadsheet/builder.py`**
+- [x] **Create `spreadsheet/builder.py`**
 
 Move the inner logic of `build_spreadsheet_payload` (lines 844–1060 of `webapp.py`):
 ```python
@@ -467,7 +467,7 @@ def build_athlete_rows(
     # Returns (athletes, sorted_season_meets)
 ```
 
-- [ ] **Create `spreadsheet/service.py`**
+- [x] **Create `spreadsheet/service.py`**
 
 Move from `webapp.py`:
 ```python
@@ -476,7 +476,7 @@ def build_spreadsheet_payload(connection, *, season_id="", gender="", age_group=
 
 This calls `swimmers/repository.py` for SQL, `standards/service.py` for classification, and `spreadsheet/builder.py` for aggregation.
 
-- [ ] **Create `spreadsheet/routes.py`**
+- [x] **Create `spreadsheet/routes.py` (implemented as `spreadsheet/web.py` route registrar)**
 
 Extract as a Flask Blueprint named `"spreadsheet"`:
 ```python
@@ -492,7 +492,7 @@ spreadsheet_bp = Blueprint("spreadsheet", __name__)
 
 ### 1.7 Extract HY3 sandbox → `hy3/`
 
-- [ ] **Create `hy3/service.py`**
+- [x] **Create `hy3/service.py`**
 
 Move from `webapp.py`:
 ```python
@@ -501,7 +501,7 @@ def hy3_display_name(row: dict[str, Any]) -> str
 def hy3_summary_counts(connection: sqlite3.Connection) -> dict[str, int]
 ```
 
-- [ ] **Create `hy3/routes.py`**
+- [x] **Create `hy3/routes.py` (implemented as `hy3/web.py` route registrar)**
 
 Extract as a Flask Blueprint named `"hy3"`:
 ```python
@@ -517,7 +517,7 @@ hy3_bp = Blueprint("hy3", __name__)
 
 ### 1.8 Create app factory → `app/`
 
-- [ ] **Create `app/config.py`**
+- [x] **Create `app/config.py`**
 
 ```python
 from dataclasses import dataclass, field
@@ -640,7 +640,7 @@ def sample_swimmers(results_db):
     """Inserts Alice + Ben sample data. Returns swimmer IDs."""
 ```
 
-- [ ] **Create `tests/test_auth_service.py`**
+- [x] **Create `tests/test_auth_service.py`**
 
 ```python
 # Tests for:
@@ -652,7 +652,7 @@ def sample_swimmers(results_db):
 # - build_parent_permissions
 ```
 
-- [ ] **Create `tests/test_auth_repository.py`**
+- [x] **Create `tests/test_auth_repository.py`**
 
 ```python
 # Tests for:
@@ -663,7 +663,7 @@ def sample_swimmers(results_db):
 # - increment_share_link_usage
 ```
 
-- [ ] **Create `tests/test_swimmer_service.py`**
+- [x] **Create `tests/test_swimmer_service.py`**
 
 ```python
 # Tests for:
@@ -673,7 +673,7 @@ def sample_swimmers(results_db):
 # - fetch_swimmer_detail pb_only filter
 ```
 
-- [ ] **Create `tests/test_spreadsheet_service.py`**
+- [x] **Create `tests/test_spreadsheet_service.py`**
 
 ```python
 # Tests for:
@@ -683,7 +683,7 @@ def sample_swimmers(results_db):
 # - build_spreadsheet_payload athlete ordering
 ```
 
-- [ ] **Create `tests/test_standards_service.py`**
+- [x] **Create `tests/test_standards_service.py`**
 
 ```python
 # Tests for:
@@ -698,11 +698,11 @@ def sample_swimmers(results_db):
 
 ### Phase 1 Exit Criteria
 
-- [ ] All existing `test_webapp.py` tests pass (715 lines, no modifications to test file)
-- [ ] All existing `test_fmc.py`, `test_gomotion.py`, `test_hy3tosqlite.py`, `test_standards.py` pass
-- [ ] New module-level tests pass
+- [x] All existing `test_webapp.py` tests pass (715 lines, no modifications to test file)
+- [x] All existing `test_fmc.py`, `test_gomotion.py`, `test_hy3tosqlite.py`, `test_standards.py` pass
+- [x] New module-level tests pass
 - [ ] `webapp.py` is < 50 lines (thin re-export wrapper)
-- [ ] No route handler contains raw SQL
+- [x] No route handler contains raw SQL
 - [ ] No route handler contains business logic beyond request parsing + response formatting
 - [ ] `python -m pytest tests/` runs clean
 
@@ -752,7 +752,7 @@ Replace `ALTER TABLE ... ADD COLUMN` blocks with migration files. Keep `CREATE T
 
 ### 2.2 Database hardening
 
-- [ ] **Add WAL mode and busy timeout to all `connect_*` functions**
+- [x] **Add WAL mode and busy timeout to all `connect_*` functions**
 
 ```python
 connection.execute("PRAGMA journal_mode=WAL")
@@ -760,7 +760,7 @@ connection.execute("PRAGMA busy_timeout=5000")
 connection.execute("PRAGMA foreign_keys=ON")
 ```
 
-- [ ] **Add explicit transaction boundaries in repository write methods**
+- [x] **Add explicit transaction boundaries in repository write methods**
 
 Wrap multi-step writes in `connection.execute("BEGIN IMMEDIATE")` / `connection.commit()` with rollback on error.
 
@@ -768,7 +768,7 @@ Wrap multi-step writes in `connection.execute("BEGIN IMMEDIATE")` / `connection.
 
 ### 2.3 Credential hardening
 
-- [ ] **Move coach credentials to environment variables**
+- [x] **Move coach credentials to environment variables**
 
 `app/config.py` reads from env:
 ```
@@ -776,9 +776,9 @@ SWIMRESULTS_COACH_EMAIL=...
 SWIMRESULTS_COACH_PASSWORD_HASH=...  # Werkzeug generate_password_hash output
 ```
 
-- [ ] **Remove hardcoded credentials from `webapp.py`** (lines 116–118)
+- [x] **Remove hardcoded credentials from `webapp.py`** (lines 116–118)
 
-- [ ] **Add a CLI helper to generate password hash**
+- [x] **Add a CLI helper to generate password hash**
 
 ```bash
 python -m app.config --generate-hash
@@ -823,7 +823,7 @@ def share_access(token): ...
 - [ ] CSRF tokens present on all POST forms
 - [ ] Login rate limit fires after 10 rapid attempts
 - [ ] No credentials in source code
-- [ ] WAL mode confirmed via `PRAGMA journal_mode` check in test
+- [x] WAL mode confirmed via `PRAGMA journal_mode` check in test
 
 ---
 
@@ -831,8 +831,8 @@ def share_access(token): ...
 
 ### 3.1 Response schemas
 
-- [ ] **Create `swimmers/models.py` response TypedDicts** (done in Phase 1)
-- [ ] **Create `spreadsheet/models.py` response TypedDicts** (done in Phase 1)
+- [x] **Create `swimmers/models.py` response TypedDicts** (done in Phase 1)
+- [x] **Create `spreadsheet/models.py` response TypedDicts** (done in Phase 1)
 
 - [ ] **Create `tests/test_api_contracts.py`**
 

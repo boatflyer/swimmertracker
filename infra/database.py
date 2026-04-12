@@ -5,6 +5,13 @@ from pathlib import Path
 from typing import Callable
 
 
+def _configure_sqlite_runtime(connection: sqlite3.Connection) -> None:
+    # Tuned defaults reduce lock contention and enforce FK checks.
+    connection.execute("PRAGMA journal_mode=WAL")
+    connection.execute("PRAGMA busy_timeout=5000")
+    connection.execute("PRAGMA foreign_keys=ON")
+
+
 def connect_results_db(
     db_path: Path,
     *,
@@ -14,6 +21,7 @@ def connect_results_db(
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
+    _configure_sqlite_runtime(connection)
     init_results_db_fn(connection)
     init_auth_db_fn(connection)
     return connection
@@ -27,6 +35,7 @@ def connect_hy3_db(
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
+    _configure_sqlite_runtime(connection)
     init_hy3_db_fn(connection)
     return connection
 
@@ -40,6 +49,7 @@ def migrate_hy3_tables(
     results_db_path.parent.mkdir(parents=True, exist_ok=True)
     source = sqlite3.connect(results_db_path)
     source.row_factory = sqlite3.Row
+    _configure_sqlite_runtime(source)
     try:
         source_tables = {row["name"] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         hy3_tables = {"hy3_imports", "hy3_members", "hy3_swimmer_records"}

@@ -93,11 +93,16 @@ def fetch_share_link_by_token_hash(connection: sqlite3.Connection, token_hash: s
 
 
 def increment_share_link_usage(connection: sqlite3.Connection, share_link_id: int, *, used_at: str) -> None:
-    connection.execute(
-        "UPDATE share_links SET use_count = use_count + 1, last_used_at = ? WHERE share_link_id = ?",
-        (used_at, share_link_id),
-    )
-    connection.commit()
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE share_links SET use_count = use_count + 1, last_used_at = ? WHERE share_link_id = ?",
+            (used_at, share_link_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def create_share_link(
@@ -114,36 +119,41 @@ def create_share_link(
     allowed_gender: str,
     allowed_age_group: str,
 ) -> int:
-    cursor = connection.execute(
-        """
-        INSERT INTO share_links (
-            token_hash,
-            label,
-            created_by,
-            created_at,
-            expires_at,
-            max_uses,
-            share_scope,
-            allowed_season_id,
-            allowed_gender,
-            allowed_age_group
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            token_hash,
-            label,
-            created_by,
-            created_at,
-            expires_at,
-            max_uses,
-            share_scope,
-            allowed_season_id,
-            allowed_gender,
-            allowed_age_group,
-        ),
-    )
-    connection.commit()
-    return int(cursor.lastrowid)
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO share_links (
+                token_hash,
+                label,
+                created_by,
+                created_at,
+                expires_at,
+                max_uses,
+                share_scope,
+                allowed_season_id,
+                allowed_gender,
+                allowed_age_group
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                token_hash,
+                label,
+                created_by,
+                created_at,
+                expires_at,
+                max_uses,
+                share_scope,
+                allowed_season_id,
+                allowed_gender,
+                allowed_age_group,
+            ),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def list_share_links(connection: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -171,8 +181,13 @@ def list_share_links(connection: sqlite3.Connection) -> list[dict[str, Any]]:
 
 
 def revoke_share_link(connection: sqlite3.Connection, share_link_id: int, *, revoked_at: str) -> None:
-    connection.execute(
-        "UPDATE share_links SET revoked_at = ? WHERE share_link_id = ?",
-        (revoked_at, share_link_id),
-    )
-    connection.commit()
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE share_links SET revoked_at = ? WHERE share_link_id = ?",
+            (revoked_at, share_link_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
