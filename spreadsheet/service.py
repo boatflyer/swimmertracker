@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
+import time
 from typing import Any, Callable
 
 from .builder import build_athletes_payload, build_top_cut_rows
+from .repository import fetch_spreadsheet_rows
+
+
+logger = logging.getLogger(__name__)
 
 
 def build_spreadsheet_payload(
@@ -27,6 +33,7 @@ def build_spreadsheet_payload(
     illinois_age_label_fn: Callable[[int | None], str | None],
     spreadsheet_cut_rows_fn: Callable[[int | None, str, list[str]], list[dict[str, Any]]],
 ) -> dict[str, Any]:
+    started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
     columns = spreadsheet_columns_fn(age_group, gender)
     payload: dict[str, Any] = {
@@ -45,42 +52,12 @@ def build_spreadsheet_payload(
     if season_id_value is None or not gender or not age_group or not columns:
         return payload
 
-    rows = [
-        dict(row)
-        for row in connection.execute(
-            """
-            SELECT
-                s.name,
-                s.gender,
-                s.swimmer_age AS current_swimmer_age,
-                s.last_error,
-                r.swimmer_id,
-                r.season_id,
-                r.swimmer_age,
-                r.event_age,
-                r.time_text,
-                r.time_seconds,
-                r.event_distance,
-                r.event_stroke,
-                r.event_course,
-                r.event_name,
-                r.meet_id,
-                m.meet_name,
-                m.meet_date
-            FROM results r
-            JOIN swimmers s ON s.swimmer_id = r.swimmer_id
-            LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-            WHERE r.season_id = ?
-              AND s.gender = ?
-            ORDER BY
-                r.swimmer_id ASC,
-                m.meet_date ASC,
-                m.meet_id ASC,
-                r.time_seconds ASC
-            """,
-            (season_id_value, gender),
-        ).fetchall()
-    ]
+    rows = fetch_spreadsheet_rows(
+        connection,
+        season_id=season_id_value,
+        gender=gender,
+        age_group=age_group,
+    )
     if not rows:
         return payload
 
@@ -90,9 +67,6 @@ def build_spreadsheet_payload(
     meet_meta: dict[int, dict[str, Any]] = {}
 
     for row in rows:
-        current_age_group = age_group_for_age_fn(row.get("current_swimmer_age"))
-        if row.get("last_error") or current_age_group != age_group:
-            continue
         if manual_filters and not include_manual_spreadsheet_meet_fn(
             filters=manual_filters,
             meet_name=row.get("meet_name"),
@@ -142,5 +116,16 @@ def build_spreadsheet_payload(
         columns=columns,
         illinois_age_label_fn=illinois_age_label_fn,
         spreadsheet_cut_rows_fn=spreadsheet_cut_rows_fn,
+    )
+
+    elapsed_ms = (time.perf_counter() - started_at) * 1000
+    logger.info(
+        "built spreadsheet payload season_id=%s gender=%s age_group=%s athletes=%s columns=%s elapsed_ms=%.2f",
+        season_id_value,
+        gender,
+        age_group,
+        len(payload["athletes"]),
+        len(columns),
+        elapsed_ms,
     )
     return payload

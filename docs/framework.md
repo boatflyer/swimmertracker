@@ -1,5 +1,7 @@
 # Alpine.js Migration Guide
 
+Status: implemented in the live app (2026-04-12). References to legacy `app.js` in this document are migration context only.
+
 This document specifies how to migrate the swimresults frontend from vanilla JS to Alpine.js. It is written as exact instructions that an AI should follow, with concrete code examples using the real data structures and API endpoints in this project.
 
 ---

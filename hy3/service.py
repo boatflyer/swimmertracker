@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from werkzeug.utils import secure_filename
+
+
+logger = logging.getLogger(__name__)
 
 
 def hy3_display_name(row: dict[str, Any]) -> str:
@@ -39,4 +43,5 @@ def save_uploaded_hy3_files(upload_dir: Path, uploaded_files: list[Any]) -> list
         saved_paths.append(target_path)
     if not saved_paths:
         raise ValueError("Choose at least one .hy3 file to upload.")
+    logger.info("saved hy3 uploads count=%s directory=%s", len(saved_paths), upload_dir)
     return saved_paths

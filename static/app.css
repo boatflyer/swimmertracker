@@ -70,6 +70,10 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+[x-cloak] {
+  display: none !important;
+}
+
 /* ===== SHELL & LAYOUT ===== */
 
 .app-shell {
@@ -106,6 +110,13 @@ body {
   height: 100%;
 }
 
+.results-page .results-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
 .results-page .hero {
   margin-bottom: 1rem;
 }
@@ -116,7 +127,8 @@ body {
   line-height: 1.35;
 }
 
-.results-page .layout {
+.results-page .layout,
+.results-page .results-root .layout {
   flex: 1 1 auto;
   min-height: 0;
 }
@@ -129,6 +141,7 @@ body {
 .results-page .sidebar {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .results-page .swimmer-list {
@@ -140,17 +153,20 @@ body {
 .results-page .detail {
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .results-page .detail-view {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
   min-height: 0;
 }
 
 .results-page .table-wrap {
   flex: 1 1 auto;
   min-height: 0;
+  overflow: auto;
 }
 
 @media (max-width: 768px) {
@@ -249,11 +265,6 @@ body {
   background: rgba(0, 0, 0, 0.4);
   opacity: 0;
   transition: opacity 200ms ease;
-}
-
-.nav-backdrop-visible {
-  display: block;
-  opacity: 1;
 }
 
 /* -- Nav header inside sidebar -- */

@@ -6,9 +6,11 @@
 
 {% block extra_head %}
     <link rel="stylesheet" href="{{ url_for('static', filename='sheet.css') }}">
+    <script src="{{ url_for('static', filename='sheet.js') }}"></script>
 {% endblock %}
 
 {% block content %}
+  <div class="sheet-root" x-data="spreadsheetApp" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed }">
       <header class="hero">
         <div>
           <h1>Group Sheets</h1>
@@ -17,57 +19,89 @@
       </header>
 
       <section class="panel sheet-panel">
-        <form id="sheet-filters" class="sheet-filters">
+        <form class="sheet-filters" @submit.prevent="generate()">
           <label>
             <span>Season</span>
-            <select id="sheet-season"></select>
+            <select x-model="season" :disabled="loading" @change="generate()">
+              <option value="">Select season</option>
+              <template x-if="options">
+                <template x-for="seasonRow in options.seasons" :key="seasonRow.id">
+                  <option :value="String(seasonRow.id)" x-text="seasonRow.label"></option>
+                </template>
+              </template>
+            </select>
           </label>
           <label>
             <span>Gender</span>
-            <select id="sheet-gender"></select>
+            <select x-model="gender" :disabled="loading" @change="generate()">
+              <option value="">Select gender</option>
+              <template x-if="options">
+                <template x-for="genderRow in options.genders" :key="genderRow.value">
+                  <option :value="genderRow.value" x-text="genderRow.label"></option>
+                </template>
+              </template>
+            </select>
           </label>
           <label>
             <span>Age Group</span>
-            <select id="sheet-age-group"></select>
+            <select x-model="ageGroup" :disabled="loading" @change="generate()">
+              <option value="">Select age group</option>
+              <template x-if="options">
+                <template x-for="group in options.age_groups" :key="group">
+                  <option :value="group" x-text="group"></option>
+                </template>
+              </template>
+            </select>
           </label>
         </form>
 
         <div class="sheet-summary">
           <div>
             <p class="eyebrow">Current Sheet</p>
-            <h2 id="sheet-title">Spreadsheet</h2>
-            <p id="sheet-meta" class="lede small"></p>
+            <h2 x-text="title"></h2>
+            <p class="lede small" x-text="meta"></p>
           </div>
           <div class="sheet-summary-grid">
             <div class="summary-card">
               <span>Athletes</span>
-              <strong id="sheet-athlete-count">0</strong>
+              <strong x-text="athleteCount"></strong>
             </div>
             <div class="summary-card">
               <span>Events</span>
-              <strong id="sheet-event-count">0</strong>
+              <strong x-text="eventCount"></strong>
             </div>
             <div class="summary-card">
               <span>Course</span>
-              <strong id="sheet-course">SCY</strong>
+              <strong x-text="course"></strong>
             </div>
           </div>
         </div>
 
-        <div id="sheet-empty" class="empty-state">
+        <div x-show="loading" class="callout callout-info" x-cloak>Loading spreadsheet...</div>
+
+        <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak>
           <h2>No Sheet Yet</h2>
           <p>Choose season, gender, and age group to view a spreadsheet.</p>
         </div>
 
-        <div id="sheet-wrap" class="sheet-wrap hidden" tabindex="0" aria-label="Spreadsheet grid">
-          <table id="sheet-table" class="sheet-table">
-            <thead id="sheet-head"></thead>
-            <tbody id="sheet-body"></tbody>
+        <div x-show="error" class="callout" x-text="error" x-cloak></div>
+
+        <div x-show="sheet" x-cloak x-ref="sheetWrap" class="sheet-wrap" tabindex="0" aria-label="Spreadsheet grid">
+          <button
+            type="button"
+            class="sheet-fixed-handle"
+            @click="toggleFixedPane()"
+            :aria-pressed="fixedPaneCollapsed.toString()"
+            :aria-label="fixedPaneCollapsed ? 'Expand fixed pane' : 'Collapse fixed pane'"
+            :title="fixedPaneCollapsed ? 'Expand fixed pane' : 'Collapse fixed pane'"
+          >
+            <span aria-hidden="true" x-text="fixedPaneCollapsed ? '>' : '<'"></span>
+          </button>
+          <table class="sheet-table">
+            <thead x-ref="sheetHead"></thead>
+            <tbody x-ref="sheetBody"></tbody>
           </table>
         </div>
       </section>
-{% endblock %}
-
-{% block scripts %}
-    <script src="{{ url_for('static', filename='sheet.js') }}"></script>
+      </div>
 {% endblock %}

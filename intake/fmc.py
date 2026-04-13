@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import logging
 import random
 import re
 import sqlite3
@@ -110,13 +111,14 @@ REQUEST_SCHEDULER = RequestScheduler(
     max_retries=DEFAULT_MAX_RETRIES,
 )
 PRINT_LOCK = Lock()
+logger = logging.getLogger(__name__)
 
 
 def debug(message: str, *, enabled: bool = True) -> None:
     if not enabled:
         return
     with PRINT_LOCK:
-        print(message, flush=True)
+        logger.info(message)
 
 
 @dataclass(frozen=True)
@@ -905,12 +907,12 @@ def run_sync(args: argparse.Namespace) -> int:
     exported_rows = export_csv(connection, csv_path)
     connection.close()
 
-    print(f"Swimmers synced: {len(swimmers)}")
-    print(f"Meets synced: {meet_total}")
-    print(f"Results synced: {result_total}")
-    print(f"Swimmer sync errors: {error_count}")
-    print(f"SQLite database: {db_path.resolve()}")
-    print(f"CSV export: {csv_path.resolve()} ({exported_rows} rows)")
+    logger.info("Swimmers synced: %s", len(swimmers))
+    logger.info("Meets synced: %s", meet_total)
+    logger.info("Results synced: %s", result_total)
+    logger.info("Swimmer sync errors: %s", error_count)
+    logger.info("SQLite database: %s", db_path.resolve())
+    logger.info("CSV export: %s (%s rows)", csv_path.resolve(), exported_rows)
     return 0 if error_count == 0 else 1
 
 

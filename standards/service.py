@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from shared.constants import SPREADSHEET_COURSE, STANDARD_LABEL_ORDER
@@ -16,6 +17,9 @@ from shared.time_utils import (
 from .loader import load_illinois_standards, load_national_standards
 
 
+logger = logging.getLogger(__name__)
+
+
 def national_standards_payload() -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for (age_group, gender, event, course), values in load_national_standards().items():
@@ -28,6 +32,7 @@ def national_standards_payload() -> list[dict[str, Any]]:
                 "standards": values,
             }
         )
+    logger.info("built national standards payload rows=%s", len(payload))
     return payload
 
 
@@ -112,6 +117,7 @@ def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
                 (age_label, standards_gender_value, event_name, course, rule["meet_level"])
             )
             if cut is not None and float(time_seconds) <= cut["seconds"]:
+                logger.debug("classified illinois standard profile=%s", rule["profile"])
                 return {
                     "standard_label": rule["label"],
                     "standard_class": "cutoff-age-group" if rule["meet_level"] == "age_group_champs" else "cutoff-regional",

@@ -3,7 +3,12 @@
 {% block body_attrs %}class="results-page"{% endblock %}
 {% block nav_results %}active{% endblock %}
 
+{% block extra_head %}
+    <script src="{{ url_for('static', filename='results.js') }}"></script>
+{% endblock %}
+
 {% block content %}
+  <div class="results-root" x-data="resultsApp">
       <header class="hero">
         <div>
           <h1>Swimmer Results</h1>
@@ -22,21 +27,21 @@
         </div>
       </header>
 
-      <main class="layout">
+      <main class="layout" :class="{ 'detail-active': detailActive }">
         <aside class="panel sidebar">
           <div class="panel-head">
             <h2>Roster</h2>
-            <span id="swimmer-count" class="muted"></span>
+            <span class="muted" x-text="`${swimmers.length} swimmers`"></span>
           </div>
 
-          <form id="swimmer-filters" class="filters">
+          <form class="filters" @submit.prevent>
             <label>
               <span>Search</span>
-              <input id="search" name="search" type="search" placeholder="Name">
+              <input name="search" type="search" placeholder="Name" x-model="search" @input.debounce.200ms="loadSwimmers()">
             </label>
             <label>
               <span>Gender</span>
-              <select id="gender" name="gender">
+              <select name="gender" x-model="gender" @change="loadSwimmers()">
                 <option value="">All</option>
                 <option value="M">Male</option>
                 <option value="F">Female</option>
@@ -44,7 +49,7 @@
             </label>
             <label>
               <span>Age Group</span>
-              <select id="age-group" name="age_group">
+              <select name="age_group" x-model="ageGroup" @change="loadSwimmers()">
                 <option value="">All</option>
                 <option value="10 &amp; under">10 &amp; under</option>
                 <option value="11-12">11-12</option>
@@ -55,35 +60,76 @@
             </label>
           </form>
 
-          <div id="swimmer-list" class="swimmer-list"></div>
+          <div class="swimmer-list">
+            <template x-if="swimmersLoading">
+              <div>
+                <template x-for="i in 5" :key="`skeleton-${i}`">
+                  <div class="skeleton-card">
+                    <div class="skeleton-line"></div>
+                    <div class="skeleton-line"></div>
+                    <div class="skeleton-line"></div>
+                  </div>
+                </template>
+              </div>
+            </template>
+
+            <template x-if="!swimmersLoading && swimmers.length === 0">
+              <div class="empty-state"><p>No swimmers match the current filters.</p></div>
+            </template>
+
+            <template x-if="!swimmersLoading && swimmers.length > 0">
+              <div>
+                <template x-for="(swimmer, idx) in swimmers" :key="swimmer.swimmer_id">
+                  <article
+                    class="swimmer-card"
+                    :class="{ active: selectedId === swimmer.swimmer_id }"
+                    :style="`animation-delay: ${Math.min(idx * 30, 300)}ms`"
+                    @click="selectSwimmer(swimmer.swimmer_id)"
+                  >
+                    <div class="swimmer-meta">
+                      <span x-text="swimmer.gender || '—'"></span>
+                      <span x-text="swimmer.age_group || 'Unknown age group'"></span>
+                    </div>
+                    <h3 x-text="swimmer.name"></h3>
+                    <div class="swimmer-stats">
+                      <span x-text="`${swimmer.result_count} results`"></span>
+                      <span x-text="`${swimmer.event_count} events`"></span>
+                      <span x-text="`${swimmer.meet_count} meets`"></span>
+                    </div>
+                  </article>
+                </template>
+              </div>
+            </template>
+          </div>
         </aside>
 
         <section class="panel detail">
-          <button id="mobile-back" class="mobile-back">Back to roster</button>
-          <div id="detail-empty" class="empty-state">
+          <button class="mobile-back" @click="backToRoster()">Back to roster</button>
+
+          <div x-show="!selectedId" class="empty-state" x-cloak>
             <h2>Select a swimmer</h2>
             <p>Pick a swimmer from the roster to view ready results and national-standard coloring.</p>
           </div>
 
-          <div id="detail-view" class="detail-view hidden">
+          <div x-show="selectedId && swimmer" x-cloak class="detail-view">
             <div class="detail-header">
               <div>
-                <p id="detail-status-line" class="eyebrow"></p>
-                <h2 id="detail-name"></h2>
-                <p id="detail-meta" class="lede small"></p>
+                <p class="eyebrow">Ready results only</p>
+                <h2 x-text="swimmer?.name"></h2>
+                <p class="lede small" x-text="swimmerMeta(swimmer || {})"></p>
               </div>
               <div class="summary-grid">
                 <div class="summary-card">
                   <span>Results</span>
-                  <strong id="summary-results"></strong>
+                  <strong x-text="swimmer?.result_count || 0"></strong>
                 </div>
                 <div class="summary-card">
                   <span>Events</span>
-                  <strong id="summary-events"></strong>
+                  <strong x-text="swimmer?.event_count || 0"></strong>
                 </div>
                 <div class="summary-card">
                   <span>Meets</span>
-                  <strong id="summary-meets"></strong>
+                  <strong x-text="swimmer?.meet_count || 0"></strong>
                 </div>
               </div>
             </div>
@@ -91,27 +137,33 @@
             <div class="detail-toolbar">
               <label>
                 <span>Event Search</span>
-                <input id="event-search" type="search" placeholder="Event name">
+                <input type="search" placeholder="Event name" x-model="eventSearch" @input.debounce.200ms="loadDetail()">
               </label>
               <label>
                 <span>Course</span>
-                <select id="course-filter">
+                <select x-model="courseFilter" @change="loadDetail()">
                   <option value="">All</option>
+                  <template x-for="course in availableCourses" :key="course">
+                    <option :value="course" x-text="course"></option>
+                  </template>
                 </select>
               </label>
               <label>
                 <span>Season</span>
-                <select id="season-filter">
+                <select x-model="seasonFilter" @change="loadDetail()">
                   <option value="">All</option>
+                  <template x-for="season in availableSeasons" :key="season">
+                    <option :value="String(season)" x-text="seasonLabel(season)"></option>
+                  </template>
                 </select>
               </label>
               <label class="checkbox-label">
                 <span>Personal Bests</span>
-                <input id="pb-only" type="checkbox">
+                <input type="checkbox" x-model="pbOnly" @change="loadDetail()">
               </label>
             </div>
 
-            <div id="detail-error" class="callout hidden"></div>
+            <div x-show="detailError || swimmer?.last_error" class="callout" x-text="detailError || swimmer?.last_error" x-cloak></div>
 
             <div class="table-wrap">
               <table>
@@ -127,14 +179,56 @@
                     <th>Flags</th>
                   </tr>
                 </thead>
-                <tbody id="results-body"></tbody>
+                <tbody>
+                  <template x-if="results.length === 0">
+                    <tr><td colspan="8">No results match the current filters.</td></tr>
+                  </template>
+                  <template x-for="result in results" :key="result.result_id || `${result.meet_id}-${result.event_id}-${result.time_text}`">
+                    <tr :class="classifyStandard(result).cssClass">
+                      <td>
+                        <a
+                          x-show="result.result_url"
+                          :href="result.result_url"
+                          target="_blank"
+                          rel="noreferrer"
+                          x-text="result.meet_name || 'Unknown meet'"
+                        ></a>
+                        <span x-show="!result.result_url" x-text="result.meet_name || 'Unknown meet'"></span>
+                      </td>
+                      <td x-text="formatDate(result.meet_date)"></td>
+                      <td>
+                        <span class="course-pill" x-text="result.event_course || '—'"></span>
+                        <span x-text="result.event_name || '—'"></span>
+                      </td>
+                      <td x-text="formatTime(result)"></td>
+                      <td>
+                        <div class="standard-badge-stack">
+                          <template x-for="badge in standardBadges(result)" :key="`${result.meet_id}-${result.event_id}-${badge.label}`">
+                            <span class="status-pill" :class="badge.cssClass" x-text="badge.label"></span>
+                          </template>
+                        </div>
+                      </td>
+                      <td x-text="result.round_name || '—'"></td>
+                      <td x-text="result.place_text || '—'"></td>
+                      <td>
+                        <template x-if="!result.flags">
+                          <span>—</span>
+                        </template>
+                        <template x-if="result.flags">
+                          <span>
+                            <template x-for="flag in result.flags.split(',').filter(Boolean)" :key="`${result.meet_id}-${result.event_id}-${flag}`">
+                              <span class="flag-pill" x-text="flag"></span>
+                            </template>
+                          </span>
+                        </template>
+                      </td>
+                    </tr>
+                  </template>
+                </tbody>
               </table>
             </div>
           </div>
         </section>
       </main>
-{% endblock %}
-
-{% block scripts %}
-    <script src="{{ url_for('static', filename='app.js') }}"></script>
+      </div>
 {% endblock %}

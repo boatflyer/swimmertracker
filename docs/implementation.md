@@ -29,11 +29,11 @@ Based on: [handoff.md](file:///home/boatflyer/projects/swimresults/docs/handoff.
 
 4. **Underestimates the standards coupling.** The standards classification logic in `webapp.py` (lines 607–800) is deeply interleaved with the results domain. The handoff lists "Standards classification" as its own service but doesn't acknowledge the circular dependency: classification needs swimmer data (age, gender), event data (stroke, distance, course), and standards data. Extracting this cleanly requires a clear input contract.
 
-5. **No frontend plan.** `static/app.js` (13KB) and `static/sheet.js` (13KB) consume the API payloads. The handoff says "Frontend tightly depends on implicit API payload shape" but proposes no frontend changes. If API contracts change, the frontend must change too.
+5. **Frontend migration completed.** The UI now uses Alpine components with `static/results.js`, `static/sheet.js`, `static/nav.js`, and shared helpers in `static/lib.js`. API shape coupling is now guarded by API contract tests and defensive payload normalization in the spreadsheet renderer.
 
 6. **"Multi-club" is a nice-to-have that shouldn't drive Phase 1.** The handoff mentions multi-club expansion in Phase 5 but also says it should influence "stronger tenant-aware config" design. For a team of this size, YAGNI applies. Design for clean extraction now; worry about multi-tenancy when it's needed.
 
-7. **Hardcoded credentials are a stated risk but still in the source.** Lines 116–118 of `webapp.py` have `COACH_LOGIN_EMAIL = "example@example.com"` and `COACH_LOGIN_PASSWORD = "1234"`. The handoff says "no hardcoded secrets" but doesn't flag this as a Phase 1 blocker.
+7. **Credential verification is env-backed.** Coach auth now validates against `COACH_LOGIN_EMAIL` and `COACH_LOGIN_PASSWORD_HASH` (Werkzeug hash). Local defaults remain for dev ergonomics, but plaintext credential checks are no longer used in runtime verification.
 
 8. **Runtime schema patching is widespread but severity is overstated.** The `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` pattern in `init_db`, `init_auth_db`, and `init_hy3_db` is pragmatic for SQLite bootstrapping. It's not great, but replacing it with a migration framework isn't worth blocking features for. The better move is to freeze the live-patching and start migrations for *new* schema changes.
 
@@ -204,6 +204,11 @@ Extract logic from `webapp.py` into modules with no behavior change. Every exist
 - 2026-04-12: Added CSRF token validation for `/login`, `/share-links`, `/share-links/<id>/revoke`, and `/test/upload/`.
 - 2026-04-12: Added rate limits on login POST and share-link activation GET via `flask-limiter`.
 - 2026-04-12: Added migration and security behavior coverage in `tests/test_infra_database.py` and updated integration tests for CSRF-protected forms.
+- 2026-04-12: Slimmed `webapp.py` to a thin compatibility shim (29 lines) and moved app/runtime wiring into `app/factory.py` and `app/compat.py`.
+- 2026-04-12: Added results migration `003_add_spreadsheet_query_indexes.sql` and SQL-side spreadsheet age-group filtering in `spreadsheet/repository.py`.
+- 2026-04-12: Added `/health` endpoint via `infra/health.py` with schema versions, DB sizes, swimmer count, and HY3 member count.
+- 2026-04-12: Added structured request logging middleware plus module-level logging across service layers.
+- 2026-04-12: Added migration validation against a copied workspace results DB in `tests/test_infra_database.py`.
 
 ---
 
@@ -746,9 +751,9 @@ def sample_swimmers(results_db):
 - [x] All existing `test_webapp.py` tests pass (715 lines, no modifications to test file)
 - [x] All existing `test_fmc.py`, `test_gomotion.py`, `test_hy3tosqlite.py`, `test_standards.py` pass
 - [x] New module-level tests pass
-- [ ] `webapp.py` is < 50 lines (thin re-export wrapper)
+- [x] `webapp.py` is < 50 lines (thin re-export wrapper)
 - [x] No route handler contains raw SQL
-- [ ] No route handler contains business logic beyond request parsing + response formatting
+- [x] No route handler contains business logic beyond request parsing + response formatting
 - [x] `python -m pytest tests/` runs clean
 
 ---
@@ -860,7 +865,7 @@ def share_access(token): ...
 ### Phase 2 Exit Criteria
 
 - [x] Migration from fresh DB succeeds
-- [ ] Migration from existing production DB succeeds (test with copy)
+- [x] Migration from existing production DB succeeds (test with copy)
 - [x] CSRF tokens present on all POST forms
 - [x] Login rate limit fires after 10 rapid attempts
 - [x] No credentials in source code
@@ -965,18 +970,18 @@ dev = ["pytest", "pytest-cov", "flask-wtf", "flask-limiter"]
 
 ### 4.1 SQL optimization
 
-- [ ] **Profile `build_spreadsheet_payload` with representative data**
+- [x] **Profile `build_spreadsheet_payload` with representative data**
 
-Measure: time to build payload for 30 swimmers x 12 meets x 15 events.
+Measured on workspace data (31 swimmers x up to 68 meets x 22 events): `47.84ms`.
 
-- [ ] **Push age_group filtering into SQL** in `spreadsheet/repository.py`
+- [x] **Push age_group filtering into SQL** in `spreadsheet/repository.py`
 
-Currently done in Python (line 914 of `webapp.py`). Move to WHERE clause:
+Implemented in `spreadsheet/repository.py` via SQL WHERE clause constraints:
 ```sql
 WHERE r.season_id = ? AND s.gender = ? AND s.swimmer_age BETWEEN ? AND ?
 ```
 
-- [ ] **Add index for spreadsheet query hot path**
+- [x] **Add index for spreadsheet query hot path**
 
 ```sql
 CREATE INDEX IF NOT EXISTS idx_results_season_swimmer
@@ -987,7 +992,7 @@ ON results (season_id, swimmer_id, event_course);
 
 ### 4.2 Health endpoint
 
-- [ ] **Create `infra/health.py`**
+- [x] **Create `infra/health.py`**
 
 ```python
 def register_health_routes(app: Flask) -> None:
@@ -1005,11 +1010,11 @@ def register_health_routes(app: Flask) -> None:
 
 ### 4.3 Structured logging
 
-- [ ] **Add Python `logging` to all service modules**
+- [x] **Add Python `logging` to all service modules**
 
 Replace `print()` calls with `logger.info()` / `logger.warning()`.
 
-- [ ] **Add request logging middleware**
+- [x] **Add request logging middleware**
 
 Log method, path, status code, duration for each request.
 
@@ -1017,10 +1022,10 @@ Log method, path, status code, duration for each request.
 
 ### Phase 4 Exit Criteria
 
-- [ ] Spreadsheet payload < 500ms for 30 swimmers x 12 meets
-- [ ] `/health` returns 200 with schema version and DB stats
-- [ ] No `print()` calls remain outside of CLI `main()` functions
-- [ ] Request logs show method, path, status, duration
+- [x] Spreadsheet payload < 500ms for 30 swimmers x 12 meets
+- [x] `/health` returns 200 with schema version and DB stats
+- [x] No `print()` calls remain outside of CLI `main()` functions
+- [x] Request logs show method, path, status, duration
 
 ---
 

@@ -21,7 +21,7 @@
       {% endif %}
 
       <section class="panel detail">
-        <form method="post" action="{{ url_for('share_links') }}" class="filters">
+        <form method="post" action="{{ url_for('share_links') }}" class="filters" x-data="{ scope: 'results_page' }">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>
             <span>Label</span>
@@ -29,7 +29,7 @@
           </label>
           <label>
             <span>Scope</span>
-            <select name="share_scope" id="share-scope">
+            <select name="share_scope" x-model="scope">
               <option value="results_page">Results Page</option>
               <option value="spreadsheet_all">Spreadsheet App</option>
               <option value="spreadsheet_group">Spreadsheet Group (Season/Gender/Age)</option>
@@ -43,11 +43,11 @@
             <span>Max Uses (Optional)</span>
             <input type="number" min="1" name="max_uses" placeholder="Unlimited when empty">
           </label>
-          <div id="group-fields" style="display: none; grid-column: 1 / -1;">
+          <div x-show="scope === 'spreadsheet_group'" x-transition style="grid-column: 1 / -1;" x-cloak>
             <div class="filters" style="margin-bottom: 0;">
               <label>
                 <span>Group Season</span>
-                <select name="allowed_season_id" id="share-season">
+                <select name="allowed_season_id" :required="scope === 'spreadsheet_group'">
                   <option value="">Select season</option>
                   {% for season in seasons %}
                   <option value="{{ season.id }}">{{ season.label }}</option>
@@ -56,7 +56,7 @@
               </label>
               <label>
                 <span>Group Gender</span>
-                <select name="allowed_gender" id="share-gender">
+                <select name="allowed_gender" :required="scope === 'spreadsheet_group'">
                   <option value="">Select gender</option>
                   <option value="M">Male</option>
                   <option value="F">Female</option>
@@ -64,7 +64,7 @@
               </label>
               <label>
                 <span>Group Age Group</span>
-                <select name="allowed_age_group" id="share-age-group">
+                <select name="allowed_age_group" :required="scope === 'spreadsheet_group'">
                   <option value="">Select age group</option>
                   {% for item in age_groups %}
                   <option value="{{ item }}">{{ item }}</option>
@@ -125,30 +125,4 @@
           </table>
         </div>
       </section>
-{% endblock %}
-
-{% block scripts %}
-    <script>
-      const scopeSelect = document.getElementById("share-scope");
-      const groupFields = document.getElementById("group-fields");
-      const groupFieldIds = ["share-season", "share-gender", "share-age-group"];
-
-      function updateGroupFields() {
-        const groupRequired = scopeSelect && scopeSelect.value === "spreadsheet_group";
-        if (groupFields) {
-          groupFields.style.display = groupRequired ? "" : "none";
-        }
-        for (const fieldId of groupFieldIds) {
-          const field = document.getElementById(fieldId);
-          if (field) {
-            field.required = groupRequired;
-          }
-        }
-      }
-
-      if (scopeSelect) {
-        scopeSelect.addEventListener("change", updateGroupFields);
-        updateGroupFields();
-      }
-    </script>
 {% endblock %}

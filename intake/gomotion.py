@@ -3,12 +3,16 @@ from __future__ import annotations
 import argparse
 import csv
 import getpass
+import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from bs4 import BeautifulSoup
 from playwright.sync_api import Page, TimeoutError as PlaywrightTimeoutError, sync_playwright
+
+
+logger = logging.getLogger(__name__)
 
 
 DEFAULT_TEAM_CODE = "ilfmca"
@@ -332,12 +336,12 @@ def run(*, user: str, password: str, team_code: str, output_path: Path, headful:
 
             all_rows: list[ResultRow] = []
             for idx, member in enumerate(members, start=1):
-                print(f"[{idx}/{len(members)}] Fetching results for {member.member_name} ({member.member_id})", flush=True)
+                logger.info("[%s/%s] Fetching results for %s (%s)", idx, len(members), member.member_name, member.member_id)
                 rows = fetch_member_results(page, action=action, payload_defaults=payload_defaults, member=member)
                 all_rows.extend(rows)
 
             write_rows(output_path, all_rows)
-            print(f"Wrote {len(all_rows)} rows to {output_path}", flush=True)
+            logger.info("Wrote %s rows to %s", len(all_rows), output_path)
             return 0
         finally:
             context.close()

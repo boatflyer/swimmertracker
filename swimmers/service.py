@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import sqlite3
 from typing import Any, Callable
 
@@ -13,6 +14,9 @@ from .repository import (
     fetch_swimmer_detail_swimmer_row,
     fetch_swimmer_summary_rows,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def available_seasons(
@@ -45,6 +49,13 @@ def fetch_swimmer_summaries(
         if age_group and summary["age_group"] != age_group:
             continue
         summaries.append(summary)
+    logger.info(
+        "fetched swimmer summaries search=%r gender=%s age_group=%s count=%s",
+        search,
+        gender,
+        age_group,
+        len(summaries),
+    )
     return summaries
 
 
@@ -63,6 +74,7 @@ def fetch_swimmer_detail(
 ) -> dict[str, Any] | None:
     swimmer = fetch_swimmer_detail_swimmer_row(connection, swimmer_id)
     if swimmer is None:
+        logger.info("swimmer detail not found swimmer_id=%s", swimmer_id)
         return None
 
     results = fetch_swimmer_detail_results(
@@ -79,6 +91,7 @@ def fetch_swimmer_detail(
     swimmer["status"] = compute_status_fn(result_count=swimmer["result_count"], last_error=swimmer["last_error"])
     swimmer["age_group"] = age_group_for_age_fn(swimmer.get("swimmer_age"))
     if swimmer["status"] != "ready":
+        logger.info("swimmer detail unavailable swimmer_id=%s status=%s", swimmer_id, swimmer["status"])
         return None
 
     for result in results:

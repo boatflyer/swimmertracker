@@ -84,8 +84,10 @@ swimresults/
 ├── static/                Frontend assets
 │   ├── app.css            Main stylesheet — design system, dark mode, responsive nav
 │   ├── sheet.css          Spreadsheet-specific styles — immersive mode, dark mode
-│   ├── app.js             Results page logic — skeleton loading, mobile master-detail
-│   └── sheet.js           Spreadsheet page logic — keyboard nav, immersive scroll
+│   ├── lib.js             Shared frontend helpers — fetch, formatting, standards lookup
+│   ├── nav.js             Alpine nav state — mobile drawer + desktop collapse persistence
+│   ├── results.js         Alpine results page state — filters, roster, swimmer detail table
+│   └── sheet.js           Alpine spreadsheet state — rendering, keyboard nav, immersive scroll
 │
 └── tests/                 Test suite (2,747 lines across 13 files)
     ├── test_webapp.py     Original integration tests (714 lines, unmodified)
@@ -223,7 +225,7 @@ Full `prefers-color-scheme: dark` support across `app.css` and `sheet.css`:
 |----------|----------|---------|---------|
 | `SWIMRESULTS_SECRET_KEY` | No | `swimresults-local-dev-secret` | Flask session signing key |
 | `COACH_LOGIN_EMAIL` | No | `example@example.com` | Coach login email |
-| `COACH_LOGIN_PASSWORD_HASH` | No | scrypt hash of `1234` | Werkzeug password hash |
+| `COACH_LOGIN_PASSWORD_HASH` | No | scrypt hash of `1234` on loopback dev runs | Werkzeug password hash (required for non-local non-debug serving) |
 
 Generate a new password hash: `python -m app.config --generate-hash`
 

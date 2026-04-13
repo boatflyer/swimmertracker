@@ -82,6 +82,10 @@ Run the local web app:
 uv run serve-fmc-web
 ```
 
+Credential note:
+- local loopback runs (`--host 127.0.0.1` / `localhost`) keep the existing dev baseline (`example@example.com` with password `1234`) when `COACH_LOGIN_PASSWORD_HASH` is not set.
+- non-local non-debug runs require an explicit `COACH_LOGIN_PASSWORD_HASH` environment variable.
+
 By default the web app reads FMC results from `results/fmc_swimcloud.sqlite`, reads and writes HY3 data in `results/hy3_swimmers.sqlite`, reads standards from `standards/standards.sqlite`, and serves on `http://127.0.0.1:7614`.
 
 Equivalent module form (also valid):

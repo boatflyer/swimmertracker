@@ -41,7 +41,7 @@ def register_auth_routes(
     share_access_rate_limit: str = "20/minute",
     csrf_enabled: bool = True,
 ) -> None:
-    public_endpoints = {"login", "logout", "share_access", "static"}
+    public_endpoints = {"login", "logout", "share_access", "health", "static"}
     coach_only_endpoints = {"test_upload", "hy3_import", "share_links", "share_link_revoke"}
     parent_results_endpoints = {"index", "swimmers", "swimmer_detail", "national_standards"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards"}

@@ -28,7 +28,7 @@ def build_athletes_payload(
             {
                 "swimmer_id": row["swimmer_id"],
                 "name": row["name"],
-                "swimmer_age": row.get("swimmer_age") or row.get("current_swimmer_age"),
+                "swimmer_age": row.get("current_swimmer_age") or row.get("swimmer_age"),
                 "age_group": current_age_group,
                 "season_best": {},
                 "meets": {},
@@ -36,7 +36,7 @@ def build_athletes_payload(
             },
         )
         if athlete["swimmer_age"] is None:
-            athlete["swimmer_age"] = row.get("swimmer_age") or row.get("current_swimmer_age")
+            athlete["swimmer_age"] = row.get("current_swimmer_age") or row.get("swimmer_age")
         athlete["participated_meet_ids"].add(row["meet_id"])
         season_meets[row["meet_id"]] = {
             "meet_id": row["meet_id"],

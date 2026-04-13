@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -13,6 +14,9 @@ from shared.constants import (
     PARENT_SHARE_SCOPE_SPREADSHEET,
     PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
 )
+
+
+logger = logging.getLogger(__name__)
 
 
 def hash_share_token(token: str) -> str:
@@ -98,4 +102,5 @@ def verify_coach_credentials(
             password,
         )
     except ValueError:
+        logger.warning("Invalid COACH_LOGIN_PASSWORD_HASH format")
         return False
