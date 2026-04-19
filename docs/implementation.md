@@ -9,7 +9,7 @@ Based on: [handoff.md](file:///home/boatflyer/projects/swimresults/docs/handoff.
 
 ### What's Strong
 
-1. **Accurate diagnosis.** The monolith problem is real — [webapp.py](file:///home/boatflyer/projects/swimresults/webapp.py) is 1,740 lines mixing auth, SQL, business logic, response shaping, and route handlers. The handoff identifies this correctly.
+1. **Accurate diagnosis.** At handoff time, the monolith problem was real — [webapp.py](file:///home/boatflyer/projects/swimresults/webapp.py) was 1,740 lines mixing auth, SQL, business logic, response shaping, and route handlers. The handoff identified this correctly.
 
 2. **Phasing is realistic.** The five-phase plan (structural refactor → security → contracts → performance → expansion) is sensible priority ordering. Doing the refactor before adding features is the right call.
 
@@ -573,6 +573,7 @@ hy3_bp = Blueprint("hy3", __name__)
 from dataclasses import dataclass, field
 from pathlib import Path
 import os
+from werkzeug.security import generate_password_hash
 
 @dataclass
 class AppConfig:
@@ -582,14 +583,14 @@ class AppConfig:
     secret_key: str = field(default_factory=lambda: os.getenv(
         "SWIMRESULTS_SECRET_KEY", "swimresults-local-dev-secret"))
     coach_email: str = field(default_factory=lambda: os.getenv(
-        "SWIMRESULTS_COACH_EMAIL", "example@example.com"))
+        "COACH_LOGIN_EMAIL", "example@example.com"))
     coach_password_hash: str = field(default_factory=lambda: os.getenv(
-        "SWIMRESULTS_COACH_PASSWORD_HASH", ""))
+        "COACH_LOGIN_PASSWORD_HASH", generate_password_hash("1234")))
     session_lifetime_hours: int = 12
     hy3_upload_dir: Path = Path("results/hy3_uploads")
 ```
 
-- [ ] **Create `app/factory.py`**
+- [x] **Create `app/factory.py`**
 
 ```python
 def create_app(config: AppConfig | None = None) -> Flask:
@@ -603,7 +604,7 @@ def create_app(config: AppConfig | None = None) -> Flask:
     """
 ```
 
-- [ ] **Create `app/middleware.py`**
+- [ ] **Create `app/middleware.py`** (deferred: equivalent auth enforcement lives in `auth/web.py` route registrar)
 
 Move from `webapp.py`:
 ```python
@@ -614,7 +615,7 @@ def auth_context() -> dict[str, Any]:
     """Template context processor for auth state."""
 ```
 
-- [ ] **Create `app/errors.py`**
+- [ ] **Create `app/errors.py`** (deferred: equivalent unauthorized/forbidden responses live in `auth/web.py`)
 
 Move from `webapp.py`:
 ```python
@@ -626,7 +627,7 @@ def forbidden_response() -> Response | tuple[Response, int]
 
 ### 1.9 Update `webapp.py` to thin wrapper
 
-- [ ] **Slim down `webapp.py`**
+- [x] **Slim down `webapp.py`**
 
 ```python
 from app.config import AppConfig
@@ -656,7 +657,7 @@ from standards.service import (
 
 ### 1.10 Create test infrastructure
 
-- [ ] **Create `tests/conftest.py`**
+- [ ] **Create `tests/conftest.py`** (deferred: test suite currently uses `unittest` class fixtures)
 
 ```python
 import pytest

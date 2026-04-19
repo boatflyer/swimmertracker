@@ -17,6 +17,27 @@ function parseCellSeconds(cell) {
   return null;
 }
 
+function parseDisplayTimeToSeconds(value) {
+  if (!value) {
+    return null;
+  }
+  const text = String(value).trim();
+  if (!text) {
+    return null;
+  }
+  if (text.includes(":")) {
+    const [minutesText, secondsText] = text.split(":", 2);
+    const minutes = Number(minutesText);
+    const seconds = Number(secondsText);
+    if (!Number.isNaN(minutes) && !Number.isNaN(seconds)) {
+      return (minutes * 60) + seconds;
+    }
+    return null;
+  }
+  const parsed = Number(text);
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
 function formatTimeCell(cell) {
   if (!cell) {
     return "";
@@ -52,20 +73,32 @@ document.addEventListener("alpine:init", () => {
     wrapListenersBound: false,
     pendingRequestId: 0,
     fixedPaneStorageKey: "swimresults.sheetFixedPaneCollapsed",
+    keyboardHintStorageKey: "swimresults.sheetKeyboardHintDismissed",
+    showKeyboardHint: false,
+    standardsBandCollapsed: true,
+    inspectorOpen: false,
+    inspectorData: null,
+    rowMetadata: [],
+    inspectorTouchStartY: null,
+    standardsWarning: "",
 
     async init() {
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("keydown", this.onKeydown);
 
       try {
-        const [optionsPayload, standardsPayload] = await Promise.all([
-          SwimLib.fetchJson("/api/spreadsheet/options"),
-          SwimLib.fetchJson("/api/national-standards"),
-        ]);
+        const optionsPayload = await SwimLib.fetchJson("/api/spreadsheet/options");
         this.options = optionsPayload;
-        SwimLib.loadStandards(standardsPayload.standards);
       } catch (err) {
         this.error = `Error loading spreadsheet options: ${err.message}`;
+      }
+
+      try {
+        const standardsPayload = await SwimLib.fetchJson("/api/national-standards");
+        SwimLib.loadStandards(standardsPayload.standards);
+      } catch (err) {
+        this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
+        console.error(err);
       }
 
       try {
@@ -73,6 +106,16 @@ document.addEventListener("alpine:init", () => {
       } catch (error) {
         this.fixedPaneCollapsed = false;
       }
+
+      try {
+        this.showKeyboardHint = window.localStorage.getItem(this.keyboardHintStorageKey) !== "1";
+      } catch (error) {
+        this.showKeyboardHint = true;
+      }
+
+      this.standardsBandCollapsed = true;
+
+      this.updateShareContext();
     },
 
     destroy() {
@@ -169,14 +212,22 @@ document.addEventListener("alpine:init", () => {
       if (!this.hasFilters) {
         this.sheet = null;
         this.error = null;
+        this.rowMetadata = [];
+        this.inspectorOpen = false;
+        this.inspectorData = null;
         this.setImmersiveMode(false);
-        this.$nextTick(() => this.renderTable());
+        this.updateShareContext();
+        this.$nextTick(() => {
+          this.renderStandardsBand();
+          this.renderTable();
+        });
         return;
       }
 
       const requestId = ++this.pendingRequestId;
       this.loading = true;
       this.error = null;
+      this.updateShareContext();
 
       try {
         const params = new URLSearchParams({
@@ -189,19 +240,87 @@ document.addEventListener("alpine:init", () => {
           return;
         }
         this.sheet = this.normalizeSheetPayload(payload);
-        this.$nextTick(() => this.renderTable());
+        this.inspectorOpen = false;
+        this.inspectorData = null;
+        this.updateShareContext();
+        this.$nextTick(() => {
+          this.renderStandardsBand();
+          this.renderTable();
+        });
       } catch (err) {
         if (requestId !== this.pendingRequestId) {
           return;
         }
         this.sheet = null;
+        this.rowMetadata = [];
+        this.inspectorOpen = false;
+        this.inspectorData = null;
         this.error = `Error Loading Sheet: ${err.message}`;
-        this.$nextTick(() => this.renderTable());
+        this.updateShareContext();
+        this.$nextTick(() => {
+          this.renderStandardsBand();
+          this.renderTable();
+        });
       } finally {
         if (requestId === this.pendingRequestId) {
           this.loading = false;
         }
       }
+    },
+
+    renderStandardsBand() {
+      const standardsHead = this.$refs.standardsHead;
+      const standardsBody = this.$refs.standardsBody;
+      if (!standardsHead || !standardsBody) {
+        return;
+      }
+
+      if (!this.sheet || !this.sheet.columns.length) {
+        standardsHead.innerHTML = "";
+        standardsBody.innerHTML = "";
+        return;
+      }
+
+      const esc = SwimLib.escapeHtml;
+      const columns = this.sheet.columns || [];
+      const standardRows = this.sheet.standard_rows || [];
+      const topCutRows = this.sheet.top_cut_rows || [];
+
+      standardsHead.innerHTML = `
+        <tr>
+          <th class="sticky-col-1">Athlete</th>
+          <th class="sticky-col-2">Row</th>
+          ${columns.map((event) => `<th>${esc(event)}</th>`).join("")}
+        </tr>
+      `;
+
+      const rows = [];
+      for (const standardRow of standardRows) {
+        const standardClass = `standard-${String(standardRow.label || "none").toLowerCase()}`;
+        rows.push(`
+          <tr class="sheet-standard-row">
+            <th class="sticky-col-1"></th>
+            <th class="sticky-col-2 sheet-label-standard ${esc(standardClass)}">${esc(standardRow.label)}</th>
+            ${columns
+              .map((event) => `<td class="sheet-time ${esc(standardClass)}">${esc(standardRow.cells[event] || "")}</td>`)
+              .join("")}
+          </tr>
+        `);
+      }
+
+      for (const cutRow of topCutRows) {
+        rows.push(`
+          <tr class="sheet-cut-row ${esc(cutRow.style || "")}">
+            <th class="sticky-col-1"></th>
+            <th class="sticky-col-2 sheet-cut-label">${esc(cutRow.label)}</th>
+            ${columns
+              .map((event) => `<td class="sheet-time ${esc(cutRow.style || "")}">${esc(cutRow.cells[event] || "")}</td>`)
+              .join("")}
+          </tr>
+        `);
+      }
+
+      standardsBody.innerHTML = rows.join("");
     },
 
     renderTable() {
@@ -214,15 +333,15 @@ document.addEventListener("alpine:init", () => {
       if (!this.sheet || !this.sheet.columns.length) {
         tableHead.innerHTML = "";
         tableBody.innerHTML = "";
+        this.rowMetadata = [];
         return;
       }
 
       const esc = SwimLib.escapeHtml;
       const sheet = this.sheet;
       const columns = Array.isArray(sheet.columns) ? sheet.columns : [];
-      const standardRows = Array.isArray(sheet.standard_rows) ? sheet.standard_rows : [];
-      const topCutRows = Array.isArray(sheet.top_cut_rows) ? sheet.top_cut_rows : [];
       const athletes = Array.isArray(sheet.athletes) ? sheet.athletes : [];
+      this.rowMetadata = [];
 
       tableHead.innerHTML = `
         <tr>
@@ -241,36 +360,9 @@ document.addEventListener("alpine:init", () => {
         return markup;
       };
 
-      for (const standardRow of standardRows) {
-        cellMarkup.columnIndex = 0;
-        const standardClass = `standard-${String(standardRow.label || "none").toLowerCase()}`;
-        bodyRows.push(`
-          <tr class="sheet-standard-row">
-            <th class="sticky-col-1"></th>
-            <th class="sticky-col-2 sheet-label-standard ${esc(standardClass)}">${esc(standardRow.label)}</th>
-            ${columns
-              .map((event) => cellMarkup({ time_text: standardRow.cells[event] || "" }, `sheet-time ${esc(standardClass)}`))
-              .join("")}
-          </tr>
-        `);
-        rowIndex += 1;
-      }
-
-      for (const cutRow of topCutRows) {
-        cellMarkup.columnIndex = 0;
-        bodyRows.push(`
-          <tr class="sheet-cut-row ${esc(cutRow.style || "")}">
-            <th class="sticky-col-1"></th>
-            <th class="sticky-col-2 sheet-cut-label">${esc(cutRow.label)}</th>
-            ${columns
-              .map((event) => cellMarkup({ time_text: cutRow.cells[event] || "" }, `sheet-time ${esc(cutRow.style || "")}`))
-              .join("")}
-          </tr>
-        `);
-        rowIndex += 1;
-      }
-
       for (const athlete of athletes) {
+        const athleteIndex = this.rowMetadata.length;
+        this.rowMetadata.push({ type: "season_best", athleteIndex, meetIndex: null });
         cellMarkup.columnIndex = 0;
         const athleteName = athlete?.name || "Unknown athlete";
         const athleteAgeGroup = athlete?.age_group || "";
@@ -291,7 +383,8 @@ document.addEventListener("alpine:init", () => {
         `);
         rowIndex += 1;
 
-        for (const meet of meets) {
+        for (const [meetIndex, meet] of meets.entries()) {
+          this.rowMetadata.push({ type: "meet", athleteIndex, meetIndex });
           cellMarkup.columnIndex = 0;
           const meetCells = meet && typeof meet.cells === "object" && meet.cells ? meet.cells : {};
           bodyRows.push(`
@@ -336,6 +429,57 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    toggleStandardsBand() {
+      this.standardsBandCollapsed = !this.standardsBandCollapsed;
+      if (!this.standardsBandCollapsed) {
+        this.$nextTick(() => {
+          const wrap = this.$refs.sheetWrap;
+          const stdWrap = this.$refs.standardsWrap;
+          if (wrap && stdWrap) {
+            stdWrap.scrollLeft = wrap.scrollLeft;
+          }
+        });
+      }
+    },
+
+    dismissKeyboardHint() {
+      this.showKeyboardHint = false;
+      try {
+        window.localStorage.setItem(this.keyboardHintStorageKey, "1");
+      } catch (error) {
+        /* Ignore localStorage failures. */
+      }
+    },
+
+    exitImmersive() {
+      const wrap = this.$refs.sheetWrap;
+      if (wrap) {
+        wrap.scrollTo({ top: 0, left: wrap.scrollLeft, behavior: "smooth" });
+      }
+      this.setImmersiveMode(false);
+    },
+
+    closeInspector() {
+      this.inspectorOpen = false;
+    },
+
+    startInspectorTouch(event) {
+      const firstTouch = event.touches && event.touches[0];
+      this.inspectorTouchStartY = firstTouch ? firstTouch.clientY : null;
+    },
+
+    endInspectorTouch(event) {
+      const startY = this.inspectorTouchStartY;
+      const touch = event.changedTouches && event.changedTouches[0];
+      this.inspectorTouchStartY = null;
+      if (startY === null || !touch) {
+        return;
+      }
+      if ((touch.clientY - startY) > 50) {
+        this.closeInspector();
+      }
+    },
+
     spreadsheetCells() {
       return Array.from(this.$refs.sheetBody?.querySelectorAll("td[data-row-index][data-col-index]") || []);
     },
@@ -348,7 +492,7 @@ document.addEventListener("alpine:init", () => {
       this.spreadsheetCells().forEach((cell) => cell.classList.remove("sheet-selected-cell"));
     },
 
-    selectCell(row, col, { focusWrap = false, scroll = true } = {}) {
+    selectCell(row, col, { focusWrap = false, scroll = true, openInspector = false } = {}) {
       const cell = this.spreadsheetCell(row, col);
       if (!cell) {
         return;
@@ -362,6 +506,195 @@ document.addEventListener("alpine:init", () => {
       if (scroll) {
         cell.scrollIntoView({ block: "nearest", inline: "nearest" });
       }
+      if (openInspector) {
+        this.openInspectorFromCell(cell);
+      }
+    },
+
+    openInspectorFromCell(cell) {
+      if (!this.sheet || !cell) {
+        return;
+      }
+      const rowIndex = Number(cell.dataset.rowIndex);
+      const colIndex = Number(cell.dataset.colIndex);
+      if (Number.isNaN(rowIndex) || Number.isNaN(colIndex)) {
+        return;
+      }
+
+      const rowMeta = this.rowMetadata[rowIndex];
+      const event = this.sheet.columns?.[colIndex] || "";
+      if (!rowMeta || !event) {
+        return;
+      }
+
+      const athlete = this.sheet.athletes?.[rowMeta.athleteIndex] || null;
+      if (!athlete) {
+        return;
+      }
+
+      const seasonBest = athlete.season_best || {};
+      const meets = Array.isArray(athlete.meets) ? athlete.meets : [];
+
+      let selectedCell = null;
+      let sourceMeet = null;
+      if (rowMeta.type === "season_best") {
+        selectedCell = seasonBest[event] || null;
+        sourceMeet = this.findBestMeetForEvent(athlete, event);
+      } else {
+        const meet = meets[rowMeta.meetIndex] || null;
+        selectedCell = meet?.cells?.[event] || null;
+        sourceMeet = meet;
+      }
+
+      const selectedSeconds = parseCellSeconds(selectedCell);
+      const classification = this.classifyCell(selectedCell, event, this.sheet.filters.gender, athlete.age_group || "");
+      const history = this.eventHistory(athlete, event);
+      const nextStandardText = this.nextStandardText(event, athlete, selectedSeconds);
+      const marginText = this.marginText(event, athlete, selectedSeconds, classification.label);
+      const regionalText = this.cutText("Regionals", event, selectedCell, selectedSeconds);
+      const ageGroupText = this.cutText("Age Groups", event, selectedCell, selectedSeconds);
+
+      const seasonBestMeet = this.findBestMeetForEvent(athlete, event);
+      const bestSeconds = seasonBestMeet?.bestSeconds || null;
+      const sourceLabel = sourceMeet
+        ? `${sourceMeet.meet_name || "Meet"} · ${SwimLib.formatDate(sourceMeet.meet_date)}`
+        : "No meet context available";
+
+      let bestText = "Season Best ✓";
+      if (selectedSeconds !== null && bestSeconds !== null && Math.abs(selectedSeconds - bestSeconds) > 0.01) {
+        const delta = selectedSeconds - bestSeconds;
+        bestText = `${delta.toFixed(2)}s off season best (${_formatDeltaTarget(bestSeconds)} at ${seasonBestMeet?.meet_name || "Meet"})`;
+      }
+
+      this.inspectorData = {
+        athleteName: athlete.name || "Unknown athlete",
+        event,
+        timeDisplay: selectedCell ? formatTimeCell(selectedCell) : "No time",
+        standardLabel: classification.label ? `${classification.label} Standard` : "No standard achieved",
+        nextStandardText,
+        marginText,
+        sourceText: sourceLabel,
+        bestText,
+        regionalText,
+        ageGroupText,
+        emptyText: selectedCell ? "" : "No time recorded for this event at this meet.",
+        history: history.slice(0, 3).map((item) => ({
+          time: item.timeDisplay,
+          meet: item.meet_name || "Meet",
+          date: SwimLib.formatDate(item.meet_date),
+        })),
+        improvementText: this.historyImprovementText(history),
+      };
+      this.inspectorOpen = true;
+    },
+
+    findBestMeetForEvent(athlete, event) {
+      const meets = Array.isArray(athlete?.meets) ? athlete.meets : [];
+      let bestMeet = null;
+      let bestSeconds = null;
+      for (const meet of meets) {
+        const cell = meet?.cells?.[event] || null;
+        const seconds = parseCellSeconds(cell);
+        if (seconds === null) {
+          continue;
+        }
+        if (bestSeconds === null || seconds < bestSeconds) {
+          bestMeet = meet;
+          bestSeconds = seconds;
+        }
+      }
+      if (!bestMeet) {
+        return null;
+      }
+      return {
+        ...bestMeet,
+        bestSeconds,
+      };
+    },
+
+    eventHistory(athlete, event) {
+      const meets = Array.isArray(athlete?.meets) ? athlete.meets : [];
+      const rows = [];
+      for (const meet of meets) {
+        const cell = meet?.cells?.[event] || null;
+        const seconds = parseCellSeconds(cell);
+        if (seconds === null) {
+          continue;
+        }
+        rows.push({
+          seconds,
+          timeDisplay: formatTimeCell(cell),
+          meet_name: meet?.meet_name || "Meet",
+          meet_date: meet?.meet_date || "",
+          timestamp: Date.parse(String(meet?.meet_date || "")) || 0,
+        });
+      }
+      rows.sort((left, right) => right.timestamp - left.timestamp);
+      return rows;
+    },
+
+    historyImprovementText(history) {
+      if (!Array.isArray(history) || history.length < 2) {
+        return "";
+      }
+      const newest = history[0];
+      const oldest = history[history.length - 1];
+      const delta = oldest.seconds - newest.seconds;
+      const direction = delta >= 0 ? "↓" : "↑";
+      return `Improvement: ${direction} ${Math.abs(delta).toFixed(2)}s`;
+    },
+
+    nextStandardText(event, athlete, selectedSeconds) {
+      if (selectedSeconds === null) {
+        return "";
+      }
+      const genderLabel = this.sheet?.filters?.gender === "M" ? "Male" : this.sheet?.filters?.gender === "F" ? "Female" : null;
+      if (!genderLabel) {
+        return "";
+      }
+      const key = [athlete.age_group || "", genderLabel, event, "SCY"].join("|");
+      const candidates = [...(SwimLib.standardsMap.get(key) || [])]
+        .map((row) => ({ label: row.label, seconds: Number(row.seconds) }))
+        .filter((row) => !Number.isNaN(row.seconds))
+        .sort((left, right) => left.seconds - right.seconds);
+      const next = candidates.find((row) => row.seconds < selectedSeconds);
+      if (!next) {
+        return "";
+      }
+      return `↑ ${(selectedSeconds - next.seconds).toFixed(2)}s from ${next.label} (${_formatDeltaTarget(next.seconds)})`;
+    },
+
+    marginText(event, athlete, selectedSeconds, currentLabel) {
+      if (selectedSeconds === null || !currentLabel) {
+        return "";
+      }
+      const genderLabel = this.sheet?.filters?.gender === "M" ? "Male" : this.sheet?.filters?.gender === "F" ? "Female" : null;
+      if (!genderLabel) {
+        return "";
+      }
+      const key = [athlete.age_group || "", genderLabel, event, "SCY"].join("|");
+      const candidates = SwimLib.standardsMap.get(key) || [];
+      const current = candidates.find((row) => row.label === currentLabel);
+      const cutoffSeconds = Number(current?.seconds);
+      if (Number.isNaN(cutoffSeconds)) {
+        return "";
+      }
+      return `↓ ${(cutoffSeconds - selectedSeconds).toFixed(2)}s faster than ${currentLabel}`;
+    },
+
+    cutText(label, event, selectedCell, selectedSeconds) {
+      if (!this.sheet) {
+        return `${label}: —`;
+      }
+      const row = (this.sheet.top_cut_rows || []).find((item) => item.label === label);
+      const cutSeconds = parseDisplayTimeToSeconds(row?.cells?.[event]);
+      if (selectedCell?.[label === "Regionals" ? "regional_qualified" : "age_group_qualified"]) {
+        return `${label} Qualifier ✓`;
+      }
+      if (selectedSeconds === null || cutSeconds === null) {
+        return `${label}: —`;
+      }
+      return `${label}: ${(selectedSeconds - cutSeconds).toFixed(2)}s away`;
     },
 
     syncImmersiveModeFromScroll() {
@@ -370,6 +703,13 @@ document.addEventListener("alpine:init", () => {
         return;
       }
       this.setImmersiveMode(wrap.scrollTop > 1);
+      if (this.$refs.standardsWrap) {
+        this.$refs.standardsWrap.scrollLeft = wrap.scrollLeft;
+      }
+    },
+
+    isTouchDevice() {
+      return "ontouchstart" in window || navigator.maxTouchPoints > 0;
     },
 
     bindSpreadsheetInteractions() {
@@ -378,20 +718,25 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
-      const cells = this.spreadsheetCells();
-      for (const cell of cells) {
-        cell.addEventListener("click", () => {
-          this.selectCell(Number(cell.dataset.rowIndex), Number(cell.dataset.colIndex), { focusWrap: true });
+      const tbody = this.$refs.sheetBody;
+      if (tbody && !tbody._delegated) {
+        tbody.addEventListener("click", (event) => {
+          const cell = event.target.closest("td[data-row-index][data-col-index]");
+          if (cell) {
+            this.selectCell(Number(cell.dataset.rowIndex), Number(cell.dataset.colIndex), { focusWrap: true, openInspector: true });
+          }
         });
+        tbody._delegated = true;
       }
 
+      const cells = this.spreadsheetCells();
       if (!this.spreadsheetCell(this.selectedCell.row, this.selectedCell.col) && cells.length) {
         this.selectedCell = {
           row: Number(cells[0].dataset.rowIndex),
           col: Number(cells[0].dataset.colIndex),
         };
       }
-      this.selectCell(this.selectedCell.row, this.selectedCell.col, { scroll: false });
+      this.selectCell(this.selectedCell.row, this.selectedCell.col, { scroll: false, openInspector: false });
 
       if (!this.wrapListenersBound) {
         wrap.addEventListener("scroll", () => this.syncImmersiveModeFromScroll(), { passive: true });
@@ -415,6 +760,12 @@ document.addEventListener("alpine:init", () => {
     },
 
     handleKeydown(event) {
+      if (event.key === "Escape" && this.inspectorOpen) {
+        event.preventDefault();
+        this.closeInspector();
+        return;
+      }
+
       if (!this.sheet || !this.$refs.sheetWrap || this.$refs.sheetWrap.offsetParent === null) {
         return;
       }
@@ -448,8 +799,29 @@ document.addEventListener("alpine:init", () => {
       const candidate = this.spreadsheetCell(nextRow, nextCol);
       if (candidate) {
         event.preventDefault();
-        this.selectCell(nextRow, nextCol, { focusWrap: true });
+        this.selectCell(nextRow, nextCol, { focusWrap: true, openInspector: true });
       }
+    },
+
+    updateShareContext() {
+      const optionsSeasonLabel = (this.options?.seasons || []).find((row) => String(row.id) === String(this.season))?.label || "";
+      const seasonSelect = document.querySelector(".sheet-filters select[x-model='season']");
+      const selectedSeasonLabel = seasonSelect instanceof HTMLSelectElement && seasonSelect.selectedIndex >= 0
+        ? String(seasonSelect.options[seasonSelect.selectedIndex]?.text || "").trim()
+        : "";
+      const seasonLabel = optionsSeasonLabel || selectedSeasonLabel;
+      window.SwimShareContext = {
+        page: "spreadsheet",
+        hasFilters: this.hasFilters,
+        seasonId: this.season,
+        seasonLabel,
+        gender: this.gender,
+        ageGroup: this.ageGroup,
+      };
     },
   }));
 });
+
+function _formatDeltaTarget(seconds) {
+  return SwimLib.formatTime({ time_seconds: seconds });
+}

@@ -58,8 +58,8 @@ The web app can also trigger the same importer with a local POST request to `/ap
 using JSON like `{"paths":["resources/example.hy3"]}`. Imported HY3 tables are stored in a separate HY3 SQLite database.
 
 HY3 sandbox routes in the web app:
-- `http://127.0.0.1:7614/test/` for browsing imported HY3 members and raw roster rows
-- `http://127.0.0.1:7614/test/upload/` for uploading `.hy3` files into the app database
+- `http://127.0.0.1:5000/test/` for browsing imported HY3 members and raw roster rows
+- `http://127.0.0.1:5000/test/upload/` for uploading `.hy3` files into the app database
 
 The HY3 storage model is member-centered:
 - canonical swimmer identity uses `usaswimming_id` when the source row contains a valid 14-character USA Swimming ID
@@ -79,14 +79,42 @@ uv run playwright install chromium
 Run the local web app:
 
 ```bash
-uv run serve-fmc-web
+uv run serve-fmc-web --host 127.0.0.1 --port 5000
+```
+
+Run via systemd user service (recommended for deploy-host/server):
+
+```bash
+./scripts/install_systemd_service.sh --host 127.0.0.1 --port 5000
+```
+
+On deploy-host, if you are not running from the repo root, pass the deploy path explicitly:
+
+```bash
+./scripts/install_systemd_service.sh --project-dir /home/boatflyer/swimresults --host 127.0.0.1 --port 5000
+```
+
+Then manage it with:
+
+```bash
+systemctl --user status swimresults-web.service
+systemctl --user restart swimresults-web.service
+journalctl --user -u swimresults-web.service -f
+```
+
+If this is a headless server and the user service does not survive logout/reboot, enable lingering:
+
+```bash
+sudo loginctl enable-linger $USER
 ```
 
 Credential note:
 - local loopback runs (`--host 127.0.0.1` / `localhost`) keep the existing dev baseline (`example@example.com` with password `1234`) when `COACH_LOGIN_PASSWORD_HASH` is not set.
 - non-local non-debug runs require an explicit `COACH_LOGIN_PASSWORD_HASH` environment variable.
 
-By default the web app reads FMC results from `results/fmc_swimcloud.sqlite`, reads and writes HY3 data in `results/hy3_swimmers.sqlite`, reads standards from `standards/standards.sqlite`, and serves on `http://127.0.0.1:7614`.
+By default the web app reads FMC results from `results/fmc_swimcloud.sqlite`, reads and writes HY3 data in `results/hy3_swimmers.sqlite`, reads standards from `standards/standards.sqlite`, and binds to port `80` unless overridden.
+
+Recommended local dev URL is `http://127.0.0.1:5000` using `--host 127.0.0.1 --port 5000`.
 
 Equivalent module form (also valid):
 
@@ -107,12 +135,21 @@ uv run serve-fmc-web --standards-db standards/standards.sqlite
 ```
 
 Project layout note:
-- app runtime lives at repo root: `webapp.py`, `static/`, `templates/`
+- runtime entrypoint is a thin compatibility shim at `webapp.py`
+- app composition/runtime wiring lives in `app/factory.py`
+- compatibility exports used by tests/scripts live in `app/compat.py`
+- frontend assets/templates live in `static/` and `templates/`
 - data intake modules live under `intake/`: `intake/fmc.py`, `intake/gomotion.py`, `intake/hy3tosqlite.py`, `intake/standards.py`
 
 Available views:
-- Results app: `http://127.0.0.1:7614/`
-- Spreadsheet app: `http://127.0.0.1:7614/spreadsheet`
+- Results: `http://127.0.0.1:5000/`
+- Spreadsheet: `http://127.0.0.1:5000/spreadsheet`
+- Relay Manager: `http://127.0.0.1:5000/relays`
+- Help: `http://127.0.0.1:5000/help`
+- Manage Links: `http://127.0.0.1:5000/share-links` (coach only)
+- HY3 Sandbox: `http://127.0.0.1:5000/test`
+- HY3 Upload: `http://127.0.0.1:5000/test/upload` (coach only)
+- Health: `http://127.0.0.1:5000/health`
 
 ## Deploy
 

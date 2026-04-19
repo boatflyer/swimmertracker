@@ -349,6 +349,16 @@ def replace_source_swimmers(
     )
     connection.execute(
         """
+        DELETE FROM hy3_swimmer_records
+        WHERE rowid NOT IN (
+            SELECT MAX(rowid)
+            FROM hy3_swimmer_records
+            GROUP BY member_key, raw_record
+        )
+        """
+    )
+    connection.execute(
+        """
         INSERT INTO hy3_imports (source_file, imported_at, row_count)
         VALUES (?, ?, ?)
         ON CONFLICT(source_file) DO UPDATE SET

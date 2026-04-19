@@ -12,4 +12,7 @@ def register_standards_routes(
 ) -> None:
     @app.get("/api/national-standards")
     def national_standards() -> Any:
-        return jsonify({"standards": national_standards_payload_fn()})
+        response = jsonify({"standards": national_standards_payload_fn()})
+        response.cache_control.public = True
+        response.cache_control.max_age = 86400
+        return response

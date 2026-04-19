@@ -11,7 +11,10 @@
   <div class="results-root" x-data="resultsApp">
       <header class="hero">
         <div>
-          <h1>Swimmer Results</h1>
+          <div class="hero-title-row">
+            <h1>Swimmer Results</h1>
+            {% include "_context_share.html" %}
+          </div>
           <p class="lede">Browse ready swimmers only, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
         </div>
         <div class="legend">
@@ -26,6 +29,8 @@
           <span class="status-pill standard-none">None</span>
         </div>
       </header>
+
+      <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
 
       <main class="layout" :class="{ 'detail-active': detailActive }">
         <aside class="panel sidebar">
@@ -106,6 +111,11 @@
         <section class="panel detail">
           <button class="mobile-back" @click="backToRoster()">Back to roster</button>
 
+          <div class="detail-loading-overlay" x-show="detailLoading && selectedId" x-cloak>
+            <div class="detail-spinner"></div>
+            <span class="muted">Loading swimmer…</span>
+          </div>
+
           <div x-show="!selectedId" class="empty-state" x-cloak>
             <h2>Select a swimmer</h2>
             <p>Pick a swimmer from the roster to view ready results and national-standard coloring.</p>
@@ -183,7 +193,7 @@
                   <template x-if="results.length === 0">
                     <tr><td colspan="8">No results match the current filters.</td></tr>
                   </template>
-                  <template x-for="result in results" :key="result.result_id || `${result.meet_id}-${result.event_id}-${result.time_text}`">
+                  <template x-for="(result, idx) in results" :key="result.result_id || `${result.meet_id}-${result.event_id}-${result.time_text}-${idx}`">
                     <tr :class="classifyStandard(result).cssClass">
                       <td>
                         <a
@@ -197,14 +207,33 @@
                       </td>
                       <td x-text="formatDate(result.meet_date)"></td>
                       <td>
-                        <span class="course-pill" x-text="result.event_course || '—'"></span>
-                        <span x-text="result.event_name || '—'"></span>
+                        <div class="event-cell">
+                          <span class="event-cell-main">
+                            <span class="course-pill" x-text="result.event_course || '—'"></span>
+                            <span x-text="result.event_name || '—'"></span>
+                          </span>
+                          <svg class="event-sparkline" viewBox="0 0 56 18" preserveAspectRatio="none" x-show="sparklinePoints(idx)" x-cloak>
+                            <polyline :points="sparklinePoints(idx)"></polyline>
+                          </svg>
+                        </div>
                       </td>
-                      <td x-text="formatTime(result)"></td>
+                      <td>
+                        <div class="time-cell">
+                          <span x-text="formatTime(result)"></span>
+                          <span class="time-delta" :class="improvementClass(idx)" x-show="improvementLabel(idx)" x-text="improvementLabel(idx)" x-cloak></span>
+                        </div>
+                      </td>
                       <td>
                         <div class="standard-badge-stack">
                           <template x-for="badge in standardBadges(result)" :key="`${result.meet_id}-${result.event_id}-${badge.label}`">
-                            <span class="status-pill" :class="badge.cssClass" x-text="badge.label"></span>
+                            <span
+                              class="status-pill standard-tip"
+                              :class="badge.cssClass"
+                              :data-tooltip="standardTooltip(badge.label)"
+                              :title="standardTooltip(badge.label)"
+                              tabindex="0"
+                              x-text="badge.label"
+                            ></span>
                           </template>
                         </div>
                       </td>

@@ -2,20 +2,8 @@ from __future__ import annotations
 
 import sqlite3
 
+from shared.time_utils import age_group_bounds as _age_group_bounds
 
-def _age_group_bounds(age_group: str) -> tuple[int | None, int | None]:
-    normalized = (age_group or "").strip()
-    if normalized == "10 & under":
-        return None, 10
-    if normalized == "11-12":
-        return 11, 12
-    if normalized == "13-14":
-        return 13, 14
-    if normalized == "15-16":
-        return 15, 16
-    if normalized == "17-18":
-        return 17, None
-    return None, None
 
 
 def fetch_spreadsheet_rows(

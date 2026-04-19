@@ -2,6 +2,18 @@
 
 Status: implemented in the live app (2026-04-12). References to legacy `app.js` in this document are migration context only.
 
+Migration completion checklist:
+- [x] Alpine loaded globally in `templates/base.html`.
+- [x] Shared helper module added as `static/lib.js`.
+- [x] Navigation converted to Alpine (`static/nav.js`).
+- [x] Results page converted to Alpine (`static/results.js`, `templates/index.html`).
+- [x] Spreadsheet page converted to Alpine (`static/sheet.js`, `templates/spreadsheet.html`).
+- [x] Share-links scope toggling converted to Alpine (`templates/share_links.html`).
+- [x] Legacy results script removed (`static/app.js`).
+- [x] Relay manager page added (`static/relays.js`, `templates/relays.html`).
+- [x] Contextual share modal added (`static/share.js`, `templates/_context_share.html`).
+- [x] Help page added (`templates/help.html`) — server-rendered, no JS needed.
+
 This document specifies how to migrate the swimresults frontend from vanilla JS to Alpine.js. It is written as exact instructions that an AI should follow, with concrete code examples using the real data structures and API endpoints in this project.
 
 ---
@@ -22,12 +34,14 @@ The `defer` attribute is required — Alpine scans the DOM on load.
 
 ```
 static/
-├── app.css              (unchanged — CSS stays the same)
-├── sheet.css            (unchanged)
-├── lib.js               (NEW — shared utilities used by multiple pages)
-├── results.js           (REPLACES app.js — Alpine component for results page)
-├── sheet.js             (REWRITE — Alpine component for spreadsheet page)
-└── nav.js               (NEW — Alpine component for navigation sidebar)
+├── app.css              Global design system + help page styles
+├── sheet.css            Spreadsheet-specific styles (grid, cell inspector, standards band)
+├── lib.js               Shared utilities (SwimLib namespace)
+├── nav.js               Alpine component: sidebar navigation
+├── results.js           Alpine component: results page
+├── sheet.js             Alpine component: spreadsheet page
+├── relays.js            Alpine component: relay manager page
+└── share.js             Alpine component: contextual share modal
 ```
 
 The page-specific JS files define `Alpine.data()` components. The HTML wires them via `x-data` attributes. The CSS is **not changed at all** — Alpine controls visibility and classes, the existing CSS rules still apply.

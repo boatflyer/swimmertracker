@@ -1,0 +1,54 @@
+{% if is_coach %}
+<div class="context-share" x-data="contextShare">
+  <button type="button" class="context-share-button" @click="openModal()" aria-label="Open share dialog">
+    <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
+  </button>
+
+  <div class="context-share-backdrop" x-show="isOpen" x-transition.opacity @click="closeModal()" x-cloak></div>
+  <section class="context-share-modal panel" x-show="isOpen" x-cloak>
+    <div class="panel-head">
+      <h2>Quick Share</h2>
+      <button type="button" class="button-secondary" @click="closeModal()">Close</button>
+    </div>
+
+    <div class="context-share-scope">
+      <span class="context-share-scope-label">Scope</span>
+      <strong class="context-share-scope-value" x-text="scopeLabel"></strong>
+    </div>
+
+    <label>
+      <span>Label (Optional)</span>
+      <input type="text" x-model="label" placeholder="Parents">
+    </label>
+
+    <label>
+      <span>Expiration</span>
+      <select x-model="expiresOption">
+        <option value="24h">24 hours</option>
+        <option value="7d">7 days</option>
+        <option value="30d">30 days</option>
+        <option value="never">Never</option>
+      </select>
+    </label>
+
+    <label>
+      <span>Max Uses (Optional)</span>
+      <input type="number" min="1" x-model="maxUses" placeholder="Unlimited when empty">
+    </label>
+
+    <div class="test-actions">
+      <button type="button" class="button-primary" :disabled="creating" @click="createLink()">Create Link</button>
+    </div>
+
+    <div class="callout" x-show="error" x-text="error" x-cloak></div>
+
+    <div class="callout callout-info" x-show="createdLinkUrl" x-cloak>
+      <p><strong>Share link ready</strong></p>
+      <p><a :href="createdLinkUrl" x-text="createdLinkUrl"></a></p>
+      <div class="test-actions">
+        <button type="button" class="button-secondary" @click="copyLink()">Copy Link</button>
+      </div>
+    </div>
+  </section>
+</div>
+{% endif %}

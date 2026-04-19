@@ -3,7 +3,25 @@ from __future__ import annotations
 import logging
 import sqlite3
 import time
-from typing import Any, Callable
+
+from shared.constants import FMC_TEAM_MEET_MIN_SWIMMERS, SPREADSHEET_COURSE, SPREADSHEET_COURSE_CODE
+from shared.meet_filters import (
+    include_manual_spreadsheet_meet,
+    likely_fmc_team_meet,
+    manual_spreadsheet_meet_filters,
+)
+from shared.time_utils import (
+    age_group_for_age,
+    illinois_age_label,
+    season_label,
+    standards_event_name,
+)
+from standards.service import (
+    spreadsheet_cell_payload,
+    spreadsheet_columns,
+    spreadsheet_cut_rows,
+    spreadsheet_standard_rows,
+)
 
 from .builder import build_athletes_payload, build_top_cut_rows
 from .repository import fetch_spreadsheet_rows
@@ -18,34 +36,20 @@ def build_spreadsheet_payload(
     season_id: str = "",
     gender: str = "",
     age_group: str = "",
-    spreadsheet_course: str,
-    spreadsheet_course_code: str,
-    fmc_team_meet_min_swimmers: int,
-    spreadsheet_columns_fn: Callable[[str, str], list[str]],
-    spreadsheet_standard_rows_fn: Callable[[str, str, list[str]], list[dict[str, Any]]],
-    season_label_fn: Callable[[int | str | None], str],
-    manual_spreadsheet_meet_filters_fn: Callable[..., tuple[dict[str, Any], ...]],
-    age_group_for_age_fn: Callable[[int | None], str | None],
-    include_manual_spreadsheet_meet_fn: Callable[..., bool],
-    likely_fmc_team_meet_fn: Callable[[str | None], bool],
-    standards_event_name_fn: Callable[[dict[str, Any]], str | None],
-    spreadsheet_cell_payload_fn: Callable[[dict[str, Any], str], dict[str, Any]],
-    illinois_age_label_fn: Callable[[int | None], str | None],
-    spreadsheet_cut_rows_fn: Callable[[int | None, str, list[str]], list[dict[str, Any]]],
-) -> dict[str, Any]:
+) -> dict:
     started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
-    columns = spreadsheet_columns_fn(age_group, gender)
-    payload: dict[str, Any] = {
+    columns = spreadsheet_columns(age_group, gender)
+    payload: dict = {
         "filters": {
             "season_id": season_id_value,
-            "season_label": season_label_fn(season_id_value),
+            "season_label": season_label(season_id_value),
             "gender": gender,
             "age_group": age_group,
-            "course": spreadsheet_course,
+            "course": SPREADSHEET_COURSE,
         },
         "columns": columns,
-        "standard_rows": spreadsheet_standard_rows_fn(age_group, gender, columns),
+        "standard_rows": spreadsheet_standard_rows(age_group, gender, columns),
         "top_cut_rows": [],
         "athletes": [],
     }
@@ -61,13 +65,13 @@ def build_spreadsheet_payload(
     if not rows:
         return payload
 
-    manual_filters = manual_spreadsheet_meet_filters_fn(season_id=season_id_value, age_group=age_group)
-    filtered_rows: list[dict[str, Any]] = []
+    manual_filters = manual_spreadsheet_meet_filters(season_id=season_id_value, age_group=age_group)
+    filtered_rows: list[dict] = []
     meet_swimmer_ids: dict[int, set[int]] = {}
-    meet_meta: dict[int, dict[str, Any]] = {}
+    meet_meta: dict[int, dict] = {}
 
     for row in rows:
-        if manual_filters and not include_manual_spreadsheet_meet_fn(
+        if manual_filters and not include_manual_spreadsheet_meet(
             filters=manual_filters,
             meet_name=row.get("meet_name"),
             meet_date=row.get("meet_date"),
@@ -94,7 +98,7 @@ def build_spreadsheet_payload(
         allowed_meet_ids = {
             meet_id
             for meet_id, swimmer_ids in meet_swimmer_ids.items()
-            if len(swimmer_ids) >= fmc_team_meet_min_swimmers or likely_fmc_team_meet_fn(meet_meta[meet_id].get("meet_name"))
+            if len(swimmer_ids) >= FMC_TEAM_MEET_MIN_SWIMMERS or likely_fmc_team_meet(meet_meta[meet_id].get("meet_name"))
         }
         if not allowed_meet_ids:
             allowed_meet_ids = set(meet_swimmer_ids.keys())
@@ -104,18 +108,18 @@ def build_spreadsheet_payload(
         allowed_meet_ids=allowed_meet_ids,
         columns=columns,
         gender=gender,
-        age_group_for_age_fn=age_group_for_age_fn,
-        standards_event_name_fn=standards_event_name_fn,
-        spreadsheet_cell_payload_fn=spreadsheet_cell_payload_fn,
-        spreadsheet_course_code=spreadsheet_course_code,
+        age_group_for_age_fn=age_group_for_age,
+        standards_event_name_fn=standards_event_name,
+        spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
+        spreadsheet_course_code=SPREADSHEET_COURSE_CODE,
     )
 
     payload["top_cut_rows"] = build_top_cut_rows(
         athletes=payload["athletes"],
         gender=gender,
         columns=columns,
-        illinois_age_label_fn=illinois_age_label_fn,
-        spreadsheet_cut_rows_fn=spreadsheet_cut_rows_fn,
+        illinois_age_label_fn=illinois_age_label,
+        spreadsheet_cut_rows_fn=spreadsheet_cut_rows,
     )
 
     elapsed_ms = (time.perf_counter() - started_at) * 1000

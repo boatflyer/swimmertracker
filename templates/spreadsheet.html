@@ -10,10 +10,13 @@
 {% endblock %}
 
 {% block content %}
-  <div class="sheet-root" x-data="spreadsheetApp" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed }">
+  <div class="sheet-root" x-data="spreadsheetApp" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed, 'inspector-open': inspectorOpen }">
       <header class="hero">
         <div>
-          <h1>Group Sheets</h1>
+          <div class="hero-title-row">
+            <h1>Group Sheets</h1>
+            {% include "_context_share.html" %}
+          </div>
           <p class="lede">View a spreadsheet-style roster by season, age group, and gender.</p>
         </div>
       </header>
@@ -55,28 +58,7 @@
           </label>
         </form>
 
-        <div class="sheet-summary">
-          <div>
-            <p class="eyebrow">Current Sheet</p>
-            <h2 x-text="title"></h2>
-            <p class="lede small" x-text="meta"></p>
-          </div>
-          <div class="sheet-summary-grid">
-            <div class="summary-card">
-              <span>Athletes</span>
-              <strong x-text="athleteCount"></strong>
-            </div>
-            <div class="summary-card">
-              <span>Events</span>
-              <strong x-text="eventCount"></strong>
-            </div>
-            <div class="summary-card">
-              <span>Course</span>
-              <strong x-text="course"></strong>
-            </div>
-          </div>
-        </div>
-
+        <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
         <div x-show="loading" class="callout callout-info" x-cloak>Loading spreadsheet...</div>
 
         <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak>
@@ -85,6 +67,28 @@
         </div>
 
         <div x-show="error" class="callout" x-text="error" x-cloak></div>
+
+        <section class="sheet-standards-band" x-show="sheet" x-cloak>
+          <div class="sheet-standards-head">
+            <strong x-text="`Standards Reference · ${title} · ${course}`"></strong>
+            <button
+              type="button"
+              class="sheet-standards-toggle"
+              @click="toggleStandardsBand()"
+              :aria-expanded="(!standardsBandCollapsed).toString()"
+              :title="standardsBandCollapsed ? 'Show standards' : 'Hide standards'"
+            >
+              <span x-text="standardsBandCollapsed ? 'Show standards' : 'Hide standards'"></span>
+              <span aria-hidden="true" x-text="standardsBandCollapsed ? '▼' : '▲'"></span>
+            </button>
+          </div>
+          <div class="sheet-standards-wrap" x-ref="standardsWrap" :class="{ 'is-collapsed': standardsBandCollapsed }">
+            <table class="sheet-standards-table">
+              <thead x-ref="standardsHead"></thead>
+              <tbody x-ref="standardsBody"></tbody>
+            </table>
+          </div>
+        </section>
 
         <div x-show="sheet" x-cloak x-ref="sheetWrap" class="sheet-wrap" tabindex="0" aria-label="Spreadsheet grid">
           <button
@@ -102,6 +106,58 @@
             <tbody x-ref="sheetBody"></tbody>
           </table>
         </div>
+
+        <button
+          type="button"
+          class="sheet-immersive-exit"
+          x-show="sheet && immersive"
+          x-cloak
+          @click="exitImmersive()"
+        >Exit Immersive</button>
+
+        <div class="sheet-keyboard-hint" x-show="sheet && showKeyboardHint && !isTouchDevice()" x-cloak>
+          <span>Hint: use ↑ ↓ ← → to move between spreadsheet cells.</span>
+          <button type="button" @click="dismissKeyboardHint()">Dismiss</button>
+        </div>
+
+        <aside
+          class="panel cell-inspector"
+          :class="{ open: inspectorOpen }"
+          x-show="sheet"
+          x-cloak
+          @touchstart="startInspectorTouch($event)"
+          @touchend="endInspectorTouch($event)"
+        >
+          <div class="cell-inspector-handle" aria-hidden="true"></div>
+          <button class="cell-inspector-close" type="button" @click="closeInspector()">Close</button>
+          <template x-if="inspectorData">
+            <div class="cell-inspector-body">
+              <h3 x-text="`${inspectorData.athleteName} · ${inspectorData.event}`"></h3>
+              <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
+              <p class="muted" x-text="inspectorData.standardLabel"></p>
+
+              <p class="muted" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
+              <p class="muted" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>
+
+              <p class="muted" x-text="inspectorData.sourceText"></p>
+              <p class="muted" x-text="inspectorData.bestText"></p>
+              <p class="muted" x-text="inspectorData.regionalText"></p>
+              <p class="muted" x-text="inspectorData.ageGroupText"></p>
+
+              <p class="muted" x-show="inspectorData.emptyText" x-text="inspectorData.emptyText" x-cloak></p>
+
+              <div class="cell-inspector-history" x-show="inspectorData.history.length" x-cloak>
+                <h4>History</h4>
+                <ul>
+                  <template x-for="(item, idx) in inspectorData.history" :key="`hist-${idx}`">
+                    <li x-text="`${item.time} ${item.meet} ${item.date}`"></li>
+                  </template>
+                </ul>
+                <p class="muted" x-show="inspectorData.improvementText" x-text="inspectorData.improvementText" x-cloak></p>
+              </div>
+            </div>
+          </template>
+        </aside>
       </section>
       </div>
 {% endblock %}

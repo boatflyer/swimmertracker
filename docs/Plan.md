@@ -1,5 +1,16 @@
 # Plan
 
+## Current Status (2026-04-12)
+
+- Phase 1 through Phase 4 are implemented and validated.
+- Frontend migration to Alpine.js is complete (`nav.js`, `results.js`, `sheet.js`, shared `lib.js`).
+- Security hardening is in place (env-backed coach auth hash verification, CSRF, rate limiting).
+- Data reliability and migrations are in place (`infra/migrations.py` + results/HY3 migrations, including index migration 003).
+- Performance/operations baseline is in place (SQL-side spreadsheet age-group filtering, structured logging, `/health` endpoint).
+- Current roadmap focus is Phase 5 expansion work and optional UX polish.
+
+Historical implementation log is preserved below.
+
 ## Done
 - Identified the official national standards source as the USA Swimming 2024-2028 motivational standards PDF.
 - Identified the official Illinois standards sources as the Illinois Swimming 2025-2026 regional and age-group championship standards PDFs.
@@ -178,17 +189,9 @@
   - there is no documented always-on auto-pull behavior noted in the current docs
 
 ## Next Steps
-- Add standards matching on top of the synced FMC results, starting with events where course is explicit in Swimcloud event text.
-- Improve data quality for edge cases:
-  - relay result rows
-  - missing place/improvement values
-  - course inference
-  - duplicate results across repeated meet fetches
-- Tune default scheduler settings based on Swimcloud's real-world rate limiting behavior.
-- Cross-check suspicious or missing Swimcloud times against Swim Standards where public pages exist.
-- Improve standards matching for edge cases that still do not map cleanly:
-  - relays
-  - non-standard event naming
-  - ambiguous or missing course codes
-- Re-sync the SQLite database when needed so older rows pick up `swimmer_age` and `event_age` values for filtering and standards coloring.
-- Extend the HY3 importer beyond `D1` swimmer rows if you want HY3 meet results to feed standards matching or the web app directly.
+- Phase 5 expansion planning (multi-club/tenant-aware capability and related feature growth).
+- Optional frontend polish backlog:
+  - results detail loading affordances
+  - spreadsheet immersive-mode affordances/hints
+  - parent-view explanatory tooltips
+- Optional HY3 sandbox behavior toggle for demo workflows (include non-FMC rows when explicitly requested in sandbox contexts).

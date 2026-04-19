@@ -7,13 +7,13 @@ from typing import Any, Callable
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
+from infra.request_db import get_hy3_db, get_results_db
+
 
 def register_hy3_routes(
     app: Flask,
     *,
     hy3_upload_dir: Path,
-    connect_hy3_db_fn: Callable[[Path], Any],
-    connect_results_db_fn: Callable[[Path], Any],
     fetch_import_rows_fn: Callable[[Any], Any],
     fetch_member_summaries_fn: Callable[..., Any],
     fetch_member_records_fn: Callable[[Any, str], Any],
@@ -46,41 +46,38 @@ def register_hy3_routes(
 
     @app.get("/test/")
     def test_sandbox() -> str:
-        connection = connect_hy3_db_fn(Path(app.config["HY3_DB_PATH"]))
-        try:
-            imports = [dict(row) for row in fetch_import_rows_fn(connection)]
-            for item in imports:
-                item["imported_at_display"] = format_datetime_label(item.get("imported_at"))
-            source_file = request.args.get("source_file", "")
-            members = [
-                dict(row)
-                for row in fetch_member_summaries_fn(
-                    connection,
-                    search=request.args.get("search", ""),
-                    source_file=source_file,
-                )
-            ]
-            for member in members:
-                member["display_name"] = hy3_display_name_fn(member)
-                member["last_imported_at_display"] = format_datetime_label(member.get("last_imported_at"))
-            selected_member_key = request.args.get("member_key", "") or (members[0]["member_key"] if members else "")
-            selected_member = next((member for member in members if member["member_key"] == selected_member_key), None)
-            selected_records = [dict(row) for row in fetch_member_records_fn(connection, selected_member_key)] if selected_member_key else []
-            counts = hy3_summary_counts_fn(connection)
-            return render_template(
-                "test.html",
-                counts=counts,
-                imports=imports,
-                members=members,
-                selected_member=selected_member,
-                selected_records=selected_records,
+        connection = get_hy3_db()
+        imports = [dict(row) for row in fetch_import_rows_fn(connection)]
+        for item in imports:
+            item["imported_at_display"] = format_datetime_label(item.get("imported_at"))
+        source_file = request.args.get("source_file", "")
+        members = [
+            dict(row)
+            for row in fetch_member_summaries_fn(
+                connection,
                 search=request.args.get("search", ""),
                 source_file=source_file,
-                selected_member_key=selected_member_key,
-                upload_message=request.args.get("upload_message", ""),
             )
-        finally:
-            connection.close()
+        ]
+        for member in members:
+            member["display_name"] = hy3_display_name_fn(member)
+            member["last_imported_at_display"] = format_datetime_label(member.get("last_imported_at"))
+        selected_member_key = request.args.get("member_key", "") or (members[0]["member_key"] if members else "")
+        selected_member = next((member for member in members if member["member_key"] == selected_member_key), None)
+        selected_records = [dict(row) for row in fetch_member_records_fn(connection, selected_member_key)] if selected_member_key else []
+        counts = hy3_summary_counts_fn(connection)
+        return render_template(
+            "test.html",
+            counts=counts,
+            imports=imports,
+            members=members,
+            selected_member=selected_member,
+            selected_records=selected_records,
+            search=request.args.get("search", ""),
+            source_file=source_file,
+            selected_member_key=selected_member_key,
+            upload_message=request.args.get("upload_message", ""),
+        )
 
     @app.route("/test/upload/", methods=["GET", "POST"])
     def test_upload() -> str:
@@ -93,13 +90,11 @@ def register_hy3_routes(
             uploaded_files = [item for item in request.files.getlist("hy3_files") if item is not None]
             try:
                 paths = save_uploaded_hy3_files_fn(hy3_upload_dir, uploaded_files)
-                connection = connect_hy3_db_fn(Path(app.config["HY3_DB_PATH"]))
-                roster_connection = connect_results_db_fn(Path(app.config["RESULTS_DB_PATH"]))
-                try:
-                    imports = import_hy3_paths_fn(connection, paths, roster_connection=roster_connection)
-                finally:
-                    roster_connection.close()
-                    connection.close()
+                imports = import_hy3_paths_fn(
+                    get_hy3_db(),
+                    paths,
+                    roster_connection=get_results_db(),
+                )
                 saved_paths = [str(path) for path in paths]
                 if imports:
                     imported_total = sum(int(item["imported_count"]) for item in imports)
@@ -126,10 +121,13 @@ def register_hy3_routes(
         if csv_path_raw is not None and (not isinstance(csv_path_raw, str) or not csv_path_raw.strip()):
             return jsonify({"error": "If provided, 'csv_path' must be a non-empty string."}), 400
 
-        connection = connect_hy3_db_fn(Path(app.config["HY3_DB_PATH"]))
-        roster_connection = connect_results_db_fn(Path(app.config["RESULTS_DB_PATH"]))
+        connection = get_hy3_db()
         try:
-            imports = import_hy3_paths_fn(connection, [Path(item) for item in raw_paths], roster_connection=roster_connection)
+            imports = import_hy3_paths_fn(
+                connection,
+                [Path(item) for item in raw_paths],
+                roster_connection=get_results_db(),
+            )
             csv_exported = None
             if csv_path_raw:
                 csv_path = Path(csv_path_raw)
@@ -146,6 +144,3 @@ def register_hy3_routes(
             return jsonify({"error": f"Input file not found: {error.filename}"}), 404
         except OSError as error:
             return jsonify({"error": str(error)}), 400
-        finally:
-            roster_connection.close()
-            connection.close()

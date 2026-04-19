@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}FMC Relays{% endblock %}
+{% block nav_relays %}active{% endblock %}
+
+{% block extra_head %}
+    <script src="{{ url_for('static', filename='relays.js') }}"></script>
+{% endblock %}
+
+{% block content %}
+  <div class="results-root" x-data="relayApp">
+      <header class="hero">
+        <div>
+          <div class="hero-title-row">
+            <h1>Relay Manager</h1>
+            {% include "_context_share.html" %}
+          </div>
+          <p class="lede">Generate optimized free and medley relay lineups by season, gender, and age group.</p>
+        </div>
+      </header>
+
+      <section class="panel detail relay-panel">
+        <form class="detail-toolbar" @submit.prevent="generateRelay()">
+          <label>
+            <span>Season</span>
+            <select x-model="season" :disabled="loading" @change="generateRelay()">
+              <option value="">Select season</option>
+              <template x-if="options">
+                <template x-for="seasonRow in options.seasons" :key="seasonRow.id">
+                  <option :value="String(seasonRow.id)" x-text="seasonRow.label"></option>
+                </template>
+              </template>
+            </select>
+          </label>
+          <label>
+            <span>Gender</span>
+            <select x-model="gender" :disabled="loading" @change="generateRelay()">
+              <option value="">Select gender</option>
+              <template x-if="options">
+                <template x-for="genderRow in options.genders" :key="genderRow.value">
+                  <option :value="genderRow.value" x-text="genderRow.label"></option>
+                </template>
+              </template>
+            </select>
+          </label>
+          <label>
+            <span>Age Group</span>
+            <select x-model="ageGroup" :disabled="loading" @change="generateRelay()">
+              <option value="">Select age group</option>
+              <template x-if="options">
+                <template x-for="group in options.age_groups" :key="group">
+                  <option :value="group" x-text="group"></option>
+                </template>
+              </template>
+            </select>
+          </label>
+          <label>
+            <span>Relay</span>
+            <select x-model="relayType" :disabled="loading" @change="generateRelay()">
+              <option value="">Select relay</option>
+              <template x-for="relay in relayTypes" :key="relay.key">
+                <option :value="relay.key" x-text="relay.label"></option>
+              </template>
+            </select>
+          </label>
+        </form>
+
+        <div x-show="loading" class="callout callout-info" x-cloak>Building relay lineup...</div>
+        <div x-show="error" class="callout" x-text="error" x-cloak></div>
+
+        <div class="empty-state compact-empty" x-show="!loading && !card && !error" x-cloak>
+          <p>Select season, gender, age group, and relay type to generate recommendations.</p>
+        </div>
+
+        <article class="panel relay-card" x-show="card" x-cloak>
+          <div class="panel-head">
+            <h2 x-text="card?.payload?.relay_type"></h2>
+            <div class="relay-toolbar">
+              <span class="muted" x-text="displayLineup()?.total_display || card?.summary || 'No complete lineup'"></span>
+              <button type="button" class="button-secondary" @click="openEditor()">Edit Lineup</button>
+              <button type="button" class="button-secondary" x-show="editedLineup" x-cloak @click="resetEditedLineup()">Reset</button>
+            </div>
+          </div>
+
+          <p class="callout" x-show="card?.payload?.warning" x-text="card?.payload?.warning" x-cloak></p>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Stroke</th>
+                  <th>Swimmer</th>
+                  <th>Expected Time</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="(leg, idx) in (displayLineup()?.legs || [])" :key="`${card?.key}-leg-${idx}`">
+                  <tr>
+                    <td x-text="leg.stroke"></td>
+                    <td>
+                      <button
+                        class="relay-swimmer-link"
+                        type="button"
+                        :disabled="!leg.swimmer"
+                        x-text="leg.swimmer || 'Open'"
+                        @click="showSwimmer(leg.swimmer)"
+                      ></button>
+                    </td>
+                    <td x-text="leg.time_display || '—'"></td>
+                    <td x-text="leg.meet_name || '—'"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+
+          <details class="relay-alternates" x-show="displayAlternates().length" x-cloak>
+            <summary>Alternates</summary>
+            <template x-for="(alt, altIdx) in displayAlternates()" :key="`${card?.key}-alt-${altIdx}`">
+              <div class="relay-alt">
+                <p class="muted" x-text="`Total: ${alt.total_display || '—'}`"></p>
+                <ul>
+                  <template x-for="(leg, legIdx) in alt.legs" :key="`${card?.key}-alt-${altIdx}-${legIdx}`">
+                    <li x-text="`${leg.stroke}: ${leg.swimmer || 'Open'} (${leg.time_display || '—'})`"></li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+          </details>
+        </article>
+
+        <div class="relay-editor-backdrop" x-show="editorOpen" x-cloak @click="closeEditor()"></div>
+        <section class="panel relay-editor-modal" x-show="editorOpen" x-cloak>
+          <div class="panel-head">
+            <h2>Edit Lineup</h2>
+            <button type="button" class="button-secondary" @click="closeEditor()">Close</button>
+          </div>
+          <p class="muted">Check swimmers who are available and optionally add one custom split time per swimmer.</p>
+          <div class="callout" x-show="editorError" x-text="editorError" x-cloak></div>
+          <div class="table-wrap relay-editor-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Swim</th>
+                  <th>Swimmer</th>
+                  <th>Custom Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="(row, idx) in editorRows" :key="`edit-${idx}`">
+                  <tr>
+                    <td><input type="checkbox" x-model="row.enabled"></td>
+                    <td x-text="row.name"></td>
+                    <td>
+                      <input type="text" x-model="row.customTime" placeholder="SS.ss or M:SS.ss">
+                    </td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+          <div class="test-actions top-gap">
+            <button type="button" class="button-primary" @click="applyEditedLineup()">Apply Lineup</button>
+          </div>
+        </section>
+
+        <section class="panel inset-panel" x-show="selectedSwimmer" x-cloak>
+          <div class="panel-head">
+            <h2 x-text="selectedSwimmer?.name || ''"></h2>
+            <span class="muted">Stroke Times</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Back</th>
+                  <th>Breast</th>
+                  <th>Fly</th>
+                  <th>Free</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td x-text="formatSeconds(selectedSwimmer?.back)"></td>
+                  <td x-text="formatSeconds(selectedSwimmer?.breast)"></td>
+                  <td x-text="formatSeconds(selectedSwimmer?.fly)"></td>
+                  <td x-text="formatSeconds(selectedSwimmer?.free)"></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </section>
+  </div>
+{% endblock %}

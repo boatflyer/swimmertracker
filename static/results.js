@@ -19,12 +19,15 @@ document.addEventListener("alpine:init", () => {
 
     detailActive: false,
     pendingDetailRequestId: 0,
+    resultInsights: [],
+    standardsWarning: "",
 
     async init() {
       try {
         const standards = await SwimLib.fetchJson("/api/national-standards");
         SwimLib.loadStandards(standards.standards);
       } catch (error) {
+        this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
         console.error(error);
       }
       await this.loadSwimmers();
@@ -99,6 +102,7 @@ document.addEventListener("alpine:init", () => {
           return;
         }
         this.detail = payload;
+        this.rebuildResultInsights();
         const availableCourses = payload.available_courses || [];
         const availableSeasons = payload.available_seasons || [];
         if (this.courseFilter && !availableCourses.includes(this.courseFilter)) {
@@ -112,6 +116,7 @@ document.addEventListener("alpine:init", () => {
           return;
         }
         this.detail = null;
+        this.resultInsights = [];
         this.detailError = `Failed to load swimmer detail: ${error.message}`;
         console.error(error);
       } finally {
@@ -127,6 +132,126 @@ document.addEventListener("alpine:init", () => {
 
     get results() {
       return this.detail?.results || [];
+    },
+
+    eventKey(result) {
+      if (result?.event_id) {
+        return String(result.event_id);
+      }
+      return [result?.event_name || "", result?.event_course || ""].join("|");
+    },
+
+    buildSparklinePoints(secondsValues) {
+      if (!Array.isArray(secondsValues) || secondsValues.length < 2) {
+        return "";
+      }
+      const width = 56;
+      const height = 18;
+      const min = Math.min(...secondsValues);
+      const max = Math.max(...secondsValues);
+      return secondsValues
+        .map((value, index) => {
+          const x = (index / (secondsValues.length - 1)) * width;
+          const y = max === min ? height / 2 : 1 + ((value - min) / (max - min)) * (height - 2);
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        })
+        .join(" ");
+    },
+
+    rebuildResultInsights() {
+      const results = this.results;
+      this.resultInsights = results.map(() => ({ improvementSeconds: null, sparklinePoints: "" }));
+
+      const groupedByEvent = new Map();
+      results.forEach((result, index) => {
+        const seconds = Number(result?.time_seconds);
+        if (Number.isNaN(seconds) || seconds <= 0) {
+          return;
+        }
+        const key = this.eventKey(result);
+        const parsedDate = Date.parse(String(result?.meet_date || ""));
+        groupedByEvent.set(key, [...(groupedByEvent.get(key) || []), {
+          index,
+          seconds,
+          timestamp: Number.isNaN(parsedDate) ? null : parsedDate,
+        }]);
+      });
+
+      for (const entries of groupedByEvent.values()) {
+        entries.sort((left, right) => {
+          if (left.timestamp === null && right.timestamp === null) {
+            return left.index - right.index;
+          }
+          if (left.timestamp === null) {
+            return -1;
+          }
+          if (right.timestamp === null) {
+            return 1;
+          }
+          if (left.timestamp !== right.timestamp) {
+            return left.timestamp - right.timestamp;
+          }
+          return left.index - right.index;
+        });
+
+        for (let index = 1; index < entries.length; index += 1) {
+          const previous = entries[index - 1];
+          const current = entries[index];
+          this.resultInsights[current.index] = {
+            ...this.resultInsights[current.index],
+            improvementSeconds: previous.seconds - current.seconds,
+          };
+        }
+
+        const sparklineValues = entries.slice(-5).map((entry) => entry.seconds);
+        const sparklinePoints = this.buildSparklinePoints(sparklineValues);
+        for (const entry of entries) {
+          this.resultInsights[entry.index] = {
+            ...this.resultInsights[entry.index],
+            sparklinePoints,
+          };
+        }
+      }
+    },
+
+    resultInsight(index) {
+      return this.resultInsights[index] || { improvementSeconds: null, sparklinePoints: "" };
+    },
+
+    improvementLabel(index) {
+      const delta = Number(this.resultInsight(index).improvementSeconds);
+      if (Number.isNaN(delta) || Math.abs(delta) < 0.01) {
+        return "";
+      }
+      const direction = delta > 0 ? "↓" : "↑";
+      return `${direction} ${Math.abs(delta).toFixed(2)}s`;
+    },
+
+    improvementClass(index) {
+      const delta = Number(this.resultInsight(index).improvementSeconds);
+      if (Number.isNaN(delta) || Math.abs(delta) < 0.01) {
+        return "";
+      }
+      return delta > 0 ? "faster" : "slower";
+    },
+
+    sparklinePoints(index) {
+      return this.resultInsight(index).sparklinePoints || "";
+    },
+
+    standardTooltip(label) {
+      const descriptions = {
+        AAAA: "AAAA is an elite national cut for this age group.",
+        AAA: "AAA is a top-tier national cut for this age group.",
+        AA: "AA is a strong national-level cut for this age group.",
+        A: "A is above-average national performance for this age group.",
+        BB: "BB is a developing national benchmark for this age group.",
+        B: "B is an entry national benchmark for this age group.",
+        Regionals: "Regional qualifier for Illinois championship standards.",
+        "Age Groups": "Age Groups qualifier for Illinois championship standards.",
+        None: "No national standard achieved for this swim.",
+      };
+      return descriptions[label] || descriptions.None;
     },
 
     get availableCourses() {

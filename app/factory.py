@@ -3,10 +3,14 @@ from __future__ import annotations
 import argparse
 import logging
 import os
+import socket
 import sqlite3
+import threading
 import time
 from pathlib import Path
 from typing import Any
+from urllib.error import URLError
+from urllib.request import urlopen
 
 from flask import Flask, g, request
 from werkzeug.security import generate_password_hash
@@ -47,6 +51,7 @@ from infra.database import connect_hy3_db as infra_connect_hy3_db
 from infra.database import connect_results_db as infra_connect_results_db
 from infra.database import migrate_hy3_tables
 from infra.health import register_health_routes
+from infra.request_db import register_db_teardown
 from intake.fmc import init_db as init_results_db
 from intake.hy3tosqlite import (
     export_csv,
@@ -64,14 +69,17 @@ from shared.constants import (
     SHARE_LINK_DEFAULT_HOURS,
     SHARE_LINK_DEFAULT_LABEL,
 )
-from shared.time_utils import season_label
+from shared.time_utils import age_group_bounds, season_label
 from standards.loader import ensure_standards_db, set_active_standards_db_path
 from standards.service import national_standards_payload
 from standards.web import register_standards_routes
+from relays.service import build_relay_payload
+from relays.web import register_relays_routes
 from spreadsheet.web import register_spreadsheet_routes
 from swimmers.web import register_swimmer_routes
 
 from .compat import available_seasons, build_spreadsheet_payload, fetch_swimmer_detail, fetch_swimmer_summaries
+from .tenants import Tenant, TenantRegistry
 
 
 DEFAULT_DB_PATH = Path("results/fmc_swimcloud.sqlite")
@@ -95,6 +103,41 @@ def connect_results_db(db_path: Path) -> sqlite3.Connection:
 
 def connect_hy3_db(db_path: Path) -> sqlite3.Connection:
     return infra_connect_hy3_db(db_path, init_hy3_db_fn=init_hy3_db)
+
+
+
+
+def parent_group_swimmer_names(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int,
+    gender: str,
+    age_group: str,
+) -> list[str]:
+    age_min, age_max = age_group_bounds(age_group)
+    params: list[Any] = [season_id, gender]
+    query = """
+        SELECT DISTINCT s.name
+        FROM swimmers s
+        JOIN results r ON r.swimmer_id = s.swimmer_id
+        WHERE r.season_id = ?
+          AND s.gender = ?
+          AND s.last_error IS NULL
+          AND s.swimmer_age IS NOT NULL
+    """
+    if age_min is not None and age_max is not None:
+        query += " AND s.swimmer_age BETWEEN ? AND ?"
+        params.extend([age_min, age_max])
+    elif age_min is not None:
+        query += " AND s.swimmer_age >= ?"
+        params.append(age_min)
+    elif age_max is not None:
+        query += " AND s.swimmer_age <= ?"
+        params.append(age_max)
+
+    query += " ORDER BY s.name"
+    rows = connection.execute(query, tuple(params)).fetchall()
+    return [str(row["name"]) for row in rows if row["name"]]
 
 
 def _register_request_logging(app: Flask) -> None:
@@ -128,7 +171,6 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         parent_share_scope_spreadsheet_group=PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
         share_link_default_hours=SHARE_LINK_DEFAULT_HOURS,
         share_link_default_label=SHARE_LINK_DEFAULT_LABEL,
-        connect_results_db_fn=connect_results_db,
         fetch_share_link_by_id_fn=fetch_share_link_by_id,
         fetch_share_link_by_token_hash_fn=fetch_share_link_by_token_hash,
         is_share_link_active_fn=is_share_link_active,
@@ -147,6 +189,7 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         parent_share_scope_label_fn=parent_share_scope_label,
         is_expired_fn=is_expired,
         available_seasons_fn=available_seasons,
+        parent_group_swimmer_names_fn=parent_group_swimmer_names,
         increment_share_link_usage_fn=increment_share_link_usage,
         create_share_link_fn=create_share_link,
         list_share_links_fn=list_share_links,
@@ -159,7 +202,6 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
 
     register_swimmer_routes(
         app,
-        connect_results_db_fn=connect_results_db,
         fetch_swimmer_summaries_fn=fetch_swimmer_summaries,
         fetch_swimmer_detail_fn=fetch_swimmer_detail,
     )
@@ -168,7 +210,6 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         app,
         age_groups=AGE_GROUPS,
         parent_share_scope_spreadsheet_group=PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
-        connect_results_db_fn=connect_results_db,
         season_label_fn=season_label,
         available_seasons_fn=available_seasons,
         build_spreadsheet_payload_fn=build_spreadsheet_payload,
@@ -182,8 +223,6 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
     register_hy3_routes(
         app,
         hy3_upload_dir=HY3_UPLOAD_DIR,
-        connect_hy3_db_fn=connect_hy3_db,
-        connect_results_db_fn=connect_results_db,
         fetch_import_rows_fn=fetch_import_rows,
         fetch_member_summaries_fn=fetch_member_summaries,
         fetch_member_records_fn=fetch_member_records,
@@ -195,11 +234,12 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
-    register_health_routes(
+    register_relays_routes(
         app,
-        connect_results_db_fn=connect_results_db,
-        connect_hy3_db_fn=connect_hy3_db,
+        build_relay_payload_fn=build_relay_payload,
     )
+
+    register_health_routes(app)
 
 
 def create_app(
@@ -225,6 +265,16 @@ def create_app(
             connect_hy3_db_fn=connect_hy3_db,
         ),
     )
+    default_tenant = Tenant(
+        slug=os.getenv("SWIMRESULTS_DEFAULT_TENANT", "default"),
+        display_name=os.getenv("SWIMRESULTS_DEFAULT_TENANT_LABEL", "FMC Swim"),
+        results_db_path=db_path,
+        hy3_db_path=hy3_db_path,
+        standards_db_path=standards_db_path,
+    )
+    app.config["TENANT_REGISTRY"] = TenantRegistry(default=default_tenant)
+    app.config["CONNECT_RESULTS_DB"] = connect_results_db
+    app.config["CONNECT_HY3_DB"] = connect_hy3_db
     app.config.setdefault("CSRF_ENABLED", True)
     app.config.setdefault("LOGIN_RATE_LIMIT", "10/minute")
     app.config.setdefault("SHARE_ACCESS_RATE_LIMIT", "20/minute")
@@ -233,6 +283,7 @@ def create_app(
         logging.basicConfig(level=logging.INFO)
 
     _register_request_logging(app)
+    register_db_teardown(app)
 
     limiter: Any | None = None
     if Limiter is not None and get_remote_address is not None:
@@ -255,7 +306,57 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=80)
     parser.add_argument("--debug", action="store_true")
+    parser.add_argument(
+        "--threads",
+        type=int,
+        default=int(os.getenv("SWIMRESULTS_THREADS", "8")),
+        help="Waitress worker thread count (production mode only).",
+    )
     return parser
+
+
+def _send_sd_notify(message: str) -> None:
+    address = os.environ.get("NOTIFY_SOCKET")
+    if not address:
+        return
+    if address.startswith("@"):
+        address = "\0" + address[1:]
+    try:
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        try:
+            sock.connect(address)
+            sock.sendall(message.encode("utf-8"))
+        finally:
+            sock.close()
+    except OSError:
+        pass
+
+
+def _start_watchdog_heartbeat(host: str, port: int, logger: logging.Logger) -> None:
+    raw = os.environ.get("WATCHDOG_USEC")
+    if not raw:
+        return
+    try:
+        interval = max(int(raw) // 2_000_000, 1)
+    except ValueError:
+        return
+
+    probe_host = "127.0.0.1" if host in {"0.0.0.0", ""} else host
+    health_url = f"http://{probe_host}:{port}/health"
+
+    def pulse() -> None:
+        while True:
+            try:
+                with urlopen(health_url, timeout=interval) as response:
+                    if 200 <= response.status < 500:
+                        _send_sd_notify("WATCHDOG=1")
+                    else:
+                        logger.warning("watchdog health check returned %s", response.status)
+            except (URLError, OSError) as exc:
+                logger.warning("watchdog health check failed: %s", exc)
+            time.sleep(interval)
+
+    threading.Thread(target=pulse, name="systemd-watchdog", daemon=True).start()
 
 
 def main() -> int:
@@ -268,5 +369,22 @@ def main() -> int:
     ):
         raise SystemExit("COACH_LOGIN_PASSWORD_HASH must be set for non-local non-debug runs.")
     app = create_app(Path(args.db), Path(args.hy3_db), Path(args.standards_db))
-    app.run(host=args.host, port=args.port, debug=args.debug)
+    if args.debug:
+        app.run(host=args.host, port=args.port, debug=True)
+        return 0
+
+    from waitress import serve as waitress_serve
+
+    _send_sd_notify("READY=1")
+    _start_watchdog_heartbeat(args.host, args.port, app.logger)
+    app.logger.info(
+        "serving via waitress host=%s port=%s threads=%s", args.host, args.port, args.threads
+    )
+    waitress_serve(
+        app,
+        host=args.host,
+        port=args.port,
+        threads=args.threads,
+        ident="swimresults",
+    )
     return 0

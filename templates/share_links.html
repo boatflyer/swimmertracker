@@ -5,8 +5,8 @@
 {% block content %}
       <header class="hero">
         <div>
-          <h1>Share Links</h1>
-          <p class="lede">Create expiring read-only links for parents to view full FMC data.</p>
+          <h1>Manage Links</h1>
+          <p class="lede">Review active and expired parent links, filter by scope, and revoke access as needed.</p>
         </div>
       </header>
 
@@ -20,62 +20,37 @@
       </div>
       {% endif %}
 
-      <section class="panel detail">
-        <form method="post" action="{{ url_for('share_links') }}" class="filters" x-data="{ scope: 'results_page' }">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <section class="panel detail" x-data="{
+          searchText: '',
+          scopeFilter: 'all',
+          matches(searchLabel, scopeKey) {
+            const needle = this.searchText.trim().toLowerCase();
+            const scopeMatch = this.scopeFilter === 'all' || this.scopeFilter === scopeKey;
+            if (!scopeMatch) {
+              return false;
+            }
+            if (!needle) {
+              return true;
+            }
+            return searchLabel.includes(needle);
+          }
+        }">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <form class="filters" @submit.prevent>
           <label>
-            <span>Label</span>
-            <input type="text" name="label" placeholder="Parent Full Access">
+            <span>Search Label/Scope</span>
+            <input type="search" placeholder="Search links" x-model="searchText">
           </label>
           <label>
             <span>Scope</span>
-            <select name="share_scope" x-model="scope">
+            <select x-model="scopeFilter">
+              <option value="all">All</option>
               <option value="results_page">Results Page</option>
               <option value="spreadsheet_all">Spreadsheet App</option>
-              <option value="spreadsheet_group">Spreadsheet Group (Season/Gender/Age)</option>
+              <option value="spreadsheet_group">Spreadsheet Group</option>
             </select>
           </label>
-          <label>
-            <span>Expires In (Hours)</span>
-            <input type="number" min="1" name="expires_hours" value="168" required>
-          </label>
-          <label>
-            <span>Max Uses (Optional)</span>
-            <input type="number" min="1" name="max_uses" placeholder="Unlimited when empty">
-          </label>
-          <div x-show="scope === 'spreadsheet_group'" x-transition style="grid-column: 1 / -1;" x-cloak>
-            <div class="filters" style="margin-bottom: 0;">
-              <label>
-                <span>Group Season</span>
-                <select name="allowed_season_id" :required="scope === 'spreadsheet_group'">
-                  <option value="">Select season</option>
-                  {% for season in seasons %}
-                  <option value="{{ season.id }}">{{ season.label }}</option>
-                  {% endfor %}
-                </select>
-              </label>
-              <label>
-                <span>Group Gender</span>
-                <select name="allowed_gender" :required="scope === 'spreadsheet_group'">
-                  <option value="">Select gender</option>
-                  <option value="M">Male</option>
-                  <option value="F">Female</option>
-                </select>
-              </label>
-              <label>
-                <span>Group Age Group</span>
-                <select name="allowed_age_group" :required="scope === 'spreadsheet_group'">
-                  <option value="">Select age group</option>
-                  {% for item in age_groups %}
-                  <option value="{{ item }}">{{ item }}</option>
-                  {% endfor %}
-                </select>
-              </label>
-            </div>
-          </div>
-          <div class="test-actions">
-            <button type="submit" class="button-primary">Create Link</button>
-          </div>
+          <div class="muted" style="align-self: end; padding-bottom: 0.35rem;">Create new links from the Share button in any page header.</div>
         </form>
 
         <div class="table-wrap top-gap">
@@ -93,7 +68,7 @@
             </thead>
             <tbody>
               {% for link in links %}
-              <tr class="standard-none">
+              <tr class="standard-none" x-show="matches('{{ (link.label ~ ' ' ~ link.scope_label ~ ' ' ~ (link.allowed_age_group or '')) | lower | e }}', '{{ link.share_scope }}')">
                 <td>{{ link.label }}</td>
                 <td>
                   {{ link.scope_label }}

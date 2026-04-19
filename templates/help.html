@@ -1,0 +1,299 @@
+{% extends "base.html" %}
+{% block title %}Help — FMC Swim Results{% endblock %}
+{% block nav_help %}active{% endblock %}
+
+{% block content %}
+<div class="help-page">
+  <header class="hero">
+    <div>
+      <h1>Help &amp; Guide</h1>
+      <p class="lede">
+        {% if is_coach %}
+          Everything you need to know about managing FMC swim data.
+        {% elif parent_share_scope == 'results_page' %}
+          How to browse and understand your swimmer's results.
+        {% elif parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
+          How to read the group spreadsheet and understand time standards.
+        {% else %}
+          Quick reference for using FMC Swim Results.
+        {% endif %}
+      </p>
+    </div>
+  </header>
+
+  <div class="help-sections">
+
+    {# ======================================================= #}
+    {# RESULTS PAGE — visible to coaches and results-scoped parents #}
+    {# ======================================================= #}
+    {% if is_coach or parent_share_scope == 'results_page' %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 11H9v-2h2v2zm0-4H9V5h2v4z"/></svg>
+        Swimmer Results
+      </h2>
+      <p>The Results page shows every swimmer in the FMC database with ready results. Use the sidebar on the left to browse and the detail panel on the right to inspect individual swimmers.</p>
+
+      <h3>Finding a swimmer</h3>
+      <ul>
+        <li><strong>Search</strong> — Type any part of a swimmer's name to filter the roster instantly.</li>
+        <li><strong>Gender filter</strong> — Select Male or Female to narrow the list.</li>
+        <li><strong>Age Group filter</strong> — Choose an age group (10 &amp; under, 11-12, 13-14, 15-16, 17-18).</li>
+      </ul>
+      <p>Click any swimmer card to load their results in the detail panel. On mobile, the detail view replaces the roster — tap <strong>"Back to roster"</strong> to return.</p>
+
+      <h3>Understanding the results table</h3>
+      <table class="help-reference-table">
+        <thead>
+          <tr><th>Column</th><th>What it shows</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Meet</td><td>The meet name, linked to the official results page when available.</td></tr>
+          <tr><td>Date</td><td>The date of the meet in MM/DD/YY format.</td></tr>
+          <tr><td>Event</td><td>The course (SCY/LCM) and event name (e.g., 100 Free). A small sparkline shows time progression if multiple swims exist for the same event.</td></tr>
+          <tr><td>Time</td><td>The official time. An improvement indicator (e.g., <span class="time-delta delta-improved">↓ 2.3s</span>) shows how much faster this swim was compared to the previous attempt in the same event.</td></tr>
+          <tr><td>Standard</td><td>National standard badges — see the color guide below.</td></tr>
+          <tr><td>Round</td><td>Prelims, Finals, Timed Finals, etc.</td></tr>
+          <tr><td>Place</td><td>Finishing position in that heat/final.</td></tr>
+          <tr><td>Flags</td><td>Special markings (e.g., DQ, NS, SCR).</td></tr>
+        </tbody>
+      </table>
+
+      <h3>Detail filters</h3>
+      <p>Once a swimmer is selected, use the toolbar above the results table:</p>
+      <ul>
+        <li><strong>Event Search</strong> — Filter results by event name.</li>
+        <li><strong>Course</strong> — Show only SCY, LCM, or SCM results.</li>
+        <li><strong>Season</strong> — Limit to a specific swim season (e.g., 25-26).</li>
+        <li><strong>Personal Bests</strong> — Check this to show only the swimmer's best time in each event.</li>
+      </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# STANDARDS — visible to everyone who sees results or spreadsheet #}
+    {# ======================================================= #}
+    {% if is_coach or parent_share_scope %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M5 3a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2V5a2 2 0 00-2-2H5zm1 4h8v2H6V7zm0 4h5v2H6v-2z"/></svg>
+        Time Standards
+      </h2>
+      <p>Results and spreadsheet cells are color-coded by USA Swimming national motivational time standards. Each standard represents a performance tier:</p>
+      <div class="help-standards-grid">
+        <div class="help-standard-row">
+          <span class="status-pill standard-b">B</span>
+          <span>Entry-level standard. A milestone for newer competitive swimmers.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill standard-bb">BB</span>
+          <span>Between B and A — solid developing performance.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill standard-a">A</span>
+          <span>Strong competitive level. Many regional meets use A times for entry.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill standard-aa">AA</span>
+          <span>Advanced. Competitive at state and zone meets.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill standard-aaa">AAA</span>
+          <span>Elite level. Qualifies for national-level competition.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill standard-aaaa">AAAA</span>
+          <span>Exceptional. Top-tier national performance.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill cutoff-regional">Regionals</span>
+          <span>Meets the Illinois regional qualifying cut time.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill cutoff-age-group">Age Groups</span>
+          <span>Meets the Illinois age-group championship qualifying cut time.</span>
+        </div>
+        <div class="help-standard-row">
+          <span class="status-pill standard-none">None</span>
+          <span>No national standard met at this time.</span>
+        </div>
+      </div>
+      <p class="muted">Standards are age-group and gender-specific. A time that qualifies as "AA" for a 10 &amp; under swimmer may only be "B" for a 15-16 swimmer.</p>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# SPREADSHEET — visible to coaches and spreadsheet-scoped parents #}
+    {# ======================================================= #}
+    {% if is_coach or parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 3h14a1 1 0 011 1v12a1 1 0 01-1 1H3a1 1 0 01-1-1V4a1 1 0 011-1zm1 4v3h5V7H4zm0 5v3h5v-3H4zm7-5v3h5V7h-5zm0 5v3h5v-3h-5z"/></svg>
+        Group Sheets
+      </h2>
+      <p>The spreadsheet view shows a grid of all swimmers in an age group with their times across every event. It's designed for at-a-glance comparison across the entire group.</p>
+
+      {% if parent_share_scope != 'spreadsheet_group' %}
+      <h3>Selecting a group</h3>
+      <p>Use the three filters at the top to choose a season, gender, and age group. The spreadsheet generates automatically when all three are selected.</p>
+      {% endif %}
+
+      <h3>Reading the sheet</h3>
+      <ul>
+        <li><strong>Rows</strong> — Each swimmer has a "Season Best" row (their fastest time in each event this season) followed by individual meet rows.</li>
+        <li><strong>Columns</strong> — One column per event (50 Free, 100 Back, etc.). Column headers are sticky and stay visible as you scroll.</li>
+        <li><strong>Cell colors</strong> — Cells are tinted by the time standard achieved (see the Standards section above).</li>
+        <li><strong>Bold times</strong> — Bold text indicates the time qualifies for Illinois Age Group Championships.</li>
+        <li><strong>Italic times</strong> — Italic text indicates the time qualifies for Illinois Regionals.</li>
+      </ul>
+
+      <h3>Cell inspector</h3>
+      <p>Click any time cell to open the inspector panel on the right (or bottom on mobile). The inspector shows:</p>
+      <ul>
+        <li>The exact time and which standard it achieved</li>
+        <li>How far the time is from the next standard</li>
+        <li>Which meet the time came from</li>
+        <li>Whether it's a season best or personal best</li>
+        <li>A mini-history of all swims in that event</li>
+      </ul>
+
+      <h3>Standards reference</h3>
+      <p>Click <strong>"Show standards"</strong> above the spreadsheet to expand the reference band. This shows the exact qualifying time for each standard in every event column — a quick lookup table.</p>
+
+      <h3>Navigation shortcuts</h3>
+      <ul>
+        <li><strong>Arrow keys</strong> (↑ ↓ ← →) — Move between cells when the spreadsheet has focus.</li>
+        <li><strong>Immersive mode</strong> — Scroll down in the spreadsheet to automatically hide the filters and hero section, maximizing the grid area. Press <strong>"Exit Immersive"</strong> (bottom-right) to return.</li>
+        <li><strong>Collapse fixed columns</strong> — Click the arrow button on the left edge of the sheet to hide the athlete name and row label columns for more event columns.</li>
+      </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# RELAYS — coach only #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 6a1 1 0 011-1h7a1 1 0 110 2H5v8a1 1 0 11-2 0V6zm6 9a1 1 0 011-1h6.586l-1.293-1.293a1 1 0 111.414-1.414l3 3a1 1 0 010 1.414l-3 3a1 1 0 01-1.414-1.414L16.586 16H10a1 1 0 01-1-1zm0-8a1 1 0 011-1h6.586l-1.293-1.293a1 1 0 011.414-1.414l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 7H10a1 1 0 01-1-1z"/></svg>
+        Relay Manager
+      </h2>
+      <p>The Relay Manager suggests optimal relay lineups by analyzing your swimmers' best times.</p>
+
+      <h3>How it works</h3>
+      <ul>
+        <li>Select a <strong>season</strong>, <strong>gender</strong>, and <strong>age group</strong> to see relay suggestions.</li>
+        <li>For <strong>free relays</strong> (200 Free, 400 Free): the system picks the 4 fastest freestylers.</li>
+        <li>For <strong>medley relays</strong> (200 Medley, 400 Medley): the system solves the optimal assignment — one swimmer per stroke (Back, Breast, Fly, Free) — to minimize total relay time.</li>
+      </ul>
+
+      <h3>Reading the cards</h3>
+      <ul>
+        <li>Each relay type shows its <strong>optimal lineup</strong>: the 4 swimmers, their assigned strokes, and their best times.</li>
+        <li><strong>Alternates</strong> are shown below the optimal lineup — these are the next-best combinations if a swimmer is unavailable or you want to rest them.</li>
+        <li>The projected total relay time is shown at the top of each card.</li>
+      </ul>
+      <p class="muted">Relay suggestions use season-best times only. A swimmer with no recorded time for a stroke will not be assigned to that stroke.</p>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# HY3 SANDBOX — coach only #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 0v12h8V4H6z"/></svg>
+        HY3 Sandbox
+      </h2>
+      <p>The HY3 Sandbox lets you inspect raw HY3 meet result files before importing them into the system.</p>
+      <ul>
+        <li>View the file's member/team summaries and parsed record counts.</li>
+        <li>Browse individual athlete records and their event results.</li>
+        <li>Verify data integrity before committing an import.</li>
+      </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# UPLOAD — coach only #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm7-15a1 1 0 011 1v7.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 10.586V3a1 1 0 011-1z"/></svg>
+        Upload HY3 Files
+      </h2>
+      <p>Upload <code>.hy3</code> or <code>.zip</code> files containing meet results. The system parses them and imports swimmer times into the database.</p>
+      <ul>
+        <li>Multiple files can be uploaded at once.</li>
+        <li>ZIP archives are automatically extracted.</li>
+        <li>After uploading, you'll see a summary of imported records and any issues.</li>
+      </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# SHARE LINKS — coach only #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
+        Manage Links &amp; Sharing
+      </h2>
+      <p>Share links give parents read-only access to specific parts of the app without needing a login.</p>
+
+      <h3>Creating a share link</h3>
+      <p>Click the <strong>share icon</strong> (↗) on any page to create a link scoped to what you're currently viewing:</p>
+      <ul>
+        <li><strong>On the Results page</strong> → creates a link that lets parents browse all swimmer results.</li>
+        <li><strong>On the Spreadsheet page</strong> → creates a link for the spreadsheet. If you have a specific group loaded (e.g., 11-12 Girls), the link is scoped to just that group.</li>
+      </ul>
+      <p>Set an expiration (24 hours, 7 days, 30 days, or never) and an optional max-uses limit.</p>
+
+      <h3>Managing links</h3>
+      <p>The <strong>Manage Links</strong> page in the sidebar shows all existing share links. You can see:</p>
+      <ul>
+        <li>The link's scope and label</li>
+        <li>When it was created and when it expires</li>
+        <li>How many times it's been used</li>
+        <li>A <strong>Revoke</strong> button to immediately disable any link</li>
+      </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# PARENT INFO — parents only, regardless of scope #}
+    {# ======================================================= #}
+    {% if is_parent %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z"/></svg>
+        About Your Access
+      </h2>
+      <p>You're using a shared link that gives you read-only access to
+        {% if parent_share_scope == 'results_page' %}
+          the <strong>Swimmer Results</strong> page. You can search for swimmers, view their times, and see how they stack up against national standards.
+        {% elif parent_share_scope == 'spreadsheet_all' %}
+          the <strong>Group Sheets</strong>. You can view spreadsheets for any season, gender, and age group combination.
+        {% elif parent_share_scope == 'spreadsheet_group' %}
+          a specific <strong>Group Sheet</strong>
+          {% if parent_group_swimmer_names %} 
+            for {{ parent_group_swimmer_names | join(", ") }}{% if parent_group_swimmer_more_count %} and {{ parent_group_swimmer_more_count }} more{% endif %}.
+          {% else %}.
+          {% endif %}
+          The season, gender, and age group are pre-selected for you.
+        {% endif %}
+      </p>
+      <ul>
+        <li>Your session will end automatically when the share link expires.</li>
+        <li>Click <strong>"End Session"</strong> in the top bar at any time to log out.</li>
+        <li>Contact your coach if you need access to different data or if your link has expired.</li>
+      </ul>
+    </section>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}
