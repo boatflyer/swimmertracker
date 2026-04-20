@@ -149,17 +149,14 @@ StartLimitIntervalSec=60
 StartLimitBurst=10
 
 [Service]
-Type=notify
-NotifyAccess=main
-WatchdogSec=30s
+Type=simple
 WorkingDirectory=$PROJECT_DIR
 Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=-%h/.config/swimresults.env
 ExecStart=$UV_BIN run python -m webapp --host $HOST --port $PORT
-Restart=always
+Restart=on-failure
 RestartSec=3
-TimeoutStartSec=60
 TimeoutStopSec=30
 MemoryMax=768M
 
