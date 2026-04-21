@@ -345,15 +345,21 @@ def _start_watchdog_heartbeat(host: str, port: int, logger: logging.Logger) -> N
     health_url = f"http://{probe_host}:{port}/health"
 
     def pulse() -> None:
+        time.sleep(1)
+        consecutive_failures = 0
         while True:
             try:
                 with urlopen(health_url, timeout=interval) as response:
                     if 200 <= response.status < 500:
                         _send_sd_notify("WATCHDOG=1")
+                        consecutive_failures = 0
                     else:
+                        consecutive_failures += 1
                         logger.warning("watchdog health check returned %s", response.status)
             except (URLError, OSError) as exc:
-                logger.warning("watchdog health check failed: %s", exc)
+                consecutive_failures += 1
+                if consecutive_failures >= 2:
+                    logger.warning("watchdog health check failed: %s", exc)
             time.sleep(interval)
 
     threading.Thread(target=pulse, name="systemd-watchdog", daemon=True).start()
@@ -373,18 +379,30 @@ def main() -> int:
         app.run(host=args.host, port=args.port, debug=True)
         return 0
 
-    from waitress import serve as waitress_serve
+    from waitress.server import create_server
 
-    _send_sd_notify("READY=1")
-    _start_watchdog_heartbeat(args.host, args.port, app.logger)
+    try:
+        server = create_server(
+            app,
+            host=args.host,
+            port=args.port,
+            threads=args.threads,
+            ident="swimresults",
+        )
+    except OSError as exc:
+        app.logger.error("waitress failed to bind %s:%s — %s", args.host, args.port, exc)
+        return 1
+
     app.logger.info(
         "serving via waitress host=%s port=%s threads=%s", args.host, args.port, args.threads
     )
-    waitress_serve(
-        app,
-        host=args.host,
-        port=args.port,
-        threads=args.threads,
-        ident="swimresults",
-    )
+    _send_sd_notify("READY=1")
+    _start_watchdog_heartbeat(args.host, args.port, app.logger)
+    try:
+        server.run()
+    except KeyboardInterrupt:
+        app.logger.info("waitress received KeyboardInterrupt, stopping")
+    except Exception:
+        app.logger.exception("waitress crashed while serving")
+        return 1
     return 0

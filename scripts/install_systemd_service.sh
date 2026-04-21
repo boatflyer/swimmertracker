@@ -130,6 +130,13 @@ if [[ -z "$UV_BIN" ]]; then
   exit 1
 fi
 
+VENV_PYTHON="$PROJECT_DIR/.venv/bin/python"
+if [[ ! -x "$VENV_PYTHON" ]]; then
+  echo "Project venv not found at $VENV_PYTHON" >&2
+  echo "Run 'uv sync' in $PROJECT_DIR before installing the service." >&2
+  exit 1
+fi
+
 if ! systemctl --user show-environment >/dev/null 2>&1; then
   echo "Could not reach user systemd bus. Start a user session and retry." >&2
   echo "Tip: if this is a headless box, enable lingering: sudo loginctl enable-linger $USER" >&2
@@ -149,14 +156,17 @@ StartLimitIntervalSec=60
 StartLimitBurst=10
 
 [Service]
-Type=simple
+Type=notify
+NotifyAccess=all
+WatchdogSec=30s
 WorkingDirectory=$PROJECT_DIR
 Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 EnvironmentFile=-%h/.config/swimresults.env
-ExecStart=$UV_BIN run python -m webapp --host $HOST --port $PORT
-Restart=on-failure
+ExecStart=$VENV_PYTHON -m webapp --host $HOST --port $PORT
+Restart=always
 RestartSec=3
+TimeoutStartSec=60
 TimeoutStopSec=30
 MemoryMax=768M
 

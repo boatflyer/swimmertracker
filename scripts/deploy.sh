@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 REMOTE_HOST="${REMOTE_HOST:-deploy-host}"
 REMOTE_USER="${REMOTE_USER:-}"
-REMOTE_DIR="${REMOTE_DIR:-~/swimresults}"
+REMOTE_DIR="${REMOTE_DIR:-~/projects/swimresults}"
 SSH_TARGET="${REMOTE_USER:+${REMOTE_USER}@}${REMOTE_HOST}"
 
 RSYNC_DELETE=0
