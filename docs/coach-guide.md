@@ -6,8 +6,9 @@ A quick reference for using the FMC Swim Results app. For everything else, there
 
 ## Logging in
 
-- Go to your club's URL (e.g. `fmc.example.invalid`).
+- Go to your club's URL (e.g. `www.example.invalid`).
 - Enter your coach email + password. Your session stays logged in for the day.
+- The test account's email is `example@example.com` and the password is `1234`.
 - Forgot your password? Let the admin know — password reset is not self-serve yet.
 
 ---

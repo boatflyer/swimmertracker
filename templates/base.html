@@ -51,12 +51,8 @@
           <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 6a1 1 0 011-1h7a1 1 0 110 2H5v8a1 1 0 11-2 0V6zm6 9a1 1 0 011-1h6.586l-1.293-1.293a1 1 0 111.414-1.414l3 3a1 1 0 010 1.414l-3 3a1 1 0 01-1.414-1.414L16.586 16H10a1 1 0 01-1-1zm0-8a1 1 0 011-1h6.586l-1.293-1.293a1 1 0 011.414-1.414l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 7H10a1 1 0 01-1-1z"/></svg>
           <span class="nav-link-label">Relays</span>
         </a>
-        <a class="app-nav-link {% block nav_hy3 %}{% endblock %}" href="{{ url_for('test_sandbox') }}" @click="closeMobile()">
-          <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 0v12h8V4H6z"/></svg>
-          <span class="nav-link-label">HY3 Sandbox</span>
-        </a>
         {% if is_coach %}
-        <a class="app-nav-link {% block nav_upload %}{% endblock %}" href="{{ url_for('test_upload') }}" @click="closeMobile()">
+        <a class="app-nav-link {% block nav_upload %}{% endblock %}" href="{{ url_for('hy3_upload') }}" @click="closeMobile()">
           <svg class="nav-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm7-15a1 1 0 011 1v7.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 10.586V3a1 1 0 011-1z"/></svg>
           <span class="nav-link-label">Upload HY3</span>
         </a>

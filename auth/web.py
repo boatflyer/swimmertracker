@@ -43,7 +43,7 @@ def register_auth_routes(
     csrf_enabled: bool = True,
 ) -> None:
     public_endpoints = {"login", "logout", "share_access", "health", "static"}
-    coach_only_endpoints = {"test_upload", "hy3_import", "share_links", "share_link_revoke", "api_share_links_create"}
+    coach_only_endpoints = {"hy3_upload", "hy3_import", "share_links", "share_link_revoke", "api_share_links_create"}
     parent_results_endpoints = {"index", "swimmers", "swimmer_detail", "national_standards", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
 
