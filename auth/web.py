@@ -5,8 +5,9 @@ from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
 
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import generate_password_hash
 
-from infra.request_db import get_results_db
+from infra.request_db import current_tenant, get_results_db
 
 
 def register_auth_routes(
@@ -25,6 +26,10 @@ def register_auth_routes(
     can_activate_share_link_fn: Callable[[dict[str, Any]], bool],
     build_parent_permissions_fn: Callable[[dict[str, Any]], dict[str, Any]],
     verify_coach_credentials_fn: Callable[[str, str], bool],
+    verify_coach_password_hash_fn: Callable[[str, str], bool],
+    fetch_coach_account_by_email_fn: Callable[..., dict[str, Any] | None],
+    create_coach_account_fn: Callable[..., int],
+    coach_email_domain_map: dict[str, str],
     is_safe_next_path_fn: Callable[[str | None], bool],
     hash_share_token_fn: Callable[[str], str],
     share_link_landing_path_fn: Callable[[dict[str, Any]], str],
@@ -42,9 +47,9 @@ def register_auth_routes(
     share_access_rate_limit: str = "20/minute",
     csrf_enabled: bool = True,
 ) -> None:
-    public_endpoints = {"login", "logout", "share_access", "health", "static"}
+    public_endpoints = {"index", "login", "signup", "logout", "share_access", "health", "static"}
     coach_only_endpoints = {"hy3_upload", "hy3_import", "share_links", "share_link_revoke", "api_share_links_create"}
-    parent_results_endpoints = {"index", "swimmers", "swimmer_detail", "national_standards", "help"}
+    parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "national_standards", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
 
     def _limit(limit_value: str, *, methods: list[str] | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -142,13 +147,24 @@ def register_auth_routes(
             "auth_role": role,
             "is_coach": role == "coach",
             "is_parent": role == "parent",
-            "show_nav": role != "parent",
+            "show_nav": role == "coach",
             "coach_email": session.get("coach_email", ""),
             "csrf_token": get_or_create_csrf_token(),
             "parent_share_scope": session.get("parent_share_scope", ""),
             "parent_group_swimmer_names": parent_group_swimmer_names,
             "parent_group_swimmer_more_count": parent_group_swimmer_more_count,
         }
+
+    def club_slug_for_email(email: str) -> str | None:
+        cleaned = email.strip().lower()
+        if "@" not in cleaned:
+            return None
+        domain = cleaned.rsplit("@", 1)[-1]
+        return coach_email_domain_map.get(domain)
+
+    def domain_rules_label() -> str:
+        domains = sorted(coach_email_domain_map.keys())
+        return ", ".join(f"@{item}" for item in domains)
 
     @app.before_request
     def enforce_authentication() -> Response | tuple[Response, int] | None:
@@ -175,19 +191,31 @@ def register_auth_routes(
             return redirect(url_for("index"))
 
         error = ""
+        message = ""
         next_target = request.args.get("next", "")
+        registered = request.args.get("registered", "")
+        if registered:
+            message = "Signup completed. Sign in with your new coach account."
         if request.method == "POST":
             if not is_valid_csrf():
                 return render_template(
                     "login.html",
                     error="Invalid request token.",
+                    message=message,
                     next_target=next_target,
                     default_email=coach_login_email,
                 ), 400
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
             next_target = request.form.get("next", "")
-            if verify_coach_credentials_fn(email, password):
+            tenant_slug = current_tenant().slug
+            account = fetch_coach_account_by_email_fn(get_results_db(), email=email, club_slug=tenant_slug)
+            account_ok = bool(
+                account
+                and bool(account.get("is_active"))
+                and verify_coach_password_hash_fn(str(account.get("password_hash") or ""), password)
+            )
+            if account_ok or verify_coach_credentials_fn(email, password):
                 session.clear()
                 session.permanent = True
                 session["auth_role"] = "coach"
@@ -197,7 +225,71 @@ def register_auth_routes(
                 return redirect(url_for("index"))
             error = "Invalid coach credentials."
 
-        return render_template("login.html", error=error, next_target=next_target, default_email=coach_login_email)
+        return render_template(
+            "login.html",
+            error=error,
+            message=message,
+            next_target=next_target,
+            default_email=coach_login_email,
+        )
+
+    @app.route("/signup", methods=["GET", "POST"])
+    def signup() -> str | Response:
+        if is_coach_session():
+            return redirect(url_for("index"))
+
+        tenant = current_tenant()
+        explicit_slug = request.environ.get("swimresults.club_slug")
+        if not explicit_slug:
+            return redirect(url_for("index"))
+
+        error = ""
+        allowed_domains = domain_rules_label()
+        if request.method == "POST":
+            if not is_valid_csrf():
+                return render_template(
+                    "signup.html",
+                    error="Invalid request token.",
+                    club_slug=tenant.slug,
+                    club_name=tenant.display_name,
+                    allowed_domains=allowed_domains,
+                ), 400
+
+            email = request.form.get("email", "").strip().lower()
+            password = request.form.get("password", "")
+            confirm_password = request.form.get("confirm_password", "")
+            mapped_slug = club_slug_for_email(email)
+
+            if mapped_slug is None:
+                error = f"Use a club email address: {allowed_domains}."
+            elif mapped_slug != tenant.slug:
+                error = f"Email domain does not match this club. Use /club/{mapped_slug}/signup."
+            elif len(password) < 10:
+                error = "Password must be at least 10 characters."
+            elif password != confirm_password:
+                error = "Passwords do not match."
+            else:
+                existing = fetch_coach_account_by_email_fn(get_results_db(), email=email, club_slug=tenant.slug)
+                if existing is not None:
+                    error = "A coach account with this email already exists for this club."
+
+            if not error:
+                create_coach_account_fn(
+                    get_results_db(),
+                    email=email,
+                    club_slug=tenant.slug,
+                    password_hash=generate_password_hash(password),
+                    created_at=datetime.now(UTC).isoformat(),
+                )
+                return redirect(url_for("login", registered="1", next=""))
+
+        return render_template(
+            "signup.html",
+            error=error,
+            club_slug=tenant.slug,
+            club_name=tenant.display_name,
+            allowed_domains=allowed_domains,
+        )
 
     @app.route("/logout", methods=["GET", "POST"])
     def logout() -> Response:

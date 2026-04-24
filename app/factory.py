@@ -23,7 +23,9 @@ except ImportError:  # pragma: no cover - dependency is expected in deployed env
     get_remote_address = None
 
 from auth.repository import (
+    create_coach_account,
     create_share_link,
+    fetch_coach_account_by_email,
     fetch_share_link_by_id,
     fetch_share_link_by_token_hash,
     increment_share_link_usage,
@@ -42,11 +44,13 @@ from auth.service import (
     parent_share_scope_label,
     share_link_landing_path,
     verify_coach_credentials,
+    verify_coach_password_hash,
 )
 from auth.web import register_auth_routes
 from hy3.service import hy3_display_name, hy3_summary_counts, save_uploaded_hy3_files
 from hy3.web import register_hy3_routes
 from infra.bootstrap import configure_runtime_app
+from infra.club_routing import ClubPathPrefixMiddleware
 from infra.database import connect_hy3_db as infra_connect_hy3_db
 from infra.database import connect_results_db as infra_connect_results_db
 from infra.database import migrate_hy3_tables
@@ -82,8 +86,8 @@ from .compat import available_seasons, build_spreadsheet_payload, fetch_swimmer_
 from .tenants import Tenant, TenantRegistry
 
 
-DEFAULT_DB_PATH = Path("results/fmc_swimcloud.sqlite")
-DEFAULT_HY3_DB_PATH = Path("results/hy3_swimmers.sqlite")
+DEFAULT_DB_PATH = Path("results/swimresults.sqlite")
+DEFAULT_HY3_DB_PATH = Path("results/swimresults.sqlite")
 DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
 HY3_UPLOAD_DIR = Path("results/hy3_uploads")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -93,16 +97,115 @@ COACH_LOGIN_PASSWORD_HASH_FROM_ENV = os.getenv("COACH_LOGIN_PASSWORD_HASH", "").
 COACH_LOGIN_PASSWORD_HASH = COACH_LOGIN_PASSWORD_HASH_FROM_ENV or generate_password_hash("1234")
 
 
-def connect_results_db(db_path: Path) -> sqlite3.Connection:
+def connect_results_db(db_path: Path, *, club_slug: str | None = None) -> sqlite3.Connection:
     return infra_connect_results_db(
         db_path,
         init_results_db_fn=init_results_db,
         init_auth_db_fn=init_auth_db,
+        init_hy3_db_fn=init_hy3_db,
+        run_hy3_migrations=False,
+        club_slug=club_slug,
     )
 
 
-def connect_hy3_db(db_path: Path) -> sqlite3.Connection:
-    return infra_connect_hy3_db(db_path, init_hy3_db_fn=init_hy3_db)
+def connect_hy3_db(db_path: Path, *, club_slug: str | None = None) -> sqlite3.Connection:
+    return infra_connect_hy3_db(
+        db_path,
+        init_hy3_db_fn=init_hy3_db,
+        run_hy3_migrations=True,
+        club_slug=club_slug,
+    )
+
+
+def _normalize_tenant_slug(value: str) -> str:
+    cleaned = "".join(ch if (ch.isalnum() or ch in {"_", "-"}) else "_" for ch in value.strip().lower())
+    cleaned = cleaned.replace("-", "_").strip("_")
+    return cleaned or "default"
+
+
+def _build_tenant_registry(
+    *,
+    db_path: Path,
+    hy3_db_path: Path,
+    standards_db_path: Path,
+) -> TenantRegistry:
+    default_slug = _normalize_tenant_slug(os.getenv("SWIMRESULTS_DEFAULT_TENANT", "fmc"))
+    default_label = os.getenv("SWIMRESULTS_DEFAULT_TENANT_LABEL", "FMC Swim")
+
+    default_tenant = Tenant(
+        slug=default_slug,
+        display_name=default_label,
+        results_db_path=db_path,
+        hy3_db_path=hy3_db_path,
+        standards_db_path=standards_db_path,
+    )
+
+    raw = os.getenv("SWIMRESULTS_CLUBS", "").strip()
+    if not raw:
+        fallback_rise = Tenant(
+            slug="rise",
+            display_name="Rise Aquatic Club",
+            results_db_path=db_path,
+            hy3_db_path=hy3_db_path,
+            standards_db_path=standards_db_path,
+        )
+        if fallback_rise.slug == default_tenant.slug:
+            return TenantRegistry(default=default_tenant)
+        return TenantRegistry(default=default_tenant, others=[fallback_rise])
+
+    others: list[Tenant] = []
+    for item in raw.split(","):
+        entry = item.strip()
+        if not entry:
+            continue
+        if ":" in entry:
+            slug_raw, label_raw = entry.split(":", 1)
+            slug = _normalize_tenant_slug(slug_raw)
+            label = label_raw.strip() or slug.upper()
+        else:
+            slug = _normalize_tenant_slug(entry)
+            label = slug.upper()
+
+        tenant = Tenant(
+            slug=slug,
+            display_name=label,
+            results_db_path=db_path,
+            hy3_db_path=hy3_db_path,
+            standards_db_path=standards_db_path,
+        )
+        if slug == default_tenant.slug:
+            default_tenant = tenant
+        else:
+            others.append(tenant)
+
+    return TenantRegistry(default=default_tenant, others=others)
+
+
+def _build_coach_email_domain_map(registry: TenantRegistry) -> dict[str, str]:
+    default_mapping = {
+        "fmcaquatic.com": "fmc",
+        "riseaquaticclub.com": "rise",
+    }
+    raw = os.getenv("SWIMRESULTS_COACH_EMAIL_DOMAINS", "").strip()
+    if raw:
+        parsed: dict[str, str] = {}
+        for item in raw.split(","):
+            entry = item.strip()
+            if not entry or ":" not in entry:
+                continue
+            domain_raw, slug_raw = entry.split(":", 1)
+            domain = domain_raw.strip().lower()
+            slug = _normalize_tenant_slug(slug_raw)
+            if domain and slug and registry.lookup(slug):
+                parsed[domain] = slug
+        if parsed:
+            return parsed
+
+    mapping: dict[str, str] = {}
+    for domain, slug in default_mapping.items():
+        if registry.lookup(slug):
+            mapping[domain] = slug
+    return mapping
 
 
 
@@ -182,6 +285,10 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
             coach_login_email=COACH_LOGIN_EMAIL,
             coach_login_password_hash=COACH_LOGIN_PASSWORD_HASH,
         ),
+        verify_coach_password_hash_fn=verify_coach_password_hash,
+        fetch_coach_account_by_email_fn=fetch_coach_account_by_email,
+        create_coach_account_fn=create_coach_account,
+        coach_email_domain_map=dict(app.config.get("COACH_EMAIL_DOMAIN_MAP") or {}),
         is_safe_next_path_fn=is_safe_next_path,
         hash_share_token_fn=hash_share_token,
         share_link_landing_path_fn=share_link_landing_path,
@@ -252,6 +359,15 @@ def create_app(
         template_folder=str(PROJECT_ROOT / "templates"),
         static_folder=str(PROJECT_ROOT / "static"),
     )
+    app.wsgi_app = ClubPathPrefixMiddleware(app.wsgi_app)
+    raw_single_db_mode = os.getenv("SWIMRESULTS_SINGLE_DB")
+    if raw_single_db_mode is None:
+        single_db_mode = hy3_db_path == db_path
+    else:
+        single_db_mode = raw_single_db_mode.strip().lower() not in {"0", "false", "no"}
+    if single_db_mode:
+        hy3_db_path = db_path
+
     configure_runtime_app(
         app,
         db_path=db_path,
@@ -265,14 +381,12 @@ def create_app(
             connect_hy3_db_fn=connect_hy3_db,
         ),
     )
-    default_tenant = Tenant(
-        slug=os.getenv("SWIMRESULTS_DEFAULT_TENANT", "default"),
-        display_name=os.getenv("SWIMRESULTS_DEFAULT_TENANT_LABEL", "FMC Swim"),
-        results_db_path=db_path,
+    app.config["TENANT_REGISTRY"] = _build_tenant_registry(
+        db_path=db_path,
         hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
     )
-    app.config["TENANT_REGISTRY"] = TenantRegistry(default=default_tenant)
+    app.config["COACH_EMAIL_DOMAIN_MAP"] = _build_coach_email_domain_map(app.config["TENANT_REGISTRY"])
     app.config["CONNECT_RESULTS_DB"] = connect_results_db
     app.config["CONNECT_HY3_DB"] = connect_hy3_db
     app.config.setdefault("CSRF_ENABLED", True)

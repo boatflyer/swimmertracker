@@ -104,3 +104,13 @@ def verify_coach_credentials(
     except ValueError:
         logger.warning("Invalid COACH_LOGIN_PASSWORD_HASH format")
         return False
+
+
+def verify_coach_password_hash(password_hash: str, password: str) -> bool:
+    if not password_hash:
+        return False
+    try:
+        return check_password_hash(password_hash, password)
+    except ValueError:
+        logger.warning("Invalid coach account password hash format")
+        return False

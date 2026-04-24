@@ -315,28 +315,72 @@ def replace_source_swimmers(
             )
         )
 
-    connection.executemany(
-        """
-        INSERT INTO hy3_members (
-            member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender, last_name, first_name, preferred_name,
-            middle_initial, dob, latest_age, latest_team_code, last_imported_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(member_key) DO UPDATE SET
-            usaswimming_id = COALESCE(excluded.usaswimming_id, hy3_members.usaswimming_id),
-            fmc_swimmer_id = COALESCE(excluded.fmc_swimmer_id, hy3_members.fmc_swimmer_id),
-            fmc_name = COALESCE(excluded.fmc_name, hy3_members.fmc_name),
-            gender = excluded.gender,
-            last_name = excluded.last_name,
-            first_name = excluded.first_name,
-            preferred_name = excluded.preferred_name,
-            middle_initial = excluded.middle_initial,
-            dob = COALESCE(excluded.dob, hy3_members.dob),
-            latest_age = COALESCE(excluded.latest_age, hy3_members.latest_age),
-            latest_team_code = excluded.latest_team_code,
-            last_imported_at = excluded.last_imported_at
-        """,
-        list(member_rows.values()),
-    )
+    for row in member_rows.values():
+        (
+            member_key,
+            usaswimming_id,
+            fmc_swimmer_id,
+            fmc_name,
+            gender,
+            last_name,
+            first_name,
+            preferred_name,
+            middle_initial,
+            dob,
+            latest_age,
+            latest_team_code,
+            last_imported_at,
+        ) = row
+
+        existing = connection.execute(
+            "SELECT 1 FROM hy3_members WHERE member_key = ?",
+            (member_key,),
+        ).fetchone()
+        if existing:
+            connection.execute(
+                """
+                UPDATE hy3_members
+                SET
+                    usaswimming_id = COALESCE(?, usaswimming_id),
+                    fmc_swimmer_id = COALESCE(?, fmc_swimmer_id),
+                    fmc_name = COALESCE(?, fmc_name),
+                    gender = ?,
+                    last_name = ?,
+                    first_name = ?,
+                    preferred_name = ?,
+                    middle_initial = ?,
+                    dob = COALESCE(?, dob),
+                    latest_age = COALESCE(?, latest_age),
+                    latest_team_code = ?,
+                    last_imported_at = ?
+                WHERE member_key = ?
+                """,
+                (
+                    usaswimming_id,
+                    fmc_swimmer_id,
+                    fmc_name,
+                    gender,
+                    last_name,
+                    first_name,
+                    preferred_name,
+                    middle_initial,
+                    dob,
+                    latest_age,
+                    latest_team_code,
+                    last_imported_at,
+                    member_key,
+                ),
+            )
+        else:
+            connection.execute(
+                """
+                INSERT INTO hy3_members (
+                    member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender, last_name, first_name,
+                    preferred_name, middle_initial, dob, latest_age, latest_team_code, last_imported_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                row,
+            )
     connection.executemany(
         """
         INSERT INTO hy3_swimmer_records (
@@ -347,26 +391,20 @@ def replace_source_swimmers(
         """,
         swimmer_record_rows,
     )
-    connection.execute(
-        """
-        DELETE FROM hy3_swimmer_records
-        WHERE rowid NOT IN (
-            SELECT MAX(rowid)
-            FROM hy3_swimmer_records
-            GROUP BY member_key, raw_record
+    existing_import = connection.execute(
+        "SELECT 1 FROM hy3_imports WHERE source_file = ?",
+        (source_file,),
+    ).fetchone()
+    if existing_import:
+        connection.execute(
+            "UPDATE hy3_imports SET imported_at = ?, row_count = ? WHERE source_file = ?",
+            (imported_at, len(swimmer_rows), source_file),
         )
-        """
-    )
-    connection.execute(
-        """
-        INSERT INTO hy3_imports (source_file, imported_at, row_count)
-        VALUES (?, ?, ?)
-        ON CONFLICT(source_file) DO UPDATE SET
-            imported_at = excluded.imported_at,
-            row_count = excluded.row_count
-        """,
-        (source_file, imported_at, len(swimmer_rows)),
-    )
+    else:
+        connection.execute(
+            "INSERT INTO hy3_imports (source_file, imported_at, row_count) VALUES (?, ?, ?)",
+            (source_file, imported_at, len(swimmer_rows)),
+        )
     connection.execute(
         """
         DELETE FROM hy3_members

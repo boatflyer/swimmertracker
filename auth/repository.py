@@ -26,9 +26,79 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_share_links_expires
         ON share_links (expires_at);
+
+        CREATE TABLE IF NOT EXISTS coach_accounts (
+            coach_account_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            email TEXT NOT NULL,
+            club_slug TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            approved_at TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            UNIQUE(email, club_slug)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_coach_accounts_club_email
+        ON coach_accounts (club_slug, email);
         """
     )
     connection.commit()
+
+
+def fetch_coach_account_by_email(
+    connection: sqlite3.Connection,
+    *,
+    email: str,
+    club_slug: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT
+            coach_account_id,
+            email,
+            club_slug,
+            password_hash,
+            created_at,
+            approved_at,
+            is_active
+        FROM coach_accounts
+        WHERE email = ?
+          AND club_slug = ?
+        """,
+        (email.strip().lower(), club_slug.strip().lower()),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def create_coach_account(
+    connection: sqlite3.Connection,
+    *,
+    email: str,
+    club_slug: str,
+    password_hash: str,
+    created_at: str,
+    approved_at: str | None = None,
+) -> int:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO coach_accounts (
+                email,
+                club_slug,
+                password_hash,
+                created_at,
+                approved_at,
+                is_active
+            ) VALUES (?, ?, ?, ?, ?, 1)
+            """,
+            (email.strip().lower(), club_slug.strip().lower(), password_hash, created_at, approved_at),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def fetch_share_link_by_id(connection: sqlite3.Connection, share_link_id: int) -> dict[str, Any] | None:
@@ -112,7 +182,7 @@ def create_share_link(
 ) -> int:
     connection.execute("BEGIN IMMEDIATE")
     try:
-        cursor = connection.execute(
+        connection.execute(
             """
             INSERT INTO share_links (
                 token_hash,
@@ -140,8 +210,9 @@ def create_share_link(
                 allowed_age_group,
             ),
         )
+        row = connection.execute("SELECT last_insert_rowid()").fetchone()
         connection.commit()
-        return int(cursor.lastrowid)
+        return int(row[0]) if row else 0
     except Exception:
         connection.rollback()
         raise

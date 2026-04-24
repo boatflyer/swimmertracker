@@ -1,0 +1,496 @@
+from __future__ import annotations
+
+import re
+import sqlite3
+from dataclasses import dataclass
+
+_SLUG_RE = re.compile(r"[^a-z0-9_]+")
+
+
+@dataclass(frozen=True)
+class TableSpec:
+    base_name: str
+    columns: tuple[str, ...]
+    create_sql: str
+    pk_columns: tuple[str, ...]
+    bootstrap_from_legacy: bool = True
+    insert_columns: tuple[str, ...] | None = None
+    insert_expressions: tuple[str, ...] | None = None
+
+
+_RESULTS_TABLES: tuple[TableSpec, ...] = (
+    TableSpec(
+        base_name="swimmers",
+        columns=(
+            "swimmer_id",
+            "name",
+            "gender",
+            "hometown",
+            "swimmer_age",
+            "roster_page",
+            "roster_url",
+            "swimmer_url",
+            "last_seen_at",
+            "last_synced_at",
+            "last_error",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                swimmer_id INTEGER PRIMARY KEY,
+                name TEXT NOT NULL,
+                gender TEXT NOT NULL,
+                hometown TEXT,
+                swimmer_age INTEGER,
+                roster_page INTEGER NOT NULL,
+                roster_url TEXT NOT NULL,
+                swimmer_url TEXT NOT NULL,
+                last_seen_at TEXT NOT NULL,
+                last_synced_at TEXT,
+                last_error TEXT
+            )
+            """
+        ),
+        pk_columns=("swimmer_id",),
+    ),
+    TableSpec(
+        base_name="swimmer_meets",
+        columns=("swimmer_id", "meet_id", "meet_name", "meet_date", "meet_url", "source_url"),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                swimmer_id INTEGER NOT NULL,
+                meet_id INTEGER NOT NULL,
+                meet_name TEXT NOT NULL,
+                meet_date TEXT,
+                meet_url TEXT NOT NULL,
+                source_url TEXT NOT NULL,
+                PRIMARY KEY (swimmer_id, meet_id)
+            )
+            """
+        ),
+        pk_columns=("swimmer_id", "meet_id"),
+    ),
+    TableSpec(
+        base_name="results",
+        columns=(
+            "swimmer_id",
+            "meet_id",
+            "season_id",
+            "swimmer_age",
+            "event_age",
+            "event_id",
+            "event_name",
+            "event_course",
+            "event_distance",
+            "event_stroke",
+            "num_legs",
+            "round_name",
+            "time_text",
+            "time_seconds",
+            "place_text",
+            "improvement_text",
+            "flags",
+            "result_url",
+            "source_url",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                swimmer_id INTEGER NOT NULL,
+                meet_id INTEGER NOT NULL,
+                season_id INTEGER,
+                swimmer_age INTEGER,
+                event_age TEXT,
+                event_id TEXT NOT NULL,
+                event_name TEXT NOT NULL,
+                event_course TEXT,
+                event_distance INTEGER,
+                event_stroke TEXT,
+                num_legs INTEGER,
+                round_name TEXT,
+                time_text TEXT NOT NULL,
+                time_seconds REAL,
+                place_text TEXT,
+                improvement_text TEXT,
+                flags TEXT,
+                result_url TEXT,
+                source_url TEXT NOT NULL,
+                PRIMARY KEY (swimmer_id, meet_id, event_id, round_name, time_text, result_url)
+            )
+            """
+        ),
+        pk_columns=("swimmer_id", "meet_id", "event_id", "round_name", "time_text", "result_url"),
+    ),
+    TableSpec(
+        base_name="share_links",
+        columns=(
+            "share_link_id",
+            "token_hash",
+            "label",
+            "created_by",
+            "created_at",
+            "expires_at",
+            "last_used_at",
+            "use_count",
+            "max_uses",
+            "share_scope",
+            "allowed_season_id",
+            "allowed_gender",
+            "allowed_age_group",
+            "revoked_at",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                share_link_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                token_hash TEXT UNIQUE NOT NULL,
+                label TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                last_used_at TEXT,
+                use_count INTEGER NOT NULL DEFAULT 0,
+                max_uses INTEGER,
+                share_scope TEXT NOT NULL DEFAULT 'results_page',
+                allowed_season_id INTEGER,
+                allowed_gender TEXT,
+                allowed_age_group TEXT,
+                revoked_at TEXT
+            )
+            """
+        ),
+        pk_columns=("share_link_id",),
+        insert_columns=(
+            "token_hash",
+            "label",
+            "created_by",
+            "created_at",
+            "expires_at",
+            "last_used_at",
+            "use_count",
+            "max_uses",
+            "share_scope",
+            "allowed_season_id",
+            "allowed_gender",
+            "allowed_age_group",
+            "revoked_at",
+        ),
+        insert_expressions=(
+            'NEW."token_hash"',
+            'NEW."label"',
+            'NEW."created_by"',
+            'NEW."created_at"',
+            'NEW."expires_at"',
+            'NEW."last_used_at"',
+            'COALESCE(NEW."use_count", 0)',
+            'NEW."max_uses"',
+            "COALESCE(NEW.\"share_scope\", 'results_page')",
+            'NEW."allowed_season_id"',
+            'NEW."allowed_gender"',
+            'NEW."allowed_age_group"',
+            'NEW."revoked_at"',
+        ),
+    ),
+)
+
+_HY3_TABLES: tuple[TableSpec, ...] = (
+    TableSpec(
+        base_name="hy3_imports",
+        columns=("source_file", "imported_at", "row_count"),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                source_file TEXT PRIMARY KEY,
+                imported_at TEXT NOT NULL,
+                row_count INTEGER NOT NULL
+            )
+            """
+        ),
+        pk_columns=("source_file",),
+    ),
+    TableSpec(
+        base_name="hy3_members",
+        columns=(
+            "member_key",
+            "usaswimming_id",
+            "fmc_swimmer_id",
+            "fmc_name",
+            "gender",
+            "last_name",
+            "first_name",
+            "preferred_name",
+            "middle_initial",
+            "dob",
+            "latest_age",
+            "latest_team_code",
+            "last_imported_at",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                member_key TEXT PRIMARY KEY,
+                usaswimming_id TEXT,
+                fmc_swimmer_id INTEGER,
+                fmc_name TEXT,
+                gender TEXT NOT NULL,
+                last_name TEXT NOT NULL,
+                first_name TEXT NOT NULL,
+                preferred_name TEXT NOT NULL,
+                middle_initial TEXT NOT NULL,
+                dob TEXT,
+                latest_age INTEGER,
+                latest_team_code TEXT NOT NULL,
+                last_imported_at TEXT NOT NULL
+            )
+            """
+        ),
+        pk_columns=("member_key",),
+    ),
+    TableSpec(
+        base_name="hy3_swimmer_records",
+        columns=(
+            "source_file",
+            "line_number",
+            "member_key",
+            "usaswimming_id",
+            "fmc_swimmer_id",
+            "hy3_member_number",
+            "gender",
+            "last_name",
+            "first_name",
+            "preferred_name",
+            "middle_initial",
+            "age",
+            "dob",
+            "team_code",
+            "raw_record",
+            "imported_at",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                source_file TEXT NOT NULL,
+                line_number INTEGER NOT NULL,
+                member_key TEXT NOT NULL,
+                usaswimming_id TEXT,
+                fmc_swimmer_id INTEGER,
+                hy3_member_number TEXT NOT NULL,
+                gender TEXT NOT NULL,
+                last_name TEXT NOT NULL,
+                first_name TEXT NOT NULL,
+                preferred_name TEXT NOT NULL,
+                middle_initial TEXT NOT NULL,
+                age INTEGER,
+                dob TEXT,
+                team_code TEXT NOT NULL,
+                raw_record TEXT NOT NULL,
+                imported_at TEXT NOT NULL,
+                PRIMARY KEY (source_file, line_number)
+            )
+            """
+        ),
+        pk_columns=("source_file", "line_number"),
+    ),
+)
+
+
+def _quote_identifier(value: str) -> str:
+    return '"' + value.replace('"', '""') + '"'
+
+
+def _table_exists(connection: sqlite3.Connection, table_name: str) -> bool:
+    row = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
+        (table_name,),
+    ).fetchone()
+    return row is not None
+
+
+def _table_has_rows(connection: sqlite3.Connection, table_name: str) -> bool:
+    query = f"SELECT 1 FROM {_quote_identifier(table_name)} LIMIT 1"
+    return connection.execute(query).fetchone() is not None
+
+
+def normalize_club_slug(club_slug: str) -> str:
+    lowered = (club_slug or "").strip().lower().replace("-", "_")
+    sanitized = _SLUG_RE.sub("_", lowered).strip("_")
+    return sanitized or "default"
+
+
+def _club_table_name(club_slug: str, base_name: str) -> str:
+    return f"club_{club_slug}__{base_name}"
+
+
+def _index_name(club_slug: str, suffix: str) -> str:
+    return f"idx_{club_slug}_{suffix}"
+
+
+def _copy_legacy_rows(connection: sqlite3.Connection, spec: TableSpec, club_table_name: str) -> None:
+    if not spec.bootstrap_from_legacy:
+        return
+    if not _table_exists(connection, spec.base_name):
+        return
+    if _table_has_rows(connection, club_table_name):
+        return
+
+    col_list = ", ".join(_quote_identifier(column) for column in spec.columns)
+    connection.execute(
+        (
+            f"INSERT INTO {_quote_identifier(club_table_name)} ({col_list}) "
+            f"SELECT {col_list} FROM {_quote_identifier(spec.base_name)}"
+        )
+    )
+
+
+def _drop_temp_alias(connection: sqlite3.Connection, base_name: str) -> None:
+    connection.execute(f"DROP VIEW IF EXISTS temp.{_quote_identifier(base_name)}")
+    connection.execute(f"DROP TRIGGER IF EXISTS temp.{_quote_identifier(base_name + '_club_insert')}")
+    connection.execute(f"DROP TRIGGER IF EXISTS temp.{_quote_identifier(base_name + '_club_update')}")
+    connection.execute(f"DROP TRIGGER IF EXISTS temp.{_quote_identifier(base_name + '_club_delete')}")
+
+
+def _pk_where(prefix: str, pk_columns: tuple[str, ...]) -> str:
+    return " AND ".join(f'{_quote_identifier(column)} IS {prefix}.{_quote_identifier(column)}' for column in pk_columns)
+
+
+def _create_temp_alias(connection: sqlite3.Connection, spec: TableSpec, club_table_name: str) -> None:
+    _drop_temp_alias(connection, spec.base_name)
+
+    selected_columns = ", ".join(_quote_identifier(column) for column in spec.columns)
+    connection.execute(
+        (
+            f"CREATE TEMP VIEW {_quote_identifier(spec.base_name)} AS "
+            f"SELECT {selected_columns} FROM main.{_quote_identifier(club_table_name)}"
+        )
+    )
+
+    insert_columns = spec.insert_columns or spec.columns
+    insert_expressions = spec.insert_expressions or tuple(f'NEW.{_quote_identifier(column)}' for column in insert_columns)
+    insert_col_sql = ", ".join(_quote_identifier(column) for column in insert_columns)
+    insert_values_sql = ", ".join(insert_expressions)
+
+    connection.execute(
+        (
+            f"CREATE TEMP TRIGGER {_quote_identifier(spec.base_name + '_club_insert')} "
+            f"INSTEAD OF INSERT ON {_quote_identifier(spec.base_name)} "
+            f"BEGIN "
+            f"INSERT INTO {_quote_identifier(club_table_name)} ({insert_col_sql}) VALUES ({insert_values_sql}); "
+            f"END"
+        )
+    )
+
+    update_set_sql = ", ".join(
+        f'{_quote_identifier(column)} = NEW.{_quote_identifier(column)}' for column in spec.columns
+    )
+    update_where_sql = _pk_where("OLD", spec.pk_columns)
+    connection.execute(
+        (
+            f"CREATE TEMP TRIGGER {_quote_identifier(spec.base_name + '_club_update')} "
+            f"INSTEAD OF UPDATE ON {_quote_identifier(spec.base_name)} "
+            f"BEGIN "
+            f"UPDATE {_quote_identifier(club_table_name)} SET {update_set_sql} WHERE {update_where_sql}; "
+            f"END"
+        )
+    )
+
+    delete_where_sql = _pk_where("OLD", spec.pk_columns)
+    connection.execute(
+        (
+            f"CREATE TEMP TRIGGER {_quote_identifier(spec.base_name + '_club_delete')} "
+            f"INSTEAD OF DELETE ON {_quote_identifier(spec.base_name)} "
+            f"BEGIN "
+            f"DELETE FROM {_quote_identifier(club_table_name)} WHERE {delete_where_sql}; "
+            f"END"
+        )
+    )
+
+
+def install_club_namespace(
+    connection: sqlite3.Connection,
+    club_slug: str,
+    *,
+    include_results_tables: bool,
+    include_hy3_tables: bool,
+) -> str:
+    normalized_slug = normalize_club_slug(club_slug)
+    specs: list[TableSpec] = []
+    if include_results_tables:
+        specs.extend(_RESULTS_TABLES)
+    if include_hy3_tables:
+        specs.extend(_HY3_TABLES)
+
+    if not specs:
+        return normalized_slug
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        for spec in specs:
+            club_table_name = _club_table_name(normalized_slug, spec.base_name)
+            connection.execute(spec.create_sql.format(table=_quote_identifier(club_table_name)))
+            _copy_legacy_rows(connection, spec, club_table_name)
+            _create_temp_alias(connection, spec, club_table_name)
+
+        if include_results_tables:
+            swimmers_table = _quote_identifier(_club_table_name(normalized_slug, "swimmers"))
+            results_table = _quote_identifier(_club_table_name(normalized_slug, "results"))
+            share_table = _quote_identifier(_club_table_name(normalized_slug, "share_links"))
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmers_gender_age'))} "
+                    f"ON {swimmers_table} (gender, swimmer_age, swimmer_id)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'results_season_swimmer_course'))} "
+                    f"ON {results_table} (season_id, swimmer_id, event_course)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'share_links_expires'))} "
+                    f"ON {share_table} (expires_at)"
+                )
+            )
+
+        if include_hy3_tables:
+            members_table = _quote_identifier(_club_table_name(normalized_slug, "hy3_members"))
+            records_table = _quote_identifier(_club_table_name(normalized_slug, "hy3_swimmer_records"))
+            connection.execute(
+                (
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'hy3_members_usaswimming_id'))} "
+                    f"ON {members_table} (usaswimming_id) WHERE usaswimming_id IS NOT NULL"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'hy3_members_name'))} "
+                    f"ON {members_table} (last_name, first_name)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'hy3_swimmer_records_member_key'))} "
+                    f"ON {records_table} (member_key)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'hy3_swimmer_records_usaswimming_id'))} "
+                    f"ON {records_table} (usaswimming_id)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'hy3_swimmer_records_name'))} "
+                    f"ON {records_table} (last_name, first_name)"
+                )
+            )
+
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+    return normalized_slug

@@ -79,14 +79,15 @@ def register_hy3_routes(
             upload_message=request.args.get("upload_message", ""),
         )
 
+    @app.route("/upload/", methods=["GET", "POST"])
     @app.route("/test/upload/", methods=["GET", "POST"])
-    def test_upload() -> str:
+    def hy3_upload() -> str:
         errors: list[str] = []
         imports: list[dict[str, Any]] = []
         saved_paths: list[str] = []
         if request.method == "POST":
             if not is_valid_csrf():
-                return render_template("test_upload.html", errors=["Invalid request token."], imports=[], saved_paths=[]), 400
+                return render_template("hy3_upload.html", errors=["Invalid request token."], imports=[], saved_paths=[]), 400
             uploaded_files = [item for item in request.files.getlist("hy3_files") if item is not None]
             try:
                 paths = save_uploaded_hy3_files_fn(hy3_upload_dir, uploaded_files)
@@ -109,7 +110,7 @@ def register_hy3_routes(
             except (OSError, ValueError) as error:
                 errors.append(str(error))
 
-        return render_template("test_upload.html", errors=errors, imports=imports, saved_paths=saved_paths)
+        return render_template("hy3_upload.html", errors=errors, imports=imports, saved_paths=saved_paths)
 
     @app.post("/api/hy3/import")
     def hy3_import() -> Any:

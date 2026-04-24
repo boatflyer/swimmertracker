@@ -3,9 +3,9 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Callable
 
-from flask import Flask, current_app, g, request
+from flask import Flask, abort, current_app, g, request
 
-from app.tenants import Tenant, TenantRegistry, resolve_tenant
+from app.tenants import Tenant, TenantRegistry, resolve_tenant_with_explicit_slug
 
 
 _RESULTS_KEY = "_results_db_connection"
@@ -25,7 +25,13 @@ def current_tenant() -> Tenant:
     if tenant is not None:
         return tenant
     host = request.host if request else None
-    tenant = resolve_tenant(_registry(), host=host)
+    explicit_slug = None
+    if request is not None:
+        explicit_slug = request.environ.get("swimresults.club_slug")
+    try:
+        tenant = resolve_tenant_with_explicit_slug(_registry(), host=host, explicit_slug=explicit_slug)
+    except LookupError:
+        abort(404)
     setattr(g, _TENANT_KEY, tenant)
     return tenant
 
@@ -35,8 +41,8 @@ def get_results_db() -> sqlite3.Connection:
     if connection is not None:
         return connection
     tenant = current_tenant()
-    connector: Callable[[Any], sqlite3.Connection] = current_app.config["CONNECT_RESULTS_DB"]
-    connection = connector(tenant.results_db_path)
+    connector: Callable[..., sqlite3.Connection] = current_app.config["CONNECT_RESULTS_DB"]
+    connection = connector(tenant.results_db_path, club_slug=tenant.slug)
     setattr(g, _RESULTS_KEY, connection)
     return connection
 
@@ -46,13 +52,25 @@ def get_hy3_db() -> sqlite3.Connection:
     if connection is not None:
         return connection
     tenant = current_tenant()
-    connector: Callable[[Any], sqlite3.Connection] = current_app.config["CONNECT_HY3_DB"]
-    connection = connector(tenant.hy3_db_path)
+    if tenant.hy3_db_path == tenant.results_db_path:
+        connection = get_results_db()
+        setattr(g, _HY3_KEY, connection)
+        return connection
+
+    connector: Callable[..., sqlite3.Connection] = current_app.config["CONNECT_HY3_DB"]
+    connection = connector(tenant.hy3_db_path, club_slug=None)
     setattr(g, _HY3_KEY, connection)
     return connection
 
 
 def register_db_teardown(app: Flask) -> None:
+    @app.before_request
+    def _validate_explicit_club_slug() -> None:
+        if request is None:
+            return
+        if request.environ.get("swimresults.club_slug"):
+            current_tenant()
+
     @app.teardown_appcontext
     def _close_connections(_exception: BaseException | None = None) -> None:
         for key in (_RESULTS_KEY, _HY3_KEY):

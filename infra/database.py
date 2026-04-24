@@ -4,6 +4,7 @@ import sqlite3
 from pathlib import Path
 from typing import Callable
 
+from .club_namespace import install_club_namespace
 from .migrations import run_migrations
 
 
@@ -24,6 +25,10 @@ def connect_results_db(
     *,
     init_results_db_fn: Callable[[sqlite3.Connection], None],
     init_auth_db_fn: Callable[[sqlite3.Connection], None],
+    init_hy3_db_fn: Callable[[sqlite3.Connection], None] | None = None,
+    run_results_migrations: bool = True,
+    run_hy3_migrations: bool = False,
+    club_slug: str | None = None,
 ) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
@@ -31,7 +36,22 @@ def connect_results_db(
     _configure_sqlite_runtime(connection)
     init_results_db_fn(connection)
     init_auth_db_fn(connection)
-    run_migrations(connection, _RESULTS_MIGRATIONS_DIR)
+    if run_results_migrations:
+        run_migrations(connection, _RESULTS_MIGRATIONS_DIR)
+
+    if init_hy3_db_fn is not None:
+        init_hy3_db_fn(connection)
+        if run_hy3_migrations:
+            run_migrations(connection, _HY3_MIGRATIONS_DIR)
+
+    if club_slug:
+        install_club_namespace(
+            connection,
+            club_slug,
+            include_results_tables=True,
+            include_hy3_tables=init_hy3_db_fn is not None,
+        )
+
     return connection
 
 
@@ -39,13 +59,25 @@ def connect_hy3_db(
     db_path: Path,
     *,
     init_hy3_db_fn: Callable[[sqlite3.Connection], None],
+    run_hy3_migrations: bool = True,
+    club_slug: str | None = None,
 ) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
     _configure_sqlite_runtime(connection)
     init_hy3_db_fn(connection)
-    run_migrations(connection, _HY3_MIGRATIONS_DIR)
+    if run_hy3_migrations:
+        run_migrations(connection, _HY3_MIGRATIONS_DIR)
+
+    if club_slug:
+        install_club_namespace(
+            connection,
+            club_slug,
+            include_results_tables=False,
+            include_hy3_tables=True,
+        )
+
     return connection
 
 
@@ -55,6 +87,9 @@ def migrate_hy3_tables(
     hy3_db_path: Path,
     connect_hy3_db_fn: Callable[[Path], sqlite3.Connection],
 ) -> None:
+    if results_db_path == hy3_db_path:
+        return
+
     results_db_path.parent.mkdir(parents=True, exist_ok=True)
     source = sqlite3.connect(results_db_path)
     source.row_factory = sqlite3.Row

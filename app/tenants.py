@@ -25,10 +25,13 @@ class TenantRegistry:
     def default(self) -> Tenant:
         return self._default
 
+    def lookup(self, slug: str | None) -> Tenant | None:
+        if not slug:
+            return None
+        return self._by_slug.get(slug)
+
     def get(self, slug: str | None) -> Tenant:
-        if slug and slug in self._by_slug:
-            return self._by_slug[slug]
-        return self._default
+        return self.lookup(slug) or self._default
 
     def all(self) -> list[Tenant]:
         return list(self._by_slug.values())
@@ -46,3 +49,17 @@ def slug_from_host(host: str | None) -> str | None:
 
 def resolve_tenant(registry: TenantRegistry, *, host: str | None) -> Tenant:
     return registry.get(slug_from_host(host))
+
+
+def resolve_tenant_with_explicit_slug(
+    registry: TenantRegistry,
+    *,
+    host: str | None,
+    explicit_slug: str | None,
+) -> Tenant:
+    explicit = registry.lookup(explicit_slug)
+    if explicit_slug and explicit is None:
+        raise LookupError(f"Unknown tenant slug: {explicit_slug}")
+    if explicit is not None:
+        return explicit
+    return resolve_tenant(registry, host=host)

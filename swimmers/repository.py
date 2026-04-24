@@ -19,7 +19,7 @@ def fetch_swimmer_summary_rows(
                 s.swimmer_age,
                 s.last_synced_at,
                 s.last_error,
-                COUNT(r.rowid) AS result_count,
+                COUNT(r.event_id) AS result_count,
                 COUNT(DISTINCT r.event_id) AS event_count,
                 COUNT(DISTINCT r.meet_id) AS meet_count,
                 MAX(m.meet_date) AS latest_meet_date,
@@ -62,7 +62,7 @@ def fetch_swimmer_detail_swimmer_row(connection: sqlite3.Connection, swimmer_id:
             s.swimmer_age,
             s.last_synced_at,
             s.last_error,
-            COUNT(r.rowid) AS result_count,
+            COUNT(r.event_id) AS result_count,
             COUNT(DISTINCT r.event_id) AS event_count,
             COUNT(DISTINCT r.meet_id) AS meet_count
         FROM swimmers s
