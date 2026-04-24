@@ -534,7 +534,8 @@ def init_db(connection: sqlite3.Connection) -> None:
             swimmer_url TEXT NOT NULL,
             last_seen_at TEXT NOT NULL,
             last_synced_at TEXT,
-            last_error TEXT
+            last_error TEXT,
+            usaswimming_id TEXT
         );
 
         CREATE TABLE IF NOT EXISTS swimmer_meets (

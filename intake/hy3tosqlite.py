@@ -6,10 +6,43 @@ import hashlib
 import re
 import sqlite3
 import sys
+import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Iterable, TextIO
+
+
+STROKE_LETTER_TO_INT = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
+STROKE_LETTER_TO_CODE = {"A": "FR", "B": "BK", "C": "BR", "D": "FL", "E": "IM"}
+ROUND_LETTER_TO_NAME = {"P": "Prelims", "F": "Finals", "S": "Swim-off"}
+COURSE_LETTER_TO_CODE = {"Y": "Y", "S": "S", "L": "L", "M": "S"}
+
+
+@dataclass(frozen=True)
+class Hy3MeetInfo:
+    name: str
+    venue: str
+    start_date: str
+    end_date: str
+
+
+@dataclass(frozen=True)
+class Hy3Event:
+    member_number: str
+    distance: int
+    stroke_letter: str
+
+
+@dataclass(frozen=True)
+class Hy3Result:
+    member_number: str
+    distance: int
+    stroke_letter: str
+    course: str
+    round_letter: str
+    time_seconds: float
+    swimmer_age: int | None
 
 
 DEFAULT_DB_PATH = Path("results/hy3_swimmers.sqlite")
@@ -29,6 +62,7 @@ CSV_HEADERS = [
     "team_code",
 ]
 USASWIMMING_ID_RE = re.compile(r"^[A-Z0-9*]{14}$")
+DEFAULT_ALLOWED_TEAM_CODES = frozenset({"FMC", "ILFMC"})
 
 
 @dataclass(frozen=True)
@@ -48,13 +82,6 @@ class Hy3Swimmer:
     raw_record: str
 
 
-@dataclass(frozen=True)
-class FmcMatch:
-    swimmer_id: int
-    name: str
-    gender: str
-
-
 def normalize_text(value: str) -> str:
     return " ".join(value.split())
 
@@ -62,6 +89,10 @@ def normalize_text(value: str) -> str:
 def normalize_name_key(value: str) -> str:
     cleaned = "".join(character.lower() if character.isalnum() else " " for character in (value or ""))
     return " ".join(cleaned.split())
+
+
+def normalize_team_code(value: str) -> str:
+    return "".join(character for character in (value or "").upper() if character.isalnum())
 
 
 def parse_age(raw_value: str) -> int | None:
@@ -92,52 +123,30 @@ def normalize_usaswimming_id(raw_value: str) -> str | None:
     return None
 
 
-def extract_usaswimming_id(padded_d1_record: str) -> str | None:
-    # HY3 exports are inconsistent about the 14-char ID offset in D1 rows.
-    # Prefer the legacy slice first, then fall back to the newer offset.
-    for start, end in ((71, 85), (69, 83)):
-        candidate = normalize_usaswimming_id(padded_d1_record[start:end])
-        if candidate:
-            return candidate
-    return None
+def extract_usaswimming_id(padded_d1_record: str) -> tuple[str | None, str]:
+    # HY3 exports use one of two D1 layouts:
+    #   "legacy" — USAS ID occupies [71:85]; age lives at [69:71], DOB at [87:95]
+    #   "hex"    — USAS ID occupies [69:83]; age lives at [97:99], DOB at [88:96]
+    # Return the parsed id plus a layout tag so the rest of parse_d1_line
+    # knows where to look for age and DOB.
+    legacy = normalize_usaswimming_id(padded_d1_record[71:85])
+    if legacy:
+        return legacy, "legacy"
+    hex_form = normalize_usaswimming_id(padded_d1_record[69:83])
+    if hex_form:
+        return hex_form, "hex"
+    return None, "legacy"
 
 
 def swimmer_display_name(swimmer: Hy3Swimmer) -> str:
     return " ".join(part for part in [swimmer.preferred_name or swimmer.first_name, swimmer.last_name] if part)
 
 
-def find_fmc_match(connection: sqlite3.Connection, swimmer: Hy3Swimmer) -> FmcMatch | None:
-    try:
-        rows = connection.execute(
-            """
-            SELECT swimmer_id, name, gender
-            FROM swimmers
-            WHERE gender = ?
-            """,
-            (swimmer.gender,),
-        ).fetchall()
-    except sqlite3.OperationalError:
-        return None
-
-    target_names = {
-        normalize_name_key(swimmer_display_name(swimmer)),
-        normalize_name_key(f"{swimmer.first_name} {swimmer.last_name}"),
-    }
-    matches = [
-        FmcMatch(swimmer_id=row["swimmer_id"], name=row["name"], gender=row["gender"])
-        for row in rows
-        if normalize_name_key(row["name"]) in target_names
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    return None
-
-
-def build_member_key(swimmer: Hy3Swimmer, *, fmc_match: FmcMatch | None = None) -> str:
+def build_member_key(swimmer: Hy3Swimmer, *, fmc_swimmer_id: int | None = None) -> str:
     if swimmer.usaswimming_id:
         return swimmer.usaswimming_id
-    if fmc_match is not None:
-        return f"FMC-{fmc_match.swimmer_id}"
+    if fmc_swimmer_id is not None:
+        return f"FMC-{fmc_swimmer_id}"
     fallback_parts = [
         swimmer.gender,
         swimmer.last_name,
@@ -151,12 +160,145 @@ def build_member_key(swimmer: Hy3Swimmer, *, fmc_match: FmcMatch | None = None) 
     return f"HY3-{digest[:16].upper()}"
 
 
-def parse_d1_line(line: str, *, source_file: str, line_number: int) -> Hy3Swimmer | None:
+def parse_c1_team_code(line: str) -> str:
+    # C1 records carry the 4-character team code at offset [2:6]; every D1 that
+    # follows belongs to that team until the next C1 (or EOF) resets it.
+    record = line.rstrip("\r\n")
+    if not record.startswith("C1"):
+        return ""
+    return normalize_text(record.ljust(130)[2:6])
+
+
+def format_hy3_date(raw_value: str) -> str:
+    text = raw_value.strip()
+    if len(text) == 8 and text.isdigit():
+        return f"{text[4:8]}-{text[0:2]}-{text[2:4]}"
+    return ""
+
+
+def parse_b1_meet(line: str) -> Hy3MeetInfo | None:
+    record = line.rstrip("\r\n")
+    if not record.startswith("B1"):
+        return None
+    padded = record.ljust(130)
+    return Hy3MeetInfo(
+        name=normalize_text(padded[2:47]),
+        venue=normalize_text(padded[47:92]),
+        start_date=format_hy3_date(padded[92:100]),
+        end_date=format_hy3_date(padded[100:108]),
+    )
+
+
+def parse_e1_line(line: str) -> Hy3Event | None:
+    record = line.rstrip("\r\n")
+    if not record.startswith("E1"):
+        return None
+    padded = record.ljust(130)
+    member = normalize_text(padded[3:8])
+    # The distance occupies a 6-char right-justified field at [15:21]; strokes
+    # are a single letter at [21:22]. Older notes referenced a 3-char field
+    # at [18:21] which silently truncates 1650 into "650".
+    dist_str = padded[15:21].strip()
+    stroke = padded[21:22]
+    if not member or not dist_str:
+        return None
+    if stroke not in STROKE_LETTER_TO_INT:
+        return None
+    try:
+        distance = int(dist_str)
+    except ValueError:
+        return None
+    if distance <= 0:
+        return None
+    return Hy3Event(member_number=member, distance=distance, stroke_letter=stroke)
+
+
+def parse_e2_line(line: str, *, event: Hy3Event) -> Hy3Result | None:
+    record = line.rstrip("\r\n")
+    if not record.startswith("E2"):
+        return None
+    padded = record.ljust(130)
+    round_letter = padded[2:3]
+    if round_letter not in ROUND_LETTER_TO_NAME:
+        return None
+    time_token = padded[3:11].strip()
+    course_letter = padded[11:12]
+    if course_letter not in COURSE_LETTER_TO_CODE:
+        return None
+    try:
+        time_seconds = float(time_token)
+    except ValueError:
+        return None
+    if time_seconds <= 0:
+        return None
+    swimmer_age = parse_age(padded[27:30])
+    return Hy3Result(
+        member_number=event.member_number,
+        distance=event.distance,
+        stroke_letter=event.stroke_letter,
+        course=course_letter,
+        round_letter=round_letter,
+        time_seconds=time_seconds,
+        swimmer_age=swimmer_age,
+    )
+
+
+def format_time_text(time_seconds: float) -> str:
+    if time_seconds >= 60:
+        minutes = int(time_seconds) // 60
+        remaining = time_seconds - minutes * 60
+        return f"{minutes}:{remaining:05.2f}"
+    return f"{time_seconds:.2f}"
+
+
+def derive_season_id(iso_date: str) -> int | None:
+    # US short-course season runs September → August. A meet in January–August
+    # belongs to the season that started the previous calendar year.
+    if not iso_date or len(iso_date) < 7:
+        return None
+    try:
+        year = int(iso_date[0:4])
+        month = int(iso_date[5:7])
+    except ValueError:
+        return None
+    start_year = year if month >= 9 else year - 1
+    return start_year - 1996
+
+
+def build_event_id(*, stroke_letter: str, distance: int, course: str, num_legs: int = 1) -> str:
+    stroke_int = STROKE_LETTER_TO_INT.get(stroke_letter, 0)
+    return f"{stroke_int}|{distance}|{course}|{num_legs}"
+
+
+def build_event_name(*, stroke_letter: str, distance: int) -> str:
+    stroke_code = STROKE_LETTER_TO_CODE.get(stroke_letter, "")
+    return f"{distance} {stroke_code}".strip()
+
+
+def build_meet_id(meet: Hy3MeetInfo) -> int:
+    key = f"{meet.name}|{meet.start_date}".encode("utf-8")
+    return zlib.crc32(key)
+
+
+def parse_d1_line(
+    line: str,
+    *,
+    source_file: str,
+    line_number: int,
+    team_code: str,
+) -> Hy3Swimmer | None:
     record = line.rstrip("\r\n")
     if not record.startswith("D1"):
         return None
 
     padded = record.ljust(130)
+    usaswimming_id, layout = extract_usaswimming_id(padded)
+    if layout == "hex":
+        age = parse_age(padded[97:99])
+        dob = parse_dob(padded[88:96])
+    else:
+        age = parse_age(padded[69:71])
+        dob = parse_dob(padded[87:95])
     return Hy3Swimmer(
         source_file=source_file,
         line_number=line_number,
@@ -166,27 +308,72 @@ def parse_d1_line(line: str, *, source_file: str, line_number: int) -> Hy3Swimme
         first_name=normalize_text(padded[28:48]),
         preferred_name=normalize_text(padded[48:68]),
         middle_initial=normalize_text(padded[68:69]),
-        age=parse_age(padded[69:71]),
-        usaswimming_id=extract_usaswimming_id(padded),
-        dob=parse_dob(padded[87:95]),
-        team_code=normalize_text(padded[95:100]),
+        age=age,
+        usaswimming_id=usaswimming_id,
+        dob=dob,
+        team_code=team_code,
         raw_record=record,
     )
 
 
 def parse_hy3_stream(stream: TextIO, *, source_file: str) -> list[Hy3Swimmer]:
-    swimmers: list[Hy3Swimmer] = []
-    for line_number, line in enumerate(stream, start=1):
-        swimmer = parse_d1_line(line, source_file=source_file, line_number=line_number)
-        if swimmer is not None:
-            swimmers.append(swimmer)
+    swimmers, _meet, _results = _parse_hy3_stream_full(stream, source_file=source_file)
     return swimmers
+
+
+def _parse_hy3_stream_full(
+    stream: TextIO,
+    *,
+    source_file: str,
+) -> tuple[list[Hy3Swimmer], Hy3MeetInfo | None, list[Hy3Result]]:
+    swimmers: list[Hy3Swimmer] = []
+    current_team_code = ""
+    last_event: Hy3Event | None = None
+    meet: Hy3MeetInfo | None = None
+    results: list[Hy3Result] = []
+    for line_number, line in enumerate(stream, start=1):
+        prefix = line[:2]
+        if prefix == "B1" and meet is None:
+            meet = parse_b1_meet(line)
+            continue
+        if prefix == "C1":
+            current_team_code = parse_c1_team_code(line)
+            continue
+        if prefix == "D1":
+            swimmer = parse_d1_line(
+                line,
+                source_file=source_file,
+                line_number=line_number,
+                team_code=current_team_code,
+            )
+            if swimmer is not None:
+                swimmers.append(swimmer)
+            continue
+        if prefix == "E1":
+            last_event = parse_e1_line(line)
+            continue
+        if prefix == "E2":
+            if last_event is None:
+                continue
+            result = parse_e2_line(line, event=last_event)
+            if result is not None:
+                results.append(result)
+            continue
+    return swimmers, meet, results
 
 
 def parse_hy3_file(input_path: Path) -> list[Hy3Swimmer]:
     source_file = str(input_path.resolve())
     with input_path.open("r", encoding="latin-1") as handle:
         return parse_hy3_stream(handle, source_file=source_file)
+
+
+def parse_hy3_file_full(
+    input_path: Path,
+) -> tuple[list[Hy3Swimmer], Hy3MeetInfo | None, list[Hy3Result]]:
+    source_file = str(input_path.resolve())
+    with input_path.open("r", encoding="latin-1") as handle:
+        return _parse_hy3_stream_full(handle, source_file=source_file)
 
 
 def connect_db(db_path: Path) -> sqlite3.Connection:
@@ -261,6 +448,82 @@ def init_db(connection: sqlite3.Connection) -> None:
     connection.commit()
 
 
+def upsert_swimmer_profile(
+    roster_connection: sqlite3.Connection,
+    swimmer: Hy3Swimmer,
+    *,
+    imported_at: str,
+) -> int | None:
+    # Create or update a row in the `swimmers` roster, keyed by USA Swimming ID.
+    # Returns the swimmer_id of the upserted row, or None when the swimmer has
+    # no USA Swimming ID (those should be filtered out by the caller).
+    if not swimmer.usaswimming_id:
+        return None
+
+    display_name = swimmer_display_name(swimmer) or f"{swimmer.first_name} {swimmer.last_name}".strip()
+    if not display_name:
+        return None
+
+    existing = roster_connection.execute(
+        "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
+        (swimmer.usaswimming_id,),
+    ).fetchone()
+
+    if existing is not None:
+        swimmer_id = int(existing["swimmer_id"])
+        roster_connection.execute(
+            """
+            UPDATE swimmers
+            SET name = ?,
+                gender = ?,
+                swimmer_age = COALESCE(?, swimmer_age),
+                last_seen_at = ?,
+                last_synced_at = ?,
+                last_error = NULL
+            WHERE swimmer_id = ?
+            """,
+            (
+                display_name,
+                swimmer.gender,
+                swimmer.age,
+                imported_at,
+                imported_at,
+                swimmer_id,
+            ),
+        )
+        return swimmer_id
+
+    roster_connection.execute(
+        """
+        INSERT INTO swimmers (
+            name, gender, hometown, swimmer_age,
+            roster_page, roster_url, swimmer_url,
+            last_seen_at, last_synced_at, last_error, usaswimming_id
+        ) VALUES (?, ?, NULL, ?, 0, ?, ?, ?, ?, NULL, ?)
+        """,
+        (
+            display_name,
+            swimmer.gender,
+            swimmer.age,
+            f"hy3://{swimmer.usaswimming_id}",
+            f"hy3://{swimmer.usaswimming_id}",
+            imported_at,
+            imported_at,
+            swimmer.usaswimming_id,
+        ),
+    )
+    # The `swimmers` view in multi-tenant mode routes INSERTs through an
+    # INSTEAD OF trigger, so cursor.lastrowid is not reliable. Look the row
+    # back up by the unique key we just wrote.
+    row = roster_connection.execute(
+        "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
+        (swimmer.usaswimming_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return int(row["swimmer_id"])
+
+
 def replace_source_swimmers(
     connection: sqlite3.Connection,
     *,
@@ -268,22 +531,33 @@ def replace_source_swimmers(
     swimmers: Iterable[Hy3Swimmer],
     imported_at: str,
     roster_connection: sqlite3.Connection | None = None,
+    allowed_team_codes: Iterable[str] | None = None,
 ) -> int:
     swimmer_rows = list(swimmers)
+    allowed_codes = {
+        normalize_team_code(code)
+        for code in (allowed_team_codes or DEFAULT_ALLOWED_TEAM_CODES)
+        if normalize_team_code(code)
+    }
     connection.execute("DELETE FROM hy3_swimmer_records WHERE source_file = ?", (source_file,))
     member_rows: dict[str, tuple[object, ...]] = {}
     swimmer_record_rows: list[tuple[object, ...]] = []
-    match_connection = roster_connection or connection
+    roster = roster_connection or connection
     for swimmer in swimmer_rows:
-        fmc_match = find_fmc_match(match_connection, swimmer)
-        if fmc_match is None:
+        swimmer_team_code = normalize_team_code(swimmer.team_code)
+        if allowed_codes and swimmer_team_code not in allowed_codes:
             continue
-        member_key = build_member_key(swimmer, fmc_match=fmc_match)
+        if not swimmer.usaswimming_id:
+            # Without a USA Swimming ID we cannot create a stable profile — skip.
+            continue
+
+        fmc_swimmer_id = upsert_swimmer_profile(roster, swimmer, imported_at=imported_at)
+        member_key = build_member_key(swimmer, fmc_swimmer_id=fmc_swimmer_id)
         member_rows[member_key] = (
             member_key,
             swimmer.usaswimming_id,
-            fmc_match.swimmer_id,
-            fmc_match.name,
+            fmc_swimmer_id,
+            swimmer_display_name(swimmer),
             swimmer.gender,
             swimmer.last_name,
             swimmer.first_name,
@@ -300,7 +574,7 @@ def replace_source_swimmers(
                 swimmer.line_number,
                 member_key,
                 swimmer.usaswimming_id,
-                fmc_match.swimmer_id,
+                fmc_swimmer_id,
                 swimmer.hy3_member_number,
                 swimmer.gender,
                 swimmer.last_name,
@@ -415,7 +689,102 @@ def replace_source_swimmers(
         """
     )
     connection.commit()
+    if roster is not connection:
+        roster.commit()
     return len(swimmer_record_rows)
+
+
+def write_meet_results(
+    roster_connection: sqlite3.Connection,
+    *,
+    source_file: str,
+    meet: Hy3MeetInfo,
+    swimmer_ids_by_member: dict[str, int],
+    hy3_results: Iterable[Hy3Result],
+) -> int:
+    meet_id = build_meet_id(meet)
+    season_id = derive_season_id(meet.start_date)
+
+    # Refresh rows for this meet so re-imports produce a clean slate.
+    roster_connection.execute(
+        "DELETE FROM results WHERE meet_id = ? AND source_url = ?",
+        (meet_id, source_file),
+    )
+    roster_connection.execute(
+        "DELETE FROM swimmer_meets WHERE meet_id = ? AND source_url = ?",
+        (meet_id, source_file),
+    )
+
+    written = 0
+    swimmer_meet_seen: set[int] = set()
+    for result in hy3_results:
+        swimmer_id = swimmer_ids_by_member.get(result.member_number)
+        if swimmer_id is None:
+            continue
+        event_id = build_event_id(
+            stroke_letter=result.stroke_letter,
+            distance=result.distance,
+            course=result.course,
+        )
+        event_name = build_event_name(
+            stroke_letter=result.stroke_letter,
+            distance=result.distance,
+        )
+        time_text = format_time_text(result.time_seconds)
+        round_name = ROUND_LETTER_TO_NAME[result.round_letter]
+        result_url = f"hy3://{swimmer_id}/{meet_id}/{event_id}/{round_name}"
+
+        if swimmer_id not in swimmer_meet_seen:
+            roster_connection.execute(
+                """
+                INSERT OR REPLACE INTO swimmer_meets
+                    (swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    swimmer_id,
+                    meet_id,
+                    meet.name or f"Meet {meet_id}",
+                    meet.start_date or None,
+                    f"hy3://{meet_id}",
+                    source_file,
+                ),
+            )
+            swimmer_meet_seen.add(swimmer_id)
+
+        roster_connection.execute(
+            """
+            INSERT OR REPLACE INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age,
+                event_id, event_name, event_course, event_distance, event_stroke,
+                num_legs, round_name, time_text, time_seconds,
+                place_text, improvement_text, flags, result_url, source_url
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                swimmer_id,
+                meet_id,
+                season_id,
+                result.swimmer_age,
+                None,
+                event_id,
+                event_name,
+                result.course,
+                result.distance,
+                str(STROKE_LETTER_TO_INT.get(result.stroke_letter, "")),
+                1,
+                round_name,
+                time_text,
+                result.time_seconds,
+                None,
+                None,
+                None,
+                result_url,
+                source_file,
+            ),
+        )
+        written += 1
+    return written
 
 
 def import_hy3_paths(
@@ -424,12 +793,14 @@ def import_hy3_paths(
     *,
     imported_at: str | None = None,
     roster_connection: sqlite3.Connection | None = None,
+    allowed_team_codes: Iterable[str] | None = None,
 ) -> list[dict[str, object]]:
     timestamp = imported_at or datetime.now(UTC).isoformat()
+    roster = roster_connection or connection
     results: list[dict[str, object]] = []
     for input_path in input_paths:
         resolved_input = Path(input_path)
-        swimmers = parse_hy3_file(resolved_input)
+        swimmers, meet, hy3_results = parse_hy3_file_full(resolved_input)
         source_file = str(resolved_input.resolve())
         source_count = len(swimmers)
         imported_count = replace_source_swimmers(
@@ -438,7 +809,23 @@ def import_hy3_paths(
             swimmers=swimmers,
             imported_at=timestamp,
             roster_connection=roster_connection,
+            allowed_team_codes=allowed_team_codes,
         )
+
+        results_written = 0
+        if meet is not None and imported_count > 0:
+            swimmer_ids_by_member = _fetch_swimmer_ids_by_member_number(
+                roster, source_file=source_file
+            )
+            results_written = write_meet_results(
+                roster,
+                source_file=source_file,
+                meet=meet,
+                swimmer_ids_by_member=swimmer_ids_by_member,
+                hy3_results=hy3_results,
+            )
+            roster.commit()
+
         results.append(
             {
                 "input_path": str(resolved_input),
@@ -446,9 +833,38 @@ def import_hy3_paths(
                 "source_count": source_count,
                 "imported_count": imported_count,
                 "excluded_count": source_count - imported_count,
+                "results_written": results_written,
+                "meet_name": meet.name if meet else "",
             }
         )
     return results
+
+
+def _fetch_swimmer_ids_by_member_number(
+    roster_connection: sqlite3.Connection,
+    *,
+    source_file: str,
+) -> dict[str, int]:
+    # hy3_swimmer_records is the canonical mapping from member_number (HY3
+    # per-team ID on D1 rows) to the upserted swimmer profile.
+    rows = roster_connection.execute(
+        """
+        SELECT r.hy3_member_number AS member_number, m.fmc_swimmer_id AS swimmer_id
+        FROM hy3_swimmer_records r
+        JOIN hy3_members m ON m.member_key = r.member_key
+        WHERE r.source_file = ?
+          AND m.fmc_swimmer_id IS NOT NULL
+        """,
+        (source_file,),
+    ).fetchall()
+    mapping: dict[str, int] = {}
+    for row in rows:
+        member = row["member_number"]
+        swimmer_id = row["swimmer_id"]
+        if not member or swimmer_id is None:
+            continue
+        mapping[str(member)] = int(swimmer_id)
+    return mapping
 
 
 def fetch_swimmer_rows(

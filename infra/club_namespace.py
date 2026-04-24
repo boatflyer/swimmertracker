@@ -33,6 +33,7 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             "last_seen_at",
             "last_synced_at",
             "last_error",
+            "usaswimming_id",
         ),
         create_sql=(
             """
@@ -47,7 +48,8 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
                 swimmer_url TEXT NOT NULL,
                 last_seen_at TEXT NOT NULL,
                 last_synced_at TEXT,
-                last_error TEXT
+                last_error TEXT,
+                usaswimming_id TEXT
             )
             """
         ),
@@ -439,6 +441,12 @@ def install_club_namespace(
                 (
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmers_gender_age'))} "
                     f"ON {swimmers_table} (gender, swimmer_age, swimmer_id)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmers_usaswimming_id'))} "
+                    f"ON {swimmers_table} (usaswimming_id) WHERE usaswimming_id IS NOT NULL"
                 )
             )
             connection.execute(

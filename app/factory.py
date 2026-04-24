@@ -129,6 +129,14 @@ def _build_tenant_registry(
     hy3_db_path: Path,
     standards_db_path: Path,
 ) -> TenantRegistry:
+    def team_codes_for_slug(slug: str) -> frozenset[str]:
+        normalized = _normalize_tenant_slug(slug)
+        defaults: dict[str, frozenset[str]] = {
+            "fmc": frozenset({"FMC", "ILFMC"}),
+            "rise": frozenset({"RISE", "RAC", "ILRAC"}),
+        }
+        return defaults.get(normalized, frozenset({normalized.upper()}))
+
     default_slug = _normalize_tenant_slug(os.getenv("SWIMRESULTS_DEFAULT_TENANT", "fmc"))
     default_label = os.getenv("SWIMRESULTS_DEFAULT_TENANT_LABEL", "FMC Swim")
 
@@ -138,6 +146,7 @@ def _build_tenant_registry(
         results_db_path=db_path,
         hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
+        team_codes=team_codes_for_slug(default_slug),
     )
 
     raw = os.getenv("SWIMRESULTS_CLUBS", "").strip()
@@ -148,6 +157,7 @@ def _build_tenant_registry(
             results_db_path=db_path,
             hy3_db_path=hy3_db_path,
             standards_db_path=standards_db_path,
+            team_codes=team_codes_for_slug("rise"),
         )
         if fallback_rise.slug == default_tenant.slug:
             return TenantRegistry(default=default_tenant)
@@ -172,6 +182,7 @@ def _build_tenant_registry(
             results_db_path=db_path,
             hy3_db_path=hy3_db_path,
             standards_db_path=standards_db_path,
+            team_codes=team_codes_for_slug(slug),
         )
         if slug == default_tenant.slug:
             default_tenant = tenant

@@ -12,6 +12,7 @@ class Tenant:
     results_db_path: Path
     hy3_db_path: Path
     standards_db_path: Path
+    team_codes: frozenset[str] = frozenset({"FMC", "ILFMC"})
 
 
 class TenantRegistry:

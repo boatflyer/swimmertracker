@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
-from infra.request_db import get_hy3_db, get_results_db
+from infra.request_db import current_tenant, get_hy3_db, get_results_db
 
 
 def register_hy3_routes(
@@ -95,15 +95,14 @@ def register_hy3_routes(
                     get_hy3_db(),
                     paths,
                     roster_connection=get_results_db(),
+                    allowed_team_codes=current_tenant().team_codes,
                 )
                 saved_paths = [str(path) for path in paths]
                 if imports:
-                    imported_total = sum(int(item["imported_count"]) for item in imports)
-                    excluded_total = sum(int(item["excluded_count"]) for item in imports)
                     return redirect(
                         url_for(
                             "test_sandbox",
-                            upload_message=f"Imported {imported_total} FMC HY3 roster rows and filtered out {excluded_total} non-FMC rows.",
+                            upload_message="Profiles have been imported.",
                             source_file=str(imports[-1]["source_file"]),
                         )
                     )
@@ -128,6 +127,7 @@ def register_hy3_routes(
                 connection,
                 [Path(item) for item in raw_paths],
                 roster_connection=get_results_db(),
+                allowed_team_codes=current_tenant().team_codes,
             )
             csv_exported = None
             if csv_path_raw:
