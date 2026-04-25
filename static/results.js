@@ -30,7 +30,25 @@ document.addEventListener("alpine:init", () => {
         this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
         console.error(error);
       }
+      this.updateShareContext();
       await this.loadSwimmers();
+    },
+
+    updateShareContext() {
+      const parts = [];
+      if (this.gender) {
+        parts.push(this.gender === "M" ? "Boys" : "Girls");
+      }
+      if (this.ageGroup) {
+        parts.push(this.ageGroup);
+      }
+      window.SwimShareContext = {
+        page: "results",
+        hasResultsFilters: Boolean(this.gender || this.ageGroup),
+        gender: this.gender,
+        ageGroup: this.ageGroup,
+        scopeLabel: parts.length ? `Results · ${parts.join(" · ")}` : "Results Page",
+      };
     },
 
     swimmerQuery() {
@@ -43,6 +61,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async loadSwimmers() {
+      this.updateShareContext();
       this.swimmersLoading = true;
       try {
         const data = await SwimLib.fetchJson(this.swimmerQuery());
@@ -75,6 +94,14 @@ document.addEventListener("alpine:init", () => {
 
     backToRoster() {
       this.detailActive = false;
+    },
+
+    closeSwimmer() {
+      this.selectedId = null;
+      this.detail = null;
+      this.detailError = null;
+      this.detailActive = false;
+      this.resultInsights = [];
     },
 
     detailQuery() {

@@ -1,11 +1,11 @@
 {% if is_coach %}
 <div class="context-share" x-data="contextShare">
-  <button type="button" class="context-share-button" @click="openModal()" aria-label="Open share dialog">
+  <button type="button" class="context-share-button" @click="openModal($event)" aria-label="Open share dialog">
     <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
   </button>
 
   <div class="context-share-backdrop" x-show="isOpen" x-transition.opacity @click="closeModal()" x-cloak></div>
-  <section class="context-share-modal panel" x-show="isOpen" x-cloak>
+  <section class="context-share-modal panel" x-show="isOpen" :style="modalStyle" x-cloak>
     <div class="panel-head">
       <h2>Quick Share</h2>
       <button type="button" class="button-secondary" @click="closeModal()">Close</button>
@@ -29,11 +29,6 @@
         <option value="30d">30 days</option>
         <option value="never">Never</option>
       </select>
-    </label>
-
-    <label>
-      <span>Max Uses (Optional)</span>
-      <input type="number" min="1" x-model="maxUses" placeholder="Unlimited when empty">
     </label>
 
     <div class="test-actions">

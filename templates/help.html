@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Help — FMC Swim Results{% endblock %}
+{% block title %}Help — {{ current_club_short_name }} Swim Results{% endblock %}
 {% block nav_help %}active{% endblock %}
 
 {% block content %}
@@ -9,19 +9,90 @@
       <h1>Help &amp; Guide</h1>
       <p class="lede">
         {% if is_coach %}
-          Everything you need to know about managing FMC swim data.
+          Everything you need to manage {{ current_club_short_name }} swim data — from uploading meet results to sharing with parents.
         {% elif parent_share_scope == 'results_page' %}
           How to browse and understand your swimmer's results.
         {% elif parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
           How to read the group spreadsheet and understand time standards.
         {% else %}
-          Quick reference for using FMC Swim Results.
+          Quick reference for using {{ current_club_short_name }} Swim Results.
         {% endif %}
       </p>
     </div>
   </header>
 
   <div class="help-sections">
+
+    {# ======================================================= #}
+    {# COACH OVERVIEW — how data gets in #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M9 2a1 1 0 000 2h2a1 1 0 100-2H9z"/><path fill-rule="evenodd" d="M4 5a2 2 0 012-2 3 3 0 003 3h2a3 3 0 003-3 2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2V5zm3 4a1 1 0 000 2h.01a1 1 0 100-2H7zm3 0a1 1 0 000 2h3a1 1 0 100-2h-3zm-3 4a1 1 0 100 2h.01a1 1 0 100-2H7zm3 0a1 1 0 100 2h3a1 1 0 100-2h-3z" clip-rule="evenodd"/></svg>
+        How Data Gets Into the App
+      </h2>
+      <p>All swimmer profiles and meet times come from <strong>HY3 files</strong> — the standard export format from Hy-Tek meet management software. After every meet, your club receives an HY3 file from the meet host. Uploading it is the only step required to get results into the app.</p>
+
+      <h3>The workflow in three steps</h3>
+      <ol class="help-steps">
+        <li>
+          <strong>Get the HY3 file.</strong> After a meet, the host club or meet management software exports a file ending in <code>.hy3</code>. Your club administrator or Hy-Tek operator will have it.
+        </li>
+        <li>
+          <strong>Upload it.</strong> Go to <strong>Upload HY3</strong> in the navigation. Select the file and click "Upload And Import." The system reads every swimmer and result automatically.
+        </li>
+        <li>
+          <strong>Data appears immediately.</strong> Results, the spreadsheet, and relay suggestions all update as soon as the import finishes. No additional steps needed.
+        </li>
+      </ol>
+
+      <h3>What the import does</h3>
+      <ul>
+        <li><strong>Creates swimmer profiles</strong> — Any swimmer with a USA Swimming ID who doesn't already have a profile gets one created automatically. The profile links to their USA Swimming membership record.</li>
+        <li><strong>Updates existing profiles</strong> — If a swimmer already exists (matched by USA Swimming ID), their name, age, and other details are updated from the file.</li>
+        <li><strong>Imports all times</strong> — Every individual event time in the file is written to the database, linked to the correct swimmer and meet.</li>
+        <li><strong>Safe to re-import</strong> — Uploading the same file twice is harmless. Existing records are replaced cleanly, so no duplicates are created.</li>
+      </ul>
+
+      <h3>Who gets imported</h3>
+      <p>The system imports swimmers who:</p>
+      <ul>
+        <li>Have a valid <strong>USA Swimming ID</strong> in the HY3 file</li>
+        <li>Are listed under your club's <strong>team code</strong></li>
+      </ul>
+      <p class="muted">Swimmers from other clubs in the same meet are not imported. Swimmers without a USA Swimming ID (e.g., unregistered or guest entries) are skipped.</p>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# UPLOAD — coach only #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm7-15a1 1 0 011 1v7.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 10.586V3a1 1 0 011-1z"/></svg>
+        Upload HY3 Files
+      </h2>
+      <p>The Upload page is where you bring meet results into the system. Navigate there using the <strong>Upload</strong> link in the top bar.</p>
+
+      <h3>Step by step</h3>
+      <ol class="help-steps">
+        <li>Click <strong>Upload</strong> in the navigation.</li>
+        <li>Click the file input and select your <code>.hy3</code> file. You can select multiple files at once if you have more than one meet to import.</li>
+        <li>Click <strong>"Upload And Import."</strong></li>
+        <li>You'll see a confirmation message. The imported data is available immediately across Results, Spreadsheet, and Relays.</li>
+      </ol>
+
+      <h3>Tips</h3>
+      <ul>
+        <li>HY3 files typically come from the meet host after the meet concludes, or you can export them from Hy-Tek Team Manager / Meet Manager.</li>
+        <li>File names don't matter — the system reads the meet name and date from inside the file.</li>
+        <li>If the same meet is imported more than once (for example, after a correction), the old data for that meet is replaced automatically.</li>
+        <li>If no swimmers appear after import, the file may be from a meet where your team code wasn't recognized. Contact your administrator to verify the team code configuration.</li>
+      </ul>
+    </section>
+    {% endif %}
 
     {# ======================================================= #}
     {# RESULTS PAGE — visible to coaches and results-scoped parents #}
@@ -32,7 +103,7 @@
         <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M10 2a8 8 0 100 16 8 8 0 000-16zm1 11H9v-2h2v2zm0-4H9V5h2v4z"/></svg>
         Swimmer Results
       </h2>
-      <p>The Results page shows every swimmer in the FMC database with ready results. Use the sidebar on the left to browse and the detail panel on the right to inspect individual swimmers.</p>
+      <p>The Results page shows every swimmer in the {{ current_club_short_name }} database. Use the sidebar on the left to browse and the detail panel on the right to inspect individual swimmers.</p>
 
       <h3>Finding a swimmer</h3>
       <ul>
@@ -50,7 +121,7 @@
         <tbody>
           <tr><td>Meet</td><td>The meet name, linked to the official results page when available.</td></tr>
           <tr><td>Date</td><td>The date of the meet in MM/DD/YY format.</td></tr>
-          <tr><td>Event</td><td>The course (SCY/LCM) and event name (e.g., 100 Free). A small sparkline shows time progression if multiple swims exist for the same event.</td></tr>
+          <tr><td>Event</td><td>The course (SCY/LCM/SCM) and event name (e.g., 100 Free). A small sparkline shows time progression if multiple swims exist for the same event.</td></tr>
           <tr><td>Time</td><td>The official time. An improvement indicator (e.g., <span class="time-delta delta-improved">↓ 2.3s</span>) shows how much faster this swim was compared to the previous attempt in the same event.</td></tr>
           <tr><td>Standard</td><td>National standard badges — see the color guide below.</td></tr>
           <tr><td>Round</td><td>Prelims, Finals, Timed Finals, etc.</td></tr>
@@ -63,7 +134,7 @@
       <p>Once a swimmer is selected, use the toolbar above the results table:</p>
       <ul>
         <li><strong>Event Search</strong> — Filter results by event name.</li>
-        <li><strong>Course</strong> — Show only SCY, LCM, or SCM results.</li>
+        <li><strong>Course</strong> — Show only SCY (short course yards), LCM (long course meters), or SCM results.</li>
         <li><strong>Season</strong> — Limit to a specific swim season (e.g., 25-26).</li>
         <li><strong>Personal Bests</strong> — Check this to show only the swimmer's best time in each event.</li>
       </ul>
@@ -178,13 +249,13 @@
         <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 6a1 1 0 011-1h7a1 1 0 110 2H5v8a1 1 0 11-2 0V6zm6 9a1 1 0 011-1h6.586l-1.293-1.293a1 1 0 111.414-1.414l3 3a1 1 0 010 1.414l-3 3a1 1 0 01-1.414-1.414L16.586 16H10a1 1 0 01-1-1zm0-8a1 1 0 011-1h6.586l-1.293-1.293a1 1 0 011.414-1.414l3 3a1 1 0 010 1.414l-3 3a1 1 0 11-1.414-1.414L16.586 7H10a1 1 0 01-1-1z"/></svg>
         Relay Manager
       </h2>
-      <p>The Relay Manager suggests optimal relay lineups by analyzing your swimmers' best times.</p>
+      <p>The Relay Manager suggests optimal relay lineups by analyzing your swimmers' best times for the selected season and age group.</p>
 
       <h3>How it works</h3>
       <ul>
         <li>Select a <strong>season</strong>, <strong>gender</strong>, and <strong>age group</strong> to see relay suggestions.</li>
         <li>For <strong>free relays</strong> (200 Free, 400 Free): the system picks the 4 fastest freestylers.</li>
-        <li>For <strong>medley relays</strong> (200 Medley, 400 Medley): the system solves the optimal assignment — one swimmer per stroke (Back, Breast, Fly, Free) — to minimize total relay time.</li>
+        <li>For <strong>medley relays</strong> (200 Medley, 400 Medley): the system solves the optimal assignment — one swimmer per stroke (Back, Breast, Fly, Free) — to minimize the total relay time.</li>
       </ul>
 
       <h3>Reading the cards</h3>
@@ -193,7 +264,7 @@
         <li><strong>Alternates</strong> are shown below the optimal lineup — these are the next-best combinations if a swimmer is unavailable or you want to rest them.</li>
         <li>The projected total relay time is shown at the top of each card.</li>
       </ul>
-      <p class="muted">Relay suggestions use season-best times only. A swimmer with no recorded time for a stroke will not be assigned to that stroke.</p>
+      <p class="muted">Relay suggestions use season-best times only. A swimmer with no recorded time for a stroke will not be assigned to that stroke. Relay times only appear after importing an HY3 file for that season.</p>
     </section>
     {% endif %}
 
@@ -204,31 +275,23 @@
     <section class="panel help-section">
       <h2>
         <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M4 4a2 2 0 012-2h8a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V4zm2 0v12h8V4H6z"/></svg>
-        HY3 Sandbox
+        HY3 Member Profiles
       </h2>
-      <p>The HY3 Sandbox lets you inspect raw HY3 meet result files before importing them into the system.</p>
-      <ul>
-        <li>View the file's member/team summaries and parsed record counts.</li>
-        <li>Browse individual athlete records and their event results.</li>
-        <li>Verify data integrity before committing an import.</li>
-      </ul>
-    </section>
-    {% endif %}
+      <p>The <strong>Test</strong> page (linked in the navigation) lets you inspect the raw HY3 membership data that has been imported — independent from the swimmer results. It's useful for verifying that a swimmer's profile information is correct.</p>
 
-    {# ======================================================= #}
-    {# UPLOAD — coach only #}
-    {# ======================================================= #}
-    {% if is_coach %}
-    <section class="panel help-section">
-      <h2>
-        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M3 17a1 1 0 011-1h12a1 1 0 110 2H4a1 1 0 01-1-1zm7-15a1 1 0 011 1v7.586l2.293-2.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L9 10.586V3a1 1 0 011-1z"/></svg>
-        Upload HY3 Files
-      </h2>
-      <p>Upload <code>.hy3</code> or <code>.zip</code> files containing meet results. The system parses them and imports swimmer times into the database.</p>
+      <h3>What you can do here</h3>
       <ul>
-        <li>Multiple files can be uploaded at once.</li>
-        <li>ZIP archives are automatically extracted.</li>
-        <li>After uploading, you'll see a summary of imported records and any issues.</li>
+        <li><strong>Browse imports</strong> — See a list of every HY3 file that has been imported, with the date and number of records.</li>
+        <li><strong>Search members</strong> — Search by name to find a specific swimmer's raw profile data.</li>
+        <li><strong>Filter by file</strong> — Click any import row to see only the members from that specific file.</li>
+        <li><strong>Inspect individual records</strong> — Click a member to see their individual event-record rows from the original file, including raw field values.</li>
+      </ul>
+
+      <h3>Profile vs. results</h3>
+      <p>There are two layers of data:</p>
+      <ul>
+        <li><strong>Profiles</strong> (shown here) — The swimmer's identity: name, USA Swimming ID, date of birth, team code. Updated every time an HY3 file containing that swimmer is imported.</li>
+        <li><strong>Results</strong> (shown in Results, Spreadsheet, Relays) — The actual event times from each meet. These come from the E1/E2 records in the HY3 file and are linked to profiles by USA Swimming ID.</li>
       </ul>
     </section>
     {% endif %}
@@ -242,23 +305,27 @@
         <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
         Manage Links &amp; Sharing
       </h2>
-      <p>Share links give parents read-only access to specific parts of the app without needing a login.</p>
+      <p>Share links give parents read-only access to specific parts of the app without needing a login. Links are scoped so parents can only see the data you intend them to see.</p>
 
       <h3>Creating a share link</h3>
       <p>Click the <strong>share icon</strong> (↗) on any page to create a link scoped to what you're currently viewing:</p>
       <ul>
         <li><strong>On the Results page</strong> → creates a link that lets parents browse all swimmer results.</li>
-        <li><strong>On the Spreadsheet page</strong> → creates a link for the spreadsheet. If you have a specific group loaded (e.g., 11-12 Girls), the link is scoped to just that group.</li>
+        <li><strong>On the Spreadsheet page with no group selected</strong> → creates a link for the full spreadsheet (any season, gender, age group).</li>
+        <li><strong>On the Spreadsheet page with a group loaded</strong> (e.g., 11-12 Girls) → creates a link locked to just that group. Parents can't navigate to other groups.</li>
       </ul>
-      <p>Set an expiration (24 hours, 7 days, 30 days, or never) and an optional max-uses limit.</p>
+      <p>Set an expiration date (24 hours, 7 days, 30 days, or no expiration). The link becomes invalid after it expires.</p>
+
+      <h3>Sharing with parents</h3>
+      <p>After creating a link, copy it from the <strong>Manage Links</strong> page and send it to parents directly — by email, messaging app, or any other channel. The link works in any browser; parents don't need an account.</p>
 
       <h3>Managing links</h3>
-      <p>The <strong>Manage Links</strong> page in the sidebar shows all existing share links. You can see:</p>
+      <p>The <strong>Links</strong> page in the navigation shows all existing share links. For each link you can see:</p>
       <ul>
         <li>The link's scope and label</li>
         <li>When it was created and when it expires</li>
-        <li>How many times it's been used</li>
-        <li>A <strong>Revoke</strong> button to immediately disable any link</li>
+        <li>When it was last used</li>
+        <li>A <strong>Revoke</strong> button to immediately disable any link — useful if a link was shared with the wrong person or needs to be retired early</li>
       </ul>
     </section>
     {% endif %}
@@ -274,12 +341,12 @@
       </h2>
       <p>You're using a shared link that gives you read-only access to
         {% if parent_share_scope == 'results_page' %}
-          the <strong>Swimmer Results</strong> page. You can search for swimmers, view their times, and see how they stack up against national standards.
+          the <strong>Swimmer Results</strong> page. You can search for any swimmer, view their times, and see how they stack up against national standards.
         {% elif parent_share_scope == 'spreadsheet_all' %}
           the <strong>Group Sheets</strong>. You can view spreadsheets for any season, gender, and age group combination.
         {% elif parent_share_scope == 'spreadsheet_group' %}
           a specific <strong>Group Sheet</strong>
-          {% if parent_group_swimmer_names %} 
+          {% if parent_group_swimmer_names %}
             for {{ parent_group_swimmer_names | join(", ") }}{% if parent_group_swimmer_more_count %} and {{ parent_group_swimmer_more_count }} more{% endif %}.
           {% else %}.
           {% endif %}
@@ -287,10 +354,38 @@
         {% endif %}
       </p>
       <ul>
+        <li>This link is <strong>read-only</strong> — you can view data but cannot change anything.</li>
         <li>Your session will end automatically when the share link expires.</li>
         <li>Click <strong>"End Session"</strong> in the top bar at any time to log out.</li>
-        <li>Contact your coach if you need access to different data or if your link has expired.</li>
+        <li>Contact your coach if you need a different level of access or if your link has expired.</li>
       </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# FREQUENTLY ASKED QUESTIONS #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-8-3a1 1 0 00-.867.5 1 1 0 11-1.731-1A3 3 0 0113 8a3.001 3.001 0 01-2 2.83V11a1 1 0 11-2 0v-1a1 1 0 011-1 1 1 0 100-2zm0 8a1 1 0 100-2 1 1 0 000 2z" clip-rule="evenodd"/></svg>
+        Common Questions
+      </h2>
+
+      <h3>A swimmer swam but their times aren't showing up.</h3>
+      <p>Times come from HY3 files — if the meet hasn't been uploaded yet, no times will appear. After uploading the HY3 file from that meet, the times will appear immediately. If you've uploaded the file and times still don't appear, the swimmer may not have a USA Swimming ID in the file (contact the meet host), or they may be listed under a different team code.</p>
+
+      <h3>A swimmer's name or age looks wrong.</h3>
+      <p>Profiles are populated from the HY3 file at import time. If the swimmer's information changed (e.g., they had a birthday or their name was corrected in USA Swimming's system), re-importing a newer HY3 file will update the profile automatically.</p>
+
+      <h3>The spreadsheet or relays page is empty.</h3>
+      <p>These pages require at least one HY3 file to be imported for the selected season. If you've just set up the app, upload your most recent meet's HY3 file to populate the data.</p>
+
+      <h3>I uploaded a file but it says 0 swimmers imported.</h3>
+      <p>This usually means the file's team code doesn't match the configured team code for this app. The system only imports swimmers from your club's team code. Check with your administrator if this persists.</p>
+
+      <h3>Can I delete a meet's results?</h3>
+      <p>Not through the UI currently. If you need results removed, contact your administrator. Re-uploading a corrected version of the same HY3 file will replace the existing results for that meet.</p>
     </section>
     {% endif %}
 

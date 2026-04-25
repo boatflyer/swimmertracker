@@ -38,12 +38,7 @@ def is_share_link_active(row: dict[str, Any]) -> bool:
 
 
 def can_activate_share_link(row: dict[str, Any]) -> bool:
-    if not is_share_link_active(row):
-        return False
-    max_uses = row.get("max_uses")
-    if max_uses is not None and int(row.get("use_count") or 0) >= int(max_uses):
-        return False
-    return True
+    return is_share_link_active(row)
 
 
 def normalize_parent_share_scope(scope: str | None) -> str:

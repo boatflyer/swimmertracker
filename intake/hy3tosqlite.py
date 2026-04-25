@@ -213,7 +213,7 @@ def parse_e1_line(line: str) -> Hy3Event | None:
     return Hy3Event(member_number=member, distance=distance, stroke_letter=stroke)
 
 
-def parse_e2_line(line: str, *, event: Hy3Event) -> Hy3Result | None:
+def parse_e2_line(line: str, *, event: Hy3Event, swimmer_age: int | None = None) -> Hy3Result | None:
     record = line.rstrip("\r\n")
     if not record.startswith("E2"):
         return None
@@ -231,7 +231,6 @@ def parse_e2_line(line: str, *, event: Hy3Event) -> Hy3Result | None:
         return None
     if time_seconds <= 0:
         return None
-    swimmer_age = parse_age(padded[27:30])
     return Hy3Result(
         member_number=event.member_number,
         distance=event.distance,
@@ -329,6 +328,7 @@ def _parse_hy3_stream_full(
     swimmers: list[Hy3Swimmer] = []
     current_team_code = ""
     last_event: Hy3Event | None = None
+    last_swimmer: Hy3Swimmer | None = None
     meet: Hy3MeetInfo | None = None
     results: list[Hy3Result] = []
     for line_number, line in enumerate(stream, start=1):
@@ -338,6 +338,7 @@ def _parse_hy3_stream_full(
             continue
         if prefix == "C1":
             current_team_code = parse_c1_team_code(line)
+            last_swimmer = None
             continue
         if prefix == "D1":
             swimmer = parse_d1_line(
@@ -346,6 +347,7 @@ def _parse_hy3_stream_full(
                 line_number=line_number,
                 team_code=current_team_code,
             )
+            last_swimmer = swimmer
             if swimmer is not None:
                 swimmers.append(swimmer)
             continue
@@ -355,7 +357,8 @@ def _parse_hy3_stream_full(
         if prefix == "E2":
             if last_event is None:
                 continue
-            result = parse_e2_line(line, event=last_event)
+            swimmer_age = last_swimmer.age if last_swimmer is not None else None
+            result = parse_e2_line(line, event=last_event, swimmer_age=swimmer_age)
             if result is not None:
                 results.append(result)
             continue

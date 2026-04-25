@@ -10,13 +10,12 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS share_links (
             share_link_id INTEGER PRIMARY KEY AUTOINCREMENT,
             token_hash TEXT UNIQUE NOT NULL,
+            token_plaintext TEXT,
             label TEXT NOT NULL,
             created_by TEXT NOT NULL,
             created_at TEXT NOT NULL,
             expires_at TEXT NOT NULL,
             last_used_at TEXT,
-            use_count INTEGER NOT NULL DEFAULT 0,
-            max_uses INTEGER,
             share_scope TEXT NOT NULL DEFAULT 'results_page',
             allowed_season_id INTEGER,
             allowed_gender TEXT,
@@ -107,13 +106,12 @@ def fetch_share_link_by_id(connection: sqlite3.Connection, share_link_id: int) -
         SELECT
             share_link_id,
             token_hash,
+            token_plaintext,
             label,
             created_by,
             created_at,
             expires_at,
             last_used_at,
-            use_count,
-            max_uses,
             share_scope,
             allowed_season_id,
             allowed_gender,
@@ -133,13 +131,12 @@ def fetch_share_link_by_token_hash(connection: sqlite3.Connection, token_hash: s
         SELECT
             share_link_id,
             token_hash,
+            token_plaintext,
             label,
             created_by,
             created_at,
             expires_at,
             last_used_at,
-            use_count,
-            max_uses,
             share_scope,
             allowed_season_id,
             allowed_gender,
@@ -157,7 +154,7 @@ def increment_share_link_usage(connection: sqlite3.Connection, share_link_id: in
     connection.execute("BEGIN IMMEDIATE")
     try:
         connection.execute(
-            "UPDATE share_links SET use_count = use_count + 1, last_used_at = ? WHERE share_link_id = ?",
+            "UPDATE share_links SET last_used_at = ? WHERE share_link_id = ?",
             (used_at, share_link_id),
         )
         connection.commit()
@@ -170,11 +167,11 @@ def create_share_link(
     connection: sqlite3.Connection,
     *,
     token_hash: str,
+    token_plaintext: str,
     label: str,
     created_by: str,
     created_at: str,
     expires_at: str,
-    max_uses: int | None,
     share_scope: str,
     allowed_season_id: int | None,
     allowed_gender: str,
@@ -186,11 +183,11 @@ def create_share_link(
             """
             INSERT INTO share_links (
                 token_hash,
+                token_plaintext,
                 label,
                 created_by,
                 created_at,
                 expires_at,
-                max_uses,
                 share_scope,
                 allowed_season_id,
                 allowed_gender,
@@ -199,11 +196,11 @@ def create_share_link(
             """,
             (
                 token_hash,
+                token_plaintext,
                 label,
                 created_by,
                 created_at,
                 expires_at,
-                max_uses,
                 share_scope,
                 allowed_season_id,
                 allowed_gender,
@@ -223,13 +220,12 @@ def list_share_links(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         """
         SELECT
             share_link_id,
+            token_plaintext,
             label,
             created_by,
             created_at,
             expires_at,
             last_used_at,
-            use_count,
-            max_uses,
             share_scope,
             allowed_season_id,
             allowed_gender,

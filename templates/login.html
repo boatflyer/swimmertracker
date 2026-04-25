@@ -30,10 +30,13 @@
           <button type="submit" class="button-primary" style="width: 100%; margin-top: 0.5rem;">Sign In</button>
         </form>
         {% if request.environ.get('swimresults.club_slug') %}
-        <p class="muted" style="margin-top: 1rem; text-align: center;">
-          Need a coach account?
-          <a href="{{ url_for('signup') }}">Sign up for this club</a>
-        </p>
+        <div class="login-links">
+          <a class="button-secondary" href="/">Back to club selection</a>
+          <p class="muted">
+            Need a coach account?
+            <a href="{{ url_for('signup') }}">Sign up for this club</a>
+          </p>
+        </div>
         {% endif %}
       </section>
 {% endblock %}

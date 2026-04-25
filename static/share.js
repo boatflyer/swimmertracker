@@ -4,7 +4,6 @@ document.addEventListener("alpine:init", () => {
     creating: false,
     error: "",
     label: "",
-    maxUses: "",
     expiresOption: "7d",
     scopeLabel: "Results Page",
     shareScope: "results_page",
@@ -12,9 +11,11 @@ document.addEventListener("alpine:init", () => {
     allowedGender: "",
     allowedAgeGroup: "",
     createdLinkUrl: "",
+    modalStyle: "",
 
-    openModal() {
+    openModal(event) {
       this.resolveContext();
+      this.updateModalPosition(event?.currentTarget || null);
       this.error = "";
       this.createdLinkUrl = "";
       this.isOpen = true;
@@ -24,10 +25,23 @@ document.addEventListener("alpine:init", () => {
       this.isOpen = false;
     },
 
+    updateModalPosition(anchor) {
+      if (!anchor || typeof anchor.getBoundingClientRect !== "function") {
+        this.modalStyle = "top: 56px; left: 16px;";
+        return;
+      }
+      const rect = anchor.getBoundingClientRect();
+      const modalWidth = Math.min(384, window.innerWidth - 24);
+      const left = Math.max(12, Math.min(rect.left, window.innerWidth - modalWidth - 12));
+      const top = Math.max(12, Math.min(rect.bottom + 8, window.innerHeight - 80));
+      this.modalStyle = `top: ${top}px; left: ${left}px;`;
+    },
+
     resolveContext() {
       const path = window.location.pathname || "/";
+      const routePath = path.replace(/^\/club\/[^/]+/, "") || "/";
       const sheetContext = window.SwimShareContext || {};
-      if (path.startsWith("/spreadsheet")) {
+      if (routePath.startsWith("/spreadsheet")) {
         if (sheetContext.hasFilters && sheetContext.seasonId && sheetContext.gender && sheetContext.ageGroup) {
           const genderLabel = sheetContext.gender === "M" ? "Boys" : "Girls";
           this.shareScope = "spreadsheet_group";
@@ -42,6 +56,15 @@ document.addEventListener("alpine:init", () => {
           this.allowedGender = "";
           this.allowedAgeGroup = "";
         }
+        return;
+      }
+
+      if (sheetContext.page === "results") {
+        this.shareScope = "results_page";
+        this.scopeLabel = sheetContext.scopeLabel || "Results Page";
+        this.allowedSeasonId = "";
+        this.allowedGender = String(sheetContext.gender || "");
+        this.allowedAgeGroup = String(sheetContext.ageGroup || "");
         return;
       }
 
@@ -60,11 +83,10 @@ document.addEventListener("alpine:init", () => {
         csrf_token: csrfToken,
         label: this.label,
         expires_option: this.expiresOption,
-        max_uses: this.maxUses,
         share_scope: this.shareScope,
       });
 
-      if (this.shareScope === "spreadsheet_group") {
+      if (this.shareScope === "spreadsheet_group" || this.shareScope === "results_page") {
         params.set("allowed_season_id", this.allowedSeasonId);
         params.set("allowed_gender", this.allowedGender);
         params.set("allowed_age_group", this.allowedAgeGroup);

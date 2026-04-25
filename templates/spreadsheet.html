@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}FMC Spreadsheet{% endblock %}
+{% block title %}{{ current_club_short_name }} Spreadsheet{% endblock %}
 {% block html_attrs %}class="spreadsheet-page-root"{% endblock %}
 {% block body_attrs %}class="spreadsheet-page"{% endblock %}
 {% block nav_spreadsheet %}active{% endblock %}
@@ -132,17 +132,33 @@
           <button class="cell-inspector-close" type="button" @click="closeInspector()">Close</button>
           <template x-if="inspectorData">
             <div class="cell-inspector-body">
-              <h3 x-text="`${inspectorData.athleteName} · ${inspectorData.event}`"></h3>
+              <h3 class="cell-inspector-heading">
+                <span class="cell-inspector-athlete" x-text="inspectorData.athleteName"></span>
+                <span class="cell-inspector-event" x-text="inspectorData.event"></span>
+              </h3>
               <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
-              <p class="muted" x-text="inspectorData.standardLabel"></p>
 
-              <p class="muted" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
-              <p class="muted" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>
+              <div class="cell-inspector-pills">
+                <span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span>
+                <span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified" x-cloak>Regionals ✓</span>
+                <span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span>
+              </div>
 
-              <p class="muted" x-text="inspectorData.sourceText"></p>
-              <p class="muted" x-text="inspectorData.bestText"></p>
-              <p class="muted" x-text="inspectorData.regionalText"></p>
-              <p class="muted" x-text="inspectorData.ageGroupText"></p>
+              <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
+              <p class="cell-inspector-detail accent-down" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>
+
+              <dl class="cell-inspector-meta">
+                <div><dt>Meet</dt><dd x-text="inspectorData.sourceText"></dd></div>
+                <div><dt>Best</dt><dd x-text="inspectorData.bestText"></dd></div>
+                <div :class="{ 'is-muted': !inspectorData.regionalQualified }">
+                  <dt>Regionals</dt>
+                  <dd x-text="inspectorData.regionalText"></dd>
+                </div>
+                <div :class="{ 'is-muted': !inspectorData.ageGroupQualified }">
+                  <dt>Age Groups</dt>
+                  <dd x-text="inspectorData.ageGroupText"></dd>
+                </div>
+              </dl>
 
               <p class="muted" x-show="inspectorData.emptyText" x-text="inspectorData.emptyText" x-cloak></p>
 
@@ -150,10 +166,14 @@
                 <h4>History</h4>
                 <ul>
                   <template x-for="(item, idx) in inspectorData.history" :key="`hist-${idx}`">
-                    <li x-text="`${item.time} ${item.meet} ${item.date}`"></li>
+                    <li>
+                      <span class="cell-inspector-history-time" x-text="item.time"></span>
+                      <span class="cell-inspector-history-meet" x-text="item.meet"></span>
+                      <span class="cell-inspector-history-date" x-text="item.date"></span>
+                    </li>
                   </template>
                 </ul>
-                <p class="muted" x-show="inspectorData.improvementText" x-text="inspectorData.improvementText" x-cloak></p>
+                <p class="cell-inspector-detail accent-down" x-show="inspectorData.improvementText" x-text="inspectorData.improvementText" x-cloak></p>
               </div>
             </div>
           </template>

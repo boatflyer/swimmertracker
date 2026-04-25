@@ -93,12 +93,36 @@ def spreadsheet_cut_rows(age: int | None, gender: str, columns: list[str], *, co
 
 def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]:
     qualifiers = classify_illinois_qualifiers(row, gender)
+    label, label_class = _spreadsheet_national_standard(row, gender)
     return {
         "time_text": row["time_text"],
         "time_seconds": row["time_seconds"],
         "regional_qualified": qualifiers["regional_qualified"],
         "age_group_qualified": qualifiers["age_group_qualified"],
+        "standard_label": label,
+        "standard_class": label_class,
     }
+
+
+def _spreadsheet_national_standard(row: dict[str, Any], gender: str) -> tuple[str | None, str]:
+    """National-standard classification matching the JS `classifyCell` logic
+    in `static/sheet.js` so the inspector pane and the grid cell agree."""
+    age_group = age_group_for_age(row.get("current_swimmer_age"))
+    if age_group is None:
+        age_group = age_group_for_age(row.get("swimmer_age"))
+    event_name = standards_event_name(row)
+    course = standards_course(row.get("event_course"))
+    standards_gender_value = standards_gender(gender)
+    time_seconds = row.get("time_seconds")
+    if not age_group or not event_name or not course or not standards_gender_value or time_seconds in (None, ""):
+        return None, "standard-none"
+    candidates = load_national_standards().get((age_group, standards_gender_value, event_name, course), [])
+    label = None
+    for candidate in candidates:
+        if float(time_seconds) <= candidate["seconds"]:
+            label = candidate["label"]
+            break
+    return label, f"standard-{(label or 'none').lower()}"
 
 
 def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:

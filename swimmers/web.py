@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from flask import Flask, Response, current_app, jsonify, render_template, request, session
+from flask import Flask, Response, current_app, g, jsonify, render_template, request, session
 
-from infra.request_db import get_results_db
+from infra.request_db import current_tenant, get_results_db
 
 
 def register_swimmer_routes(
@@ -15,13 +15,32 @@ def register_swimmer_routes(
 ) -> None:
     @app.get("/")
     def index() -> str:
+        explicit_slug = request.environ.get("swimresults.club_slug")
+        if not explicit_slug:
+            registry = current_app.config.get("TENANT_REGISTRY")
+            clubs: list[dict[str, str]] = []
+            if registry is not None:
+                for tenant in registry.all():
+                    clubs.append(
+                        {
+                            "slug": tenant.slug,
+                            "name": tenant.display_name,
+                            "login_url": f"/club/{tenant.slug}/login",
+                            "signup_url": f"/club/{tenant.slug}/signup",
+                        }
+                    )
+            return render_template("club_select.html", clubs=clubs)
+
         auth_role = session.get("auth_role")
-        if auth_role == "coach":
+        tenant_matches_session = session.get("tenant_slug") == current_tenant().slug
+        if auth_role == "coach" and tenant_matches_session:
             return render_template("index.html")
-        if auth_role == "parent":
+        if auth_role == "parent" and tenant_matches_session:
             if session.get("parent_share_scope") == "results_page":
                 return render_template("index.html")
             return Response("Forbidden", status=403)
+        if auth_role in {"coach", "parent"}:
+            session.clear()
 
         registry = current_app.config.get("TENANT_REGISTRY")
         clubs: list[dict[str, str]] = []
@@ -46,11 +65,17 @@ def register_swimmer_routes(
 
     @app.get("/api/swimmers")
     def swimmers() -> Any:
+        gender = request.args.get("gender", "")
+        age_group = request.args.get("age_group", "")
+        parent_permissions = getattr(g, "parent_permissions", None)
+        if parent_permissions and parent_permissions.get("scope") == "results_page":
+            gender = parent_permissions.get("allowed_gender") or gender
+            age_group = parent_permissions.get("allowed_age_group") or age_group
         payload = fetch_swimmer_summaries_fn(
             get_results_db(),
             search=request.args.get("search", ""),
-            gender=request.args.get("gender", ""),
-            age_group=request.args.get("age_group", ""),
+            gender=gender,
+            age_group=age_group,
         )
         return jsonify({"swimmers": payload})
 
@@ -66,4 +91,13 @@ def register_swimmer_routes(
         )
         if payload is None:
             return jsonify({"error": "Swimmer not found"}), 404
+        parent_permissions = getattr(g, "parent_permissions", None)
+        if parent_permissions and parent_permissions.get("scope") == "results_page":
+            swimmer = payload.get("swimmer") or {}
+            allowed_gender = parent_permissions.get("allowed_gender") or ""
+            allowed_age_group = parent_permissions.get("allowed_age_group") or ""
+            if allowed_gender and swimmer.get("gender") != allowed_gender:
+                return jsonify({"error": "Swimmer not found"}), 404
+            if allowed_age_group and swimmer.get("age_group") != allowed_age_group:
+                return jsonify({"error": "Swimmer not found"}), 404
         return jsonify(payload)

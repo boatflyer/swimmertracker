@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}FMC Swim Results{% endblock %}
+{% block title %}{{ current_club_short_name }} Swim Results{% endblock %}
 {% block body_attrs %}class="results-page"{% endblock %}
 {% block nav_results %}active{% endblock %}
 
@@ -13,7 +13,6 @@
         <div>
           <div class="hero-title-row">
             <h1>Swimmer Results</h1>
-            {% include "_context_share.html" %}
           </div>
           <p class="lede">Browse ready swimmers only, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
         </div>
@@ -36,7 +35,10 @@
         <aside class="panel sidebar">
           <div class="panel-head">
             <h2>Roster</h2>
-            <span class="muted" x-text="`${swimmers.length} swimmers`"></span>
+            <div class="panel-head-actions">
+              <span class="muted" x-text="`${swimmers.length} swimmers`"></span>
+              {% include "_context_share.html" %}
+            </div>
           </div>
 
           <form class="filters" @submit.prevent>
@@ -124,23 +126,25 @@
           <div x-show="selectedId && swimmer" x-cloak class="detail-view">
             <div class="detail-header">
               <div>
-                <p class="eyebrow">Ready results only</p>
                 <h2 x-text="swimmer?.name"></h2>
                 <p class="lede small" x-text="swimmerMeta(swimmer || {})"></p>
               </div>
-              <div class="summary-grid">
-                <div class="summary-card">
-                  <span>Results</span>
-                  <strong x-text="swimmer?.result_count || 0"></strong>
+              <div class="detail-header-actions">
+                <div class="summary-grid">
+                  <div class="summary-card">
+                    <span>Results</span>
+                    <strong x-text="swimmer?.result_count || 0"></strong>
+                  </div>
+                  <div class="summary-card">
+                    <span>Events</span>
+                    <strong x-text="swimmer?.event_count || 0"></strong>
+                  </div>
+                  <div class="summary-card">
+                    <span>Meets</span>
+                    <strong x-text="swimmer?.meet_count || 0"></strong>
+                  </div>
                 </div>
-                <div class="summary-card">
-                  <span>Events</span>
-                  <strong x-text="swimmer?.event_count || 0"></strong>
-                </div>
-                <div class="summary-card">
-                  <span>Meets</span>
-                  <strong x-text="swimmer?.meet_count || 0"></strong>
-                </div>
+                <button class="detail-close" type="button" @click="closeSwimmer()" aria-label="Close swimmer view">&times;</button>
               </div>
             </div>
 

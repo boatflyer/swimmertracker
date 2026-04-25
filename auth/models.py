@@ -6,13 +6,12 @@ from typing import TypedDict
 class ShareLinkRow(TypedDict):
     share_link_id: int
     token_hash: str
+    token_plaintext: str | None
     label: str
     created_by: str
     created_at: str
     expires_at: str
     last_used_at: str | None
-    use_count: int
-    max_uses: int | None
     share_scope: str
     allowed_season_id: int | None
     allowed_gender: str | None

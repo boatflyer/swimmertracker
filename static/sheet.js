@@ -1,3 +1,12 @@
+function illinoisAgeLabel(age) {
+  if (age === null || age === undefined) return null;
+  const numeric = Number(age);
+  if (!Number.isFinite(numeric)) return null;
+  if (numeric <= 9) return "9&U";
+  if (numeric <= 14) return String(Math.trunc(numeric));
+  return null;
+}
+
 function parseCellSeconds(cell) {
   if (!cell) {
     return null;
@@ -143,7 +152,8 @@ document.addEventListener("alpine:init", () => {
       }
       const filters = this.sheet.filters || {};
       const athletes = Array.isArray(this.sheet.athletes) ? this.sheet.athletes : [];
-      return `${filters.course || "SCY"} sheet across ${athletes.length} swimmers and the filtered FMC meet calendar`;
+      const clubLabel = window.SwimContext?.clubShortName || "club";
+      return `${filters.course || "SCY"} sheet across ${athletes.length} swimmers and the filtered ${clubLabel} meet calendar`;
     },
 
     get athleteCount() {
@@ -185,15 +195,6 @@ document.addEventListener("alpine:init", () => {
     },
 
     classifyCell(cell, event, gender, ageGroup) {
-      const timeSeconds = parseCellSeconds(cell);
-      const genderLabel = gender === "M" ? "Male" : gender === "F" ? "Female" : null;
-      if (!ageGroup || !genderLabel || !event || timeSeconds === null) {
-        return { label: null, className: "standard-none", emphasisClass: "" };
-      }
-      const key = [ageGroup, genderLabel, event, "SCY"].join("|");
-      const candidates = SwimLib.standardsMap.get(key) || [];
-      const match = candidates.find((candidate) => timeSeconds <= Number(candidate.seconds));
-      const label = match ? match.label : null;
       const emphasisClasses = [];
       if (cell?.regional_qualified) {
         emphasisClasses.push("cell-regional");
@@ -201,10 +202,33 @@ document.addEventListener("alpine:init", () => {
       if (cell?.age_group_qualified) {
         emphasisClasses.push("cell-age-group");
       }
+      const emphasisClass = emphasisClasses.join(" ");
+
+      // Prefer the server-provided classification so the inspector and the
+      // grid cell always agree, even if the JS standardsMap lookup is
+      // off (e.g., column name vs. standards-event-name skew).
+      if (cell && (cell.standard_label || cell.standard_class)) {
+        const label = cell.standard_label || null;
+        return {
+          label,
+          className: cell.standard_class || `standard-${String(label || "none").toLowerCase()}`,
+          emphasisClass,
+        };
+      }
+
+      const timeSeconds = parseCellSeconds(cell);
+      const genderLabel = gender === "M" ? "Male" : gender === "F" ? "Female" : null;
+      if (!ageGroup || !genderLabel || !event || timeSeconds === null) {
+        return { label: null, className: "standard-none", emphasisClass };
+      }
+      const key = [ageGroup, genderLabel, event, "SCY"].join("|");
+      const candidates = SwimLib.standardsMap.get(key) || [];
+      const match = candidates.find((candidate) => timeSeconds <= Number(candidate.seconds));
+      const label = match ? match.label : null;
       return {
         label,
         className: `standard-${String(label || "none").toLowerCase()}`,
-        emphasisClass: emphasisClasses.join(" "),
+        emphasisClass,
       };
     },
 
@@ -360,8 +384,7 @@ document.addEventListener("alpine:init", () => {
         return markup;
       };
 
-      for (const athlete of athletes) {
-        const athleteIndex = this.rowMetadata.length;
+      for (const [athleteIndex, athlete] of athletes.entries()) {
         this.rowMetadata.push({ type: "season_best", athleteIndex, meetIndex: null });
         cellMarkup.columnIndex = 0;
         const athleteName = athlete?.name || "Unknown athlete";
@@ -551,8 +574,8 @@ document.addEventListener("alpine:init", () => {
       const history = this.eventHistory(athlete, event);
       const nextStandardText = this.nextStandardText(event, athlete, selectedSeconds);
       const marginText = this.marginText(event, athlete, selectedSeconds, classification.label);
-      const regionalText = this.cutText("Regionals", event, selectedCell, selectedSeconds);
-      const ageGroupText = this.cutText("Age Groups", event, selectedCell, selectedSeconds);
+      const regionalText = this.cutText("Regionals", event, selectedCell, selectedSeconds, athlete);
+      const ageGroupText = this.cutText("Age Groups", event, selectedCell, selectedSeconds, athlete);
 
       const seasonBestMeet = this.findBestMeetForEvent(athlete, event);
       const bestSeconds = seasonBestMeet?.bestSeconds || null;
@@ -566,17 +589,25 @@ document.addEventListener("alpine:init", () => {
         bestText = `${delta.toFixed(2)}s off season best (${_formatDeltaTarget(bestSeconds)} at ${seasonBestMeet?.meet_name || "Meet"})`;
       }
 
+      const regionalQualified = !!selectedCell?.regional_qualified;
+      const ageGroupQualified = !!selectedCell?.age_group_qualified;
+
       this.inspectorData = {
         athleteName: athlete.name || "Unknown athlete",
         event,
         timeDisplay: selectedCell ? formatTimeCell(selectedCell) : "No time",
-        standardLabel: classification.label ? `${classification.label} Standard` : "No standard achieved",
+        standardText: classification.label ? `${classification.label} Standard` : "No standard achieved",
+        standardClass: classification.label
+          ? `status-pill ${classification.className || ""}`.trim()
+          : "status-pill standard-none",
         nextStandardText,
         marginText,
         sourceText: sourceLabel,
         bestText,
         regionalText,
+        regionalQualified,
         ageGroupText,
+        ageGroupQualified,
         emptyText: selectedCell ? "" : "No time recorded for this event at this meet.",
         history: history.slice(0, 3).map((item) => ({
           time: item.timeDisplay,
@@ -653,10 +684,13 @@ document.addEventListener("alpine:init", () => {
         return "";
       }
       const key = [athlete.age_group || "", genderLabel, event, "SCY"].join("|");
+      // Sort slowest standard first so `find` returns the closest unmet
+      // tier (e.g. swimmer with AAA gets AAAA as "next up", swimmer below
+      // B gets B — not always AAAA).
       const candidates = [...(SwimLib.standardsMap.get(key) || [])]
         .map((row) => ({ label: row.label, seconds: Number(row.seconds) }))
         .filter((row) => !Number.isNaN(row.seconds))
-        .sort((left, right) => left.seconds - right.seconds);
+        .sort((left, right) => right.seconds - left.seconds);
       const next = candidates.find((row) => row.seconds < selectedSeconds);
       if (!next) {
         return "";
@@ -682,15 +716,17 @@ document.addEventListener("alpine:init", () => {
       return `↓ ${(cutoffSeconds - selectedSeconds).toFixed(2)}s faster than ${currentLabel}`;
     },
 
-    cutText(label, event, selectedCell, selectedSeconds) {
+    cutText(label, event, selectedCell, selectedSeconds, athlete) {
       if (!this.sheet) {
         return `${label}: —`;
       }
-      const row = (this.sheet.top_cut_rows || []).find((item) => item.label === label);
-      const cutSeconds = parseDisplayTimeToSeconds(row?.cells?.[event]);
       if (selectedCell?.[label === "Regionals" ? "regional_qualified" : "age_group_qualified"]) {
         return `${label} Qualifier ✓`;
       }
+      const ageLabel = illinoisAgeLabel(athlete?.swimmer_age);
+      const targetLabel = ageLabel ? `${label} ${ageLabel}` : label;
+      const row = (this.sheet.top_cut_rows || []).find((item) => item.label === targetLabel);
+      const cutSeconds = parseDisplayTimeToSeconds(row?.cells?.[event]);
       if (selectedSeconds === null || cutSeconds === null) {
         return `${label}: —`;
       }

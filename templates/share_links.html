@@ -59,10 +59,10 @@
               <tr>
                 <th>Label</th>
                 <th>Scope</th>
+                <th>Link</th>
                 <th>Status</th>
                 <th>Created</th>
                 <th>Expires</th>
-                <th>Uses</th>
                 <th>Action</th>
               </tr>
             </thead>
@@ -75,15 +75,28 @@
                   {% if link.share_scope == "spreadsheet_group" %}
                   <br>
                   {{ link.season_label or link.allowed_season_id }} / {{ link.allowed_gender }} / {{ link.allowed_age_group }}
+                  {% elif link.share_scope == "results_page" and (link.allowed_gender or link.allowed_age_group) %}
+                  <br>
+                  {{ link.allowed_gender or "All genders" }} / {{ link.allowed_age_group or "All age groups" }}
+                  {% endif %}
+                </td>
+                <td>
+                  {% if link.share_link_url %}
+                  <a href="{{ link.share_link_url }}" target="_blank" rel="noreferrer">Open</a>
+                  <br>
+                  <button
+                    class="button-secondary"
+                    type="button"
+                    style="margin-top: 0.35rem;"
+                    onclick="navigator.clipboard.writeText('{{ link.share_link_url }}')"
+                  >Copy</button>
+                  {% else %}
+                  <span class="muted">Unavailable (legacy link)</span>
                   {% endif %}
                 </td>
                 <td>{{ "Active" if link.is_active else "Inactive" }}</td>
                 <td>{{ link.created_at_display }}</td>
                 <td>{{ link.expires_at_display }}</td>
-                <td>
-                  {{ link.use_count }}
-                  {% if link.max_uses %}/ {{ link.max_uses }}{% endif %}
-                </td>
                 <td>
                   {% if link.is_active %}
                   <form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}">

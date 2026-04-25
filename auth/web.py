@@ -4,7 +4,7 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any, Callable
 
-from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, current_app, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import generate_password_hash
 
 from infra.request_db import current_tenant, get_results_db
@@ -48,6 +48,7 @@ def register_auth_routes(
     csrf_enabled: bool = True,
 ) -> None:
     public_endpoints = {"index", "login", "signup", "logout", "share_access", "health", "static"}
+    club_optional_endpoints = {"index", "health", "static", "logout"}
     coach_only_endpoints = {"hy3_upload", "hy3_import", "share_links", "share_link_revoke", "api_share_links_create"}
     parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "national_standards", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
@@ -101,8 +102,35 @@ def register_auth_routes(
             return jsonify({"error": "Forbidden"}), 403
         return Response("Forbidden", status=403)
 
+    def club_specific_url_required_response() -> Response | tuple[Response, int]:
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Club-specific URL required"}), 404
+        return redirect(url_for("index"))
+
+    def has_explicit_club_slug() -> bool:
+        return bool(request.environ.get("swimresults.club_slug"))
+
+    def apply_session_tenant_to_bare_api_request() -> bool:
+        if has_explicit_club_slug() or not request.path.startswith("/api/"):
+            return True
+        tenant_slug = session.get("tenant_slug")
+        if not isinstance(tenant_slug, str) or not tenant_slug:
+            return False
+        registry = current_app.config.get("TENANT_REGISTRY")
+        if registry is None or registry.lookup(tenant_slug) is None:
+            return False
+        request.environ["swimresults.club_slug"] = tenant_slug
+        script_name = str(request.environ.get("SCRIPT_NAME") or "")
+        club_script_name = f"/club/{tenant_slug}"
+        if not script_name.endswith(club_script_name):
+            request.environ["SCRIPT_NAME"] = f"{script_name}{club_script_name}"
+        return True
+
+    def session_matches_current_tenant() -> bool:
+        return session.get("tenant_slug") == current_tenant().slug
+
     def is_coach_session() -> bool:
-        return session.get("auth_role") == "coach" and session.get("coach_email") == coach_login_email
+        return session.get("auth_role") == "coach" and session_matches_current_tenant()
 
     def parent_scope_allows_endpoint(permissions: dict[str, Any], endpoint: str) -> bool:
         scope = permissions["scope"]
@@ -114,6 +142,8 @@ def register_auth_routes(
 
     def get_parent_session_permissions() -> dict[str, Any] | None:
         if session.get("auth_role") != "parent":
+            return None
+        if not session_matches_current_tenant():
             return None
         share_link_id = session.get("share_link_id")
         if not isinstance(share_link_id, int):
@@ -127,7 +157,8 @@ def register_auth_routes(
 
     @app.context_processor
     def auth_context() -> dict[str, Any]:
-        role = session.get("auth_role")
+        raw_role = session.get("auth_role")
+        role = raw_role if session_matches_current_tenant() else ""
         parent_group_swimmer_names: list[str] = []
         parent_group_swimmer_more_count = 0
         if role == "parent" and session.get("parent_share_scope") == parent_share_scope_spreadsheet_group:
@@ -147,8 +178,10 @@ def register_auth_routes(
             "auth_role": role,
             "is_coach": role == "coach",
             "is_parent": role == "parent",
-            "show_nav": role == "coach",
+            "show_nav": role in {"coach", "parent"},
             "coach_email": session.get("coach_email", ""),
+            "current_club_name": current_tenant().display_name,
+            "current_club_short_name": current_tenant().slug.upper(),
             "csrf_token": get_or_create_csrf_token(),
             "parent_share_scope": session.get("parent_share_scope", ""),
             "parent_group_swimmer_names": parent_group_swimmer_names,
@@ -169,6 +202,10 @@ def register_auth_routes(
     @app.before_request
     def enforce_authentication() -> Response | tuple[Response, int] | None:
         endpoint = request.endpoint or ""
+        if not apply_session_tenant_to_bare_api_request():
+            return unauthorized_response()
+        if endpoint not in club_optional_endpoints and not has_explicit_club_slug():
+            return club_specific_url_required_response()
         if endpoint in public_endpoints:
             return None
         if is_coach_session():
@@ -187,6 +224,8 @@ def register_auth_routes(
     @app.route("/login", methods=["GET", "POST"])
     @_limit(login_rate_limit, methods=["POST"])
     def login() -> str | Response:
+        if session.get("auth_role") in {"coach", "parent"} and not session_matches_current_tenant():
+            session.clear()
         if is_coach_session():
             return redirect(url_for("index"))
 
@@ -220,6 +259,7 @@ def register_auth_routes(
                 session.permanent = True
                 session["auth_role"] = "coach"
                 session["coach_email"] = email
+                session["tenant_slug"] = tenant_slug
                 if is_safe_next_path_fn(next_target):
                     return redirect(next_target)
                 return redirect(url_for("index"))
@@ -307,13 +347,17 @@ def register_auth_routes(
         session.clear()
         session.permanent = True
         session["auth_role"] = "parent"
+        session["tenant_slug"] = current_tenant().slug
         session["share_link_id"] = row["share_link_id"]
         permissions = build_parent_permissions_fn(row)
         session["parent_share_scope"] = permissions["scope"]
         session["parent_allowed_season_id"] = permissions["allowed_season_id"]
         session["parent_allowed_gender"] = permissions["allowed_gender"]
         session["parent_allowed_age_group"] = permissions["allowed_age_group"]
-        return redirect(share_link_landing_path_fn(row))
+        landing_path = share_link_landing_path_fn(row)
+        if landing_path == "/spreadsheet":
+            return redirect(url_for("spreadsheet"))
+        return redirect(url_for("index"))
 
     def create_share_link_submission(
         connection: Any,
@@ -325,7 +369,6 @@ def register_auth_routes(
         label = str(form_data.get("label", "")).strip() or share_link_default_label
         expires_option = str(form_data.get("expires_option", "")).strip().lower()
         expires_hours_text = str(form_data.get("expires_hours", "")).strip()
-        max_uses_text = str(form_data.get("max_uses", "")).strip()
         share_scope = normalize_parent_share_scope_fn(str(form_data.get("share_scope", "")))
         allowed_season_text = str(form_data.get("allowed_season_id", "")).strip()
         allowed_gender = str(form_data.get("allowed_gender", "")).strip()
@@ -347,16 +390,6 @@ def register_auth_routes(
         except ValueError:
             return "", "Expiration hours must be a positive integer."
 
-        max_uses: int | None = None
-        if max_uses_text:
-            try:
-                parsed_max_uses = int(max_uses_text)
-                if parsed_max_uses <= 0:
-                    raise ValueError("uses")
-                max_uses = parsed_max_uses
-            except ValueError:
-                return "", "Max uses must be a positive integer when provided."
-
         allowed_season_id: int | None = None
         if share_scope == parent_share_scope_spreadsheet_group:
             try:
@@ -371,6 +404,12 @@ def register_auth_routes(
                 error = "Age group is required for spreadsheet group sharing."
             if error:
                 return "", error
+        elif share_scope == parent_share_scope_results_page:
+            allowed_season_id = None
+            if allowed_gender not in {"", "M", "F"}:
+                return "", "Gender filter is not valid."
+            if allowed_age_group and allowed_age_group not in age_groups:
+                return "", "Age group filter is not valid."
         else:
             allowed_season_id = None
             allowed_gender = ""
@@ -381,17 +420,21 @@ def register_auth_routes(
         create_share_link_fn(
             connection,
             token_hash=hash_share_token_fn(token),
+            token_plaintext=token,
             label=label,
             created_by=session.get("coach_email", coach_login_email),
             created_at=now.isoformat(),
             expires_at=(now + timedelta(hours=expires_hours)).isoformat(),
-            max_uses=max_uses,
             share_scope=share_scope,
             allowed_season_id=allowed_season_id,
             allowed_gender=allowed_gender,
             allowed_age_group=allowed_age_group,
         )
-        return url_for("share_access", token=token, _external=True), ""
+        link_path = url_for("share_access", token=token)
+        club_prefix = f"/club/{current_tenant().slug}"
+        if not link_path.startswith(f"{club_prefix}/"):
+            link_path = f"{club_prefix}{link_path}"
+        return f"{request.url_root.rstrip('/')}{link_path}", ""
 
     @app.route("/share-links", methods=["GET", "POST"])
     def share_links() -> str | Response:
@@ -414,11 +457,20 @@ def register_auth_routes(
                 )
 
         rows = list_share_links_fn(connection)
+        club_prefix = f"/club/{current_tenant().slug}"
         for row in rows:
             row["is_active"] = bool(not row["revoked_at"] and not is_expired_fn(row["expires_at"]))
             row["scope_label"] = parent_share_scope_label_fn(row.get("share_scope"))
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["expires_at_display"] = format_datetime_label(row.get("expires_at"))
+            token_plaintext = str(row.get("token_plaintext") or "").strip()
+            if token_plaintext:
+                share_path = url_for("share_access", token=token_plaintext)
+                if not share_path.startswith(f"{club_prefix}/"):
+                    share_path = f"{club_prefix}{share_path}"
+                row["share_link_url"] = f"{request.url_root.rstrip('/')}{share_path}"
+            else:
+                row["share_link_url"] = ""
             sid = row.get("allowed_season_id")
             if sid is not None:
                 start_year = 1996 + int(sid)
