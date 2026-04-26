@@ -14,9 +14,7 @@ class AppConfig:
     results_db_path: Path = Path("results/fmc_swimcloud.sqlite")
     hy3_db_path: Path = Path("results/hy3_swimmers.sqlite")
     standards_db_path: Path = Path("standards/standards.sqlite")
-    secret_key: str = field(default_factory=lambda: os.getenv("SWIMRESULTS_SECRET_KEY", "swimresults-local-dev-secret"))
-    coach_email: str = field(default_factory=lambda: os.getenv("COACH_LOGIN_EMAIL", "example@example.com").strip().lower())
-    coach_password_hash: str = field(default_factory=lambda: os.getenv("COACH_LOGIN_PASSWORD_HASH", generate_password_hash("1234")).strip())
+    secret_key: str = field(default_factory=lambda: os.getenv("SWIMRESULTS_SECRET_KEY", "").strip())
     session_lifetime_hours: int = 12
     hy3_upload_dir: Path = Path("results/hy3_uploads")
 

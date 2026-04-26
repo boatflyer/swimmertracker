@@ -71,6 +71,7 @@ document.addEventListener("alpine:init", () => {
     season: "",
     gender: "",
     ageGroup: "",
+    courseFilter: "Y",
 
     sheet: null,
     loading: false,
@@ -135,7 +136,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     get hasFilters() {
-      return Boolean(this.season && this.gender && this.ageGroup);
+      return Boolean(this.season && this.gender && this.ageGroup && this.courseFilter);
     },
 
     get title() {
@@ -148,7 +149,7 @@ document.addEventListener("alpine:init", () => {
 
     get meta() {
       if (!this.sheet) {
-        return "Choose season, gender, and age group to view a sheet.";
+        return "Choose season, gender, age group, and course to view a sheet.";
       }
       const filters = this.sheet.filters || {};
       const athletes = Array.isArray(this.sheet.athletes) ? this.sheet.athletes : [];
@@ -186,6 +187,7 @@ document.addEventListener("alpine:init", () => {
           gender: String(filters.gender || ""),
           age_group: String(filters.age_group || ""),
           course: String(filters.course || "SCY"),
+          course_code: String(filters.course_code || "Y"),
         },
         columns: Array.isArray(payload.columns) ? payload.columns : [],
         standard_rows: Array.isArray(payload.standard_rows) ? payload.standard_rows : [],
@@ -221,7 +223,7 @@ document.addEventListener("alpine:init", () => {
       if (!ageGroup || !genderLabel || !event || timeSeconds === null) {
         return { label: null, className: "standard-none", emphasisClass };
       }
-      const key = [ageGroup, genderLabel, event, "SCY"].join("|");
+      const key = [ageGroup, genderLabel, event, this.course].join("|");
       const candidates = SwimLib.standardsMap.get(key) || [];
       const match = candidates.find((candidate) => timeSeconds <= Number(candidate.seconds));
       const label = match ? match.label : null;
@@ -258,6 +260,7 @@ document.addEventListener("alpine:init", () => {
           season_id: this.season,
           gender: this.gender,
           age_group: this.ageGroup,
+          course: this.courseFilter,
         });
         const payload = await SwimLib.fetchJson(`/api/spreadsheet?${params.toString()}`);
         if (requestId !== this.pendingRequestId) {
@@ -683,7 +686,7 @@ document.addEventListener("alpine:init", () => {
       if (!genderLabel) {
         return "";
       }
-      const key = [athlete.age_group || "", genderLabel, event, "SCY"].join("|");
+      const key = [athlete.age_group || "", genderLabel, event, this.course].join("|");
       // Sort slowest standard first so `find` returns the closest unmet
       // tier (e.g. swimmer with AAA gets AAAA as "next up", swimmer below
       // B gets B — not always AAAA).
@@ -706,7 +709,7 @@ document.addEventListener("alpine:init", () => {
       if (!genderLabel) {
         return "";
       }
-      const key = [athlete.age_group || "", genderLabel, event, "SCY"].join("|");
+      const key = [athlete.age_group || "", genderLabel, event, this.course].join("|");
       const candidates = SwimLib.standardsMap.get(key) || [];
       const current = candidates.find((row) => row.label === currentLabel);
       const cutoffSeconds = Number(current?.seconds);
@@ -723,7 +726,11 @@ document.addEventListener("alpine:init", () => {
       if (selectedCell?.[label === "Regionals" ? "regional_qualified" : "age_group_qualified"]) {
         return `${label} Qualifier ✓`;
       }
-      const ageLabel = illinoisAgeLabel(athlete?.swimmer_age);
+      const directCut = parseDisplayTimeToSeconds(label === "Regionals" ? selectedCell?.regional_cut : selectedCell?.age_group_cut);
+      if (selectedSeconds !== null && directCut !== null) {
+        return `${label}: ${(selectedSeconds - directCut).toFixed(2)}s away`;
+      }
+      const ageLabel = selectedCell?.illinois_age_label || illinoisAgeLabel(athlete?.swimmer_age);
       const targetLabel = ageLabel ? `${label} ${ageLabel}` : label;
       const row = (this.sheet.top_cut_rows || []).find((item) => item.label === targetLabel);
       const cutSeconds = parseDisplayTimeToSeconds(row?.cells?.[event]);
@@ -853,6 +860,7 @@ document.addEventListener("alpine:init", () => {
         seasonLabel,
         gender: this.gender,
         ageGroup: this.ageGroup,
+        course: this.courseFilter,
       };
     },
   }));

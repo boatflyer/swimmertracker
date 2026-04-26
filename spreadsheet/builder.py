@@ -12,7 +12,7 @@ def build_athletes_payload(
     age_group_for_age_fn: Callable[[int | None], str | None],
     standards_event_name_fn: Callable[[dict[str, Any]], str | None],
     spreadsheet_cell_payload_fn: Callable[[dict[str, Any], str], dict[str, Any]],
-    spreadsheet_course_code: str,
+    spreadsheet_course_codes: tuple[str, ...],
 ) -> list[dict[str, Any]]:
     athletes: dict[int, dict[str, Any]] = {}
     season_meets: dict[int, dict[str, Any]] = {}
@@ -29,6 +29,8 @@ def build_athletes_payload(
                 "swimmer_id": row["swimmer_id"],
                 "name": row["name"],
                 "swimmer_age": row.get("current_swimmer_age") or row.get("swimmer_age"),
+                "current_swimmer_age": row.get("current_swimmer_age"),
+                "illinois_ages": set(),
                 "age_group": current_age_group,
                 "season_best": {},
                 "meets": {},
@@ -37,6 +39,8 @@ def build_athletes_payload(
         )
         if athlete["swimmer_age"] is None:
             athlete["swimmer_age"] = row.get("current_swimmer_age") or row.get("swimmer_age")
+        if row.get("swimmer_age") is not None:
+            athlete["illinois_ages"].add(row["swimmer_age"])
         athlete["participated_meet_ids"].add(row["meet_id"])
         season_meets[row["meet_id"]] = {
             "meet_id": row["meet_id"],
@@ -44,7 +48,7 @@ def build_athletes_payload(
             "meet_date": row["meet_date"],
         }
 
-        if row.get("event_course") != spreadsheet_course_code:
+        if row.get("event_course") not in spreadsheet_course_codes:
             continue
         event = standards_event_name_fn(row)
         if event not in column_set:
@@ -99,6 +103,8 @@ def build_athletes_payload(
                     "swimmer_id": athlete["swimmer_id"],
                     "name": athlete["name"],
                     "swimmer_age": athlete["swimmer_age"],
+                    "current_swimmer_age": athlete["current_swimmer_age"],
+                    "illinois_ages": sorted(athlete["illinois_ages"]),
                     "age_group": athlete["age_group"],
                     "season_best": athlete["season_best"],
                     "meets": athlete_meets,
@@ -116,16 +122,21 @@ def build_top_cut_rows(
     illinois_age_label_fn: Callable[[int | None], str | None],
     spreadsheet_cut_rows_fn: Callable[[int | None, str, list[str]], list[dict[str, Any]]],
 ) -> list[dict[str, Any]]:
-    distinct_ages = sorted(
-        {
-            athlete["swimmer_age"]
-            for athlete in athletes
-            if athlete.get("swimmer_age") is not None and illinois_age_label_fn(athlete["swimmer_age"]) is not None
-        }
-    )
+    distinct_ages: set[int] = set()
+    for athlete in athletes:
+        current_age = athlete.get("current_swimmer_age")
+        if current_age is not None and illinois_age_label_fn(current_age) is None:
+            continue
+        for age in athlete.get("illinois_ages") or []:
+            if illinois_age_label_fn(age) is not None:
+                distinct_ages.add(age)
+        if not athlete.get("illinois_ages"):
+            age = athlete.get("swimmer_age")
+            if age is not None and illinois_age_label_fn(age) is not None:
+                distinct_ages.add(age)
 
     top_cut_rows: list[dict[str, Any]] = []
-    for age in distinct_ages:
+    for age in sorted(distinct_ages):
         age_label = illinois_age_label_fn(age)
         if age_label is None:
             continue

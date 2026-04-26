@@ -91,7 +91,7 @@
                     onclick="navigator.clipboard.writeText('{{ link.share_link_url }}')"
                   >Copy</button>
                   {% else %}
-                  <span class="muted">Unavailable (legacy link)</span>
+                  <span class="muted">Save the URL at creation — it can't be retrieved later.</span>
                   {% endif %}
                 </td>
                 <td>{{ "Active" if link.is_active else "Inactive" }}</td>

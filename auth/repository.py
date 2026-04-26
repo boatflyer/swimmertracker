@@ -33,7 +33,13 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
             password_hash TEXT NOT NULL,
             created_at TEXT NOT NULL,
             approved_at TEXT,
-            is_active INTEGER NOT NULL DEFAULT 1,
+            is_active INTEGER NOT NULL DEFAULT 0,
+            scope_can_view INTEGER NOT NULL DEFAULT 1,
+            scope_can_share INTEGER NOT NULL DEFAULT 1,
+            scope_can_upload INTEGER NOT NULL DEFAULT 1,
+            scope_gender TEXT NOT NULL DEFAULT '',
+            scope_age_group TEXT NOT NULL DEFAULT '',
+            role TEXT NOT NULL DEFAULT 'coach',
             UNIQUE(email, club_slug)
         );
 
@@ -41,6 +47,11 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
         ON coach_accounts (club_slug, email);
         """
     )
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(coach_accounts)").fetchall()}
+    if "role" in columns:
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_coach_accounts_role ON coach_accounts (role)"
+        )
     connection.commit()
 
 
@@ -59,7 +70,13 @@ def fetch_coach_account_by_email(
             password_hash,
             created_at,
             approved_at,
-            is_active
+            is_active,
+                        scope_can_view,
+                        scope_can_share,
+                        scope_can_upload,
+                        scope_gender,
+                        scope_age_group,
+            role
         FROM coach_accounts
         WHERE email = ?
           AND club_slug = ?
@@ -67,6 +84,280 @@ def fetch_coach_account_by_email(
         (email.strip().lower(), club_slug.strip().lower()),
     ).fetchone()
     return dict(row) if row else None
+
+
+def fetch_coach_account_by_id(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT
+            coach_account_id,
+            email,
+            club_slug,
+            password_hash,
+            created_at,
+            approved_at,
+            is_active,
+            scope_can_view,
+            scope_can_share,
+            scope_can_upload,
+            scope_gender,
+            scope_age_group,
+            role
+        FROM coach_accounts
+        WHERE coach_account_id = ?
+        """,
+        (coach_account_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def list_coach_accounts(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT
+            coach_account_id,
+            email,
+            club_slug,
+            created_at,
+            approved_at,
+            is_active,
+            scope_can_view,
+            scope_can_share,
+            scope_can_upload,
+            scope_gender,
+            scope_age_group,
+            role
+        FROM coach_accounts
+        ORDER BY
+            CASE role WHEN 'owner' THEN 2 WHEN 'admin' THEN 1 ELSE 0 END DESC,
+            club_slug ASC,
+            is_active ASC,
+            created_at DESC
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_coach_accounts_by_club(
+    connection: sqlite3.Connection,
+    *,
+    club_slug: str,
+) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT
+            coach_account_id,
+            email,
+            club_slug,
+            created_at,
+            approved_at,
+            is_active,
+            scope_can_view,
+            scope_can_share,
+            scope_can_upload,
+            scope_gender,
+            scope_age_group,
+            role
+        FROM coach_accounts
+        WHERE club_slug = ?
+        ORDER BY
+            CASE role WHEN 'owner' THEN 2 WHEN 'admin' THEN 1 ELSE 0 END DESC,
+            is_active ASC,
+            created_at DESC
+        """,
+        (club_slug.strip().lower(),),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def upsert_owner_account(
+    connection: sqlite3.Connection,
+    *,
+    email: str,
+    password_hash: str,
+    club_slug: str,
+    created_at: str,
+    approved_at: str,
+) -> int:
+    """Idempotently materialize an owner account from bootstrap admin login."""
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        existing = connection.execute(
+            "SELECT coach_account_id FROM coach_accounts WHERE email = ? AND club_slug = ?",
+            (email.strip().lower(), club_slug.strip().lower()),
+        ).fetchone()
+        if existing is None:
+            cursor = connection.execute(
+                """
+                INSERT INTO coach_accounts (
+                    email, club_slug, password_hash, created_at, approved_at,
+                    is_active, role
+                ) VALUES (?, ?, ?, ?, ?, 1, 'owner')
+                """,
+                (
+                    email.strip().lower(),
+                    club_slug.strip().lower(),
+                    password_hash,
+                    created_at,
+                    approved_at,
+                ),
+            )
+            account_id = int(cursor.lastrowid)
+        else:
+            account_id = int(existing[0])
+            connection.execute(
+                """
+                UPDATE coach_accounts
+                SET is_active = 1, role = 'owner',
+                    approved_at = COALESCE(approved_at, ?),
+                    password_hash = ?
+                WHERE coach_account_id = ?
+                """,
+                (approved_at, password_hash, account_id),
+            )
+        connection.commit()
+        return account_id
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def set_coach_account_owner(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+    *,
+    is_owner: bool,
+) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE coach_accounts SET role = ? WHERE coach_account_id = ?",
+            ("owner" if is_owner else "admin", coach_account_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def set_coach_account_active(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+    *,
+    is_active: bool,
+    approved_at: str | None,
+) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE coach_accounts SET is_active = ?, approved_at = COALESCE(?, approved_at) "
+            "WHERE coach_account_id = ?",
+            (1 if is_active else 0, approved_at, coach_account_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def set_coach_account_admin(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+    *,
+    is_admin: bool,
+) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE coach_accounts SET role = ? WHERE coach_account_id = ?",
+            ("admin" if is_admin else "coach", coach_account_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def set_coach_account_role(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+    *,
+    role: str,
+) -> None:
+    normalized = role.strip().lower()
+    if normalized not in {"coach", "admin", "owner"}:
+        raise ValueError(f"Unsupported role: {role!r}")
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE coach_accounts SET role = ? WHERE coach_account_id = ?",
+            (normalized, coach_account_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def set_coach_account_scope(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+    *,
+    can_view: bool,
+    can_share: bool,
+    can_upload: bool,
+    allowed_gender: str,
+    allowed_age_group: str,
+) -> None:
+    normalized_gender = allowed_gender.strip().upper()
+    if normalized_gender not in {"", "M", "F"}:
+        raise ValueError(f"Unsupported scope gender: {allowed_gender!r}")
+    normalized_age_group = allowed_age_group.strip()
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            """
+            UPDATE coach_accounts
+            SET
+                scope_can_view = ?,
+                scope_can_share = ?,
+                scope_can_upload = ?,
+                scope_gender = ?,
+                scope_age_group = ?
+            WHERE coach_account_id = ?
+            """,
+            (
+                1 if can_view else 0,
+                1 if can_share else 0,
+                1 if can_upload else 0,
+                normalized_gender,
+                normalized_age_group,
+                coach_account_id,
+            ),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def delete_coach_account(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "DELETE FROM coach_accounts WHERE coach_account_id = ?",
+            (coach_account_id,),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def create_coach_account(
@@ -78,6 +369,11 @@ def create_coach_account(
     created_at: str,
     approved_at: str | None = None,
 ) -> int:
+    # New self-service coach signups land inactive (`is_active=0`) until an
+    # admin manually approves them. Login (`fetch_coach_account_by_email` →
+    # `bool(account.get("is_active"))`) skips inactive rows, so an unapproved
+    # account cannot authenticate even with the right password.
+    is_active = 1 if approved_at else 0
     connection.execute("BEGIN IMMEDIATE")
     try:
         cursor = connection.execute(
@@ -89,9 +385,9 @@ def create_coach_account(
                 created_at,
                 approved_at,
                 is_active
-            ) VALUES (?, ?, ?, ?, ?, 1)
+            ) VALUES (?, ?, ?, ?, ?, ?)
             """,
-            (email.strip().lower(), club_slug.strip().lower(), password_hash, created_at, approved_at),
+            (email.strip().lower(), club_slug.strip().lower(), password_hash, created_at, approved_at, is_active),
         )
         connection.commit()
         return int(cursor.lastrowid)
@@ -167,7 +463,7 @@ def create_share_link(
     connection: sqlite3.Connection,
     *,
     token_hash: str,
-    token_plaintext: str,
+    token_plaintext: str | None,
     label: str,
     created_by: str,
     created_at: str,

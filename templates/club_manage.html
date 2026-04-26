@@ -1,0 +1,148 @@
+{% extends "base.html" %}
+{% block title %}Manage · {{ current_club_short_name }}{% endblock %}
+{% block nav_manage %}is-active{% endblock %}
+{% block shell_class %}admin-shell{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+<header class="hero">
+  <div>
+    <h1>Manage {{ current_club_short_name }}</h1>
+    <div class="top-gap admin-action-row">
+      <a class="button-secondary" href="{{ url_for('admin_dashboard') }}">Back to Admin Console</a>
+      <a class="button-secondary" href="{{ url_for('index') }}">Back to Club Results</a>
+      <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Back to Club Spreadsheet</a>
+    </div>
+  </div>
+</header>
+
+<section class="panel detail">
+  <h2>Coach Accounts</h2>
+  <div class="table-wrap top-gap">
+    <table>
+      <thead>
+        <tr>
+          <th>Email</th>
+          <th>Created</th>
+          <th>Approved</th>
+          <th>Status</th>
+          <th>Role</th>
+          <th>Scope</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for account in accounts %}
+        <tr>
+          <td>{{ account.email }}</td>
+          <td>{{ account.created_at_display }}</td>
+          <td>{{ account.approved_at_display }}</td>
+          <td>
+            {% if account.is_active %}
+            <span class="status-pill standard-a">Active</span>
+            {% else %}
+            <span class="status-pill standard-none">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if account.role == 'owner' %}
+            <span class="status-pill cutoff-regional">Owner</span>
+            {% elif account.role == 'admin' %}
+            <span class="status-pill standard-aaaa">Admin</span>
+            {% else %}
+            <span class="status-pill">Coach</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if account.role == 'coach' %}
+            <div class="muted" style="margin-bottom: 6px;">
+              {{ 'View' if account.scope_can_view else 'No View' }} ·
+              {{ 'Share' if account.scope_can_share else 'No Share' }} ·
+              {{ 'Upload' if account.scope_can_upload else 'No Upload' }}
+              {% if account.scope_gender %} · {{ 'Male' if account.scope_gender == 'M' else 'Female' }}{% endif %}
+              {% if account.scope_age_group %} · {{ account.scope_age_group }}{% endif %}
+            </div>
+            <form class="scope-form" method="post" action="{{ url_for('club_manage_set_scope', coach_account_id=account.coach_account_id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              {% if account.scope_can_view and account.scope_can_share and account.scope_can_upload %}
+              {% set scope_access = 'full' %}
+              {% elif account.scope_can_view and account.scope_can_share and not account.scope_can_upload %}
+              {% set scope_access = 'view_share' %}
+              {% elif account.scope_can_view and not account.scope_can_share and account.scope_can_upload %}
+              {% set scope_access = 'view_upload' %}
+              {% elif account.scope_can_view and not account.scope_can_share and not account.scope_can_upload %}
+              {% set scope_access = 'view_only' %}
+              {% else %}
+              {% set scope_access = 'none' %}
+              {% endif %}
+
+              <select name="scope_access" aria-label="View share upload scope">
+                <option value="full" {% if scope_access == 'full' %}selected{% endif %}>View + Share + Upload</option>
+                <option value="view_share" {% if scope_access == 'view_share' %}selected{% endif %}>View + Share</option>
+                <option value="view_upload" {% if scope_access == 'view_upload' %}selected{% endif %}>View + Upload</option>
+                <option value="view_only" {% if scope_access == 'view_only' %}selected{% endif %}>View only</option>
+                <option value="none" {% if scope_access == 'none' %}selected{% endif %}>No access</option>
+              </select>
+
+              <select name="scope_gender" aria-label="Gender scope">
+                <option value="" {% if not account.scope_gender %}selected{% endif %}>Any gender</option>
+                <option value="M" {% if account.scope_gender == 'M' %}selected{% endif %}>Male only</option>
+                <option value="F" {% if account.scope_gender == 'F' %}selected{% endif %}>Female only</option>
+              </select>
+
+              <select name="scope_age_group" aria-label="Age group scope">
+                <option value="" {% if not account.scope_age_group %}selected{% endif %}>Any age</option>
+                {% for group in age_groups %}
+                <option value="{{ group }}" {% if account.scope_age_group == group %}selected{% endif %}>{{ group }}</option>
+                {% endfor %}
+              </select>
+
+              <button class="button-secondary" type="submit">Save Scope</button>
+            </form>
+            {% else %}
+            <span class="muted">Full access by role</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if account.role == 'owner' %}
+            <span class="muted">Protected</span>
+            {% else %}
+            <form method="post" action="{{ url_for('club_manage_approve', coach_account_id=account.coach_account_id) }}" style="display: inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              {% if not account.is_active %}
+              <button class="button-primary" type="submit">Approve</button>
+              {% endif %}
+            </form>
+
+            <form method="post" action="{{ url_for('club_manage_deny', coach_account_id=account.coach_account_id) }}" style="display: inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              {% if not account.is_active %}
+              <button class="button-secondary" type="submit" onclick="return confirm('Deny and remove this signup request?')">Deny</button>
+              {% endif %}
+            </form>
+
+            <form method="post" action="{{ url_for('club_manage_set_role', coach_account_id=account.coach_account_id) }}" style="display: inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="target_role" value="{{ 'coach' if account.role == 'admin' else 'admin' }}">
+              {% if account.is_active %}
+              <button class="button-secondary" type="submit">{{ 'Remove Admin' if account.role == 'admin' else 'Make Admin' }}</button>
+              {% endif %}
+            </form>
+
+            <form method="post" action="{{ url_for('club_manage_remove', coach_account_id=account.coach_account_id) }}" style="display: inline;">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <button class="button-secondary" type="submit" onclick="return confirm('Remove this coach account? This cannot be undone.')">Remove Coach</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not accounts %}
+        <tr><td colspan="7" class="muted">No coach accounts for this club.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
+{% endblock %}

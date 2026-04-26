@@ -4,7 +4,13 @@ import logging
 import sqlite3
 import time
 
-from shared.constants import FMC_TEAM_MEET_MIN_SWIMMERS, SPREADSHEET_COURSE, SPREADSHEET_COURSE_CODE
+from shared.constants import (
+    FMC_TEAM_MEET_MIN_SWIMMERS,
+    SPREADSHEET_COURSE,
+    SPREADSHEET_COURSE_ALIASES,
+    SPREADSHEET_COURSE_CODE,
+    SPREADSHEET_COURSE_LABELS,
+)
 from shared.meet_filters import (
     include_manual_spreadsheet_meet,
     likely_fmc_team_meet,
@@ -36,20 +42,25 @@ def build_spreadsheet_payload(
     season_id: str = "",
     gender: str = "",
     age_group: str = "",
+    course: str = SPREADSHEET_COURSE_CODE,
 ) -> dict:
     started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
-    columns = spreadsheet_columns(age_group, gender)
+    course_code = course if course in SPREADSHEET_COURSE_LABELS else SPREADSHEET_COURSE_CODE
+    course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
+    course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
+    columns = spreadsheet_columns(age_group, gender, course=course_label)
     payload: dict = {
         "filters": {
             "season_id": season_id_value,
             "season_label": season_label(season_id_value),
             "gender": gender,
             "age_group": age_group,
-            "course": SPREADSHEET_COURSE,
+            "course": course_label,
+            "course_code": course_code,
         },
         "columns": columns,
-        "standard_rows": spreadsheet_standard_rows(age_group, gender, columns),
+        "standard_rows": spreadsheet_standard_rows(age_group, gender, columns, course=course_label),
         "top_cut_rows": [],
         "athletes": [],
     }
@@ -71,6 +82,8 @@ def build_spreadsheet_payload(
     meet_meta: dict[int, dict] = {}
 
     for row in rows:
+        if row.get("event_course") not in course_aliases:
+            continue
         if manual_filters and not include_manual_spreadsheet_meet(
             filters=manual_filters,
             meet_name=row.get("meet_name"),
@@ -111,7 +124,7 @@ def build_spreadsheet_payload(
         age_group_for_age_fn=age_group_for_age,
         standards_event_name_fn=standards_event_name,
         spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
-        spreadsheet_course_code=SPREADSHEET_COURSE_CODE,
+        spreadsheet_course_codes=course_aliases,
     )
 
     payload["top_cut_rows"] = build_top_cut_rows(
@@ -119,15 +132,21 @@ def build_spreadsheet_payload(
         gender=gender,
         columns=columns,
         illinois_age_label_fn=illinois_age_label,
-        spreadsheet_cut_rows_fn=spreadsheet_cut_rows,
+        spreadsheet_cut_rows_fn=lambda age, row_gender, row_columns: spreadsheet_cut_rows(
+            age,
+            row_gender,
+            row_columns,
+            course=course_label,
+        ),
     )
 
     elapsed_ms = (time.perf_counter() - started_at) * 1000
     logger.info(
-        "built spreadsheet payload season_id=%s gender=%s age_group=%s athletes=%s columns=%s elapsed_ms=%.2f",
+        "built spreadsheet payload season_id=%s gender=%s age_group=%s course=%s athletes=%s columns=%s elapsed_ms=%.2f",
         season_id_value,
         gender,
         age_group,
+        course_code,
         len(payload["athletes"]),
         len(columns),
         elapsed_ms,

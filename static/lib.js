@@ -124,8 +124,8 @@ window.SwimLib = {
     }
 
     const ageGroup =
-      this.ageGroupForAge(result?.swimmer_age) ||
       this.ageGroupForAge(result?.current_swimmer_age) ||
+      this.ageGroupForAge(result?.swimmer_age) ||
       swimmer?.age_group ||
       null;
 
@@ -145,7 +145,7 @@ window.SwimLib = {
     const distance = result?.event_distance;
     const event = stroke && distance !== null && distance !== undefined && distance !== "" ? `${distance} ${stroke}` : null;
 
-    const courseMap = { Y: "SCY", L: "LCM", S: "SCM", M: "SCM" };
+    const courseMap = { Y: "SCY", L: "LCM", M: "LCM", S: "SCM" };
     const course = courseMap[result?.event_course] || null;
 
     const time = Number(result?.time_seconds);

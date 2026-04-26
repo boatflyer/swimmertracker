@@ -1,6 +1,8 @@
 .gh-cli/
 tests/
 .vscode/
+.env
+
 # Python-generated files
 __pycache__/
 *.py[oc]

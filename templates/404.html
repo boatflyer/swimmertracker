@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Page not found — {{ current_club_short_name }} Swim Results{% endblock %}
+{% block shell_class %}{% if show_nav %}not-found-shell{% endif %}{% endblock %}
+
+{% block content %}
+{% set parent_can_results = is_parent and parent_share_scope == 'results_page' %}
+{% set parent_can_spreadsheet = is_parent and parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
+<section class="panel not-found-panel">
+  <p class="not-found-eyebrow">404</p>
+  <h1>Page not found</h1>
+  <p class="lede">
+    {% if requested_path %}
+      We couldn't find <code>{{ requested_path }}</code>.
+    {% else %}
+      We couldn't find that page.
+    {% endif %}
+  </p>
+
+  <div class="not-found-actions">
+    {% if is_coach %}
+      <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Spreadsheet</a>
+      <a class="button-secondary" href="{{ url_for('index') }}">Results</a>
+      <a class="button-secondary" href="{{ url_for('relays') }}">Relays</a>
+      <a class="button-secondary" href="{{ url_for('hy3_upload') }}">Upload HY3</a>
+      <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
+    {% elif parent_can_spreadsheet %}
+      <a class="button-primary" href="{{ url_for('spreadsheet') }}">Back to Group Sheet</a>
+      <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
+    {% elif parent_can_results %}
+      <a class="button-primary" href="{{ url_for('index') }}">Back to Swimmer Results</a>
+      <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
+    {% else %}
+      <a class="button-primary" href="/">Back to Club Selection</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

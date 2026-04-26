@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Admin Sign In{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+
+{% block content %}
+<section class="panel auth-panel">
+  <p class="eyebrow">Swimresults · Admin</p>
+  <h1 style="font-size: 1.8rem; margin-bottom: 0.5rem;">Admin Sign In</h1>
+  <p class="lede">Sign in with credentials from <code>mylogin.txt</code> or <code>SWIMRESULTS_ADMIN_EMAIL</code>/<code>SWIMRESULTS_ADMIN_PASSWORD_HASH</code>, or with a coach account that has admin permissions.</p>
+
+  {% if error %}
+  <div class="callout">{{ error }}</div>
+  {% endif %}
+
+  <form method="post" action="{{ url_for('admin_login') }}" class="auth-form top-gap">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="next" value="{{ next_target or '' }}">
+    <label>
+      <span>Email</span>
+      <input type="email" name="email" autocomplete="username" required>
+    </label>
+    <label>
+      <span>Password</span>
+      <input type="password" name="password" autocomplete="current-password" required>
+    </label>
+    <button type="submit" class="button-primary">Sign In</button>
+  </form>
+</section>
+{% endblock %}

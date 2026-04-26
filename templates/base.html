@@ -20,16 +20,10 @@
       {% if show_nav %}
       {% set parent_can_results = is_parent and parent_share_scope == 'results_page' %}
       {% set parent_can_spreadsheet = is_parent and parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
-      {% set nav_home = url_for('spreadsheet') if parent_can_spreadsheet else url_for('index') %}
       <header class="app-topnav">
         <button class="topnav-burger" type="button" aria-label="Open navigation" @click="openMobile()">
           <span></span><span></span><span></span>
         </button>
-
-        <a class="topnav-brand" href="{{ nav_home }}">
-          <span class="topnav-brand-word">{{ current_club_name }}</span>
-          <span class="topnav-brand-sub">Almanac</span>
-        </a>
 
         <nav class="topnav-links" aria-label="Primary">
           {% if is_coach or parent_can_results %}
@@ -42,12 +36,20 @@
           <a class="topnav-link {% block nav_relays %}{% endblock %}" href="{{ url_for('relays') }}">Relays</a>
           <a class="topnav-link {% block nav_upload %}{% endblock %}" href="{{ url_for('hy3_upload') }}">Upload</a>
           <a class="topnav-link {% block nav_share %}{% endblock %}" href="{{ url_for('share_links') }}">Links</a>
+          {% if is_club_admin %}
+          <a class="topnav-link {% block nav_manage %}{% endblock %}" href="{{ url_for('club_manage') }}">Manage</a>
+          {% endif %}
+          {% endif %}
+          {% if is_admin %}
+          <a class="topnav-link {% block nav_admin %}{% endblock %}" href="/admin/">Admin</a>
           {% endif %}
           <a class="topnav-link {% block nav_help %}{% endblock %}" href="{{ url_for('help') }}">Help</a>
         </nav>
 
         <div class="topnav-actions">
-          {% if is_parent %}
+          {% if is_admin %}
+          <span class="topnav-shared">Admin · {{ admin_email }}</span>
+          {% elif is_parent %}
           <span class="topnav-shared">Shared View{% if parent_group_swimmer_names %} · {{ parent_group_swimmer_names | join(", ") }}{% if parent_group_swimmer_more_count %} +{{ parent_group_swimmer_more_count }} more{% endif %}{% endif %}</span>
           {% endif %}
           <span class="topnav-club">{{ current_club_short_name }}</span>
@@ -58,7 +60,7 @@
       <div class="nav-backdrop" x-show="mobileOpen" x-transition.opacity @click="closeMobile()" x-cloak></div>
       <nav class="mobile-drawer" :class="{ 'drawer-open': mobileOpen }" x-cloak>
         <div class="drawer-head">
-          <span class="drawer-title">{{ current_club_name }} <em>Almanac</em></span>
+          <span class="drawer-title">{{ current_club_name }}</span>
           <button class="drawer-close" type="button" aria-label="Close navigation" @click="closeMobile()">&times;</button>
         </div>
         {% if is_coach or parent_can_results %}
@@ -71,6 +73,9 @@
         <a class="drawer-link {{ self.nav_relays() }}" href="{{ url_for('relays') }}" @click="closeMobile()">Relays</a>
         <a class="drawer-link {{ self.nav_upload() }}" href="{{ url_for('hy3_upload') }}" @click="closeMobile()">Upload HY3</a>
         <a class="drawer-link {{ self.nav_share() }}" href="{{ url_for('share_links') }}" @click="closeMobile()">Manage Links</a>
+        {% if is_club_admin %}
+        <a class="drawer-link {{ self.nav_manage() }}" href="{{ url_for('club_manage') }}" @click="closeMobile()">Manage Club</a>
+        {% endif %}
         {% endif %}
         <a class="drawer-link {{ self.nav_help() }}" href="{{ url_for('help') }}" @click="closeMobile()">Help</a>
         <div class="drawer-spacer"></div>

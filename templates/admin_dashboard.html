@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Admin · Swimresults{% endblock %}
+{% block shell_class %}admin-shell{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+<header class="hero">
+  <div>
+    <h1>Admin Console</h1>
+  </div>
+</header>
+
+<section class="panel detail">
+  <h2>Clubs</h2>
+  <div class="table-wrap top-gap">
+    <table>
+      <thead>
+        <tr><th>Club</th><th>Slug</th><th>Open</th></tr>
+      </thead>
+      <tbody>
+        {% for club in clubs %}
+        <tr>
+          <td>{{ club.name }}</td>
+          <td><code>{{ club.slug }}</code></td>
+          <td>
+            <a class="button-secondary" href="{{ club.results_url }}">Results</a>
+            <a class="button-secondary" href="{{ club.spreadsheet_url }}">Spreadsheet</a>
+            <a class="button-secondary" href="{{ club.share_links_url }}">Links</a>
+            <a class="button-primary" href="{{ club.manage_url }}">Manage</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel detail top-gap">
+  <h2>Coach Accounts</h2>
+  <div class="table-wrap top-gap">
+    <table>
+      <thead>
+        <tr>
+          <th>Email</th>
+          <th>Club</th>
+          <th>Created</th>
+          <th>Approved</th>
+          <th>Status</th>
+          <th>Admin</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for account in accounts %}
+        <tr>
+          <td>{{ account.email }}</td>
+          <td><code>{{ account.club_slug }}</code></td>
+          <td>{{ account.created_at_display }}</td>
+          <td>{{ account.approved_at_display }}</td>
+          <td>
+            {% if account.is_active %}
+            <span class="status-pill standard-a">Active</span>
+            {% else %}
+            <span class="status-pill standard-none">Pending</span>
+            {% endif %}
+          </td>
+          <td>
+            {% if account.role == 'owner' %}
+            <span class="status-pill cutoff-regional">Owner</span>
+            {% elif account.role == 'admin' %}
+            <span class="status-pill standard-aaaa">Admin</span>
+            {% else %}
+            —
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+        {% if not accounts %}
+        <tr><td colspan="6" class="muted">No coach accounts yet.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</section>
+</div>
+{% endblock %}

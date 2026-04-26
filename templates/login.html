@@ -21,7 +21,7 @@
           <input type="hidden" name="next" value="{{ next_target }}">
           <label>
             <span>Email</span>
-            <input type="email" name="email" autocomplete="username" value="{{ default_email }}" required>
+            <input type="email" name="email" autocomplete="username" value="{{ default_email or '' }}" required>
           </label>
           <label>
             <span>Password</span>

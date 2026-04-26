@@ -8,6 +8,18 @@ AGE_GROUPS = ["10 & under", "11-12", "13-14", "15-16", "17-18"]
 STANDARD_LABEL_ORDER = ["B", "BB", "A", "AA", "AAA", "AAAA"]
 SPREADSHEET_COURSE_CODE = "Y"
 SPREADSHEET_COURSE = "SCY"
+SPREADSHEET_COURSE_LABELS = {
+    "Y": "SCY",
+    "M": "LCM",
+}
+SPREADSHEET_COURSE_ALIASES = {
+    "Y": ("Y",),
+    "M": ("M", "L"),
+}
+SPREADSHEET_COURSE_OPTIONS = (
+    {"value": "Y", "label": "Short course (Y)"},
+    {"value": "M", "label": "Long course (M)"},
+)
 
 MEET_STANDARD_RULES: tuple[dict[str, Any], ...] = (
     {

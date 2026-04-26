@@ -46,7 +46,7 @@ def standards_gender(gender: str) -> str | None:
 
 
 def standards_course(course: str | None) -> str | None:
-    return {"Y": "SCY", "L": "LCM", "S": "SCM", "M": "SCM"}.get(course or "")
+    return {"Y": "SCY", "L": "LCM", "M": "LCM", "S": "SCM"}.get(course or "")
 
 
 def standards_event_name(result: dict[str, Any]) -> str | None:

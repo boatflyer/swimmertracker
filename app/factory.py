@@ -12,8 +12,7 @@ from typing import Any
 from urllib.error import URLError
 from urllib.request import urlopen
 
-from flask import Flask, g, request
-from werkzeug.security import generate_password_hash
+from flask import Flask, Response, g, render_template, request
 
 try:
     from flask_limiter import Limiter
@@ -22,16 +21,29 @@ except ImportError:  # pragma: no cover - dependency is expected in deployed env
     Limiter = None
     get_remote_address = None
 
+from auth.admin_login import (
+    admin_login_file_emails,
+    admin_login_password_hash,
+    verify_admin_credentials,
+)
 from auth.repository import (
     create_coach_account,
     create_share_link,
+    delete_coach_account,
     fetch_coach_account_by_email,
+    fetch_coach_account_by_id,
     fetch_share_link_by_id,
     fetch_share_link_by_token_hash,
     increment_share_link_usage,
     init_auth_db,
+    list_coach_accounts,
+    list_coach_accounts_by_club,
     list_share_links,
     revoke_share_link,
+    set_coach_account_active,
+    set_coach_account_role,
+    set_coach_account_scope,
+    upsert_owner_account,
 )
 from auth.service import (
     build_parent_permissions,
@@ -43,13 +55,12 @@ from auth.service import (
     normalize_parent_share_scope,
     parent_share_scope_label,
     share_link_landing_path,
-    verify_coach_credentials,
     verify_coach_password_hash,
 )
 from auth.web import register_auth_routes
 from hy3.service import hy3_display_name, hy3_summary_counts, save_uploaded_hy3_files
 from hy3.web import register_hy3_routes
-from infra.bootstrap import configure_runtime_app
+from infra.bootstrap import configure_runtime_app, load_env_file
 from infra.club_routing import ClubPathPrefixMiddleware
 from infra.database import connect_hy3_db as infra_connect_hy3_db
 from infra.database import connect_results_db as infra_connect_results_db
@@ -92,9 +103,6 @@ DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
 HY3_UPLOAD_DIR = Path("results/hy3_uploads")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
-COACH_LOGIN_EMAIL = os.getenv("COACH_LOGIN_EMAIL", "example@example.com").strip().lower()
-COACH_LOGIN_PASSWORD_HASH_FROM_ENV = os.getenv("COACH_LOGIN_PASSWORD_HASH", "").strip()
-COACH_LOGIN_PASSWORD_HASH = COACH_LOGIN_PASSWORD_HASH_FROM_ENV or generate_password_hash("1234")
 
 
 def connect_results_db(db_path: Path, *, club_slug: str | None = None) -> sqlite3.Connection:
@@ -254,6 +262,65 @@ def parent_group_swimmer_names(
     return [str(row["name"]) for row in rows if row["name"]]
 
 
+_CSP_DIRECTIVES = (
+    "default-src 'self'; "
+    # Alpine.js is loaded from jsdelivr; inline styles/handlers exist in templates.
+    # Alpine.js (loaded from jsdelivr) uses `new Function()` to evaluate
+    # template expressions like x-show / x-text / :class. CSP needs
+    # 'unsafe-eval' or every Alpine expression silently fails — empty
+    # callouts stay visible, x-show never hides elements, etc.
+    "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; "
+    "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
+    "font-src 'self' https://fonts.gstatic.com data:; "
+    "img-src 'self' data:; "
+    "connect-src 'self'; "
+    "frame-ancestors 'none'; "
+    "base-uri 'self'; "
+    "form-action 'self'; "
+    "object-src 'none'"
+)
+_PERMISSIONS_POLICY = (
+    "accelerometer=(), autoplay=(), camera=(), display-capture=(), "
+    "encrypted-media=(), fullscreen=(self), geolocation=(), gyroscope=(), "
+    "magnetometer=(), microphone=(), midi=(), payment=(), "
+    "picture-in-picture=(), publickey-credentials-get=(), screen-wake-lock=(), "
+    "sync-xhr=(self), usb=(), xr-spatial-tracking=()"
+)
+
+
+def _register_security_headers(app: Flask) -> None:
+    @app.after_request
+    def _apply_security_headers(response: Any) -> Any:
+        # Defense-in-depth: edge (Caddy) may also set these. App-level headers
+        # ensure they're present regardless of edge config drift.
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Content-Security-Policy", _CSP_DIRECTIVES)
+        response.headers.setdefault("Permissions-Policy", _PERMISSIONS_POLICY)
+        # HSTS only when the cookie is also Secure — i.e. we believe we're
+        # behind HTTPS. Avoid sending HSTS over a misconfigured plain-HTTP
+        # local run, which would lock browsers out.
+        if app.config.get("SESSION_COOKIE_SECURE"):
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+        return response
+
+
+def _register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(404)
+    def page_not_found(_error: Any) -> tuple[str, int]:
+        # JSON 404s for API callers; HTML for everyone else.
+        path = request.path or ""
+        if path.startswith("/api/") or "/api/" in path:
+            from flask import jsonify
+
+            return jsonify({"error": "Not found", "path": path}), 404
+        return render_template("404.html", requested_path=path), 404
+
+
 def _register_request_logging(app: Flask) -> None:
     @app.before_request
     def _start_request_timer() -> None:
@@ -278,7 +345,6 @@ def _register_request_logging(app: Flask) -> None:
 def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
     register_auth_routes(
         app,
-        coach_login_email=COACH_LOGIN_EMAIL,
         age_groups=AGE_GROUPS,
         parent_share_scope_results_page=PARENT_SHARE_SCOPE_RESULTS_PAGE,
         parent_share_scope_spreadsheet=PARENT_SHARE_SCOPE_SPREADSHEET,
@@ -290,14 +356,19 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         is_share_link_active_fn=is_share_link_active,
         can_activate_share_link_fn=can_activate_share_link,
         build_parent_permissions_fn=build_parent_permissions,
-        verify_coach_credentials_fn=lambda email, password: verify_coach_credentials(
-            email,
-            password,
-            coach_login_email=COACH_LOGIN_EMAIL,
-            coach_login_password_hash=COACH_LOGIN_PASSWORD_HASH,
-        ),
         verify_coach_password_hash_fn=verify_coach_password_hash,
+        verify_admin_credentials_fn=verify_admin_credentials,
         fetch_coach_account_by_email_fn=fetch_coach_account_by_email,
+        fetch_coach_account_by_id_fn=fetch_coach_account_by_id,
+        list_coach_accounts_fn=list_coach_accounts,
+        list_coach_accounts_by_club_fn=list_coach_accounts_by_club,
+        set_coach_account_active_fn=set_coach_account_active,
+        set_coach_account_role_fn=set_coach_account_role,
+        set_coach_account_scope_fn=set_coach_account_scope,
+        delete_coach_account_fn=delete_coach_account,
+        upsert_owner_account_fn=upsert_owner_account,
+        admin_login_file_emails_fn=admin_login_file_emails,
+        admin_login_password_hash_fn=admin_login_password_hash,
         create_coach_account_fn=create_coach_account,
         coach_email_domain_map=dict(app.config.get("COACH_EMAIL_DOMAIN_MAP") or {}),
         is_safe_next_path_fn=is_safe_next_path,
@@ -357,6 +428,12 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         build_relay_payload_fn=build_relay_payload,
     )
 
+    @app.get("/robots.txt")
+    def robots_txt() -> Response:
+        robots_path = PROJECT_ROOT / "robots.txt"
+        text = robots_path.read_text(encoding="utf-8") if robots_path.exists() else "User-agent: *\nDisallow: /\n"
+        return Response(text, mimetype="text/plain")
+
     register_health_routes(app)
 
 
@@ -365,6 +442,7 @@ def create_app(
     hy3_db_path: Path = DEFAULT_HY3_DB_PATH,
     standards_db_path: Path = DEFAULT_STANDARDS_DB_PATH,
 ) -> Flask:
+    load_env_file()
     app = Flask(
         __name__,
         template_folder=str(PROJECT_ROOT / "templates"),
@@ -408,6 +486,8 @@ def create_app(
         logging.basicConfig(level=logging.INFO)
 
     _register_request_logging(app)
+    _register_security_headers(app)
+    _register_error_handlers(app)
     register_db_teardown(app)
 
     limiter: Any | None = None
@@ -493,12 +573,9 @@ def _start_watchdog_heartbeat(host: str, port: int, logger: logging.Logger) -> N
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
-    if (
-        not args.debug
-        and args.host not in {"127.0.0.1", "localhost", "::1"}
-        and not COACH_LOGIN_PASSWORD_HASH_FROM_ENV
-    ):
-        raise SystemExit("COACH_LOGIN_PASSWORD_HASH must be set for non-local non-debug runs.")
+    # Coach login is now strictly DB-backed and admin login reads `mylogin.txt`,
+    # so there's no env credential to enforce here. The secret-key + cookie
+    # secure checks fire inside `configure_runtime_app`.
     app = create_app(Path(args.db), Path(args.hy3_db), Path(args.standards_db))
     if args.debug:
         app.run(host=args.host, port=args.port, debug=True)

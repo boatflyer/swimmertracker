@@ -17,7 +17,7 @@
             <h1>Group Sheets</h1>
             {% include "_context_share.html" %}
           </div>
-          <p class="lede">View a spreadsheet-style roster by season, age group, and gender.</p>
+          <p class="lede">View a spreadsheet-style roster by season, age group, gender, and course.</p>
         </div>
       </header>
 
@@ -56,6 +56,16 @@
               </template>
             </select>
           </label>
+          <label>
+            <span>Course</span>
+            <select x-model="courseFilter" :disabled="loading" @change="generate()">
+              <template x-if="options">
+                <template x-for="courseRow in (options.courses || [])" :key="courseRow.value">
+                  <option :value="courseRow.value" x-text="courseRow.label"></option>
+                </template>
+              </template>
+            </select>
+          </label>
         </form>
 
         <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
@@ -63,7 +73,7 @@
 
         <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak>
           <h2>No Sheet Yet</h2>
-          <p>Choose season, gender, and age group to view a spreadsheet.</p>
+          <p>Choose season, gender, age group, and course to view a spreadsheet.</p>
         </div>
 
         <div x-show="error" class="callout" x-text="error" x-cloak></div>
