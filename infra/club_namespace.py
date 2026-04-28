@@ -125,6 +125,64 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         pk_columns=("swimmer_id", "meet_id", "event_id", "round_name", "time_text", "result_url"),
     ),
     TableSpec(
+        base_name="swimmer_groups",
+        columns=(
+            "group_id",
+            "name",
+            "description",
+            "created_at",
+            "created_by",
+            "updated_at",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                group_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                description TEXT,
+                created_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                UNIQUE (name)
+            )
+            """
+        ),
+        pk_columns=("group_id",),
+        insert_columns=(
+            "name",
+            "description",
+            "created_at",
+            "created_by",
+            "updated_at",
+        ),
+        insert_expressions=(
+            'NEW."name"',
+            'NEW."description"',
+            'NEW."created_at"',
+            'NEW."created_by"',
+            'NEW."updated_at"',
+        ),
+    ),
+    TableSpec(
+        base_name="swimmer_group_members",
+        columns=(
+            "group_id",
+            "swimmer_id",
+            "added_at",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                group_id INTEGER NOT NULL,
+                swimmer_id INTEGER NOT NULL,
+                added_at TEXT NOT NULL,
+                PRIMARY KEY (group_id, swimmer_id)
+            )
+            """
+        ),
+        pk_columns=("group_id", "swimmer_id"),
+    ),
+    TableSpec(
         base_name="share_links",
         columns=(
             "share_link_id",
@@ -433,6 +491,13 @@ def install_club_namespace(
             swimmers_table = _quote_identifier(_club_table_name(normalized_slug, "swimmers"))
             results_table = _quote_identifier(_club_table_name(normalized_slug, "results"))
             share_table = _quote_identifier(_club_table_name(normalized_slug, "share_links"))
+            group_members_table = _quote_identifier(_club_table_name(normalized_slug, "swimmer_group_members"))
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmer_group_members_swimmer'))} "
+                    f"ON {group_members_table} (swimmer_id)"
+                )
+            )
             connection.execute(
                 (
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmers_gender_age'))} "

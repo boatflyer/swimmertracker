@@ -1,0 +1,266 @@
+# Database Schema
+
+The app stores everything in **two SQLite files** that share most of their schema:
+
+| File | Purpose |
+| --- | --- |
+| `results/swimresults.sqlite` | Roster, results, share links, coach/admin accounts, and (in single-DB mode) HY3 import data |
+| `results/<club>_hy3.sqlite` | HY3 import data only — used when `SWIMRESULTS_SINGLE_DB=0` separates HY3 from results |
+
+In FMC's default deployment, both DBs point at the same file (`SWIMRESULTS_SINGLE_DB=1`).
+
+## Multi-tenant tables
+
+Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below exists in three forms:
+
+1. The legacy unprefixed table (e.g. `swimmers`) — shared bootstrap copy, kept around for compatibility.
+2. A **per-tenant table** named `club_<slug>__<base_name>` (e.g. `club_fmc__swimmers`, `club_rise__results`) that stores that club's actual data.
+3. A `temp.<base_name>` view + `INSTEAD OF` triggers (created in `infra/club_namespace.py`) that aliases the legacy name back to the tenant table for the current request, so application code can keep writing `INSERT INTO swimmers ...` and have it land in `club_fmc__swimmers`.
+
+Schemas for the per-tenant tables are 1:1 identical to the legacy versions — the namespace layer copies the column list verbatim. Only the documented schema is shown below.
+
+The `coach_accounts` table is **global** (not per-tenant): one row per (email, club_slug) pair, and the admin/owner roles span every club.
+
+## Schema version
+
+Migrations live in `migrations/results/NNN_*.sql` and are applied on every connect by `infra/migrations.run_migrations`.
+
+```sql
+CREATE TABLE schema_version (
+    version INTEGER NOT NULL,
+    applied_at TEXT NOT NULL
+);
+```
+
+Current head: **9**. The migration files document each step:
+
+| Version | Adds |
+| --- | --- |
+| 001 | `swimmer_age` and `event_age` columns on `results`, `swimmer_age` on `swimmers` |
+| 002 | `share_scope`, `allowed_season_id`, `allowed_gender`, `allowed_age_group` on `share_links` |
+| 003 | `idx_results_season_swimmer_course` and `idx_swimmers_gender_age` |
+| 004 | `usaswimming_id` on `swimmers` (+ partial unique index) |
+| 005 | Drops the deprecated `use_count` / `max_uses` columns from `share_links` |
+| 006 | `token_plaintext` on `share_links` (now nullable; new rows store `NULL` — see security note below) |
+| 007 | `is_admin` on `coach_accounts` (later subsumed by `role`) |
+| 008 | `is_owner` on `coach_accounts` (later subsumed by `role`) |
+| 009 | Replaces `is_admin` + `is_owner` flags with a single `role TEXT` column (`'coach'` / `'admin'` / `'owner'`) |
+
+## Swimmer-data tables
+
+### `swimmers`
+
+Master roster row, one per swimmer per club. New rows get auto-created on HY3 import (keyed by USA Swimming ID) so coaches don't have to seed the roster manually.
+
+```sql
+CREATE TABLE swimmers (
+    swimmer_id      INTEGER PRIMARY KEY,
+    name            TEXT NOT NULL,
+    gender          TEXT NOT NULL,
+    hometown        TEXT,
+    swimmer_age     INTEGER,
+    roster_page     INTEGER NOT NULL,
+    roster_url      TEXT NOT NULL,
+    swimmer_url     TEXT NOT NULL,
+    last_seen_at    TEXT NOT NULL,
+    last_synced_at  TEXT,
+    last_error      TEXT,
+    usaswimming_id  TEXT
+);
+CREATE INDEX        idx_swimmers_gender_age
+    ON swimmers (gender, swimmer_age, swimmer_id);
+CREATE UNIQUE INDEX idx_swimmers_usaswimming_id
+    ON swimmers (usaswimming_id) WHERE usaswimming_id IS NOT NULL;
+```
+
+### `swimmer_meets`
+
+A row per (swimmer, meet) participation — used so the spreadsheet/relay views can list every meet a swimmer attended even before per-event rows exist.
+
+```sql
+CREATE TABLE swimmer_meets (
+    swimmer_id  INTEGER NOT NULL,
+    meet_id     INTEGER NOT NULL,
+    meet_name   TEXT NOT NULL,
+    meet_date   TEXT,
+    meet_url    TEXT NOT NULL,
+    source_url  TEXT NOT NULL,
+    PRIMARY KEY (swimmer_id, meet_id)
+);
+```
+
+### `results`
+
+One row per recorded swim. The composite primary key tolerates re-imports of the same HY3 file (same row → REPLACE).
+
+```sql
+CREATE TABLE results (
+    swimmer_id        INTEGER NOT NULL,
+    meet_id           INTEGER NOT NULL,
+    season_id         INTEGER,
+    swimmer_age       INTEGER,                       -- D1 age at meet time (post-bug-fix)
+    event_age         TEXT,
+    event_id          TEXT NOT NULL,                 -- "{stroke}|{distance}|{course}|{num_legs}"
+    event_name        TEXT NOT NULL,                 -- e.g. "100 FR"
+    event_course      TEXT,                          -- "Y" / "L" / "M" / "S"
+    event_distance    INTEGER,
+    event_stroke      TEXT,                          -- 1=FR 2=BK 3=BR 4=FL 5=IM
+    num_legs          INTEGER,
+    round_name        TEXT,                          -- "Prelims" / "Finals" / "Swim-off"
+    time_text         TEXT NOT NULL,                 -- "1:05.93"
+    time_seconds      REAL,
+    place_text        TEXT,
+    improvement_text  TEXT,
+    flags             TEXT,                          -- "PB", "DQ", etc.
+    result_url        TEXT,
+    source_url        TEXT NOT NULL,
+    PRIMARY KEY (swimmer_id, meet_id, event_id, round_name, time_text, result_url)
+);
+CREATE INDEX idx_results_season_swimmer
+    ON results (season_id, swimmer_id, event_course);
+```
+
+## Authentication tables
+
+### `coach_accounts`
+
+Global table. `role` decides what UI a sign-in unlocks; `is_active` gates whether they can sign in at all.
+
+```sql
+CREATE TABLE coach_accounts (
+    coach_account_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+    email             TEXT NOT NULL,
+    club_slug         TEXT NOT NULL,
+    password_hash     TEXT NOT NULL,
+    created_at        TEXT NOT NULL,
+    approved_at       TEXT,
+    is_active         INTEGER NOT NULL DEFAULT 0,    -- 0 until an admin approves
+    role              TEXT NOT NULL DEFAULT 'coach', -- 'coach' | 'admin' | 'owner'
+    scope_can_view    INTEGER NOT NULL DEFAULT 1,
+    scope_can_share   INTEGER NOT NULL DEFAULT 1,
+    scope_can_upload  INTEGER NOT NULL DEFAULT 1,
+    scope_gender      TEXT NOT NULL DEFAULT '',
+    scope_age_group   TEXT NOT NULL DEFAULT '',
+    UNIQUE(email, club_slug)
+);
+CREATE INDEX idx_coach_accounts_club_email ON coach_accounts (club_slug, email);
+CREATE INDEX idx_coach_accounts_role       ON coach_accounts (role);
+```
+
+Roles:
+
+- **coach** — tenant-scoped UI access (results, spreadsheet, relays, upload, links). Cannot manage other accounts.
+- **admin** — same as coach plus **club-level** admin (`/club/<slug>/manage`): approve / deny pending coach signups, set per-coach scope flags.
+- **owner** — same as admin plus **global** admin (`/admin/`): manage every club's coaches, promote/demote admins, grant/revoke owner.
+
+The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMAIL`/`SWIMRESULTS_ADMIN_PASSWORD_HASH` env pair). On first admin login through that path, a `coach_accounts` row with `role='owner'` is materialized so the same identity exists in the DB and can be referenced from the admin UI.
+
+### `share_links`
+
+Parent share-link tokens. `token_hash` is SHA-256 of the plaintext token; `token_plaintext` is **always NULL for newly created rows** (a security choice — the URL is shown once at creation and never re-fetched). The legacy column survives only for already-issued links.
+
+```sql
+CREATE TABLE share_links (
+    share_link_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    token_hash         TEXT UNIQUE NOT NULL,
+    token_plaintext    TEXT,                                 -- always NULL for new rows
+    label              TEXT NOT NULL,
+    created_by         TEXT NOT NULL,
+    created_at         TEXT NOT NULL,
+    expires_at         TEXT NOT NULL,
+    last_used_at       TEXT,
+    share_scope        TEXT NOT NULL DEFAULT 'results_page', -- results_page | spreadsheet_all | spreadsheet_group
+    allowed_season_id  INTEGER,
+    allowed_gender     TEXT,
+    allowed_age_group  TEXT,
+    revoked_at         TEXT
+);
+CREATE INDEX idx_share_links_expires ON share_links (expires_at);
+```
+
+## HY3 ingest tables
+
+### `hy3_imports`
+
+Bookkeeping row per imported HY3 file.
+
+```sql
+CREATE TABLE hy3_imports (
+    source_file  TEXT PRIMARY KEY,
+    imported_at  TEXT NOT NULL,
+    row_count    INTEGER NOT NULL
+);
+```
+
+### `hy3_members`
+
+Aggregated USA Swimming member profiles built across all HY3 imports. Keyed by `member_key` (a stable hash). `fmc_swimmer_id` links to the matching `swimmers.swimmer_id` row when the USA Swimming ID could be matched.
+
+```sql
+CREATE TABLE hy3_members (
+    member_key        TEXT PRIMARY KEY,
+    usaswimming_id    TEXT,
+    fmc_swimmer_id    INTEGER,
+    fmc_name          TEXT,
+    gender            TEXT NOT NULL,
+    last_name         TEXT NOT NULL,
+    first_name        TEXT NOT NULL,
+    preferred_name    TEXT NOT NULL,
+    middle_initial    TEXT NOT NULL,
+    dob               TEXT,
+    latest_age        INTEGER,
+    latest_team_code  TEXT NOT NULL,
+    last_imported_at  TEXT NOT NULL
+);
+CREATE UNIQUE INDEX idx_hy3_members_usaswimming_id
+    ON hy3_members (usaswimming_id) WHERE usaswimming_id IS NOT NULL;
+CREATE INDEX        idx_hy3_members_name
+    ON hy3_members (last_name, first_name);
+```
+
+### `hy3_swimmer_records`
+
+Raw per-D1-line records from each HY3 import. Replaced wholesale on every re-import of the same file (`DELETE WHERE source_file = ?`).
+
+```sql
+CREATE TABLE hy3_swimmer_records (
+    source_file        TEXT NOT NULL,
+    line_number        INTEGER NOT NULL,
+    member_key         TEXT NOT NULL,
+    usaswimming_id     TEXT,
+    fmc_swimmer_id     INTEGER,
+    hy3_member_number  TEXT NOT NULL,        -- 5-digit per-team ID on the D1 line
+    gender             TEXT NOT NULL,
+    last_name          TEXT NOT NULL,
+    first_name         TEXT NOT NULL,
+    preferred_name     TEXT NOT NULL,
+    middle_initial     TEXT NOT NULL,
+    age                INTEGER,
+    dob                TEXT,
+    team_code          TEXT NOT NULL,
+    raw_record         TEXT NOT NULL,        -- original 130-char line
+    imported_at        TEXT NOT NULL,
+    PRIMARY KEY (source_file, line_number)
+);
+CREATE INDEX idx_hy3_swimmer_records_member_key     ON hy3_swimmer_records (member_key);
+CREATE INDEX idx_hy3_swimmer_records_usaswimming_id ON hy3_swimmer_records (usaswimming_id);
+CREATE INDEX idx_hy3_swimmer_records_name           ON hy3_swimmer_records (last_name, first_name);
+```
+
+## Per-tenant table mapping
+
+To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
+
+| Base table | FMC table | RISE table |
+| --- | --- | --- |
+| `swimmers` | `club_fmc__swimmers` | `club_rise__swimmers` |
+| `swimmer_meets` | `club_fmc__swimmer_meets` | `club_rise__swimmer_meets` |
+| `results` | `club_fmc__results` | `club_rise__results` |
+| `share_links` | `club_fmc__share_links` | `club_rise__share_links` |
+| `hy3_imports` | `club_fmc__hy3_imports` | `club_rise__hy3_imports` |
+| `hy3_members` | `club_fmc__hy3_members` | `club_rise__hy3_members` |
+| `hy3_swimmer_records` | `club_fmc__hy3_swimmer_records` | `club_rise__hy3_swimmer_records` |
+
+The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).
+
+`coach_accounts` and `schema_version` are the only globally-shared tables.

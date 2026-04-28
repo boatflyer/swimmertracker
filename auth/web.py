@@ -1,15 +1,20 @@
 from __future__ import annotations
 
 import secrets
+import tempfile
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, Callable
 
 from flask import Flask, Response, current_app, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
+from werkzeug.utils import secure_filename
 
 from auth.admin_login import verify_password_with_optional_pepper
+from intake.roster_file import parse_roster_file
 from infra.request_db import current_tenant, get_results_db
+from swimmers.roster_import import import_roster_profiles
 
 
 def register_auth_routes(
@@ -36,6 +41,13 @@ def register_auth_routes(
     set_coach_account_scope_fn: Callable[..., None],
     delete_coach_account_fn: Callable[..., None],
     upsert_owner_account_fn: Callable[..., int],
+    list_groups_fn: Callable[[Any], list[dict[str, Any]]],
+    fetch_group_fn: Callable[[Any, int], dict[str, Any] | None],
+    fetch_group_member_ids_fn: Callable[[Any, int], set[int]],
+    create_group_fn: Callable[..., int],
+    update_group_fn: Callable[..., None],
+    delete_group_fn: Callable[..., None],
+    replace_group_members_fn: Callable[..., None],
     admin_login_file_emails_fn: Callable[[], list[str]],
     admin_login_password_hash_fn: Callable[[str], str | None],
     fetch_coach_account_by_email_fn: Callable[..., dict[str, Any] | None],
@@ -74,6 +86,13 @@ def register_auth_routes(
         "club_manage_set_role",
         "club_manage_remove",
         "club_manage_set_scope",
+        "club_manage_roster_import",
+        "club_manage_groups_list",
+        "club_manage_group_create",
+        "club_manage_group_update",
+        "club_manage_group_delete",
+        "club_manage_group_members",
+        "club_manage_group_members_set",
     }
     coach_only_endpoints = {"hy3_upload", "hy3_import", "share_links", "share_link_revoke", "api_share_links_create"}
     scoped_view_endpoints = {
@@ -674,17 +693,70 @@ def register_auth_routes(
     def club_manage() -> str | Response:
         if not (is_admin_session() or is_club_admin_session()):
             return forbidden_response()
-        accounts = list_coach_accounts_by_club_fn(get_results_db(), club_slug=current_tenant().slug)
+        connection = get_results_db()
+        accounts = list_coach_accounts_by_club_fn(connection, club_slug=current_tenant().slug)
         for row in accounts:
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["approved_at_display"] = format_datetime_label(row.get("approved_at"))
         pending = [row for row in accounts if not row.get("is_active")]
+        groups = list_groups_fn(connection)
+        for grp in groups:
+            grp["created_at_display"] = format_datetime_label(grp.get("created_at"))
+            grp["updated_at_display"] = format_datetime_label(grp.get("updated_at"))
         return render_template(
             "club_manage.html",
             accounts=accounts,
             pending_count=len(pending),
             age_groups=age_groups,
+            groups=groups,
+            roster_import_summary={
+                key: request.args.get(key, type=int)
+                for key in (
+                    "parsed_rows",
+                    "swimmer_rows",
+                    "created_profiles",
+                    "existing_profiles",
+                    "updated_existing_profiles",
+                    "skipped_non_swimmers",
+                    "skipped_missing_id",
+                )
+                if request.args.get(key) is not None
+            }
+            if request.args.get("roster_imported")
+            else None,
         )
+
+    @app.post("/manage/roster/import")
+    def club_manage_roster_import() -> Response:
+        if not is_valid_csrf():
+            return Response("Invalid request token.", status=400)
+        uploaded = request.files.get("roster_file")
+        if uploaded is None or not uploaded.filename:
+            return Response("Choose a roster .xlsx or .csv file.", status=400)
+        filename = secure_filename(uploaded.filename)
+        suffix = Path(filename).suffix.lower()
+        if suffix not in {".xlsx", ".csv"}:
+            return Response("Roster import supports .xlsx and .csv files only.", status=400)
+
+        temp_path: Path | None = None
+        try:
+            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+                temp_path = Path(handle.name)
+                uploaded.save(handle)
+            members = parse_roster_file(temp_path)
+            summary = import_roster_profiles(
+                get_results_db(),
+                members,
+                imported_at=datetime.now(UTC).isoformat(),
+                source_label=filename,
+            )
+        except ValueError as exc:
+            return Response(str(exc), status=400)
+        finally:
+            if temp_path is not None:
+                temp_path.unlink(missing_ok=True)
+
+        return redirect(url_for("club_manage", roster_imported="1", **summary.to_dict()))
 
     @app.post("/manage/coaches/<int:coach_account_id>/approve")
     def club_manage_approve(coach_account_id: int) -> Response:
@@ -805,6 +877,119 @@ def register_auth_routes(
             allowed_age_group=allowed_age_group,
         )
         return redirect(url_for("club_manage"))
+
+    # ------------------------------------------------------------------
+    # Manage Groups — coach-defined swimmer groups, scoped per club.
+    # ------------------------------------------------------------------
+
+    def _manager_can_write() -> bool:
+        return is_admin_session() or is_club_admin_session()
+
+    @app.get("/manage/groups")
+    def club_manage_groups_list() -> Any:
+        if not _manager_can_write():
+            return forbidden_response()
+        rows = list_groups_fn(get_results_db())
+        return jsonify({"groups": rows})
+
+    @app.post("/manage/groups")
+    def club_manage_group_create() -> Any:
+        if not _manager_can_write():
+            return forbidden_response()
+        if not is_valid_csrf():
+            return jsonify({"error": "Invalid request token."}), 400
+        payload = request.get_json(silent=True) or request.form.to_dict()
+        name = str(payload.get("name") or "").strip()
+        description = str(payload.get("description") or "").strip()
+        if not name:
+            return jsonify({"error": "Group name is required."}), 400
+        try:
+            group_id = create_group_fn(
+                get_results_db(),
+                name=name,
+                description=description,
+                created_by=session.get("admin_email") or session.get("coach_email") or "system",
+                created_at=datetime.now(UTC).isoformat(),
+            )
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"group_id": group_id})
+
+    @app.get("/manage/groups/<int:group_id>/members")
+    def club_manage_group_members(group_id: int) -> Any:
+        if not _manager_can_write():
+            return forbidden_response()
+        connection = get_results_db()
+        group = fetch_group_fn(connection, group_id)
+        if group is None:
+            return jsonify({"error": "Group not found."}), 404
+        member_ids = sorted(fetch_group_member_ids_fn(connection, group_id))
+        return jsonify({"group": group, "swimmer_ids": member_ids})
+
+    @app.post("/manage/groups/<int:group_id>")
+    def club_manage_group_update(group_id: int) -> Any:
+        if not _manager_can_write():
+            return forbidden_response()
+        if not is_valid_csrf():
+            return jsonify({"error": "Invalid request token."}), 400
+        connection = get_results_db()
+        if fetch_group_fn(connection, group_id) is None:
+            return jsonify({"error": "Group not found."}), 404
+        payload = request.get_json(silent=True) or request.form.to_dict()
+        name = str(payload.get("name") or "").strip()
+        description = str(payload.get("description") or "").strip()
+        if not name:
+            return jsonify({"error": "Group name is required."}), 400
+        try:
+            update_group_fn(
+                connection,
+                group_id,
+                name=name,
+                description=description,
+                updated_at=datetime.now(UTC).isoformat(),
+            )
+        except ValueError as exc:
+            return jsonify({"error": str(exc)}), 400
+        return jsonify({"ok": True})
+
+    @app.post("/manage/groups/<int:group_id>/delete")
+    def club_manage_group_delete(group_id: int) -> Any:
+        if not _manager_can_write():
+            return forbidden_response()
+        if not is_valid_csrf():
+            return jsonify({"error": "Invalid request token."}), 400
+        connection = get_results_db()
+        if fetch_group_fn(connection, group_id) is None:
+            return jsonify({"error": "Group not found."}), 404
+        delete_group_fn(connection, group_id)
+        return jsonify({"ok": True})
+
+    @app.post("/manage/groups/<int:group_id>/members")
+    def club_manage_group_members_set(group_id: int) -> Any:
+        if not _manager_can_write():
+            return forbidden_response()
+        if not is_valid_csrf():
+            return jsonify({"error": "Invalid request token."}), 400
+        connection = get_results_db()
+        if fetch_group_fn(connection, group_id) is None:
+            return jsonify({"error": "Group not found."}), 404
+        payload = request.get_json(silent=True) or {}
+        raw_ids = payload.get("swimmer_ids")
+        if not isinstance(raw_ids, list):
+            return jsonify({"error": "swimmer_ids must be a list."}), 400
+        cleaned: list[int] = []
+        for entry in raw_ids:
+            try:
+                cleaned.append(int(entry))
+            except (TypeError, ValueError):
+                continue
+        replace_group_members_fn(
+            connection,
+            group_id,
+            swimmer_ids=cleaned,
+            added_at=datetime.now(UTC).isoformat(),
+        )
+        return jsonify({"ok": True, "member_count": len(cleaned)})
 
     @app.get("/share/access/<token>")
     @_limit(share_access_rate_limit, methods=["GET"])

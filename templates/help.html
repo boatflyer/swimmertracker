@@ -206,7 +206,10 @@
 
       {% if parent_share_scope != 'spreadsheet_group' %}
       <h3>Selecting a group</h3>
-      <p>Use the three filters at the top to choose a season, gender, and age group. The spreadsheet generates automatically when all three are selected.</p>
+      <p>Use the four filters at the top to choose a <strong>season</strong>, <strong>gender</strong>, <strong>age group</strong>, and <strong>course</strong>. The spreadsheet generates automatically when all four are selected.</p>
+      <ul>
+        <li><strong>Course</strong> — Toggle between <em>Short course (Y)</em> and <em>Long course (M)</em>. The columns shown, the standards reference band, and the Illinois cuts all switch with the course.</li>
+      </ul>
       {% endif %}
 
       <h3>Reading the sheet</h3>
@@ -317,7 +320,8 @@
       <p>Set an expiration date (24 hours, 7 days, 30 days, or no expiration). The link becomes invalid after it expires.</p>
 
       <h3>Sharing with parents</h3>
-      <p>After creating a link, copy it from the <strong>Manage Links</strong> page and send it to parents directly — by email, messaging app, or any other channel. The link works in any browser; parents don't need an account.</p>
+      <p>The full link URL is shown <strong>once at creation time only</strong>. Copy it then and send it to parents directly — by email, messaging app, or any other channel. After you close the dialog, the URL cannot be retrieved again (the system stores only a hash, not the link itself). If you lose it, revoke and create a new one.</p>
+      <p class="muted">Parents don't need an account. The link works in any browser.</p>
 
       <h3>Managing links</h3>
       <p>The <strong>Links</strong> page in the navigation shows all existing share links. For each link you can see:</p>
@@ -327,6 +331,78 @@
         <li>When it was last used</li>
         <li>A <strong>Revoke</strong> button to immediately disable any link — useful if a link was shared with the wrong person or needs to be retired early</li>
       </ul>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# ACCOUNT APPROVAL — for new coaches #}
+    {# ======================================================= #}
+    {% if is_coach %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clip-rule="evenodd"/></svg>
+        Coach Accounts &amp; Approval
+      </h2>
+      <p>New coaches sign up at <code>/club/&lt;slug&gt;/signup</code> using a club email address. <strong>Signups don't activate immediately</strong> — an admin has to approve each new account before it can sign in. This is a security measure: anyone with a valid email domain could submit a signup form, so we don't want them to gain access automatically.</p>
+
+      <h3>What happens when you sign up</h3>
+      <ol class="help-steps">
+        <li>Submit the signup form. You'll be redirected to the login page with a "pending approval" message.</li>
+        <li>Your account row is created with <strong>inactive</strong> status — sign-in attempts will fail until it's approved.</li>
+        <li>An admin sees your account on the Manage page (or the global Admin Console) and clicks <strong>Approve</strong>.</li>
+        <li>You can now sign in normally with your email and password.</li>
+      </ol>
+      <p class="muted">If your password is wrong after approval, contact an admin — there's no public password-reset flow yet.</p>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# CLUB MANAGE — only for club admins / owners #}
+    {# ======================================================= #}
+    {% if is_club_admin %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
+        Manage Club ({{ current_club_short_name }})
+      </h2>
+      <p>The <strong>Manage</strong> link in the navigation opens the club admin page. From here you can review pending signups for {{ current_club_short_name }}, approve or deny them, and adjust per-coach scope flags.</p>
+
+      <h3>What you can do</h3>
+      <ul>
+        <li><strong>Approve a pending coach</strong> — Activates their account so they can sign in.</li>
+        <li><strong>Deny a pending coach</strong> — Removes the account row entirely. The person can sign up again later if needed.</li>
+        <li><strong>Set role</strong> — Promote a coach to <em>admin</em> (gives them this Manage page too) or demote back to coach. Admins can be promoted to <em>owner</em> only by an existing owner.</li>
+        <li><strong>Adjust scope</strong> — Restrict what a coach can do (view-only, no upload, restricted to a specific gender/age group). Use this for assistant coaches who shouldn't have full access.</li>
+      </ul>
+      <p class="muted">You can only manage accounts that belong to {{ current_club_short_name }}. To manage other clubs, you need the global <em>Admin Console</em> (owner only).</p>
+    </section>
+    {% endif %}
+
+    {# ======================================================= #}
+    {# ADMIN CONSOLE — admins only #}
+    {# ======================================================= #}
+    {% if is_admin %}
+    <section class="panel help-section">
+      <h2>
+        <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 1l3 6 6 1-4.5 4.5L16 19l-6-3-6 3 1.5-6.5L1 8l6-1 3-6z" clip-rule="evenodd"/></svg>
+        Admin Console
+      </h2>
+      <p>The global <strong>Admin Console</strong> at <code>/admin/</code> is where {% if is_owner %}owners{% else %}admins{% endif %} manage every club at once. The <strong>Admin</strong> link in the top nav takes you there.</p>
+
+      <h3>Console contents</h3>
+      <ul>
+        <li><strong>Clubs</strong> — Quick links into each club's Results, Spreadsheet, Links, and Manage pages. Admin sessions have coach-level access on every tenant, so you can troubleshoot any club's data without re-logging-in.</li>
+        <li><strong>Coach Accounts</strong> — A flat table of every coach in the database, grouped by role. Shows the email, club, status, and role of each.</li>
+      </ul>
+
+      {% if is_owner %}
+      <h3>Owner-only actions</h3>
+      <ul>
+        <li><strong>Make Admin / Demote</strong> — Toggle the admin flag on any coach. Admins can use the Manage page for their own club.</li>
+        <li><strong>Make Owner / Drop Owner</strong> — Promote an admin to owner (full global access) or demote them back. Other admins cannot touch owner accounts; only owners can manage owners.</li>
+      </ul>
+      <p class="muted">There must always be at least one owner. The bootstrap owner comes from <code>mylogin.txt</code> on the server (or the <code>SWIMRESULTS_ADMIN_EMAIL</code>/<code>SWIMRESULTS_ADMIN_PASSWORD_HASH</code> environment variables) and is materialized as a real DB row on first sign-in.</p>
+      {% endif %}
     </section>
     {% endif %}
 

@@ -26,6 +26,15 @@ from auth.admin_login import (
     admin_login_password_hash,
     verify_admin_credentials,
 )
+from groups.repository import (
+    create_group,
+    delete_group,
+    fetch_group,
+    fetch_group_member_ids,
+    list_groups,
+    replace_group_members,
+    update_group,
+)
 from auth.repository import (
     create_coach_account,
     create_share_link,
@@ -367,6 +376,13 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         set_coach_account_scope_fn=set_coach_account_scope,
         delete_coach_account_fn=delete_coach_account,
         upsert_owner_account_fn=upsert_owner_account,
+        list_groups_fn=list_groups,
+        fetch_group_fn=fetch_group,
+        fetch_group_member_ids_fn=fetch_group_member_ids,
+        create_group_fn=create_group,
+        update_group_fn=update_group,
+        delete_group_fn=delete_group,
+        replace_group_members_fn=replace_group_members,
         admin_login_file_emails_fn=admin_login_file_emails,
         admin_login_password_hash_fn=admin_login_password_hash,
         create_coach_account_fn=create_coach_account,

@@ -1436,6 +1436,84 @@ button { font: inherit; color: inherit; cursor: pointer; }
   height: 15px;
 }
 
+.groups-editor {
+  width: min(48rem, calc(100vw - 32px));
+  max-height: min(80vh, 56rem);
+}
+
+.groups-meta-form {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .groups-meta-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+.groups-members-pane h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.groups-bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 8px 0;
+}
+
+.groups-bulk-actions .checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.groups-swimmer-list {
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+  max-height: 22rem;
+  overflow: auto;
+}
+
+.groups-swimmer-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rule);
+  cursor: pointer;
+}
+
+.groups-swimmer-row:last-child {
+  border-bottom: none;
+}
+
+.groups-swimmer-row:hover {
+  background: var(--paper-2);
+}
+
+.groups-swimmer-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+}
+
+.groups-swimmer-name {
+  font-weight: 500;
+  color: var(--ink);
+}
+
 @media (max-width: 768px) {
   .app-main > .hero,
   .app-main > .callout,

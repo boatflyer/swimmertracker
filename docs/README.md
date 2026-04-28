@@ -1,10 +1,16 @@
 # swimresults
 
-Local tools for:
-- exporting Illinois and national swim standards
-- syncing FMC swimmer results from public Swimcloud data
-- browsing the synced results in a local web app
-- generating spreadsheet-style group sheets in a second local web app view
+Multi-tenant web app for browsing and analyzing swim meet results. Built around the **HY3 file format** (Hy-Tek meet management exports) — coaches upload an HY3 from each meet and the app instantly populates results, spreadsheet, and relay views.
+
+Features:
+- HY3 ingest: parses D1 (swimmers), E1/E2 (events + times), and B1/C1 (meet/team) records into a SQLite database. Auto-creates swimmer profiles keyed by USA Swimming ID.
+- Per-swimmer results page with national-standard color coding and Illinois Regional / Age Group cut indicators.
+- Group spreadsheet with sticky columns, immersive scroll mode, and a per-cell inspector showing the gap to the next standard.
+- Relay Manager that solves the optimal medley/free relay assignment from each season's best times.
+- Multi-club tenancy (`/club/<slug>/...`) so multiple clubs share one binary with isolated tables.
+- Three-tier auth: **coach** (per-club), **admin** (per-club admin + scope flags), **owner** (global). Self-service signup with admin approval gate.
+- Parent share links — read-only, scoped to a results page or spreadsheet group, with one-time URL display + revoke.
+- Standalone Illinois and national time-standard exporters.
 
 ## Commands
 
@@ -109,10 +115,25 @@ sudo loginctl enable-linger $USER
 ```
 
 Credential note:
-- local loopback runs (`--host 127.0.0.1` / `localhost`) keep the existing dev baseline (`example@example.com` with password `1234`) when `COACH_LOGIN_PASSWORD_HASH` is not set.
-- non-local non-debug runs require an explicit `COACH_LOGIN_PASSWORD_HASH` environment variable.
+- The env-based `example@example.com / 1234` override has been **removed**. All coach login is DB-backed; the bootstrap admin/owner is sourced from `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` + `SWIMRESULTS_ADMIN_PASSWORD_HASH`).
+- Set `SWIMRESULTS_LOCAL_DEV=1` for local-loopback runs; the app then accepts an empty `SWIMRESULTS_SECRET_KEY`, sets `SESSION_COOKIE_SECURE=False`, and skips HSTS.
+- Non-local runs **must** provide a strong `SWIMRESULTS_SECRET_KEY` (or, equivalently, line 4 of `mylogin.txt`). The app aborts at boot otherwise.
 
-By default the web app reads FMC results from `results/fmc_swimcloud.sqlite`, reads and writes HY3 data in `results/hy3_swimmers.sqlite`, reads standards from `standards/standards.sqlite`, and binds to port `80` unless overridden.
+`mylogin.txt` format (next to the app, or `SWIMRESULTS_ADMIN_LOGIN_FILE`):
+
+```
+me@example.com:scrypt:32768:8:1$....$....   # line 1: bootstrap owner email + werkzeug password hash
+# optional second admin
+                                            # blank line OK
+<flask-secret-key-on-line-4>                # line 4: Flask SECRET_KEY (production fallback)
+```
+
+Generate the password hash:
+```bash
+uv run python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('YOUR_PASSWORD'))"
+```
+
+By default the web app reads results from `results/swimresults.sqlite`, reads and writes HY3 data in the same file (`SWIMRESULTS_SINGLE_DB=1`), reads standards from `standards/standards.sqlite`, and binds to port `80` unless overridden.
 
 Recommended local dev URL is `http://127.0.0.1:5000` using `--host 127.0.0.1 --port 5000`.
 
@@ -141,15 +162,23 @@ Project layout note:
 - frontend assets/templates live in `static/` and `templates/`
 - data intake modules live under `intake/`: `intake/fmc.py`, `intake/gomotion.py`, `intake/hy3tosqlite.py`, `intake/standards.py`
 
-Available views:
-- Results: `http://127.0.0.1:5000/`
-- Spreadsheet: `http://127.0.0.1:5000/spreadsheet`
-- Relay Manager: `http://127.0.0.1:5000/relays`
-- Help: `http://127.0.0.1:5000/help`
-- Manage Links: `http://127.0.0.1:5000/share-links` (coach only)
-- HY3 Sandbox: `http://127.0.0.1:5000/test`
-- HY3 Upload: `http://127.0.0.1:5000/test/upload` (coach only)
+Available views (replace `<slug>` with your tenant — `fmc` is the default):
+- Club selector: `http://127.0.0.1:5000/`
+- Coach login: `http://127.0.0.1:5000/club/<slug>/login`
+- Coach signup: `http://127.0.0.1:5000/club/<slug>/signup` (lands inactive — needs admin approval)
+- Results: `http://127.0.0.1:5000/club/<slug>/`
+- Spreadsheet: `http://127.0.0.1:5000/club/<slug>/spreadsheet`
+- Relay Manager: `http://127.0.0.1:5000/club/<slug>/relays`
+- HY3 Upload: `http://127.0.0.1:5000/club/<slug>/upload/`
+- HY3 Member Profiles: `http://127.0.0.1:5000/club/<slug>/test/`
+- Manage Links: `http://127.0.0.1:5000/club/<slug>/share-links` (coach only)
+- Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
+- Help: `http://127.0.0.1:5000/club/<slug>/help`
+- Admin login: `http://127.0.0.1:5000/admin/login`
+- Admin Console: `http://127.0.0.1:5000/admin/` (owner only)
 - Health: `http://127.0.0.1:5000/health`
+
+See [`db_schema.md`](db_schema.md) for the full database schema and tenant table conventions.
 
 ## Deploy
 

@@ -1,66 +1,65 @@
 # Security Audit Notes
 
-Last updated: 2026-04-25
+Last updated: 2026-04-26
 
 ## Scope
 
-This document summarizes a defensive security review from an external and code-level perspective for example.invalid and the local codebase in this repository.
+This document summarizes a defensive security review of example.invalid and the codebase in this repository, plus the remediation status of each item.
 
-## Good
+## Good (still applies)
 
 - Auth routes enforce CSRF token checks on login/signup and sensitive POST actions.
 - Session/role checks are centralized in `before_request`, with parent scope restrictions applied to endpoints.
 - Parent access is constrained by scoped permissions (results-only vs spreadsheet scopes).
-- Coach-only endpoints are explicitly denied for parent sessions.
+- Coach-only endpoints are explicitly denied for parent sessions; admin-only endpoints reject coach/parent sessions.
 - Open redirect handling for `next` uses path-only validation (must start with `/` and not `//`).
 - Share links are looked up by SHA-256 token hash and include expiry/revocation checks.
 - Login and share access have rate-limit hooks (`10/minute` and `20/minute` defaults).
-- HTTP security headers observed externally include `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`.
-- TLS certificate is valid and TLS 1.2/1.3 are available (legacy TLS 1.0/1.1 appears disabled).
+- TLS certificate is valid and TLS 1.2/1.3 are available (legacy TLS 1.0/1.1 disabled).
 
-## Bad
+## Fixed in 2026-04-26
 
-- Critical: `SWIMRESULTS_SECRET_KEY` has an insecure hardcoded fallback (`swimresults-local-dev-secret`).
-  - Risk: session forgery if this fallback is ever active outside local dev.
-- High: `SESSION_COOKIE_SECURE` is set to `False` in runtime config.
-  - Risk: weaker session protection if HTTP/proxy path is misconfigured.
-- High: fallback coach credential path exists via default hash for password `1234`.
-  - Risk: misconfiguration can leave a predictable credential path active.
-- High: new coach signup creates active accounts immediately (`is_active` defaults to 1).
-  - Risk: anyone with an allowed domain mailbox gets coach-level access without approval.
-- Medium: share link plaintext tokens are stored in DB (`token_plaintext`).
-  - Risk: DB-read insiders can reuse active parent links.
-- Medium: missing HSTS response header.
-  - Risk: weaker transport downgrade resistance on first contact.
-- Medium: missing Content-Security-Policy header.
-  - Risk: larger blast radius from any future XSS or third-party JS compromise.
-- Medium: missing Permissions-Policy header.
-  - Risk: unnecessary browser feature exposure.
+| Issue | Status | Where |
+| --- | --- | --- |
+| `SWIMRESULTS_SECRET_KEY` had insecure hardcoded fallback | **Fixed** | `infra/bootstrap.py` aborts at boot if the key is missing/default and `SWIMRESULTS_LOCAL_DEV` is not set. Production fallback reads line 4 of `mylogin.txt`. |
+| `SESSION_COOKIE_SECURE = False` always | **Fixed** | Now defaults `True`. Local dev opt-out via `SWIMRESULTS_LOCAL_DEV=1` or `SWIMRESULTS_INSECURE_COOKIES=1`. |
+| Fallback `example@example.com / 1234` env login | **Removed** | The whole `verify_coach_credentials` env path is gone. All coach login is DB-backed. |
+| Self-service signup created active accounts | **Fixed** | `coach_accounts.is_active` defaults to `0`. New signups land inactive and need an admin to approve via `/club/<slug>/manage` or `/admin/`. |
+| Plaintext share tokens persisted in DB | **Fixed** | New share-link rows store `NULL` for `token_plaintext`. The full URL is shown once at creation only and cannot be retrieved. |
+| Missing HSTS / CSP / Permissions-Policy | **Fixed (defense in depth)** | Headers set both at the app level (`app/factory.py:_register_security_headers`) and at the edge (`/etc/caddy/Caddyfile` on deploy-host). |
+| Alpine.js requires `'unsafe-eval'` | **Fixed** | `script-src` includes `'unsafe-eval'`. Without it the entire reactive UI silently fails. The cost: any script-injection bug can also `new Function()`. Mitigated by `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. Switching to Alpine's CSP build (`cdn-csp.min.js`) would let us drop `'unsafe-eval'` if/when we're willing to constrain expression syntax. |
 
-## Easiest Paths To Insider-Level Access (Defender View)
+## Auth model
 
-Ranked by practical likelihood if misconfigured:
+Three roles live in `coach_accounts.role`:
 
-1. Forged session if default secret key is used.
-2. Default/fallback coach credentials left enabled.
-3. Self-service signup from allowed email domain (no approval gate).
-4. Plaintext share token exposure through DB access.
+- **coach** — tenant-scoped UI access. Cannot manage other accounts.
+- **admin** — coach access plus `/club/<slug>/manage` (approve/deny coach signups, set per-coach scope flags).
+- **owner** — admin access plus `/admin/` (every club at once, including admin promotion/demotion).
 
-## Priority Fix Plan
+Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` + `SWIMRESULTS_ADMIN_PASSWORD_HASH`). The first time that identity signs in, a `coach_accounts` row with `role='owner'` is materialized so the same identity is referenceable from the UI.
 
-1. Require non-default `SWIMRESULTS_SECRET_KEY` for any non-local run; fail fast if missing or default.
-2. Set `SESSION_COOKIE_SECURE=True` in production and enforce HTTPS with HSTS.
-3. Remove fallback `1234` credential path in non-dev mode (prefer removing entirely).
-4. Add coach account approval/invite flow; default new signups to inactive.
-5. Stop persisting plaintext share tokens; store hash only after first display.
-6. Add CSP (start in report-only mode), then enforce.
-7. Add `Permissions-Policy` with a deny-by-default baseline.
+## Verification checklist (current state)
 
-## Verification Checklist
+- [x] Response headers include `Strict-Transport-Security`, `Content-Security-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
+- [x] `Set-Cookie` includes `HttpOnly`, `Secure`, `SameSite=Lax`.
+- [x] Startup aborts if `SWIMRESULTS_SECRET_KEY` is missing/default and `SWIMRESULTS_LOCAL_DEV` is not set.
+- [x] No env-based coach login; only DB-backed authentication.
+- [x] New coach signups cannot authenticate until approved.
+- [x] Share tokens are not retrievable in plaintext after creation.
+- [x] `/admin/*` endpoints require `auth_role='admin'`; `/club/<slug>/manage` requires admin or owner role on that club.
 
-- Confirm response headers include: `Strict-Transport-Security`, `Content-Security-Policy`, `Permissions-Policy`.
-- Confirm Set-Cookie includes: `HttpOnly`, `Secure`, `SameSite=Lax` or stricter.
-- Confirm startup fails if `SWIMRESULTS_SECRET_KEY` is missing/default in non-local environments.
-- Confirm startup fails if coach fallback credentials are not explicitly configured for production.
-- Confirm new coach accounts cannot authenticate until approved.
-- Confirm share tokens are not retrievable in plaintext after creation.
+## Open items / known trade-offs
+
+- **`'unsafe-eval'` in CSP.** Required by current Alpine.js build. Tracked above; not a blocker for shipping.
+- **No password reset flow.** Coaches who forget their password need an admin to reset/recreate the row.
+- **No audit log.** Approve/revoke/promote actions don't yet write to a log table; only the immediate row state is observable.
+- **HY3 import is local-only.** No remote URL ingest, no scheduled sync — coaches must upload each meet's HY3 file manually.
+
+## How to verify in production
+
+```bash
+curl -sI https://www.example.invalid/ | grep -iE "strict-transport|content-security|permissions-policy|x-frame|x-content|referrer-policy|set-cookie"
+```
+
+Should show all six security headers and `Set-Cookie: ... Secure; HttpOnly; SameSite=Lax`.

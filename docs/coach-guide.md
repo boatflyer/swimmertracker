@@ -6,9 +6,9 @@ A quick reference for using the FMC Swim Results app. For everything else, there
 
 ## Logging in
 
-- Go to your club's URL (e.g. `www.example.invalid`).
+- Go to your club's URL (e.g. `www.example.invalid/club/fmc/login`).
 - Enter your coach email + password. Your session stays logged in for the day.
-- The test account's email is `example@example.com` and the password is `1234`.
+- **New here?** Sign up at `/club/<your-club>/signup`. New accounts land **inactive** — an admin has to approve you before you can sign in. You'll see a "pending approval" message after submitting the form. Ask your admin to approve you on their `/club/<slug>/manage` page.
 - Forgot your password? Let the admin know — password reset is not self-serve yet.
 
 ---
@@ -29,7 +29,8 @@ A quick reference for using the FMC Swim Results app. For everything else, there
 
 ### 2. Spreadsheet — group at-a-glance
 
-- Pick **Season + Gender + Age Group**; the grid renders automatically.
+- Pick **Season + Gender + Age Group + Course**; the grid renders automatically.
+- *Course* toggles between Short course (Y) and Long course (M). Columns, standards reference, and Illinois cuts all switch with the course.
 - Each swimmer gets a *Season Best* row (their fastest across all meets) plus one row per meet they swam at.
 - **Bold time** = qualifies for Illinois Age Group Championships.
 - **Italic time** = qualifies for Illinois Regionals.
@@ -47,10 +48,11 @@ A quick reference for using the FMC Swim Results app. For everything else, there
 
 ### 4. Manage Links — give parents read-only access
 
-- **Quickest way**: open the page you want to share (Results or a specific Spreadsheet group), click the **share icon (↗)** in the top-right, pick an expiration, copy the link.
+- **Quickest way**: open the page you want to share (Results or a specific Spreadsheet group), click the **share icon (↗)** in the top-right, pick an expiration, **copy the link right away**.
 - **Scoped sharing**: if you're on a specific Spreadsheet group (e.g. 11-12 Girls), the link can be scoped to just that group — parents only see their own age group's data.
-- **Manage Links page** (sidebar): every link you've ever made, with usage counts and a **Revoke** button if you want to kill one.
-- **Expirations**: 24h / 7d / 30d / never. Set an optional max-uses too.
+- **Important**: the full URL is shown **only at creation time**. Once you close the dialog, the URL is gone — the system stores only a hash for security. If you lose it, revoke and create a new one.
+- **Manage Links page** (sidebar): every link you've ever made, with last-used timestamps and a **Revoke** button.
+- **Expirations**: 24h / 7d / 30d / never.
 - Parents never see a login screen — the link logs them in automatically with read-only access.
 
 ---
@@ -59,14 +61,16 @@ A quick reference for using the FMC Swim Results app. For everything else, there
 
 When a new meet finishes and you get the HY3 file from the meet host:
 
-1. **Upload HY3** (sidebar) → drag the `.hy3` file (or a `.zip` of several) in → Submit.
-2. The app parses and imports automatically, filtering out non-FMC swimmers.
-3. You'll see a summary: *N rows imported, M filtered out*.
+1. **Upload** (top nav) → select the `.hy3` file → click **Upload And Import**.
+2. The app parses and imports automatically, filtering to your club's team code. Swimmer profiles are auto-created from USA Swimming IDs in the file.
+3. You'll see a confirmation that profiles have been imported.
 4. The new results are immediately visible in Results, Spreadsheet, and Relays.
 
-If you want to inspect the file first without committing:
+The same file can be re-uploaded safely — existing rows for that meet are replaced cleanly.
 
-- **HY3 Sandbox** (sidebar) lets you browse the parsed file — members, events, raw records — so you can spot weird data before importing.
+If you want to inspect the underlying member data without doing a fresh import:
+
+- **Test** (i.e. HY3 Member Profiles) lets you browse the parsed members and raw D1 records from each imported file.
 
 ---
 

@@ -43,7 +43,7 @@ def fetch_swimmer_summaries(
     for summary in rows:
         summary["courses"] = sorted(filter(None, (summary.get("courses") or "").split(",")))
         summary["status"] = compute_status_fn(result_count=summary["result_count"], last_error=summary["last_error"])
-        if summary["status"] != "ready":
+        if summary["status"] == "error":
             continue
         summary["age_group"] = age_group_for_age_fn(summary.get("swimmer_age"))
         if age_group and summary["age_group"] != age_group:
@@ -90,7 +90,7 @@ def fetch_swimmer_detail(
 
     swimmer["status"] = compute_status_fn(result_count=swimmer["result_count"], last_error=swimmer["last_error"])
     swimmer["age_group"] = age_group_for_age_fn(swimmer.get("swimmer_age"))
-    if swimmer["status"] != "ready":
+    if swimmer["status"] == "error":
         logger.info("swimmer detail unavailable swimmer_id=%s status=%s", swimmer_id, swimmer["status"])
         return None
 

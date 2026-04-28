@@ -14,7 +14,7 @@
           <div class="hero-title-row">
             <h1>Swimmer Results</h1>
           </div>
-          <p class="lede">Browse ready swimmers only, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
+          <p class="lede">Browse swimmer profiles, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
         </div>
         <div class="legend">
           <span class="status-pill standard-b">B</span>
@@ -120,7 +120,7 @@
 
           <div x-show="!selectedId" class="empty-state" x-cloak>
             <h2>Select a swimmer</h2>
-            <p>Pick a swimmer from the roster to view ready results and national-standard coloring.</p>
+            <p>Pick a swimmer from the roster to view results and national-standard coloring.</p>
           </div>
 
           <div x-show="selectedId && swimmer" x-cloak class="detail-view">
@@ -200,14 +200,7 @@
                   <template x-for="(result, idx) in results" :key="result.result_id || `${result.meet_id}-${result.event_id}-${result.time_text}-${idx}`">
                     <tr :class="classifyStandard(result).cssClass">
                       <td>
-                        <a
-                          x-show="result.result_url"
-                          :href="result.result_url"
-                          target="_blank"
-                          rel="noreferrer"
-                          x-text="result.meet_name || 'Unknown meet'"
-                        ></a>
-                        <span x-show="!result.result_url" x-text="result.meet_name || 'Unknown meet'"></span>
+                        <span x-text="result.meet_name || 'Unknown meet'"></span>
                       </td>
                       <td x-text="formatDate(result.meet_date)"></td>
                       <td>
