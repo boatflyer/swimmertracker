@@ -63,3 +63,20 @@ Here's a list of bugs I want you to fix:
   - Relays endpoint returns a complete 4-leg `optimal` lineup for at least one age/gender/relay combo.
   - All swimmers visible in `/club/fmc/api/swimmers`.
   - Spreadsheet columns include all common SCY events (50/100 FR, 100 BK/BR/FL).
+
+## Bugs 4/30
+- [x] ~~Quick Share creates `Invalid request token.`~~
+  - Browser audit showed the share modal opens, but creating a link fails because `window.SwimContext.csrfToken` is never set.
+  - Root cause: CSP blocks the inline script in `templates/base.html`, and the app logs CSP errors on every page.
+  - Fixed by moving `SwimContext` values into CSP-safe meta tags, initializing them from `static/lib.js`, and replacing inline `onclick` handlers with shared data-attribute handlers.
+- [x] ~~Package metadata misses current app packages.~~
+  - `uv run serve-fmc-web ...` fails with `ModuleNotFoundError: No module named 'analysis'` unless `PYTHONPATH=.` is set.
+  - Fixed by including `analysis*` and `groups*` in package discovery, adding `relays/__init__.py`, and setting pytest's local `pythonpath` so normal test collection can import shared test helpers; verified `uv run serve-fmc-web --help` imports successfully.
+- [x] ~~Per-swimmer analysis chart collapses same-day swims.~~
+  - Two swims on the same meet date produce an almost blank chart because the date-based x-axis has no range.
+  - Fixed by falling back to swim order when all chart dates are identical, while keeping the shared meet date as the x-axis label.
+- [x] ~~Spreadsheet and relay default selections can open empty/partial views even when real data exists.~~
+  - The first options can land on `10 & under` standards with no athlete rows, or a relay with only open lanes.
+  - Fixed by filtering spreadsheet age-group options to groups with results, auto-opening the first populated spreadsheet view, and having Relay Manager pick the first complete lineup before falling back to partial lineups.
+- [ ] Static/frontend optimization follow-up.
+  - Consider Vite for local bundled assets, Alpine CSP cleanup, selective htmx for server-rendered fragments, and caching for standards/spreadsheet payloads.

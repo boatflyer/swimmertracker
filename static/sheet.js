@@ -126,6 +126,7 @@ document.addEventListener("alpine:init", () => {
       this.standardsBandCollapsed = true;
 
       this.updateShareContext();
+      await this.autoSelectInitialSheet();
     },
 
     destroy() {
@@ -173,6 +174,28 @@ document.addEventListener("alpine:init", () => {
 
     get course() {
       return this.sheet?.filters?.course || "SCY";
+    },
+
+    async autoSelectInitialSheet() {
+      if (!this.options || this.hasFilters) {
+        return;
+      }
+      const seasons = Array.isArray(this.options.seasons) ? this.options.seasons : [];
+      const genders = Array.isArray(this.options.genders) ? this.options.genders : [];
+      const ageGroups = Array.isArray(this.options.age_groups) ? this.options.age_groups : [];
+      const courses = Array.isArray(this.options.courses) ? this.options.courses : [];
+      const seasonId = seasons[0]?.id;
+      const genderValue = genders[0]?.value;
+      const ageGroup = ageGroups[0];
+      const courseValue = courses[0]?.value || this.courseFilter || "Y";
+      if (!seasonId || !genderValue || !ageGroup || !courseValue) {
+        return;
+      }
+      this.season = String(seasonId);
+      this.gender = String(genderValue);
+      this.ageGroup = String(ageGroup);
+      this.courseFilter = String(courseValue);
+      await this.generate();
     },
 
     normalizeSheetPayload(payload) {

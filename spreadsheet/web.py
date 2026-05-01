@@ -6,6 +6,34 @@ from flask import Flask, g, jsonify, render_template, request
 
 from infra.request_db import get_results_db
 from shared.constants import SPREADSHEET_COURSE_OPTIONS
+from shared.time_utils import age_group_for_age
+
+
+def available_age_groups_for_results(
+    connection: Any,
+    *,
+    age_groups: tuple[str, ...],
+    gender: str = "",
+) -> list[str]:
+    params: list[Any] = []
+    query = """
+        SELECT DISTINCT s.swimmer_age
+        FROM swimmers s
+        JOIN results r ON r.swimmer_id = s.swimmer_id
+        WHERE s.last_error IS NULL
+          AND s.swimmer_age IS NOT NULL
+    """
+    if gender in {"M", "F"}:
+        query += " AND s.gender = ?"
+        params.append(gender)
+
+    found = {
+        age_group_for_age(int(row["swimmer_age"]))
+        for row in connection.execute(query, tuple(params)).fetchall()
+        if row["swimmer_age"] is not None
+    }
+    ordered = [group for group in age_groups if group in found]
+    return ordered or list(age_groups)
 
 
 def register_spreadsheet_routes(
@@ -56,7 +84,11 @@ def register_spreadsheet_routes(
                         "label": "Male" if allowed_gender == "M" else "Female",
                     }
                 ]
-            groups = [allowed_age_group] if allowed_age_group in age_groups else list(age_groups)
+            groups = (
+                [allowed_age_group]
+                if allowed_age_group in age_groups
+                else available_age_groups_for_results(connection, age_groups=age_groups, gender=allowed_gender)
+            )
             response = jsonify(
                 {
                     "seasons": available_seasons_fn(connection),
@@ -70,7 +102,7 @@ def register_spreadsheet_routes(
                 {
                     "seasons": available_seasons_fn(connection),
                     "genders": [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}],
-                    "age_groups": age_groups,
+                    "age_groups": available_age_groups_for_results(connection, age_groups=age_groups),
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
                 }
             )

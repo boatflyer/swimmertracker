@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>{% block title %}{{ current_club_short_name }} Swim Results{% endblock %}</title>
+    <meta name="swimresults-csrf-token" content="{{ csrf_token }}">
+    <meta name="swimresults-club-name" content="{{ current_club_name }}">
+    <meta name="swimresults-club-short-name" content="{{ current_club_short_name }}">
     <script src="{{ url_for('static', filename='lib.js') }}"></script>
     <script src="{{ url_for('static', filename='nav.js') }}"></script>
     <script src="{{ url_for('static', filename='share.js') }}"></script>
@@ -87,14 +90,6 @@
       {% block content %}{% endblock %}
       </div>
     </div>
-
-    <script>
-      window.SwimContext = {
-        csrfToken: {{ csrf_token|tojson }},
-        clubName: {{ current_club_name|tojson }},
-        clubShortName: {{ current_club_short_name|tojson }},
-      };
-    </script>
 
     {% block scripts %}{% endblock %}
   </body>

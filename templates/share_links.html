@@ -84,12 +84,12 @@
                   {% if link.share_link_url %}
                   <a href="{{ link.share_link_url }}" target="_blank" rel="noreferrer">Open</a>
                   <br>
-                  <button
-                    class="button-secondary"
-                    type="button"
-                    style="margin-top: 0.35rem;"
-                    onclick="navigator.clipboard.writeText('{{ link.share_link_url }}')"
-                  >Copy</button>
+	                  <button
+	                    class="button-secondary"
+	                    type="button"
+	                    style="margin-top: 0.35rem;"
+	                    data-copy-text="{{ link.share_link_url }}"
+	                  >Copy</button>
                   {% else %}
                   <span class="muted">Save the URL at creation — it can't be retrieved later.</span>
                   {% endif %}
@@ -101,7 +101,7 @@
                   {% if link.is_active %}
                   <form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-                    <button class="button-secondary" type="submit" onclick="return confirm('Revoke this share link? This cannot be undone.')">Revoke</button>
+	                    <button class="button-secondary" type="submit" data-confirm="Revoke this share link? This cannot be undone.">Revoke</button>
                   </form>
                   {% else %}
                   —

@@ -40,5 +40,7 @@ package = true
 py-modules = ["webapp"]
 
 [tool.setuptools.packages.find]
-include = ["intake*", "shared*", "infra*", "auth*", "swimmers*", "standards*", "spreadsheet*", "hy3*", "relays*", "app*", "notifications*"]
+include = ["analysis*", "app*", "auth*", "groups*", "hy3*", "infra*", "intake*", "notifications*", "relays*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
 
+[tool.pytest.ini_options]
+pythonpath = ["."]

@@ -1,3 +1,38 @@
+function swimresultsMetaContent(name) {
+  const node = document.querySelector(`meta[name="${name}"]`);
+  return node ? node.getAttribute("content") || "" : "";
+}
+
+window.SwimContext = {
+  csrfToken: swimresultsMetaContent("swimresults-csrf-token"),
+  clubName: swimresultsMetaContent("swimresults-club-name"),
+  clubShortName: swimresultsMetaContent("swimresults-club-short-name"),
+};
+
+document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) {
+    return;
+  }
+  const copyButton = event.target.closest("[data-copy-text]");
+  if (copyButton) {
+    const text = copyButton.getAttribute("data-copy-text") || "";
+    if (text && navigator.clipboard) {
+      void navigator.clipboard.writeText(text);
+    }
+  }
+});
+
+document.addEventListener("submit", (event) => {
+  const submitter = event.submitter;
+  if (!submitter || !submitter.matches("[data-confirm]")) {
+    return;
+  }
+  const message = submitter.getAttribute("data-confirm") || "Continue?";
+  if (!window.confirm(message)) {
+    event.preventDefault();
+  }
+});
+
 window.SwimLib = {
   escapeHtml(value) {
     return String(value ?? "")

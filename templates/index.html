@@ -292,13 +292,13 @@
                     <span>Event &middot; Course</span>
                     <select x-model="selectedEventKey" @change="onEventChange()">
                       <template x-for="entry in (payload.available_events || [])" :key="`${entry.event_name}|${entry.course}`">
-                        <option :value="`${entry.event_name}|${entry.course}`" x-text="eventLabel(entry)"></option>
+                        <option :value="`${entry.event_name}|${entry.course}`" :selected="selectedEventKey === `${entry.event_name}|${entry.course}`" x-text="eventLabel(entry)"></option>
                       </template>
                     </select>
                   </label>
                   <label>
                     <span>Goal time</span>
-                    <input type="text" placeholder="1:05.93" x-model="goalText" @input.debounce.200ms="onGoalInput()">
+                    <input type="text" x-model="goalText" @input.debounce.200ms="onGoalInput()">
                   </label>
                 </div>
 
@@ -318,13 +318,15 @@
                 </template>
 
                 <template x-if="chartData">
-                  <div class="analysis-chart-wrap">
+                  <div class="analysis-chart-wrap" style="position: relative;">
                     <svg
                       class="analysis-chart"
                       :viewBox="`0 0 ${chartData.width} ${chartData.height}`"
                       preserveAspectRatio="xMidYMid meet"
                       role="img"
                       aria-label="Time history chart"
+                      @mousemove="onChartMove($event)"
+                      @mouseleave="onChartLeave()"
                     >
                       <!-- Plot frame -->
                       <rect
@@ -335,148 +337,79 @@
                         class="analysis-frame"
                       ></rect>
 
-                      <!-- Y-axis ticks -->
-                      <template x-for="tick in chartData.yTicks" :key="`tick-${tick.y}`">
-                        <g>
-                          <line
-                            :x1="chartData.padding.left"
-                            :x2="chartData.padding.left + chartData.innerW"
-                            :y1="tick.y"
-                            :y2="tick.y"
-                            class="analysis-grid"
-                          ></line>
-                          <text
-                            :x="chartData.padding.left - 6"
-                            :y="tick.y + 3"
-                            class="analysis-axis-label"
-                            text-anchor="end"
-                            x-text="tick.label"
-                          ></text>
-                        </g>
-                      </template>
+                      <!-- Y-axis ticks (rendered via x-html so children land
+                           in the SVG namespace; <template x-for> inside <svg>
+                           clones HTML nodes, which don't paint). -->
+                      <g x-html="chartData.yTicksSvg"></g>
 
                       <!-- National-standard horizontal lines -->
-                      <template x-for="line in chartData.standardLines" :key="`std-${line.label}`">
-                        <g>
-                          <line
-                            :x1="chartData.padding.left"
-                            :x2="chartData.padding.left + chartData.innerW"
-                            :y1="line.y"
-                            :y2="line.y"
-                            class="analysis-standard-line"
-                            :class="line.cssClass"
-                          ></line>
-                          <text
-                            :x="chartData.padding.left + chartData.innerW + 4"
-                            :y="line.y + 3"
-                            class="analysis-axis-label analysis-standard-label"
-                            :class="line.cssClass"
-                            x-text="line.label"
-                          ></text>
-                        </g>
-                      </template>
+                      <g x-html="chartData.standardsSvg"></g>
 
                       <!-- Illinois cut lines (regional / age-group) -->
-                      <template x-for="line in chartData.illinoisLines" :key="`il-${line.label}`">
-                        <g>
-                          <line
-                            :x1="chartData.padding.left"
-                            :x2="chartData.padding.left + chartData.innerW"
-                            :y1="line.y"
-                            :y2="line.y"
-                            class="analysis-standard-line analysis-il-line"
-                            :class="line.cssClass"
-                          ></line>
-                          <text
-                            :x="chartData.padding.left + chartData.innerW + 4"
-                            :y="line.y + 3"
-                            class="analysis-axis-label"
-                            :class="line.cssClass"
-                            x-text="line.label"
-                          ></text>
-                        </g>
-                      </template>
+                      <g x-html="chartData.illinoisSvg"></g>
 
                       <!-- Age-up vertical guides -->
-                      <template x-for="guide in chartData.ageGuides" :key="`age-${guide.x}`">
-                        <g>
-                          <line
-                            :x1="guide.x"
-                            :x2="guide.x"
-                            :y1="chartData.padding.top"
-                            :y2="chartData.padding.top + chartData.innerH"
-                            class="analysis-age-guide"
-                          ></line>
-                          <text
-                            :x="guide.x + 2"
-                            :y="chartData.padding.top + 12"
-                            class="analysis-axis-label analysis-age-label"
-                            x-text="`→ ${guide.to}`"
-                          ></text>
-                        </g>
-                      </template>
+                      <g x-html="chartData.ageGuidesSvg"></g>
 
-                      <!-- Goal line -->
-                      <g x-show="chartData.goalLine" x-cloak>
-                        <line
-                          :x1="chartData.padding.left"
-                          :x2="chartData.padding.left + chartData.innerW"
-                          :y1="chartData.goalLine?.y"
-                          :y2="chartData.goalLine?.y"
-                          class="analysis-goal-line"
-                        ></line>
-                        <text
-                          :x="chartData.padding.left + chartData.innerW + 4"
-                          :y="chartData.goalLine?.y + 3"
-                          class="analysis-axis-label analysis-goal-label"
-                          x-text="`Goal ${chartData.goalLine?.time || ''}`"
-                        ></text>
-                      </g>
+                      <!-- Goal line (rendered via x-html so the SVG nodes
+                           land in the correct namespace; also lets us cleanly
+                           skip the elements when no goal is set). -->
+                      <g x-html="chartData.goalLineSvg"></g>
 
                       <!-- Trend line connecting swims -->
                       <path :d="chartData.linePath" class="analysis-trend-line"></path>
 
                       <!-- Swim points -->
-                      <template x-for="point in chartData.points" :key="`pt-${point.meet_id}-${point.round_name}-${point.time_seconds}`">
-                        <g>
-                          <template x-if="pointShape(point) === 'square'">
-                            <rect
-                              :x="point.cx - 4" :y="point.cy - 4" width="8" height="8"
-                              class="analysis-point"
-                              :class="{ 'is-pb': point.is_pb }"
-                            ><title x-text="pointTooltip(point)"></title></rect>
-                          </template>
-                          <template x-if="pointShape(point) === 'diamond'">
-                            <rect
-                              :x="point.cx - 4" :y="point.cy - 4" width="8" height="8"
-                              :transform="`rotate(45 ${point.cx} ${point.cy})`"
-                              class="analysis-point"
-                              :class="{ 'is-pb': point.is_pb }"
-                            ><title x-text="pointTooltip(point)"></title></rect>
-                          </template>
-                          <template x-if="pointShape(point) === 'circle'">
-                            <circle
-                              :cx="point.cx" :cy="point.cy" r="5"
-                              class="analysis-point"
-                              :class="{ 'is-pb': point.is_pb }"
-                            ><title x-text="pointTooltip(point)"></title></circle>
-                          </template>
-                        </g>
-                      </template>
+                      <g x-html="chartData.pointsSvg"></g>
 
-                      <!-- X-axis label -->
+                      <!-- X-axis tick labels -->
+                      <g x-html="chartData.xTicksSvg"></g>
+
+                      <!-- Y-axis title -->
                       <text
-                        :x="chartData.padding.left"
-                        :y="chartData.height - 6"
-                        class="analysis-axis-label"
-                        x-text="chartData.xAxisLabel"
+                        :x="chartData.yAxisTitle.x"
+                        :y="chartData.yAxisTitle.y"
+                        :transform="`rotate(-90 ${chartData.yAxisTitle.x} ${chartData.yAxisTitle.y})`"
+                        class="analysis-axis-title"
+                        text-anchor="middle"
+                        x-text="chartData.yAxisTitle.label"
                       ></text>
+
+                      <!-- X-axis title -->
+                      <text
+                        :x="chartData.xAxisTitle.x"
+                        :y="chartData.xAxisTitle.y"
+                        class="analysis-axis-title"
+                        text-anchor="middle"
+                        x-text="chartData.xAxisTitle.label"
+                      ></text>
+
+                      <!-- Hover ring on the nearest point. Rendered via
+                           x-html so it lands in the SVG namespace and is
+                           cleanly skipped when no point is hovered. -->
+                      <g x-html="hoverRingSvg()"></g>
                     </svg>
+
+                    <!-- Floating hover tooltip (HTML, positioned by JS) -->
+                    <div
+                      class="analysis-hover-tip"
+                      x-show="hoverPoint"
+                      x-cloak
+                      :style="hoverPoint ? `left:${hoverPoint.screenX - $el.parentElement.getBoundingClientRect().left}px;top:${hoverPoint.screenY - $el.parentElement.getBoundingClientRect().top}px;` : ''"
+                    >
+                      <template x-for="(line, idx) in hoverTooltipLines()" :key="`hover-${idx}`">
+                        <div :class="`analysis-hover-row analysis-hover-${line.kind}`">
+                          <span x-text="line.text"></span>
+                          <template x-if="line.kind === 'time' && line.isPb">
+                            <span class="analysis-hover-pb">PB</span>
+                          </template>
+                        </div>
+                      </template>
+                    </div>
 
                     <div class="analysis-legend">
                       <span><span class="analysis-legend-swatch is-pb"></span> Personal best</span>
-                      <span><span class="analysis-legend-swatch"></span> Other swim</span>
-                      <span><span class="analysis-legend-shape square"></span> Prelims</span>
+                      <span><span class="analysis-legend-shape square"></span> Other swim</span>
                       <span><span class="analysis-legend-shape circle"></span> Finals</span>
                     </div>
                   </div>
@@ -493,19 +426,19 @@
                           <th>Round</th>
                           <th>Time</th>
                           <th>Age</th>
-                          <th>Notes</th>
+                          <th>PB</th>
                         </tr>
                       </thead>
                       <tbody>
                         <template x-for="swim in payload.swims.slice().reverse()" :key="`hist-${swim.meet_id}-${swim.round_name}-${swim.time_seconds}`">
-                          <tr :class="{ 'is-pb': swim.is_pb }">
+                          <tr :class="{ 'is-pb': isPbSwim(swim) }">
                             <td x-text="formatDate(swim.meet_date)"></td>
                             <td x-text="swim.meet_name"></td>
                             <td x-text="swim.round_name || '—'"></td>
                             <td x-text="swim.time_text"></td>
-                            <td x-text="swim.swimmer_age || '—'"></td>
+                            <td x-text="swim.swimmer_age != null ? swim.swimmer_age : '—'"></td>
                             <td>
-                              <template x-if="swim.is_pb"><span class="status-pill standard-aaaa">PB</span></template>
+                              <template x-if="isPbSwim(swim)"><span class="status-pill standard-aaaa">PB</span></template>
                             </td>
                           </tr>
                         </template>

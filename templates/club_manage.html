@@ -146,7 +146,7 @@
             <form method="post" action="{{ url_for('club_manage_deny', coach_account_id=account.coach_account_id) }}" style="display: inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               {% if not account.is_active %}
-              <button class="button-secondary" type="submit" onclick="return confirm('Deny and remove this signup request?')">Deny</button>
+	              <button class="button-secondary" type="submit" data-confirm="Deny and remove this signup request?">Deny</button>
               {% endif %}
             </form>
 
@@ -160,7 +160,7 @@
 
             <form method="post" action="{{ url_for('club_manage_remove', coach_account_id=account.coach_account_id) }}" style="display: inline;">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button class="button-secondary" type="submit" onclick="return confirm('Remove this coach account? This cannot be undone.')">Remove Coach</button>
+	              <button class="button-secondary" type="submit" data-confirm="Remove this coach account? This cannot be undone.">Remove Coach</button>
             </form>
             {% endif %}
           </td>

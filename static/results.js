@@ -206,6 +206,17 @@ document.addEventListener("alpine:init", () => {
       const results = this.results;
       this.resultInsights = results.map(() => ({ improvementSeconds: null, sparklinePoints: "" }));
 
+      // Same-day prelims always swim before finals, so order rounds
+      // chronologically when meet dates tie.
+      const roundOrder = (name) => {
+        switch (name) {
+          case "Prelims": return 0;
+          case "Swim-off": return 1;
+          case "Finals": return 2;
+          default: return 3;
+        }
+      };
+
       const groupedByEvent = new Map();
       results.forEach((result, index) => {
         const seconds = Number(result?.time_seconds);
@@ -218,12 +229,14 @@ document.addEventListener("alpine:init", () => {
           index,
           seconds,
           timestamp: Number.isNaN(parsedDate) ? null : parsedDate,
+          roundRank: roundOrder(result?.round_name),
         }]);
       });
 
       for (const entries of groupedByEvent.values()) {
         entries.sort((left, right) => {
           if (left.timestamp === null && right.timestamp === null) {
+            if (left.roundRank !== right.roundRank) return left.roundRank - right.roundRank;
             return left.index - right.index;
           }
           if (left.timestamp === null) {
@@ -235,6 +248,7 @@ document.addEventListener("alpine:init", () => {
           if (left.timestamp !== right.timestamp) {
             return left.timestamp - right.timestamp;
           }
+          if (left.roundRank !== right.roundRank) return left.roundRank - right.roundRank;
           return left.index - right.index;
         });
 
