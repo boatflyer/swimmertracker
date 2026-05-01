@@ -5,6 +5,7 @@
 
 {% block extra_head %}
     <script src="{{ url_for('static', filename='results.js') }}"></script>
+    <script src="{{ url_for('static', filename='analysis.js') }}"></script>
 {% endblock %}
 
 {% block content %}
@@ -144,6 +145,12 @@
                     <strong x-text="swimmer?.meet_count || 0"></strong>
                   </div>
                 </div>
+                <button
+                  class="button-secondary"
+                  type="button"
+                  @click="openAnalysis()"
+                  :disabled="!swimmer?.swimmer_id"
+                >Analyze</button>
                 <button class="detail-close" type="button" @click="closeSwimmer()" aria-label="Close swimmer view">&times;</button>
               </div>
             </div>
@@ -204,7 +211,12 @@
                       </td>
                       <td x-text="formatDate(result.meet_date)"></td>
                       <td>
-                        <div class="event-cell">
+                        <button
+                          type="button"
+                          class="event-cell event-cell-button"
+                          @click="openAnalysisForResult(result)"
+                          :title="`Open analysis for ${result.event_name || 'this event'}`"
+                        >
                           <span class="event-cell-main">
                             <span class="course-pill" x-text="result.event_course || '—'"></span>
                             <span x-text="result.event_name || '—'"></span>
@@ -212,7 +224,7 @@
                           <svg class="event-sparkline" viewBox="0 0 56 18" preserveAspectRatio="none" x-show="sparklinePoints(idx)" x-cloak>
                             <polyline :points="sparklinePoints(idx)"></polyline>
                           </svg>
-                        </div>
+                        </button>
                       </td>
                       <td>
                         <div class="time-cell">
@@ -256,5 +268,255 @@
           </div>
         </section>
       </main>
+
+      {# ----- Slide-in analysis panel ----- #}
+      <div x-data="analysisPanel" x-init="init()">
+        <div class="analysis-backdrop" x-show="open" x-cloak x-transition.opacity @click="close()"></div>
+        <aside class="panel analysis-pane" :class="{ open: open }" x-cloak>
+          <header class="analysis-pane-head">
+            <div>
+              <p class="eyebrow">Analysis</p>
+              <h2 x-text="payload?.swimmer?.name || swimmerName || 'Swimmer'"></h2>
+            </div>
+            <button type="button" class="button-secondary" @click="close()">Close</button>
+          </header>
+
+          <div class="analysis-pane-body" x-show="open">
+            <div x-show="loading" x-cloak class="callout callout-info">Loading analysis…</div>
+            <div x-show="error" x-cloak class="callout" x-text="error"></div>
+
+            <template x-if="payload && !loading">
+              <div>
+                <div class="analysis-controls">
+                  <label>
+                    <span>Event &middot; Course</span>
+                    <select x-model="selectedEventKey" @change="onEventChange()">
+                      <template x-for="entry in (payload.available_events || [])" :key="`${entry.event_name}|${entry.course}`">
+                        <option :value="`${entry.event_name}|${entry.course}`" x-text="eventLabel(entry)"></option>
+                      </template>
+                    </select>
+                  </label>
+                  <label>
+                    <span>Goal time</span>
+                    <input type="text" placeholder="1:05.93" x-model="goalText" @input.debounce.200ms="onGoalInput()">
+                  </label>
+                </div>
+
+                <p class="muted analysis-meta">
+                  <span x-text="payload.selection ? `${payload.selection.event_name} · ${payload.selection.course_label}` : ''"></span>
+                  <span x-show="payload.swimmer?.age_group" x-cloak>· standards shown for <strong x-text="payload.swimmer.age_group"></strong></span>
+                </p>
+
+                <p class="analysis-stat" x-show="pbSeconds !== null" x-cloak>
+                  <strong x-text="`PB: ${formatSeconds(pbSeconds)}`"></strong>
+                  <span class="muted" x-show="trendText" x-text="trendText" x-cloak></span>
+                </p>
+                <p class="analysis-stat accent-up" x-show="goalGapText" x-cloak x-text="goalGapText"></p>
+
+                <template x-if="!chartData">
+                  <p class="muted">No swims for this event yet.</p>
+                </template>
+
+                <template x-if="chartData">
+                  <div class="analysis-chart-wrap">
+                    <svg
+                      class="analysis-chart"
+                      :viewBox="`0 0 ${chartData.width} ${chartData.height}`"
+                      preserveAspectRatio="xMidYMid meet"
+                      role="img"
+                      aria-label="Time history chart"
+                    >
+                      <!-- Plot frame -->
+                      <rect
+                        :x="chartData.padding.left"
+                        :y="chartData.padding.top"
+                        :width="chartData.innerW"
+                        :height="chartData.innerH"
+                        class="analysis-frame"
+                      ></rect>
+
+                      <!-- Y-axis ticks -->
+                      <template x-for="tick in chartData.yTicks" :key="`tick-${tick.y}`">
+                        <g>
+                          <line
+                            :x1="chartData.padding.left"
+                            :x2="chartData.padding.left + chartData.innerW"
+                            :y1="tick.y"
+                            :y2="tick.y"
+                            class="analysis-grid"
+                          ></line>
+                          <text
+                            :x="chartData.padding.left - 6"
+                            :y="tick.y + 3"
+                            class="analysis-axis-label"
+                            text-anchor="end"
+                            x-text="tick.label"
+                          ></text>
+                        </g>
+                      </template>
+
+                      <!-- National-standard horizontal lines -->
+                      <template x-for="line in chartData.standardLines" :key="`std-${line.label}`">
+                        <g>
+                          <line
+                            :x1="chartData.padding.left"
+                            :x2="chartData.padding.left + chartData.innerW"
+                            :y1="line.y"
+                            :y2="line.y"
+                            class="analysis-standard-line"
+                            :class="line.cssClass"
+                          ></line>
+                          <text
+                            :x="chartData.padding.left + chartData.innerW + 4"
+                            :y="line.y + 3"
+                            class="analysis-axis-label analysis-standard-label"
+                            :class="line.cssClass"
+                            x-text="line.label"
+                          ></text>
+                        </g>
+                      </template>
+
+                      <!-- Illinois cut lines (regional / age-group) -->
+                      <template x-for="line in chartData.illinoisLines" :key="`il-${line.label}`">
+                        <g>
+                          <line
+                            :x1="chartData.padding.left"
+                            :x2="chartData.padding.left + chartData.innerW"
+                            :y1="line.y"
+                            :y2="line.y"
+                            class="analysis-standard-line analysis-il-line"
+                            :class="line.cssClass"
+                          ></line>
+                          <text
+                            :x="chartData.padding.left + chartData.innerW + 4"
+                            :y="line.y + 3"
+                            class="analysis-axis-label"
+                            :class="line.cssClass"
+                            x-text="line.label"
+                          ></text>
+                        </g>
+                      </template>
+
+                      <!-- Age-up vertical guides -->
+                      <template x-for="guide in chartData.ageGuides" :key="`age-${guide.x}`">
+                        <g>
+                          <line
+                            :x1="guide.x"
+                            :x2="guide.x"
+                            :y1="chartData.padding.top"
+                            :y2="chartData.padding.top + chartData.innerH"
+                            class="analysis-age-guide"
+                          ></line>
+                          <text
+                            :x="guide.x + 2"
+                            :y="chartData.padding.top + 12"
+                            class="analysis-axis-label analysis-age-label"
+                            x-text="`→ ${guide.to}`"
+                          ></text>
+                        </g>
+                      </template>
+
+                      <!-- Goal line -->
+                      <g x-show="chartData.goalLine" x-cloak>
+                        <line
+                          :x1="chartData.padding.left"
+                          :x2="chartData.padding.left + chartData.innerW"
+                          :y1="chartData.goalLine?.y"
+                          :y2="chartData.goalLine?.y"
+                          class="analysis-goal-line"
+                        ></line>
+                        <text
+                          :x="chartData.padding.left + chartData.innerW + 4"
+                          :y="chartData.goalLine?.y + 3"
+                          class="analysis-axis-label analysis-goal-label"
+                          x-text="`Goal ${chartData.goalLine?.time || ''}`"
+                        ></text>
+                      </g>
+
+                      <!-- Trend line connecting swims -->
+                      <path :d="chartData.linePath" class="analysis-trend-line"></path>
+
+                      <!-- Swim points -->
+                      <template x-for="point in chartData.points" :key="`pt-${point.meet_id}-${point.round_name}-${point.time_seconds}`">
+                        <g>
+                          <template x-if="pointShape(point) === 'square'">
+                            <rect
+                              :x="point.cx - 4" :y="point.cy - 4" width="8" height="8"
+                              class="analysis-point"
+                              :class="{ 'is-pb': point.is_pb }"
+                            ><title x-text="pointTooltip(point)"></title></rect>
+                          </template>
+                          <template x-if="pointShape(point) === 'diamond'">
+                            <rect
+                              :x="point.cx - 4" :y="point.cy - 4" width="8" height="8"
+                              :transform="`rotate(45 ${point.cx} ${point.cy})`"
+                              class="analysis-point"
+                              :class="{ 'is-pb': point.is_pb }"
+                            ><title x-text="pointTooltip(point)"></title></rect>
+                          </template>
+                          <template x-if="pointShape(point) === 'circle'">
+                            <circle
+                              :cx="point.cx" :cy="point.cy" r="5"
+                              class="analysis-point"
+                              :class="{ 'is-pb': point.is_pb }"
+                            ><title x-text="pointTooltip(point)"></title></circle>
+                          </template>
+                        </g>
+                      </template>
+
+                      <!-- X-axis label -->
+                      <text
+                        :x="chartData.padding.left"
+                        :y="chartData.height - 6"
+                        class="analysis-axis-label"
+                        x-text="chartData.xAxisLabel"
+                      ></text>
+                    </svg>
+
+                    <div class="analysis-legend">
+                      <span><span class="analysis-legend-swatch is-pb"></span> Personal best</span>
+                      <span><span class="analysis-legend-swatch"></span> Other swim</span>
+                      <span><span class="analysis-legend-shape square"></span> Prelims</span>
+                      <span><span class="analysis-legend-shape circle"></span> Finals</span>
+                    </div>
+                  </div>
+                </template>
+
+                <template x-if="payload?.swims?.length">
+                  <details class="analysis-history">
+                    <summary x-text="`Swim history (${payload.swims.length})`"></summary>
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Meet</th>
+                          <th>Round</th>
+                          <th>Time</th>
+                          <th>Age</th>
+                          <th>Notes</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <template x-for="swim in payload.swims.slice().reverse()" :key="`hist-${swim.meet_id}-${swim.round_name}-${swim.time_seconds}`">
+                          <tr :class="{ 'is-pb': swim.is_pb }">
+                            <td x-text="formatDate(swim.meet_date)"></td>
+                            <td x-text="swim.meet_name"></td>
+                            <td x-text="swim.round_name || '—'"></td>
+                            <td x-text="swim.time_text"></td>
+                            <td x-text="swim.swimmer_age || '—'"></td>
+                            <td>
+                              <template x-if="swim.is_pb"><span class="status-pill standard-aaaa">PB</span></template>
+                            </td>
+                          </tr>
+                        </template>
+                      </tbody>
+                    </table>
+                  </details>
+                </template>
+              </div>
+            </template>
+          </div>
+        </aside>
+      </div>
       </div>
 {% endblock %}

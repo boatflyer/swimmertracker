@@ -1,6 +1,8 @@
 # Swimresults — Architecture & Handoff
 
-Last updated: 2026-04-15
+Last updated: 2026-04-27
+
+> Historical handoff snapshot: this document is useful for architecture context, but some implementation details have evolved. For current routes, auth behavior, and runtime defaults, use `docs/README.md` first.
 
 ---
 
@@ -61,7 +63,7 @@ swimresults/
 │
 ├── hy3/                   HY3 meet file management
 │   ├── service.py         Display names, summary counts, file save/import
-│   └── web.py             Route registrar: /test, /test/upload
+│   └── web.py             Route registrar: /upload, /test, /test/upload, /api/hy3/import
 │
 ├── infra/                 Infrastructure
 │   ├── bootstrap.py       configure_runtime_app, secret key, DB paths
@@ -96,7 +98,7 @@ swimresults/
 │   ├── _context_share.html  Contextual share button partial (SVG icon, included in results/spreadsheet/relays)
 │   ├── login.html         Login form
 │   ├── test.html          HY3 sandbox
-│   └── test_upload.html   HY3 file upload
+│   └── hy3_upload.html    HY3 file upload
 │
 └── tests/                 Test suite (79 tests passing)
 ```
@@ -172,10 +174,10 @@ The frontend uses **Alpine.js 3.14.8** (pinned CDN version). No build step. Each
 | Variable | Required | Default | Purpose |
 |----------|----------|---------|---------| 
 | `SWIMRESULTS_SECRET_KEY` | No | `swimresults-local-dev-secret` | Flask session signing key |
-| `COACH_LOGIN_EMAIL` | No | `example@example.com` | Coach login email |
-| `COACH_LOGIN_PASSWORD_HASH` | No | scrypt hash of `1234` on loopback dev runs | Werkzeug password hash (required for non-local non-debug serving) |
+| `SWIMRESULTS_ADMIN_EMAIL` | No | from `mylogin.txt` line 1 | Bootstrap admin/owner email |
+| `SWIMRESULTS_ADMIN_PASSWORD_HASH` | No | from `mylogin.txt` line 1 | Bootstrap admin/owner password hash |
 
-Generate a new password hash: `python -m app.config --generate-hash`
+Note: coach authentication is DB-backed. Legacy env-based coach credential login is no longer the runtime path.
 
 ---
 

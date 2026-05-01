@@ -924,7 +924,7 @@ document.addEventListener("alpine:init", () => {
 These pages are server-rendered forms with no client-side state. Keep them as Jinja templates:
 
 - **`login.html`** — POST form, no JS
-- **`test_upload.html`** — file upload form, no JS
+- **`hy3_upload.html`** — file upload form, no JS
 - **`test.html` (HY3 sandbox)** — server-rendered list with pagination links, no client-side filtering
 
 ---

@@ -28,12 +28,21 @@ Here's a list of bugs I want you to fix:
 - [x] Added regression coverage for RISE login, FMC/RISE route symmetry, FMC/RISE schema symmetry, tenant-scoped bare API behavior, and deprecated bare page routes.
 
 ## plans 4/24
- - test signup and doesn't go to spam
- - admin roles and coach hierarchy
-   - properties for each user
-     - name, email, email is verified, club, position in club
- - data analysis for each swimmer
- - 
+- [ ] test signup and doesn't go to spam
+- [x] admin roles and coach hierarchy (implemented role-based model with owner/admin/coach and club manage controls)
+  - [ ] properties for each user
+    - [ ] name
+    - [x] email
+    - [ ] email is verified
+    - [x] club
+    - [x] position in club (role)
+- [ ] data analysis for each swimmer
+  - [ ] So there is a historical graph for the event you click on.
+  - [ ] can hover over points to view meet and time.
+  - [ ] also has table list showing diff between events
+  - [ ] search the web for swimmer time prediction algos, and then create a js to help estimate a goal time for next meet
+  - [ ] essentially when clicking on a time the current swimmer time view is replaced by the data analysis view, and then there's a back button to go back.
+  - [ ] you don't have to click on a specific event to look at the ui, there should be buttons on the swimmer's profile to open analysis page, and filters inside that page to select event
 
 ## bugs 4/25
  - [x] ~~the right pane for each time is broken~~

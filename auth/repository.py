@@ -45,6 +45,19 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_coach_accounts_club_email
         ON coach_accounts (club_slug, email);
+
+        CREATE TABLE IF NOT EXISTS coach_email_verifications (
+            verification_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            coach_account_id INTEGER NOT NULL,
+            token_hash TEXT UNIQUE NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT,
+            FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_coach_email_verifications_account
+        ON coach_email_verifications (coach_account_id);
         """
     )
     columns = {row[1] for row in connection.execute("PRAGMA table_info(coach_accounts)").fetchall()}
@@ -52,6 +65,8 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_coach_accounts_role ON coach_accounts (role)"
         )
+    if "email_verified_at" not in columns:
+        connection.execute("ALTER TABLE coach_accounts ADD COLUMN email_verified_at TEXT")
     connection.commit()
 
 
@@ -76,7 +91,8 @@ def fetch_coach_account_by_email(
                         scope_can_upload,
                         scope_gender,
                         scope_age_group,
-            role
+            role,
+            email_verified_at
         FROM coach_accounts
         WHERE email = ?
           AND club_slug = ?
@@ -105,7 +121,8 @@ def fetch_coach_account_by_id(
             scope_can_upload,
             scope_gender,
             scope_age_group,
-            role
+            role,
+            email_verified_at
         FROM coach_accounts
         WHERE coach_account_id = ?
         """,
@@ -129,7 +146,8 @@ def list_coach_accounts(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             scope_can_upload,
             scope_gender,
             scope_age_group,
-            role
+            role,
+            email_verified_at
         FROM coach_accounts
         ORDER BY
             CASE role WHEN 'owner' THEN 2 WHEN 'admin' THEN 1 ELSE 0 END DESC,
@@ -160,7 +178,8 @@ def list_coach_accounts_by_club(
             scope_can_upload,
             scope_gender,
             scope_age_group,
-            role
+            role,
+            email_verified_at
         FROM coach_accounts
         WHERE club_slug = ?
         ORDER BY
@@ -355,6 +374,91 @@ def delete_coach_account(
             (coach_account_id,),
         )
         connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def mark_coach_email_verified(
+    connection: sqlite3.Connection,
+    coach_account_id: int,
+    *,
+    verified_at: str,
+) -> None:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "UPDATE coach_accounts "
+            "SET email_verified_at = COALESCE(email_verified_at, ?) "
+            "WHERE coach_account_id = ?",
+            (verified_at, coach_account_id),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def create_email_verification_token(
+    connection: sqlite3.Connection,
+    *,
+    coach_account_id: int,
+    token_hash: str,
+    created_at: str,
+    expires_at: str,
+) -> int:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        cursor = connection.execute(
+            """
+            INSERT INTO coach_email_verifications (
+                coach_account_id, token_hash, created_at, expires_at
+            ) VALUES (?, ?, ?, ?)
+            """,
+            (coach_account_id, token_hash, created_at, expires_at),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def consume_email_verification_token(
+    connection: sqlite3.Connection,
+    *,
+    token_hash: str,
+    consumed_at: str,
+) -> dict[str, Any] | None:
+    """Look up a token and mark it consumed atomically.
+
+    Returns the verification row (with `coach_account_id`, `expires_at`) on
+    success, or None if the token is unknown / already consumed. Callers are
+    responsible for checking `expires_at` against the current time.
+    """
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        row = connection.execute(
+            """
+            SELECT verification_id, coach_account_id, expires_at, consumed_at
+            FROM coach_email_verifications
+            WHERE token_hash = ?
+            """,
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            connection.rollback()
+            return None
+        record = dict(row)
+        if record.get("consumed_at"):
+            connection.rollback()
+            return None
+        connection.execute(
+            "UPDATE coach_email_verifications SET consumed_at = ? WHERE verification_id = ?",
+            (consumed_at, int(record["verification_id"])),
+        )
+        connection.commit()
+        return record
     except Exception:
         connection.rollback()
         raise

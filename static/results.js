@@ -92,6 +92,23 @@ document.addEventListener("alpine:init", () => {
       void this.loadDetail();
     },
 
+    openAnalysis(eventName = "", course = "") {
+      if (!this.swimmer || !this.swimmer.swimmer_id) return;
+      window.dispatchEvent(new CustomEvent("swimresults:open-analysis", {
+        detail: {
+          swimmerId: this.swimmer.swimmer_id,
+          swimmerName: this.swimmer.name,
+          eventName,
+          course,
+        },
+      }));
+    },
+
+    openAnalysisForResult(result) {
+      if (!result) return;
+      this.openAnalysis(result.event_name || "", result.event_course || "");
+    },
+
     backToRoster() {
       this.detailActive = false;
     },

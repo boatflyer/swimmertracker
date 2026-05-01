@@ -2,6 +2,8 @@
 
 Last updated: 2026-04-18
 
+> Historical design snapshot: this file captures the original multi-club proposal and migration strategy. Some "Current state" notes below are point-in-time (as of 2026-04-18) and not a source of truth for current production behavior.
+
 ---
 
 ## Goal

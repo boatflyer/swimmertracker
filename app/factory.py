@@ -26,6 +26,8 @@ from auth.admin_login import (
     admin_login_password_hash,
     verify_admin_credentials,
 )
+from analysis.service import build_swimmer_analysis
+from analysis.web import register_analysis_routes
 from groups.repository import (
     create_group,
     delete_group,
@@ -36,7 +38,9 @@ from groups.repository import (
     update_group,
 )
 from auth.repository import (
+    consume_email_verification_token,
     create_coach_account,
+    create_email_verification_token,
     create_share_link,
     delete_coach_account,
     fetch_coach_account_by_email,
@@ -48,12 +52,14 @@ from auth.repository import (
     list_coach_accounts,
     list_coach_accounts_by_club,
     list_share_links,
+    mark_coach_email_verified,
     revoke_share_link,
     set_coach_account_active,
     set_coach_account_role,
     set_coach_account_scope,
     upsert_owner_account,
 )
+from notifications.email import send_verification_email
 from auth.service import (
     build_parent_permissions,
     can_activate_share_link,
@@ -386,6 +392,10 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         admin_login_file_emails_fn=admin_login_file_emails,
         admin_login_password_hash_fn=admin_login_password_hash,
         create_coach_account_fn=create_coach_account,
+        create_email_verification_token_fn=create_email_verification_token,
+        consume_email_verification_token_fn=consume_email_verification_token,
+        mark_coach_email_verified_fn=mark_coach_email_verified,
+        send_verification_email_fn=send_verification_email,
         coach_email_domain_map=dict(app.config.get("COACH_EMAIL_DOMAIN_MAP") or {}),
         is_safe_next_path_fn=is_safe_next_path,
         hash_share_token_fn=hash_share_token,
@@ -409,6 +419,11 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         app,
         fetch_swimmer_summaries_fn=fetch_swimmer_summaries,
         fetch_swimmer_detail_fn=fetch_swimmer_detail,
+    )
+
+    register_analysis_routes(
+        app,
+        build_swimmer_analysis_fn=build_swimmer_analysis,
     )
 
     register_spreadsheet_routes(

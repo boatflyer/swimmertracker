@@ -51,10 +51,10 @@ Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` 
 
 ## Open items / known trade-offs
 
-- **`'unsafe-eval'` in CSP.** Required by current Alpine.js build. Tracked above; not a blocker for shipping.
-- **No password reset flow.** Coaches who forget their password need an admin to reset/recreate the row.
-- **No audit log.** Approve/revoke/promote actions don't yet write to a log table; only the immediate row state is observable.
-- **HY3 import is local-only.** No remote URL ingest, no scheduled sync — coaches must upload each meet's HY3 file manually.
+- [ ] **`'unsafe-eval'` in CSP.** Required by current Alpine.js build. Tracked above; not a blocker for shipping.
+- [ ] **No password reset flow.** Coaches who forget their password need an admin to reset/recreate the row.
+- [ ] **No audit log.** Approve/revoke/promote actions don't yet write to a log table; only the immediate row state is observable.
+- [ ] **HY3 import is local-only.** No remote URL ingest, no scheduled sync — coaches must upload each meet's HY3 file manually.
 
 ## How to verify in production
 

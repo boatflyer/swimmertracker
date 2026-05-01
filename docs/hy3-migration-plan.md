@@ -1,6 +1,15 @@
 # HY3-Only Migration Plan
 
+> Historical migration log: status bullets and phase notes in this document reflect checkpoints from the migration window and may not match the latest runtime behavior.
+
 **Status:** paused mid-Phase 2 (Phase 1 complete, Phase 2 partial — see §12).
+
+## Status checklist (2026-04-27)
+
+- [x] Phase 1 archive legacy files
+- [ ] Phase 2 remove /test/ sandbox fully and switch to /upload/ only
+- [ ] Phase 3 add `intake/hy3_parser.py`
+- [ ] Phase 4 add `intake/hy3_importer.py` + schema extraction
 **Started:** 2026-04-22
 **Authorizing request:** archive legacy SQLite DBs, remove /test/ sandbox, make system HY3-only (no dependencies on Swimcloud DB), improve HY3 intake (zip + .hy3 mixed multiselect, dedup). Sample files in `resources/`.
 
@@ -285,12 +294,17 @@ Moved: `results/fmc_swimcloud.sqlite`, `results/fmc_swim_times.csv`, `results/go
 **Commit proposal:** `archive: move legacy Swimcloud/HY3-roster DBs to archives/`.
 
 ### Phase 2 — remove /test/ sandbox, rename route ⏳ IN PROGRESS
-Done so far: `templates/test.html` deleted; `templates/test_upload.html` renamed to `hy3_upload.html` (**content not yet updated**); `templates/base.html` sidebar updated to call `hy3_upload` endpoint; `auth/web.py:46` coach_only_endpoints updated.
+
+Done so far:
+- [x] `templates/test.html` deleted
+- [x] `templates/test_upload.html` renamed to `hy3_upload.html`
+- [x] `templates/base.html` sidebar updated to call `hy3_upload` endpoint
+- [x] `auth/web.py:46` coach_only_endpoints updated
 
 Remaining:
-- `hy3/web.py`: delete `test_sandbox` (`/test/`) view; rename `test_upload` → `hy3_upload` with route `/upload/`; delete the hy3_import unused params (`fetch_import_rows_fn`, `fetch_member_summaries_fn`, `fetch_member_records_fn`, `hy3_display_name_fn`, `hy3_summary_counts_fn`) since the sandbox is the only caller.
-- `templates/hy3_upload.html`: update form `action="{{ url_for('hy3_upload') }}"`; `accept=".hy3,.HY3,.zip,.ZIP"`; remove "Back To Sandbox" button; add columns for `status`, `meet_name`, `excluded_count` in the results table.
-- `app/factory.py`: stop passing the sandbox-only dependencies into `register_hy3_routes`.
+- [ ] `hy3/web.py`: delete `test_sandbox` (`/test/`) view; rename `test_upload` → `hy3_upload` with route `/upload/`; delete the hy3_import unused params (`fetch_import_rows_fn`, `fetch_member_summaries_fn`, `fetch_member_records_fn`, `hy3_display_name_fn`, `hy3_summary_counts_fn`) since the sandbox is the only caller.
+- [ ] `templates/hy3_upload.html`: update form `action="{{ url_for('hy3_upload') }}"`; `accept=".hy3,.HY3,.zip,.ZIP"`; remove "Back To Sandbox" button; add columns for `status`, `meet_name`, `excluded_count` in the results table.
+- [ ] `app/factory.py`: stop passing the sandbox-only dependencies into `register_hy3_routes`.
 
 **Commit proposal:** `feat(hy3): replace /test/ sandbox with /upload/ route`.
 

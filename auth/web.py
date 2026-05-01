@@ -52,6 +52,10 @@ def register_auth_routes(
     admin_login_password_hash_fn: Callable[[str], str | None],
     fetch_coach_account_by_email_fn: Callable[..., dict[str, Any] | None],
     create_coach_account_fn: Callable[..., int],
+    create_email_verification_token_fn: Callable[..., int],
+    consume_email_verification_token_fn: Callable[..., dict[str, Any] | None],
+    mark_coach_email_verified_fn: Callable[..., None],
+    send_verification_email_fn: Callable[..., bool],
     coach_email_domain_map: dict[str, str],
     is_safe_next_path_fn: Callable[[str | None], bool],
     hash_share_token_fn: Callable[[str], str],
@@ -70,7 +74,7 @@ def register_auth_routes(
     share_access_rate_limit: str = "20/minute",
     csrf_enabled: bool = True,
 ) -> None:
-    public_endpoints = {"index", "login", "signup", "logout", "share_access", "health", "static", "admin_login"}
+    public_endpoints = {"index", "login", "signup", "verify_email", "logout", "share_access", "health", "static", "admin_login"}
     club_optional_endpoints = {
         "index", "health", "static", "logout", "admin_login", "admin_dashboard",
         "admin_coaches", "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
@@ -100,6 +104,7 @@ def register_auth_routes(
         "results_page",
         "swimmers",
         "swimmer_detail",
+        "swimmer_analysis",
         "spreadsheet",
         "spreadsheet_options",
         "spreadsheet_data",
@@ -110,7 +115,7 @@ def register_auth_routes(
     }
     scoped_share_endpoints = {"share_links", "share_link_revoke", "api_share_links_create"}
     scoped_upload_endpoints = {"hy3_upload", "hy3_import", "test_sandbox"}
-    parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "national_standards", "help"}
+    parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "swimmer_analysis", "national_standards", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
 
     def _limit(limit_value: str, *, methods: list[str] | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
@@ -427,10 +432,17 @@ def register_auth_routes(
         message = ""
         next_target = request.args.get("next", "")
         registered = request.args.get("registered", "")
+        verified = request.args.get("verified", "")
         if registered:
             message = (
-                "Signup received. Your account is pending admin approval — you'll be "
-                "able to sign in once it's been activated."
+                "Signup received. Check your inbox for a verification email — "
+                "click the link to confirm your address. After verifying, you'll "
+                "have read-only access until an admin grants full permissions."
+            )
+        elif verified:
+            message = (
+                "Email verified. You can now sign in with read-only access. An "
+                "admin will review your account to grant full permissions."
             )
         if request.method == "POST":
             if not is_valid_csrf():
@@ -445,30 +457,50 @@ def register_auth_routes(
             next_target = request.form.get("next", "")
             tenant_slug = current_tenant().slug
             account = fetch_coach_account_by_email_fn(get_results_db(), email=email, club_slug=tenant_slug)
-            account_ok = bool(
+            password_ok = bool(
                 account
-                and bool(account.get("is_active"))
                 and verify_coach_password_hash_fn(str(account.get("password_hash") or ""), password)
             )
-            if account_ok:
+            is_active_account = bool(account and bool(account.get("is_active")))
+            is_verified_pending = bool(
+                account
+                and not is_active_account
+                and account.get("email_verified_at")
+            )
+            if password_ok and (is_active_account or is_verified_pending):
                 session.clear()
                 session.permanent = True
                 session["auth_role"] = "coach"
                 session["coach_email"] = email
                 session["coach_account_id"] = int(account["coach_account_id"]) if account else None
                 session["coach_account_role"] = str(account.get("role") or "coach") if account else "coach"
-                session["coach_scope_can_view"] = bool(account.get("scope_can_view", 1)) if account else True
-                session["coach_scope_can_share"] = bool(account.get("scope_can_share", 1)) if account else True
-                session["coach_scope_can_upload"] = bool(account.get("scope_can_upload", 1)) if account else True
-                scope_gender = str(account.get("scope_gender") or "").strip().upper() if account else ""
-                scope_age_group = str(account.get("scope_age_group") or "").strip() if account else ""
-                session["coach_scope_gender"] = scope_gender if scope_gender in {"", "M", "F"} else ""
-                session["coach_scope_age_group"] = scope_age_group if scope_age_group in age_groups else ""
+                if is_active_account:
+                    # Approved: stored scope is authoritative.
+                    session["coach_scope_can_view"] = bool(account.get("scope_can_view", 1)) if account else True
+                    session["coach_scope_can_share"] = bool(account.get("scope_can_share", 1)) if account else True
+                    session["coach_scope_can_upload"] = bool(account.get("scope_can_upload", 1)) if account else True
+                    scope_gender = str(account.get("scope_gender") or "").strip().upper() if account else ""
+                    scope_age_group = str(account.get("scope_age_group") or "").strip() if account else ""
+                    session["coach_scope_gender"] = scope_gender if scope_gender in {"", "M", "F"} else ""
+                    session["coach_scope_age_group"] = scope_age_group if scope_age_group in age_groups else ""
+                else:
+                    # Verified but not yet admin-approved → read-only override.
+                    session["coach_scope_can_view"] = True
+                    session["coach_scope_can_share"] = False
+                    session["coach_scope_can_upload"] = False
+                    session["coach_scope_gender"] = ""
+                    session["coach_scope_age_group"] = ""
                 session["tenant_slug"] = tenant_slug
                 if is_safe_next_path_fn(next_target):
                     return redirect(next_target)
                 return redirect(url_for("index"))
-            error = "Invalid coach credentials."
+            if password_ok and account and not account.get("email_verified_at"):
+                error = (
+                    "Email not verified. Check your inbox for the verification "
+                    "link, or contact an admin."
+                )
+            else:
+                error = "Invalid coach credentials."
 
         return render_template(
             "login.html",
@@ -518,12 +550,28 @@ def register_auth_routes(
                     error = "A coach account with this email already exists for this club."
 
             if not error:
-                create_coach_account_fn(
-                    get_results_db(),
+                connection = get_results_db()
+                now = datetime.now(UTC)
+                account_id = create_coach_account_fn(
+                    connection,
                     email=email,
                     club_slug=tenant.slug,
                     password_hash=generate_password_hash(password),
-                    created_at=datetime.now(UTC).isoformat(),
+                    created_at=now.isoformat(),
+                )
+                token = secrets.token_urlsafe(32)
+                create_email_verification_token_fn(
+                    connection,
+                    coach_account_id=account_id,
+                    token_hash=hash_share_token_fn(token),
+                    created_at=now.isoformat(),
+                    expires_at=(now + timedelta(hours=24)).isoformat(),
+                )
+                verify_url = external_club_url("verify_email", token=token)
+                send_verification_email_fn(
+                    to=email,
+                    club_name=tenant.display_name,
+                    verify_url=verify_url,
                 )
                 return redirect(url_for("login", registered="1", next=""))
 
@@ -534,6 +582,27 @@ def register_auth_routes(
             club_name=tenant.display_name,
             allowed_domains=allowed_domains,
         )
+
+    @app.get("/verify-email/<token>")
+    def verify_email(token: str) -> str | Response:
+        connection = get_results_db()
+        record = consume_email_verification_token_fn(
+            connection,
+            token_hash=hash_share_token_fn(token),
+            consumed_at=datetime.now(UTC).isoformat(),
+        )
+        if record is None or is_expired_fn(record.get("expires_at")):
+            return Response(
+                "This verification link is invalid or expired. Sign up again or "
+                "ask an admin to re-send it.",
+                status=403,
+            )
+        mark_coach_email_verified_fn(
+            connection,
+            int(record["coach_account_id"]),
+            verified_at=datetime.now(UTC).isoformat(),
+        )
+        return redirect(url_for("login", verified="1"))
 
     @app.route("/logout", methods=["GET", "POST"])
     def logout() -> Response:

@@ -1,5 +1,7 @@
 # Plan
 
+> Historical execution log: this file preserves implementation notes and milestone history. Use `docs/README.md` for current runtime behavior and active routes.
+
 ## Current Status (2026-04-12)
 
 - Phase 1 through Phase 4 are implemented and validated.

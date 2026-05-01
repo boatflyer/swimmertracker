@@ -123,7 +123,7 @@ def configure_runtime_app(
     app.config["SESSION_COOKIE_HTTPONLY"] = True
     app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.config["SESSION_COOKIE_SECURE"] = not insecure_cookies
-    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(hours=12)
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
     app.config["DB_PATH"] = str(db_path)
     app.config["RESULTS_DB_PATH"] = str(db_path)
     app.config["HY3_DB_PATH"] = str(hy3_db_path)

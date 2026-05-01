@@ -175,7 +175,7 @@ Available views (replace `<slug>` with your tenant — `fmc` is the default):
 - Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
 - Help: `http://127.0.0.1:5000/club/<slug>/help`
 - Admin login: `http://127.0.0.1:5000/admin/login`
-- Admin Console: `http://127.0.0.1:5000/admin/` (owner only)
+- Admin Console: `http://127.0.0.1:5000/admin/` (admin / owner)
 - Health: `http://127.0.0.1:5000/health`
 
 See [`db_schema.md`](db_schema.md) for the full database schema and tenant table conventions.

@@ -3,6 +3,8 @@
 Date: 2026-04-11  
 Based on: [handoff.md](file:///home/boatflyer/projects/swimresults/docs/handoff.md)
 
+> Historical implementation record: this document preserves the original refactor plan and decision log. Treat dated sections as historical unless they are explicitly marked with a newer status update.
+
 ---
 
 ## Part 1: Feedback on the Handoff Document
@@ -604,7 +606,7 @@ def create_app(config: AppConfig | None = None) -> Flask:
     """
 ```
 
-- [ ] **Create `app/middleware.py`** (deferred: equivalent auth enforcement lives in `auth/web.py` route registrar)
+- [x] **Create `app/middleware.py`** (superseded: equivalent auth enforcement lives in `auth/web.py` route registrar)
 
 Move from `webapp.py`:
 ```python
@@ -615,7 +617,7 @@ def auth_context() -> dict[str, Any]:
     """Template context processor for auth state."""
 ```
 
-- [ ] **Create `app/errors.py`** (deferred: equivalent unauthorized/forbidden responses live in `auth/web.py`)
+- [x] **Create `app/errors.py`** (superseded: equivalent unauthorized/forbidden responses live in `auth/web.py`)
 
 Move from `webapp.py`:
 ```python
