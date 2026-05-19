@@ -41,7 +41,7 @@ Current head: **9**. The migration files document each step:
 | 003 | `idx_results_season_swimmer_course` and `idx_swimmers_gender_age` |
 | 004 | `usaswimming_id` on `swimmers` (+ partial unique index) |
 | 005 | Drops the deprecated `use_count` / `max_uses` columns from `share_links` |
-| 006 | `token_plaintext` on `share_links` (now nullable; new rows store `NULL` — see security note below) |
+| 006 | `token_plaintext` on `share_links` (nullable; new rows persist the plaintext token so the URL remains retrievable — see security note below) |
 | 007 | `is_admin` on `coach_accounts` (later subsumed by `role`) |
 | 008 | `is_owner` on `coach_accounts` (later subsumed by `role`) |
 | 009 | Replaces `is_admin` + `is_owner` flags with a single `role TEXT` column (`'coach'` / `'admin'` / `'owner'`) |
@@ -157,13 +157,13 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 ### `share_links`
 
-Parent share-link tokens. `token_hash` is SHA-256 of the plaintext token; `token_plaintext` is **always NULL for newly created rows** (a security choice — the URL is shown once at creation and never re-fetched). The legacy column survives only for already-issued links.
+Parent share-link tokens. `token_hash` is SHA-256 of the plaintext token (the lookup key on `/share/access/<token>`); `token_plaintext` is **populated at creation** so the Manage Links page can re-display the URL on later visits. Trade-off: anyone with read access to the SQLite file can read live tokens — acceptable here since the file lives on the same host as the secret key. To rotate, revoke and recreate.
 
 ```sql
 CREATE TABLE share_links (
     share_link_id      INTEGER PRIMARY KEY AUTOINCREMENT,
     token_hash         TEXT UNIQUE NOT NULL,
-    token_plaintext    TEXT,                                 -- always NULL for new rows
+    token_plaintext    TEXT,                                 -- populated for new rows; legacy NULL rows show "URL not stored"
     label              TEXT NOT NULL,
     created_by         TEXT NOT NULL,
     created_at         TEXT NOT NULL,

@@ -72,13 +72,28 @@ def build_athletes_payload(
                 "participated": True,
             },
         )
+        new_payload = spreadsheet_cell_payload_fn(row, gender)
+        round_entry = {
+            "round_name": new_payload.get("round_name"),
+            "time_text": new_payload.get("time_text"),
+            "time_seconds": new_payload.get("time_seconds"),
+        }
         existing_meet_value = meet["cells"].get(event)
-        if existing_meet_value is None or (
-            row["time_seconds"] is not None
-            and existing_meet_value["time_seconds"] is not None
-            and row["time_seconds"] < existing_meet_value["time_seconds"]
-        ):
-            meet["cells"][event] = spreadsheet_cell_payload_fn(row, gender)
+        if existing_meet_value is None:
+            new_payload["rounds"] = [round_entry]
+            meet["cells"][event] = new_payload
+        else:
+            existing_rounds = list(existing_meet_value.get("rounds") or [])
+            existing_rounds.append(round_entry)
+            if (
+                row["time_seconds"] is not None
+                and existing_meet_value["time_seconds"] is not None
+                and row["time_seconds"] < existing_meet_value["time_seconds"]
+            ):
+                new_payload["rounds"] = existing_rounds
+                meet["cells"][event] = new_payload
+            else:
+                existing_meet_value["rounds"] = existing_rounds
 
     sorted_season_meets = sorted(season_meets.values(), key=lambda meet: (meet["meet_date"] or "", meet["meet_name"] or ""))
     athlete_rows: list[dict[str, Any]] = []

@@ -24,14 +24,14 @@
     <label>
       <span>Expiration</span>
       <select x-model="expiresOption">
+        <option value="never">Never</option>
         <option value="24h">24 hours</option>
         <option value="7d">7 days</option>
         <option value="30d">30 days</option>
-        <option value="never">Never</option>
       </select>
     </label>
 
-    <div class="test-actions">
+    <div class="test-actions" x-show="!createdLinkUrl">
       <button type="button" class="button-primary" :disabled="creating" @click="createLink()">Create Link</button>
     </div>
 
@@ -42,6 +42,7 @@
       <p><a :href="createdLinkUrl" x-text="createdLinkUrl"></a></p>
       <div class="test-actions">
         <button type="button" class="button-secondary" @click="copyLink()">Copy Link</button>
+        <button type="button" class="button-primary" @click="closeModal()">Done</button>
       </div>
     </div>
   </section>

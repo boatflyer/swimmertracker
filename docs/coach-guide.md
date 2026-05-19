@@ -48,11 +48,10 @@ A quick reference for using the FMC Swim Results app. For everything else, there
 
 ### 4. Manage Links — give parents read-only access
 
-- **Quickest way**: open the page you want to share (Results or a specific Spreadsheet group), click the **share icon (↗)** in the top-right, pick an expiration, **copy the link right away**.
+- **Quickest way**: open the page you want to share (Results or a specific Spreadsheet group), click the **share icon** in the top-right, pick an expiration, click **Create Link**, then **Copy Link** + **Done**.
 - **Scoped sharing**: if you're on a specific Spreadsheet group (e.g. 11-12 Girls), the link can be scoped to just that group — parents only see their own age group's data.
-- **Important**: the full URL is shown **only at creation time**. Once you close the dialog, the URL is gone — the system stores only a hash for security. If you lose it, revoke and create a new one.
-- **Manage Links page** (sidebar): every link you've ever made, with last-used timestamps and a **Revoke** button.
-- **Expirations**: 24h / 7d / 30d / never.
+- **Manage Links page** (sidebar): every link you've made, with the live URL, last-used timestamps, and a **Revoke** button. You can re-copy the URL later from this page — no need to keep a separate copy.
+- **Expirations**: Never (default) / 24h / 7d / 30d.
 - Parents never see a login screen — the link logs them in automatically with read-only access.
 
 ---

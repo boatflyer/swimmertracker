@@ -71,7 +71,7 @@ document.addEventListener("alpine:init", () => {
     season: "",
     gender: "",
     ageGroup: "",
-    courseFilter: "Y",
+    courseFilter: "",
 
     sheet: null,
     loading: false,
@@ -126,7 +126,6 @@ document.addEventListener("alpine:init", () => {
       this.standardsBandCollapsed = true;
 
       this.updateShareContext();
-      await this.autoSelectInitialSheet();
     },
 
     destroy() {
@@ -174,28 +173,6 @@ document.addEventListener("alpine:init", () => {
 
     get course() {
       return this.sheet?.filters?.course || "SCY";
-    },
-
-    async autoSelectInitialSheet() {
-      if (!this.options || this.hasFilters) {
-        return;
-      }
-      const seasons = Array.isArray(this.options.seasons) ? this.options.seasons : [];
-      const genders = Array.isArray(this.options.genders) ? this.options.genders : [];
-      const ageGroups = Array.isArray(this.options.age_groups) ? this.options.age_groups : [];
-      const courses = Array.isArray(this.options.courses) ? this.options.courses : [];
-      const seasonId = seasons[0]?.id;
-      const genderValue = genders[0]?.value;
-      const ageGroup = ageGroups[0];
-      const courseValue = courses[0]?.value || this.courseFilter || "Y";
-      if (!seasonId || !genderValue || !ageGroup || !courseValue) {
-        return;
-      }
-      this.season = String(seasonId);
-      this.gender = String(genderValue);
-      this.ageGroup = String(ageGroup);
-      this.courseFilter = String(courseValue);
-      await this.generate();
     },
 
     normalizeSheetPayload(payload) {
@@ -639,6 +616,9 @@ document.addEventListener("alpine:init", () => {
           time: item.timeDisplay,
           meet: item.meet_name || "Meet",
           date: SwimLib.formatDate(item.meet_date),
+          rounds: (item.rounds || []).length > 1
+            ? item.rounds.map((r) => ({ round: r.round_name || "—", time: r.time_text }))
+            : [],
         })),
         improvementText: this.historyImprovementText(history),
       };
@@ -678,12 +658,24 @@ document.addEventListener("alpine:init", () => {
         if (seconds === null) {
           continue;
         }
+        const rounds = Array.isArray(cell?.rounds) ? cell.rounds : [];
+        const roundOrder = (name) => {
+          if (name === "Prelims") return 0;
+          if (name === "Swim-off") return 1;
+          if (name === "Finals") return 2;
+          return 3;
+        };
+        const sortedRounds = rounds
+          .filter((r) => r && r.time_text)
+          .slice()
+          .sort((a, b) => roundOrder(a.round_name) - roundOrder(b.round_name));
         rows.push({
           seconds,
           timeDisplay: formatTimeCell(cell),
           meet_name: meet?.meet_name || "Meet",
           meet_date: meet?.meet_date || "",
           timestamp: Date.parse(String(meet?.meet_date || "")) || 0,
+          rounds: sortedRounds,
         });
       }
       rows.sort((left, right) => right.timestamp - left.timestamp);

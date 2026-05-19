@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Email Verification{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+
+{% block content %}
+      <section class="panel auth-panel">
+        <p class="eyebrow">{% if success %}Email Verified{% else %}Verification Failed{% endif %}</p>
+        <h1 style="font-size: 1.8rem; margin-bottom: 0.5rem;">
+          {% if success %}You're all set{% else %}Link invalid or expired{% endif %}
+        </h1>
+        <p class="lede">
+          {% if success %}
+            Your email has been verified. Sign in to continue with read-only access — an admin will review your account to grant full permissions.
+          {% else %}
+            This verification link is invalid or expired. Sign up again, or ask an admin to re-send the verification email.
+          {% endif %}
+        </p>
+
+        <div class="login-links">
+          {% if success %}
+            <a class="button-primary" href="{{ url_for('login', verified='1') }}" style="width: 100%;">Sign In</a>
+          {% else %}
+            {% if club_slug %}
+            <a class="button-primary" href="{{ url_for('signup') }}" style="width: 100%;">Sign Up Again</a>
+            <a class="button-secondary" href="{{ url_for('login') }}">Back to Sign In</a>
+            {% else %}
+            <a class="button-primary" href="/" style="width: 100%;">Back to Club Selection</a>
+            {% endif %}
+          {% endif %}
+        </div>
+      </section>
+{% endblock %}

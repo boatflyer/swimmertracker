@@ -32,6 +32,7 @@ def fetch_spreadsheet_rows(
             r.event_stroke,
             r.event_course,
             r.event_name,
+            r.round_name,
             r.meet_id,
             m.meet_name,
             m.meet_date

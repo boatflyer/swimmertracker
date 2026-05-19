@@ -2,6 +2,7 @@
 tests/
 .vscode/
 .env
+.env*
 
 # Python-generated files
 __pycache__/

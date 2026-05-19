@@ -591,18 +591,23 @@ def register_auth_routes(
             token_hash=hash_share_token_fn(token),
             consumed_at=datetime.now(UTC).isoformat(),
         )
+        club_slug = request.environ.get("swimresults.club_slug")
         if record is None or is_expired_fn(record.get("expires_at")):
-            return Response(
-                "This verification link is invalid or expired. Sign up again or "
-                "ask an admin to re-send it.",
-                status=403,
-            )
+            return render_template(
+                "verify_email.html",
+                success=False,
+                club_slug=club_slug,
+            ), 403
         mark_coach_email_verified_fn(
             connection,
             int(record["coach_account_id"]),
             verified_at=datetime.now(UTC).isoformat(),
         )
-        return redirect(url_for("login", verified="1"))
+        return render_template(
+            "verify_email.html",
+            success=True,
+            club_slug=club_slug,
+        )
 
     @app.route("/logout", methods=["GET", "POST"])
     def logout() -> Response:
@@ -1156,10 +1161,7 @@ def register_auth_routes(
         create_share_link_fn(
             connection,
             token_hash=hash_share_token_fn(token),
-            # Don't persist the plaintext token — only the SHA-256 hash is stored.
-            # The full URL is shown once at creation time and cannot be re-fetched
-            # later. Coaches who lose the URL must revoke and re-create.
-            token_plaintext=None,
+            token_plaintext=token,
             label=label,
             created_by=session.get("coach_email") or session.get("admin_email") or "system",
             created_at=now.isoformat(),

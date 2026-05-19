@@ -107,6 +107,7 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
     return {
         "time_text": row["time_text"],
         "time_seconds": row["time_seconds"],
+        "round_name": row.get("round_name"),
         "illinois_age_label": qualifiers["illinois_age_label"],
         "regional_cut": qualifiers["regional_cut"],
         "regional_qualified": qualifiers["regional_qualified"],

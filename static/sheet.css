@@ -504,13 +504,45 @@
 }
 
 .cell-inspector-history li {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.4rem;
   padding: 0.2rem 0.4rem;
   border-radius: var(--radius-sm);
   background: var(--paper-2);
   font-size: 0.78rem;
+}
+
+.cell-inspector-history-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 0.4rem;
+  align-items: baseline;
+}
+
+.cell-inspector-history-rounds {
+  margin: 0.2rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.1rem;
+}
+
+.cell-inspector-history-rounds li {
+  display: grid;
+  grid-template-columns: 5rem 1fr;
+  gap: 0.4rem;
+  padding: 0.05rem 0.6rem;
+  background: transparent;
+  font-size: 0.72rem;
+  color: var(--ink-2);
+}
+
+.cell-inspector-history-round {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.cell-inspector-history-roundtime {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
 .cell-inspector-history-time {

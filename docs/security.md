@@ -25,7 +25,7 @@ This document summarizes a defensive security review of example.invalid and the 
 | `SESSION_COOKIE_SECURE = False` always | **Fixed** | Now defaults `True`. Local dev opt-out via `SWIMRESULTS_LOCAL_DEV=1` or `SWIMRESULTS_INSECURE_COOKIES=1`. |
 | Fallback `example@example.com / 1234` env login | **Removed** | The whole `verify_coach_credentials` env path is gone. All coach login is DB-backed. |
 | Self-service signup created active accounts | **Fixed** | `coach_accounts.is_active` defaults to `0`. New signups land inactive and need an admin to approve via `/club/<slug>/manage` or `/admin/`. |
-| Plaintext share tokens persisted in DB | **Fixed** | New share-link rows store `NULL` for `token_plaintext`. The full URL is shown once at creation only and cannot be retrieved. |
+| Plaintext share tokens persisted in DB | **Trade-off, intentional (2026-05-04)** | The `token_plaintext` column is now populated at creation so coaches can re-fetch the URL from `/club/<slug>/share-links` instead of revoke-and-recreate. `token_hash` is still the lookup key, expiry/revocation still apply. Anyone with read access to the SQLite file can read live share tokens — acceptable for this app's threat model since the file is on the same trust boundary as the secret key. |
 | Missing HSTS / CSP / Permissions-Policy | **Fixed (defense in depth)** | Headers set both at the app level (`app/factory.py:_register_security_headers`) and at the edge (`/etc/caddy/Caddyfile` on deploy-host). |
 | Alpine.js requires `'unsafe-eval'` | **Fixed** | `script-src` includes `'unsafe-eval'`. Without it the entire reactive UI silently fails. The cost: any script-injection bug can also `new Function()`. Mitigated by `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. Switching to Alpine's CSP build (`cdn-csp.min.js`) would let us drop `'unsafe-eval'` if/when we're willing to constrain expression syntax. |
 
@@ -46,7 +46,7 @@ Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` 
 - [x] Startup aborts if `SWIMRESULTS_SECRET_KEY` is missing/default and `SWIMRESULTS_LOCAL_DEV` is not set.
 - [x] No env-based coach login; only DB-backed authentication.
 - [x] New coach signups cannot authenticate until approved.
-- [x] Share tokens are not retrievable in plaintext after creation.
+- [x] Share tokens are stored alongside their hash so coaches can retrieve the URL again — intentional UX choice; see trade-off note above.
 - [x] `/admin/*` endpoints require `auth_role='admin'`; `/club/<slug>/manage` requires admin or owner role on that club.
 
 ## Open items / known trade-offs

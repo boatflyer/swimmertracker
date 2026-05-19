@@ -3,6 +3,7 @@
 {% block nav_share %}active{% endblock %}
 
 {% block content %}
+    <div class="content-page">
       <header class="hero">
         <div>
           <h1>Manage Links</h1>
@@ -91,7 +92,7 @@
 	                    data-copy-text="{{ link.share_link_url }}"
 	                  >Copy</button>
                   {% else %}
-                  <span class="muted">Save the URL at creation — it can't be retrieved later.</span>
+                  <span class="muted">URL not stored — revoke and recreate to share.</span>
                   {% endif %}
                 </td>
                 <td>{{ "Active" if link.is_active else "Inactive" }}</td>
@@ -113,4 +114,5 @@
           </table>
         </div>
       </section>
+    </div>
 {% endblock %}

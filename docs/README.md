@@ -9,7 +9,7 @@ Features:
 - Relay Manager that solves the optimal medley/free relay assignment from each season's best times.
 - Multi-club tenancy (`/club/<slug>/...`) so multiple clubs share one binary with isolated tables.
 - Three-tier auth: **coach** (per-club), **admin** (per-club admin + scope flags), **owner** (global). Self-service signup with admin approval gate.
-- Parent share links — read-only, scoped to a results page or spreadsheet group, with one-time URL display + revoke.
+- Parent share links — read-only, scoped to a results page or spreadsheet group; the URL stays retrievable from the Manage Links page until the link is revoked.
 - Standalone Illinois and national time-standard exporters.
 
 ## Commands

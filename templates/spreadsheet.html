@@ -59,6 +59,7 @@
           <label>
             <span>Course</span>
             <select x-model="courseFilter" :disabled="loading" @change="generate()">
+              <option value="">Select course</option>
               <template x-if="options">
                 <template x-for="courseRow in (options.courses || [])" :key="courseRow.value">
                   <option :value="courseRow.value" x-text="courseRow.label"></option>
@@ -177,9 +178,19 @@
                 <ul>
                   <template x-for="(item, idx) in inspectorData.history" :key="`hist-${idx}`">
                     <li>
-                      <span class="cell-inspector-history-time" x-text="item.time"></span>
-                      <span class="cell-inspector-history-meet" x-text="item.meet"></span>
-                      <span class="cell-inspector-history-date" x-text="item.date"></span>
+                      <div class="cell-inspector-history-row">
+                        <span class="cell-inspector-history-time" x-text="item.time"></span>
+                        <span class="cell-inspector-history-meet" x-text="item.meet"></span>
+                        <span class="cell-inspector-history-date" x-text="item.date"></span>
+                      </div>
+                      <ul class="cell-inspector-history-rounds" x-show="item.rounds.length" x-cloak>
+                        <template x-for="(round, ridx) in item.rounds" :key="`hist-${idx}-r-${ridx}`">
+                          <li>
+                            <span class="cell-inspector-history-round" x-text="round.round"></span>
+                            <span class="cell-inspector-history-roundtime" x-text="round.time"></span>
+                          </li>
+                        </template>
+                      </ul>
                     </li>
                   </template>
                 </ul>

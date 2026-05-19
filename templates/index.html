@@ -276,7 +276,7 @@
           <header class="analysis-pane-head">
             <div>
               <p class="eyebrow">Analysis</p>
-              <h2 x-text="payload?.swimmer?.name || swimmerName || 'Swimmer'"></h2>
+              <h3 x-text="payload?.swimmer?.name || swimmerName || 'Swimmer'"></h3>
             </div>
             <button type="button" class="button-secondary" @click="close()">Close</button>
           </header>
@@ -307,11 +307,20 @@
                   <span x-show="payload.swimmer?.age_group" x-cloak>· standards shown for <strong x-text="payload.swimmer.age_group"></strong></span>
                 </p>
 
-                <p class="analysis-stat" x-show="pbSeconds !== null" x-cloak>
-                  <strong x-text="`PB: ${formatSeconds(pbSeconds)}`"></strong>
-                  <span class="muted" x-show="trendText" x-text="trendText" x-cloak></span>
-                </p>
-                <p class="analysis-stat accent-up" x-show="goalGapText" x-cloak x-text="goalGapText"></p>
+                <div class="analysis-stat-row" x-show="pbSeconds !== null || goalGapText" x-cloak>
+                  <div class="analysis-stat" x-show="pbSeconds !== null">
+                    <span>Personal best</span>
+                    <strong x-text="formatSeconds(pbSeconds)"></strong>
+                  </div>
+                  <div class="analysis-stat" x-show="trendText">
+                    <span>Trend</span>
+                    <strong x-text="trendText"></strong>
+                  </div>
+                  <div class="analysis-stat" x-show="goalGapText">
+                    <span>Goal</span>
+                    <strong x-text="goalGapText"></strong>
+                  </div>
+                </div>
 
                 <template x-if="!chartData">
                   <p class="muted">No swims for this event yet.</p>
@@ -321,7 +330,7 @@
                   <div class="analysis-chart-wrap" style="position: relative;">
                     <svg
                       class="analysis-chart"
-                      :viewBox="`0 0 ${chartData.width} ${chartData.height}`"
+                      viewBox="0 0 640 380"
                       preserveAspectRatio="xMidYMid meet"
                       role="img"
                       aria-label="Time history chart"
@@ -390,12 +399,14 @@
                       <g x-html="hoverRingSvg()"></g>
                     </svg>
 
-                    <!-- Floating hover tooltip (HTML, positioned by JS) -->
+                    <!-- Floating hover tooltip (HTML, positioned by JS).
+                         hoverTooltipStyle() clamps the horizontal anchor
+                         so the tip never overflows the chart-wrap. -->
                     <div
                       class="analysis-hover-tip"
                       x-show="hoverPoint"
                       x-cloak
-                      :style="hoverPoint ? `left:${hoverPoint.screenX - $el.parentElement.getBoundingClientRect().left}px;top:${hoverPoint.screenY - $el.parentElement.getBoundingClientRect().top}px;` : ''"
+                      :style="hoverTooltipStyle($el)"
                     >
                       <template x-for="(line, idx) in hoverTooltipLines()" :key="`hover-${idx}`">
                         <div :class="`analysis-hover-row analysis-hover-${line.kind}`">
@@ -408,17 +419,18 @@
                     </div>
 
                     <div class="analysis-legend">
-                      <span><span class="analysis-legend-swatch is-pb"></span> Personal best</span>
-                      <span><span class="analysis-legend-shape square"></span> Other swim</span>
-                      <span><span class="analysis-legend-shape circle"></span> Finals</span>
+                      <span class="legend-pb">Personal best</span>
+                      <span class="legend-swim">Swim</span>
+                      <span class="legend-trend">Trend</span>
+                      <span class="legend-goal" x-show="goalSeconds !== null" x-cloak>Goal</span>
                     </div>
                   </div>
                 </template>
 
                 <template x-if="payload?.swims?.length">
-                  <details class="analysis-history">
+                  <details class="analysis-history-wrap">
                     <summary x-text="`Swim history (${payload.swims.length})`"></summary>
-                    <table>
+                    <table class="analysis-history">
                       <thead>
                         <tr>
                           <th>Date</th>

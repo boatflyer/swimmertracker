@@ -85,7 +85,6 @@ document.addEventListener("alpine:init", () => {
     async init() {
       try {
         this.options = await SwimLib.fetchJson("/api/spreadsheet/options");
-        await this.autoSelectInitialRelay();
       } catch (error) {
         this.error = `Failed to load relay options: ${error.message}`;
       }
@@ -107,11 +106,6 @@ document.addEventListener("alpine:init", () => {
       return this.editedLineup?.alternates || this.card?.payload?.alternates || [];
     },
 
-    isCompleteLineup(payload) {
-      const legs = payload?.optimal?.legs || [];
-      return legs.length === 4 && legs.every((leg) => Boolean(leg?.swimmer));
-    },
-
     async fetchRelayPayload(seasonId, gender, ageGroup, relayType) {
       const params = new URLSearchParams({
         season_id: String(seasonId),
@@ -128,59 +122,6 @@ document.addEventListener("alpine:init", () => {
         payload,
         summary: payload?.optimal?.total_display || "No complete lineup",
       };
-    },
-
-    async autoSelectInitialRelay() {
-      if (!this.options || this.hasFilters) {
-        return;
-      }
-      const seasons = Array.isArray(this.options.seasons) ? this.options.seasons : [];
-      const genders = Array.isArray(this.options.genders) ? this.options.genders : [];
-      const ageGroups = Array.isArray(this.options.age_groups) ? this.options.age_groups : [];
-      let fallback = null;
-
-      this.loading = true;
-      this.error = null;
-      try {
-        for (const season of seasons) {
-          for (const gender of genders) {
-            for (const ageGroup of ageGroups) {
-              for (const relay of this.relayTypes) {
-                const payload = await this.fetchRelayPayload(season.id, gender.value, ageGroup, relay.key);
-                const candidate = {
-                  season: String(season.id),
-                  gender: String(gender.value),
-                  ageGroup: String(ageGroup),
-                  relayType: relay.key,
-                  payload,
-                };
-                if (!fallback && payload?.optimal) {
-                  fallback = candidate;
-                }
-                if (this.isCompleteLineup(payload)) {
-                  this.season = candidate.season;
-                  this.gender = candidate.gender;
-                  this.ageGroup = candidate.ageGroup;
-                  this.relayType = candidate.relayType;
-                  this.setRelayCard(candidate.relayType, candidate.payload);
-                  return;
-                }
-              }
-            }
-          }
-        }
-        if (fallback) {
-          this.season = fallback.season;
-          this.gender = fallback.gender;
-          this.ageGroup = fallback.ageGroup;
-          this.relayType = fallback.relayType;
-          this.setRelayCard(fallback.relayType, fallback.payload);
-        }
-      } catch (error) {
-        this.error = `Failed to build relay cards: ${error.message}`;
-      } finally {
-        this.loading = false;
-      }
     },
 
     async generateRelay() {

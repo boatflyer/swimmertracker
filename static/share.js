@@ -4,7 +4,7 @@ document.addEventListener("alpine:init", () => {
     creating: false,
     error: "",
     label: "",
-    expiresOption: "7d",
+    expiresOption: "never",
     scopeLabel: "Results Page",
     shareScope: "results_page",
     allowedSeasonId: "",

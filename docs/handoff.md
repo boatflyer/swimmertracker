@@ -100,7 +100,7 @@ swimresults/
 │   ├── test.html          HY3 sandbox
 │   └── hy3_upload.html    HY3 file upload
 │
-└── tests/                 Test suite (79 tests passing)
+└── tests/                 Test suite (~119 tests, including a real-HY3 end-to-end pipeline suite)
 ```
 
 ### Frontend Framework

@@ -385,19 +385,17 @@ document.addEventListener("alpine:init", () => {
           `<text class="analysis-axis-label analysis-goal-label" x="${innerRight + 4}" y="${(goalLine.y + 3).toFixed(1)}">Goal ${esc(goalLine.time || "")}</text>`
         : "";
 
+      // Uniform filled dots — accent for a regular swim, gold for the
+      // absolute PB. The new analysis CSS targets `.point` / `.point-pb`
+      // for the fill colors. Round (Prelims / Finals / Swim-off) is
+      // surfaced through the hover tooltip rather than the marker shape.
       const pointsSvg = points
         .map((p) => {
           const isPb = pbSecondsValue !== null && Number(p.time_seconds) === pbSecondsValue;
-          const pbClass = isPb ? " is-pb" : "";
+          const cls = isPb ? "point point-pb" : "point";
+          const radius = isPb ? 4.5 : 3.5;
           const tooltip = esc(this.pointTooltip(p));
-          const shape = this.pointShape(p);
-          if (shape === "circle") {
-            return `<circle class="analysis-point${pbClass}" cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="5"><title>${tooltip}</title></circle>`;
-          }
-          if (shape === "diamond") {
-            return `<rect class="analysis-point${pbClass}" x="${(p.cx - 4).toFixed(1)}" y="${(p.cy - 4).toFixed(1)}" width="8" height="8" transform="rotate(45 ${p.cx.toFixed(1)} ${p.cy.toFixed(1)})"><title>${tooltip}</title></rect>`;
-          }
-          return `<rect class="analysis-point${pbClass}" x="${(p.cx - 4).toFixed(1)}" y="${(p.cy - 4).toFixed(1)}" width="8" height="8"><title>${tooltip}</title></rect>`;
+          return `<circle class="${cls}" cx="${p.cx.toFixed(1)}" cy="${p.cy.toFixed(1)}" r="${radius}"><title>${tooltip}</title></circle>`;
         })
         .join("");
 
@@ -425,14 +423,6 @@ document.addEventListener("alpine:init", () => {
         goalLineSvg,
         pointsSvg,
       };
-    },
-
-    pointShape(swim) {
-      // Finals stand out with a circle; everything else (prelims is the
-      // implicit default) renders as a square. Swim-offs get a diamond.
-      if (swim.round_name === "Finals") return "circle";
-      if (swim.round_name === "Swim-off") return "diamond";
-      return "square";
     },
 
     pointTooltip(swim) {
@@ -490,12 +480,36 @@ document.addEventListener("alpine:init", () => {
       return `<circle class="analysis-hover-ring" cx="${cx}" cy="${cy}" r="9"/>`;
     },
 
+    hoverTooltipStyle(tipEl) {
+      // Position the floating tooltip above the hovered point, but clamp
+      // its center horizontally so it never overflows the chart-wrap (the
+      // last swim is always at the right edge of the plot, and without
+      // clamping the tooltip would spill past the analysis pane).
+      if (!this.hoverPoint || !tipEl) return "";
+      const wrap = tipEl.parentElement;
+      if (!wrap) return "";
+      const wrapRect = wrap.getBoundingClientRect();
+      // Use the rendered tooltip width when available; fall back to a
+      // reasonable estimate for the very first frame.
+      const tipWidth = tipEl.offsetWidth || 240;
+      const half = tipWidth / 2;
+      const margin = 6;
+      const rawX = this.hoverPoint.screenX - wrapRect.left;
+      const minX = half + margin;
+      const maxX = wrapRect.width - half - margin;
+      const clampedX = Math.max(minX, Math.min(maxX, rawX));
+      const localY = this.hoverPoint.screenY - wrapRect.top;
+      return `left:${clampedX}px;top:${localY}px;`;
+    },
+
     hoverTooltipLines() {
       if (!this.hoverPoint?.swim) return [];
       const s = this.hoverPoint.swim;
       const lines = [];
-      // First line carries the time and the PB pill so we can color them.
-      lines.push({ kind: "time", text: s.time_text, isPb: !!s.is_pb });
+      // First line carries the time and the PB pill. Use isPbSwim() (only
+      // the absolute fastest) — the server's `is_pb` flags every cumulative
+      // milestone, which would mark every early swim as PB too.
+      lines.push({ kind: "time", text: s.time_text, isPb: this.isPbSwim(s) });
       lines.push({ kind: "date", text: this.formatDate(s.meet_date) });
       if (s.meet_name) lines.push({ kind: "meet", text: s.meet_name });
       const meta = [];
