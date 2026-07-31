@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Something went wrong · Swimresults{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+
+{% block content %}
+<section class="panel auth-panel">
+  <p class="eyebrow">Server Error</p>
+  <h1>Something went wrong</h1>
+  <p class="lede">The error was recorded for an administrator to review.</p>
+  {% if request_id %}<p class="muted">Request ID: <code>{{ request_id }}</code></p>{% endif %}
+  <a class="button-primary top-gap" href="{{ url_for('index') }}">Return to the app</a>
+</section>
+{% endblock %}

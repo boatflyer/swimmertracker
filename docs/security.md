@@ -1,6 +1,6 @@
 # Security Audit Notes
 
-Last updated: 2026-04-26
+Last updated: 2026-07-31
 
 ## Scope
 
@@ -12,6 +12,9 @@ This document summarizes a defensive security review of example.invalid and the 
 - Session/role checks are centralized in `before_request`, with parent scope restrictions applied to endpoints.
 - Parent access is constrained by scoped permissions (results-only vs spreadsheet scopes).
 - Coach-only endpoints are explicitly denied for parent sessions; admin-only endpoints reject coach/parent sessions.
+- Club data exports require an admin or owner session, a tenant-scoped URL, and a valid CSRF token.
+- Club creation and club identity changes are owner-only; diagnostics and audit logs require an admin or owner session.
+- Audit metadata excludes password/token/CSRF/authorization/cookie fields and never stores request bodies.
 - Open redirect handling for `next` uses path-only validation (must start with `/` and not `//`).
 - Share links are looked up by SHA-256 token hash and include expiry/revocation checks.
 - Login and share access have rate-limit hooks (`10/minute` and `20/minute` defaults).
@@ -48,12 +51,15 @@ Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` 
 - [x] New coach signups cannot authenticate until approved.
 - [x] Share tokens are stored alongside their hash so coaches can retrieve the URL again — intentional UX choice; see trade-off note above.
 - [x] `/admin/*` endpoints require `auth_role='admin'`; `/club/<slug>/manage` requires admin or owner role on that club.
+- [x] `/club/<slug>/manage/export` is POST-only, admin/owner-only, tenant-scoped, CSRF-protected, marked `private, no-store`, and neutralizes spreadsheet-formula prefixes in exported text.
+- [x] Major mutations and unhandled request exceptions write structured audit rows with timestamp, request ID, actor, club, IP, action, and safe metadata.
+- [x] Audit logs are retained for 90 days by default (`SWIMRESULTS_AUDIT_RETENTION_DAYS`) and diagnostics are not parent/coach accessible.
 
 ## Open items / known trade-offs
 
 - [ ] **`'unsafe-eval'` in CSP.** Required by current Alpine.js build. Tracked above; not a blocker for shipping.
 - [ ] **No password reset flow.** Coaches who forget their password need an admin to reset/recreate the row.
-- [ ] **No audit log.** Approve/revoke/promote actions don't yet write to a log table; only the immediate row state is observable.
+- [ ] **Forwarded IP trust is deployment-sensitive.** The audit log uses the socket peer by default. Set `SWIMRESULTS_TRUST_PROXY_HEADERS=1` only when the app is bound behind a trusted reverse proxy that overwrites `X-Forwarded-For`.
 - [ ] **HY3 import is local-only.** No remote URL ingest, no scheduled sync — coaches must upload each meet's HY3 file manually.
 
 ## How to verify in production

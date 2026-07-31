@@ -19,7 +19,7 @@ Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below 
 
 Schemas for the per-tenant tables are 1:1 identical to the legacy versions — the namespace layer copies the column list verbatim. Only the documented schema is shown below.
 
-The `coach_accounts` table is **global** (not per-tenant): one row per (email, club_slug) pair, and the admin/owner roles span every club.
+The `coach_accounts`, `clubs`, and `audit_logs` tables are **global** (not per-tenant). Club rows keep an editable public slug separate from the stable namespace used by tenant-prefixed data tables.
 
 ## Schema version
 
@@ -32,7 +32,7 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **9**. The migration files document each step:
+Current head: **12**. The migration files document each step:
 
 | Version | Adds |
 | --- | --- |
@@ -45,6 +45,58 @@ Current head: **9**. The migration files document each step:
 | 007 | `is_admin` on `coach_accounts` (later subsumed by `role`) |
 | 008 | `is_owner` on `coach_accounts` (later subsumed by `role`) |
 | 009 | Replaces `is_admin` + `is_owner` flags with a single `role TEXT` column (`'coach'` / `'admin'` / `'owner'`) |
+| 010 | Per-coach view/share/upload, gender, and age-group scope columns |
+| 011 | Tenant-scoped swimmer groups and group membership tables |
+| 012 | Persistent `clubs` configuration and structured `audit_logs` / crash diagnostics |
+
+## Global administration tables
+
+### `clubs`
+
+The public `slug` may change without renaming data tables. `namespace_slug` is stable and is used for `club_<namespace_slug>__*` storage.
+
+```sql
+CREATE TABLE clubs (
+    club_id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    slug                  TEXT NOT NULL UNIQUE,
+    namespace_slug        TEXT NOT NULL UNIQUE,
+    display_name          TEXT NOT NULL,
+    team_codes            TEXT NOT NULL DEFAULT '',
+    coach_email_domains   TEXT NOT NULL DEFAULT '',
+    is_default            INTEGER NOT NULL DEFAULT 0,
+    created_at            TEXT NOT NULL,
+    updated_at            TEXT NOT NULL,
+    created_by            TEXT NOT NULL
+);
+```
+
+### `audit_logs`
+
+One structured row per major action or unhandled request exception. Sensitive request bodies, credentials, and share tokens are not stored.
+
+```sql
+CREATE TABLE audit_logs (
+    audit_log_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    occurred_at       TEXT NOT NULL,
+    level             TEXT NOT NULL,
+    category          TEXT NOT NULL,
+    action            TEXT NOT NULL,
+    description       TEXT NOT NULL,
+    club_slug         TEXT,
+    actor_type        TEXT NOT NULL,
+    actor_id          TEXT,
+    actor_email       TEXT,
+    ip_address        TEXT,
+    user_agent        TEXT,
+    request_id        TEXT,
+    method            TEXT,
+    path              TEXT,
+    status_code       INTEGER,
+    metadata_json     TEXT NOT NULL DEFAULT '{}',
+    exception_type    TEXT,
+    traceback_text    TEXT
+);
+```
 
 ## Swimmer-data tables
 
@@ -263,4 +315,4 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 
 The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).
 
-`coach_accounts` and `schema_version` are the only globally-shared tables.
+`coach_accounts`, `coach_email_verifications`, `clubs`, `audit_logs`, and `schema_version` are globally shared.

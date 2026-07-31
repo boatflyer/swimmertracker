@@ -109,3 +109,13 @@ Here's a list of bugs I want you to fix:
 - [x] ~~headers of share links and upload are stuck on the edge of the screen, make it have margins same as spreadsheet~~
   - `share_links.html` and `hy3_upload.html` rendered their content directly under `{% block content %}` with no horizontal padding wrapper, so the hero was flush to the viewport edge — unlike spreadsheet/relays/results which wrap in a root with `padding: 0 var(--shell-pad-x)`.
   - Added a generic `.content-page` class in `static/app.css` (flex-grow scroll container with `--shell-pad-x` padding) and wrapped both templates' content in `<div class="content-page">…</div>`. Now both pages match the spreadsheet's inset.
+
+## Bugs 7/31
+- [x] ~~Mobile navigation icon renders as one horizontal line.~~
+  - The three burger spans were flex items in the default row direction, so they sat side-by-side and visually merged. Added a column direction to `.topnav-burger` in `static/app.css`.
+- [x] ~~A share-link label containing an apostrophe breaks Alpine filtering on Manage Links.~~
+  - User text was interpolated inside a quoted `x-show` expression, so labels such as `Coach's Link` produced invalid JavaScript. Moved the filter values to escaped `data-*` attributes and read them through `$el.dataset` in `templates/share_links.html`; added integration coverage in `tests/test_webapp.py`.
+- [x] ~~HY3 Sandbox has a blank import count and clipped, edge-to-edge source paths.~~
+  - The template requested `counts.import_count` even though the service returns `source_count`, and the page lacked the shared scroll/padding container. Corrected the count, wrapped the page in `.content-page`, and rendered wrapped filenames instead of full paths (`hy3/web.py`, `templates/test.html`, `static/app.css`, `tests/test_webapp.py`).
+- [x] ~~Results export loses the reference sheet's qualifier rows and swimmer-boundary formatting.~~
+  - The XLSX renderer only emitted Regionals/Age Groups when cut data existed and applied generic thin borders to every row. It now always retains both reference rows, styles Regionals italic and Age Groups bold with highlighted cut values, bolds the standards/event headers, preserves qualifier emphasis on result cells, adds the fixed-column divider, and gives every swimmer's Previous Best row double top/bottom rules (`exports/service.py`, `tests/test_webapp.py`).

@@ -365,15 +365,17 @@
         <svg class="help-icon" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/></svg>
         Manage Club ({{ current_club_short_name }})
       </h2>
-      <p>The <strong>Manage</strong> link in the navigation opens the club admin page. From here you can review pending signups for {{ current_club_short_name }}, approve or deny them, and adjust per-coach scope flags.</p>
+      <p>The <strong>Manage</strong> link in the navigation opens the club admin page. From here you can export club results, review pending signups for {{ current_club_short_name }}, approve or deny them, and adjust per-coach scope flags.</p>
 
       <h3>What you can do</h3>
       <ul>
+        <li><strong>Export results</strong> — Choose a season and course, then download an XLSX workbook or CSV ZIP. XLSX uses one tab per gender and exact age; the ZIP contains the same tabs as separate CSV files.</li>
         <li><strong>Approve a pending coach</strong> — Activates their account so they can sign in.</li>
         <li><strong>Deny a pending coach</strong> — Removes the account row entirely. The person can sign up again later if needed.</li>
         <li><strong>Set role</strong> — Promote a coach to <em>admin</em> (gives them this Manage page too) or demote back to coach. Admins can be promoted to <em>owner</em> only by an existing owner.</li>
         <li><strong>Adjust scope</strong> — Restrict what a coach can do (view-only, no upload, restricted to a specific gender/age group). Use this for assistant coaches who shouldn't have full access.</li>
       </ul>
+      <p><strong>Previous Best</strong> in an export is each swimmer's fastest event time from the latest earlier season that has results in the selected course.</p>
       <p class="muted">You can only manage accounts that belong to {{ current_club_short_name }}. To manage other clubs, you need the global <em>Admin Console</em> (owner only).</p>
     </section>
     {% endif %}
@@ -393,11 +395,13 @@
       <ul>
         <li><strong>Clubs</strong> — Quick links into each club's Results, Spreadsheet, Links, and Manage pages. Admin sessions have coach-level access on every tenant, so you can troubleshoot any club's data without re-logging-in.</li>
         <li><strong>Coach Accounts</strong> — A flat table of every coach in the database, grouped by role. Shows the email, club, status, and role of each.</li>
+        <li><strong>Diagnostics</strong> — Runtime/database health, per-club row counts, and the structured audit/crash log. Logs include request IDs, actors, IP addresses, and safe action details.</li>
       </ul>
 
       {% if is_owner %}
       <h3>Owner-only actions</h3>
       <ul>
+        <li><strong>Create or edit clubs</strong> — Set the display name, public URL slug, HY3 team codes, and coach signup email domains. Changing a slug preserves the stable internal data namespace.</li>
         <li><strong>Make Admin / Demote</strong> — Toggle the admin flag on any coach. Admins can use the Manage page for their own club.</li>
         <li><strong>Make Owner / Drop Owner</strong> — Promote an admin to owner (full global access) or demote them back. Other admins cannot touch owner accounts; only owners can manage owners.</li>
       </ul>

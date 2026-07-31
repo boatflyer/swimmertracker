@@ -21,6 +21,37 @@
 </header>
 
 <section class="panel detail">
+  <h2>Data Export</h2>
+  <p class="muted">Download the selected season as one sheet per gender and exact age. Previous Best uses the latest earlier season with results in the same course.</p>
+  <form class="admin-form top-gap" method="post" action="{{ url_for('club_manage_export') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <label>
+      <span>Season</span>
+      <select name="season_id" required>
+        <option value="">Select season</option>
+        {% for season in export_seasons %}
+        <option value="{{ season.id }}">{{ season.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>
+      <span>Course</span>
+      <select name="course" required>
+        <option value="">Select course</option>
+        {% for course in export_courses %}
+        <option value="{{ course.value }}">{{ course.label }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <div class="admin-export-actions">
+      <button class="button-primary" type="submit" name="format" value="xlsx">Download XLSX</button>
+      <button class="button-secondary" type="submit" name="format" value="csv">Download CSV ZIP</button>
+    </div>
+  </form>
+  <p class="muted">CSV does not support workbook tabs, so the CSV download is a ZIP containing one CSV file per sheet.</p>
+</section>
+
+<section class="panel detail">
   <h2>Roster Import</h2>
   <p class="muted">Upload a roster export as `.xlsx` or same-format `.csv` to create missing swimmer profiles for this club.</p>
 

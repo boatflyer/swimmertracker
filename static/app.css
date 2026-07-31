@@ -115,6 +115,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .topnav-burger {
   display: none;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   width: 36px;
@@ -689,6 +690,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .table-wrap tbody td:first-child { white-space: normal; }
 .table-wrap tbody tr:hover td { background: var(--paper-2); }
+
+.hy3-records-table {
+  min-width: 46rem;
+  table-layout: fixed;
+}
+.hy3-records-table th:nth-child(1) { width: 10rem; }
+.hy3-records-table th:nth-child(2) { width: 15rem; }
+.hy3-records-table th:nth-child(3) { width: 6rem; }
+.hy3-source-file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap !important;
+}
 
 /* Standard row tints — left border accent rather than full row fill */
 .table-wrap tbody tr.standard-b      td:first-child { box-shadow: inset 3px 0 0 var(--std-b); }
@@ -1372,6 +1386,61 @@ body.admin-shell-body { overflow: auto; }
   padding: 4px 6px;
   height: 28px;
   min-width: 180px;
+}
+.admin-export-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-end;
+}
+.admin-club-editor {
+  max-width: 46rem;
+}
+.diagnostics-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.diagnostics-cards .detail {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.diagnostics-cards strong {
+  font-size: 1.35rem;
+}
+.diagnostics-runtime {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+}
+.diagnostics-log-wrap {
+  max-height: 42rem;
+  overflow: auto;
+}
+.diagnostics-log-table {
+  min-width: 92rem;
+}
+.diagnostics-log-table td {
+  vertical-align: top;
+}
+.diagnostics-log-table pre {
+  max-width: 42rem;
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+}
+
+@media (max-width: 760px) {
+  .diagnostics-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .diagnostics-page .panel-head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
 }
 
 .btn,

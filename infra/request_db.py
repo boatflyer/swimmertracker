@@ -42,7 +42,7 @@ def get_results_db() -> sqlite3.Connection:
         return connection
     tenant = current_tenant()
     connector: Callable[..., sqlite3.Connection] = current_app.config["CONNECT_RESULTS_DB"]
-    connection = connector(tenant.results_db_path, club_slug=tenant.slug)
+    connection = connector(tenant.results_db_path, club_slug=tenant.database_slug)
     setattr(g, _RESULTS_KEY, connection)
     return connection
 

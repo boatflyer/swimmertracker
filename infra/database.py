@@ -29,6 +29,7 @@ def connect_results_db(
     run_results_migrations: bool = True,
     run_hy3_migrations: bool = False,
     club_slug: str | None = None,
+    bootstrap_from_legacy: bool = True,
 ) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
@@ -50,6 +51,7 @@ def connect_results_db(
             club_slug,
             include_results_tables=True,
             include_hy3_tables=init_hy3_db_fn is not None,
+            bootstrap_from_legacy=bootstrap_from_legacy,
         )
 
     return connection
@@ -61,6 +63,7 @@ def connect_hy3_db(
     init_hy3_db_fn: Callable[[sqlite3.Connection], None],
     run_hy3_migrations: bool = True,
     club_slug: str | None = None,
+    bootstrap_from_legacy: bool = True,
 ) -> sqlite3.Connection:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
@@ -76,6 +79,7 @@ def connect_hy3_db(
             club_slug,
             include_results_tables=False,
             include_hy3_tables=True,
+            bootstrap_from_legacy=bootstrap_from_legacy,
         )
 
     return connection

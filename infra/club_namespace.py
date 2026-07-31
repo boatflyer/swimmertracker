@@ -468,6 +468,7 @@ def install_club_namespace(
     *,
     include_results_tables: bool,
     include_hy3_tables: bool,
+    bootstrap_from_legacy: bool = True,
 ) -> str:
     normalized_slug = normalize_club_slug(club_slug)
     specs: list[TableSpec] = []
@@ -483,8 +484,10 @@ def install_club_namespace(
     try:
         for spec in specs:
             club_table_name = _club_table_name(normalized_slug, spec.base_name)
+            table_already_existed = _table_exists(connection, club_table_name)
             connection.execute(spec.create_sql.format(table=_quote_identifier(club_table_name)))
-            _copy_legacy_rows(connection, spec, club_table_name)
+            if bootstrap_from_legacy and not table_already_existed:
+                _copy_legacy_rows(connection, spec, club_table_name)
             _create_temp_alias(connection, spec, club_table_name)
 
         if include_results_tables:

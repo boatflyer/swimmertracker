@@ -7,6 +7,10 @@
 <header class="hero">
   <div>
     <h1>Admin Console</h1>
+    <div class="top-gap admin-action-row">
+      <a class="button-secondary" href="{{ url_for('admin_diagnostics') }}">Diagnostics</a>
+      {% if is_owner %}<a class="button-primary" href="{{ url_for('admin_club_new') }}">New Club</a>{% endif %}
+    </div>
   </div>
 </header>
 
@@ -27,6 +31,7 @@
             <a class="button-secondary" href="{{ club.spreadsheet_url }}">Spreadsheet</a>
             <a class="button-secondary" href="{{ club.share_links_url }}">Links</a>
             <a class="button-primary" href="{{ club.manage_url }}">Manage</a>
+            {% if is_owner %}<a class="button-secondary" href="{{ club.edit_url }}">Edit Club</a>{% endif %}
           </td>
         </tr>
         {% endfor %}

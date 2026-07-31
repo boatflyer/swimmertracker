@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
+from auditlog.service import record_audit_event
 from infra.request_db import current_tenant, get_hy3_db, get_results_db
 
 
@@ -65,6 +66,8 @@ def register_hy3_routes(
         selected_member_key = request.args.get("member_key", "") or (members[0]["member_key"] if members else "")
         selected_member = next((member for member in members if member["member_key"] == selected_member_key), None)
         selected_records = [dict(row) for row in fetch_member_records_fn(connection, selected_member_key)] if selected_member_key else []
+        for record in selected_records:
+            record["source_name"] = Path(str(record.get("source_file") or "")).name
         counts = hy3_summary_counts_fn(connection)
         return render_template(
             "test.html",
@@ -99,6 +102,16 @@ def register_hy3_routes(
                 )
                 saved_paths = [str(path) for path in paths]
                 if imports:
+                    record_audit_event(
+                        "hy3.upload_imported",
+                        f"Uploaded and imported {len(imports)} HY3 file(s).",
+                        category="data_import",
+                        metadata={
+                            "files": [Path(str(item.get("source_file") or "")).name for item in imports],
+                            "swimmer_rows": sum(int(item.get("imported_count") or 0) for item in imports),
+                            "results_written": sum(int(item.get("results_written") or 0) for item in imports),
+                        },
+                    )
                     return redirect(
                         url_for(
                             "test_sandbox",
@@ -108,6 +121,13 @@ def register_hy3_routes(
                     )
             except (OSError, ValueError) as error:
                 errors.append(str(error))
+                record_audit_event(
+                    "hy3.upload_failed",
+                    f"HY3 upload failed: {error}",
+                    category="data_import",
+                    level="warning",
+                    status_code=400,
+                )
 
         return render_template("hy3_upload.html", errors=errors, imports=imports, saved_paths=saved_paths)
 
@@ -140,8 +160,33 @@ def register_hy3_routes(
                         source_files=[str(item["source_file"]) for item in imports],
                     ),
                 }
+            record_audit_event(
+                "hy3.api_imported",
+                f"Imported {len(imports)} HY3 file(s) through the API.",
+                category="data_import",
+                metadata={
+                    "files": [Path(str(item.get("source_file") or "")).name for item in imports],
+                    "swimmer_rows": sum(int(item.get("imported_count") or 0) for item in imports),
+                    "results_written": sum(int(item.get("results_written") or 0) for item in imports),
+                    "csv_exported": bool(csv_exported),
+                },
+            )
             return jsonify({"imports": imports, "csv_exported": csv_exported})
         except FileNotFoundError as error:
+            record_audit_event(
+                "hy3.api_import_failed",
+                f"HY3 API import file was not found: {Path(str(error.filename or '')).name}",
+                category="data_import",
+                level="warning",
+                status_code=404,
+            )
             return jsonify({"error": f"Input file not found: {error.filename}"}), 404
         except OSError as error:
+            record_audit_event(
+                "hy3.api_import_failed",
+                f"HY3 API import failed: {error}",
+                category="data_import",
+                level="warning",
+                status_code=400,
+            )
             return jsonify({"error": str(error)}), 400

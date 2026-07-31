@@ -12,6 +12,7 @@ dependencies = [
     "beautifulsoup4>=4.13.5",
     "flask>=3.1.2",
     "flask-limiter>=4.1.1",
+    "openpyxl>=3.1.5",
     "playwright>=1.53.0",
     "pypdf>=6.1.1",
     "resend>=2.0.0",
@@ -40,7 +41,7 @@ package = true
 py-modules = ["webapp"]
 
 [tool.setuptools.packages.find]
-include = ["analysis*", "app*", "auth*", "groups*", "hy3*", "infra*", "intake*", "notifications*", "relays*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
+include = ["adminpanel*", "analysis*", "app*", "auditlog*", "auth*", "clubs*", "exports*", "groups*", "hy3*", "infra*", "intake*", "notifications*", "relays*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

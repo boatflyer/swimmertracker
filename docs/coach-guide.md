@@ -73,6 +73,26 @@ If you want to inspect the underlying member data without doing a fresh import:
 
 ---
 
+## Exporting club results (admins and owners)
+
+1. Open **Manage** and find **Data Export**.
+2. Choose the season and course.
+3. Select **Download XLSX** for a workbook with one tab per gender and exact age, or **Download CSV ZIP** for one CSV file per equivalent tab.
+
+Each athlete starts with a **Previous Best** row followed by the selected season's meet rows. Previous Best is the athlete's fastest event time from the latest earlier season that contains results in the selected course. For example, a short-course export skips a newer long-course-only season when finding the comparison season.
+
+Exports contain club-wide swimmer data and are available only to club admins and owners.
+
+---
+
+## Admin diagnostics and club setup
+
+Admins and owners can open **Admin → Diagnostics** to review runtime/database health, per-club record counts, major activity, and recorded application crashes. Each entry includes a request ID, timestamp, actor, club, IP address, and action summary; passwords, share tokens, and request bodies are not logged.
+
+Owners can also create clubs or edit a club's name, public URL slug, HY3 team codes, and allowed coach email domains. A slug change keeps the club's existing swimmer/results tables in a stable internal namespace, so the data does not need to be copied or renamed.
+
+---
+
 ## Common tasks / recipes
 
 - **"Which girls in 13-14 made the Regional cut in 100 Back?"**

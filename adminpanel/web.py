@@ -1,0 +1,193 @@
+from __future__ import annotations
+
+import secrets
+import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from flask import Flask, Response, current_app, redirect, render_template, request, session, url_for
+
+from auditlog.service import record_audit_event
+from clubs.repository import create_club, fetch_club_by_slug, list_clubs, update_club
+from clubs.service import normalize_club_form
+from infra.request_db import get_results_db
+
+from .service import build_diagnostics, refresh_tenant_configuration
+
+
+def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None:
+    def is_valid_csrf() -> bool:
+        if not csrf_enabled:
+            return True
+        expected = session.get("csrf_token")
+        provided = request.form.get("csrf_token", "")
+        return bool(
+            isinstance(expected, str)
+            and expected
+            and provided
+            and secrets.compare_digest(expected, provided)
+        )
+
+    def owner_required() -> Response | None:
+        if session.get("auth_role") == "admin" and session.get("admin_account_role") == "owner":
+            return None
+        return Response("Owner privileges required.", status=403)
+
+    def render_club_form(*, club: dict[str, Any] | None, error: str = "") -> str:
+        return render_template(
+            "admin_club_form.html",
+            club=club,
+            error=error,
+            is_new=club is None,
+        )
+
+    def validate_unique_configuration(
+        connection: Any,
+        values: dict[str, str],
+        *,
+        exclude_club_id: int | None = None,
+    ) -> None:
+        requested_domains = {
+            item for item in values["coach_email_domains"].split(",") if item
+        }
+        for row in list_clubs(connection):
+            if exclude_club_id is not None and int(row["club_id"]) == exclude_club_id:
+                continue
+            if values["slug"] == str(row.get("namespace_slug") or ""):
+                raise ValueError("That slug is reserved by an existing club's data namespace.")
+            existing_domains = {
+                item
+                for item in str(row.get("coach_email_domains") or "").split(",")
+                if item
+            }
+            overlap = sorted(requested_domains & existing_domains)
+            if overlap:
+                raise ValueError(f"Coach email domain already belongs to another club: {overlap[0]}.")
+
+    @app.get("/admin/clubs/new")
+    def admin_club_new() -> str | Response:
+        denied = owner_required()
+        return denied or render_club_form(club=None)
+
+    @app.post("/admin/clubs")
+    def admin_club_create() -> str | Response:
+        denied = owner_required()
+        if denied is not None:
+            return denied
+        if not is_valid_csrf():
+            return Response("Invalid request token.", status=400)
+        raw = {
+            "slug": request.form.get("slug", ""),
+            "display_name": request.form.get("display_name", ""),
+            "team_codes": request.form.get("team_codes", ""),
+            "coach_email_domains": request.form.get("coach_email_domains", ""),
+        }
+        try:
+            values = normalize_club_form(**raw)
+            connection = get_results_db()
+            validate_unique_configuration(connection, values)
+            tenant_connection = current_app.config["CONNECT_RESULTS_DB"](
+                Path(current_app.config["RESULTS_DB_PATH"]),
+                club_slug=values["slug"],
+                bootstrap_from_legacy=False,
+            )
+            tenant_connection.close()
+            if Path(current_app.config["HY3_DB_PATH"]) != Path(current_app.config["RESULTS_DB_PATH"]):
+                hy3_connection = current_app.config["CONNECT_HY3_DB"](
+                    Path(current_app.config["HY3_DB_PATH"]),
+                    club_slug=None,
+                )
+                hy3_connection.close()
+            create_club(
+                connection,
+                namespace_slug=values["slug"],
+                created_at=datetime.now(UTC).isoformat(),
+                created_by=str(session.get("admin_email") or "owner"),
+                **values,
+            )
+            refresh_tenant_configuration(current_app, connection)
+        except ValueError as error:
+            return render_club_form(club=raw, error=str(error)), 400
+        except sqlite3.IntegrityError:
+            return render_club_form(club=raw, error="That slug is already in use or reserved by an existing club."), 400
+
+        record_audit_event(
+            "club.created",
+            f"Created club {values['display_name']} ({values['slug']}).",
+            category="administration",
+            club_slug=values["slug"],
+            metadata={"team_codes": values["team_codes"], "coach_email_domains": values["coach_email_domains"]},
+        )
+        return redirect(url_for("admin_dashboard"))
+
+    @app.get("/admin/clubs/<slug>/edit")
+    def admin_club_edit(slug: str) -> str | Response:
+        denied = owner_required()
+        if denied is not None:
+            return denied
+        club = fetch_club_by_slug(get_results_db(), slug)
+        if club is None:
+            return Response("Club not found.", status=404)
+        return render_club_form(club=club)
+
+    @app.post("/admin/clubs/<slug>")
+    def admin_club_update(slug: str) -> str | Response:
+        denied = owner_required()
+        if denied is not None:
+            return denied
+        if not is_valid_csrf():
+            return Response("Invalid request token.", status=400)
+        connection = get_results_db()
+        club = fetch_club_by_slug(connection, slug)
+        if club is None:
+            return Response("Club not found.", status=404)
+        raw = {
+            "slug": request.form.get("slug", ""),
+            "display_name": request.form.get("display_name", ""),
+            "team_codes": request.form.get("team_codes", ""),
+            "coach_email_domains": request.form.get("coach_email_domains", ""),
+        }
+        try:
+            values = normalize_club_form(**raw)
+            validate_unique_configuration(
+                connection,
+                values,
+                exclude_club_id=int(club["club_id"]),
+            )
+            update_club(
+                connection,
+                int(club["club_id"]),
+                updated_at=datetime.now(UTC).isoformat(),
+                **values,
+            )
+            refresh_tenant_configuration(current_app, connection)
+        except ValueError as error:
+            return render_club_form(club={**club, **raw}, error=str(error)), 400
+        except sqlite3.IntegrityError:
+            return render_club_form(club={**club, **raw}, error="That slug is already in use."), 400
+
+        record_audit_event(
+            "club.updated",
+            f"Updated club {values['display_name']} ({slug} → {values['slug']}).",
+            category="administration",
+            club_slug=values["slug"],
+            metadata={"previous_slug": slug, "team_codes": values["team_codes"], "coach_email_domains": values["coach_email_domains"]},
+        )
+        return redirect(url_for("admin_dashboard"))
+
+    @app.get("/admin/diagnostics")
+    def admin_diagnostics() -> str:
+        registry = current_app.config["TENANT_REGISTRY"]
+        payload = build_diagnostics(
+            get_results_db(),
+            registry=registry,
+            results_db_path=Path(current_app.config["RESULTS_DB_PATH"]),
+            hy3_db_path=Path(current_app.config["HY3_DB_PATH"]),
+            standards_db_path=Path(current_app.config["STANDARDS_DB_PATH"]),
+            started_at=current_app.config["APP_STARTED_AT"],
+            level=str(request.args.get("level") or "").lower(),
+            club_slug=str(request.args.get("club") or ""),
+            action=str(request.args.get("action") or ""),
+        )
+        return render_template("admin_diagnostics.html", **payload)

@@ -69,7 +69,12 @@
             </thead>
             <tbody>
               {% for link in links %}
-              <tr class="standard-none" x-show="matches('{{ (link.label ~ ' ' ~ link.scope_label ~ ' ' ~ (link.allowed_age_group or '')) | lower | e }}', '{{ link.share_scope }}')">
+              <tr
+                class="standard-none"
+                data-search-label="{{ (link.label ~ ' ' ~ link.scope_label ~ ' ' ~ (link.allowed_age_group or '')) | lower }}"
+                data-scope-key="{{ link.share_scope }}"
+                x-show="matches($el.dataset.searchLabel, $el.dataset.scopeKey)"
+              >
                 <td>{{ link.label }}</td>
                 <td>
                   {{ link.scope_label }}

@@ -7,12 +7,15 @@ import socket
 import sqlite3
 import threading
 import time
+import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.error import URLError
 from urllib.request import urlopen
 
 from flask import Flask, Response, g, render_template, request
+from werkzeug.exceptions import HTTPException
 
 try:
     from flask_limiter import Limiter
@@ -28,6 +31,7 @@ from auth.admin_login import (
 )
 from analysis.service import build_swimmer_analysis
 from analysis.web import register_analysis_routes
+from adminpanel.web import register_adminpanel_routes
 from groups.repository import (
     create_group,
     delete_group,
@@ -73,6 +77,10 @@ from auth.service import (
     verify_coach_password_hash,
 )
 from auth.web import register_auth_routes
+from auditlog.service import configure_audit_defaults, record_audit_event
+from clubs.repository import list_clubs as list_persisted_clubs, seed_clubs
+from clubs.service import coach_email_domain_map, tenant_registry_from_rows
+from exports.web import register_export_routes
 from hy3.service import hy3_display_name, hy3_summary_counts, save_uploaded_hy3_files
 from hy3.web import register_hy3_routes
 from infra.bootstrap import configure_runtime_app, load_env_file
@@ -120,7 +128,12 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
 
-def connect_results_db(db_path: Path, *, club_slug: str | None = None) -> sqlite3.Connection:
+def connect_results_db(
+    db_path: Path,
+    *,
+    club_slug: str | None = None,
+    bootstrap_from_legacy: bool = True,
+) -> sqlite3.Connection:
     return infra_connect_results_db(
         db_path,
         init_results_db_fn=init_results_db,
@@ -128,15 +141,22 @@ def connect_results_db(db_path: Path, *, club_slug: str | None = None) -> sqlite
         init_hy3_db_fn=init_hy3_db,
         run_hy3_migrations=False,
         club_slug=club_slug,
+        bootstrap_from_legacy=bootstrap_from_legacy,
     )
 
 
-def connect_hy3_db(db_path: Path, *, club_slug: str | None = None) -> sqlite3.Connection:
+def connect_hy3_db(
+    db_path: Path,
+    *,
+    club_slug: str | None = None,
+    bootstrap_from_legacy: bool = True,
+) -> sqlite3.Connection:
     return infra_connect_hy3_db(
         db_path,
         init_hy3_db_fn=init_hy3_db,
         run_hy3_migrations=True,
         club_slug=club_slug,
+        bootstrap_from_legacy=bootstrap_from_legacy,
     )
 
 
@@ -170,6 +190,8 @@ def _build_tenant_registry(
         hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
         team_codes=team_codes_for_slug(default_slug),
+        namespace_slug=default_slug,
+        coach_email_domains=frozenset({"fmcaquatic.com"}) if default_slug == "fmc" else frozenset(),
     )
 
     raw = os.getenv("SWIMRESULTS_CLUBS", "").strip()
@@ -181,6 +203,8 @@ def _build_tenant_registry(
             hy3_db_path=hy3_db_path,
             standards_db_path=standards_db_path,
             team_codes=team_codes_for_slug("rise"),
+            namespace_slug="rise",
+            coach_email_domains=frozenset({"riseaquaticclub.com"}),
         )
         if fallback_rise.slug == default_tenant.slug:
             return TenantRegistry(default=default_tenant)
@@ -206,6 +230,10 @@ def _build_tenant_registry(
             hy3_db_path=hy3_db_path,
             standards_db_path=standards_db_path,
             team_codes=team_codes_for_slug(slug),
+            namespace_slug=slug,
+            coach_email_domains=frozenset(
+                domain for domain, mapped_slug in _configured_email_domain_map().items() if mapped_slug == slug
+            ),
         )
         if slug == default_tenant.slug:
             default_tenant = tenant
@@ -235,11 +263,28 @@ def _build_coach_email_domain_map(registry: TenantRegistry) -> dict[str, str]:
         if parsed:
             return parsed
 
-    mapping: dict[str, str] = {}
+    mapping = coach_email_domain_map(registry)
+    if mapping:
+        return mapping
     for domain, slug in default_mapping.items():
         if registry.lookup(slug):
             mapping[domain] = slug
     return mapping
+
+
+def _configured_email_domain_map() -> dict[str, str]:
+    raw = os.getenv("SWIMRESULTS_COACH_EMAIL_DOMAINS", "").strip()
+    parsed: dict[str, str] = {}
+    for item in raw.split(","):
+        entry = item.strip()
+        if not entry or ":" not in entry:
+            continue
+        domain_raw, slug_raw = entry.split(":", 1)
+        domain = domain_raw.strip().lower().lstrip("@")
+        slug = _normalize_tenant_slug(slug_raw)
+        if domain and slug:
+            parsed[domain] = slug
+    return parsed
 
 
 
@@ -335,11 +380,32 @@ def _register_error_handlers(app: Flask) -> None:
             return jsonify({"error": "Not found", "path": path}), 404
         return render_template("404.html", requested_path=path), 404
 
+    @app.errorhandler(Exception)
+    def unhandled_exception(error: Exception) -> Any:
+        if isinstance(error, HTTPException):
+            return error
+        app.logger.exception("unhandled request exception request_id=%s", getattr(g, "request_id", ""))
+        record_audit_event(
+            "application.crash",
+            "Unhandled application exception.",
+            category="crash",
+            level="error",
+            status_code=500,
+            exception=error,
+        )
+        path = request.path or ""
+        if path.startswith("/api/") or "/api/" in path:
+            from flask import jsonify
+
+            return jsonify({"error": "Internal server error", "request_id": getattr(g, "request_id", "")}), 500
+        return render_template("500.html", request_id=getattr(g, "request_id", "")), 500
+
 
 def _register_request_logging(app: Flask) -> None:
     @app.before_request
     def _start_request_timer() -> None:
         g.request_started_at = time.perf_counter()
+        g.request_id = uuid.uuid4().hex
 
     @app.after_request
     def _log_request(response: Any) -> Any:
@@ -348,12 +414,14 @@ def _register_request_logging(app: Flask) -> None:
             return response
         duration_ms = (time.perf_counter() - started_at) * 1000
         app.logger.info(
-            "request method=%s path=%s status=%s duration_ms=%.2f",
+            "request id=%s method=%s path=%s status=%s duration_ms=%.2f",
+            getattr(g, "request_id", ""),
             request.method,
             request.path,
             response.status_code,
             duration_ms,
         )
+        response.headers.setdefault("X-Request-ID", getattr(g, "request_id", ""))
         return response
 
 
@@ -459,6 +527,17 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         build_relay_payload_fn=build_relay_payload,
     )
 
+    register_export_routes(
+        app,
+        available_seasons_fn=available_seasons,
+        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
+    )
+
+    register_adminpanel_routes(
+        app,
+        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
+    )
+
     @app.get("/robots.txt")
     def robots_txt() -> Response:
         robots_path = PROJECT_ROOT / "robots.txt"
@@ -501,17 +580,48 @@ def create_app(
             connect_hy3_db_fn=connect_hy3_db,
         ),
     )
-    app.config["TENANT_REGISTRY"] = _build_tenant_registry(
+    bootstrap_registry = _build_tenant_registry(
         db_path=db_path,
         hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
     )
-    app.config["COACH_EMAIL_DOMAIN_MAP"] = _build_coach_email_domain_map(app.config["TENANT_REGISTRY"])
+    bootstrap_domains = _build_coach_email_domain_map(bootstrap_registry)
+    control_connection = connect_results_db(db_path)
+    try:
+        seed_clubs(
+            control_connection,
+            [
+                {
+                    "slug": tenant.slug,
+                    "namespace_slug": tenant.database_slug,
+                    "display_name": tenant.display_name,
+                    "team_codes": ",".join(sorted(tenant.team_codes)),
+                    "coach_email_domains": ",".join(
+                        sorted(domain for domain, slug in bootstrap_domains.items() if slug == tenant.slug)
+                    ),
+                    "is_default": tenant.slug == bootstrap_registry.default.slug,
+                }
+                for tenant in bootstrap_registry.all()
+            ],
+            created_at=datetime.now(UTC).isoformat(),
+        )
+        persistent_clubs = list_persisted_clubs(control_connection)
+    finally:
+        control_connection.close()
+    app.config["TENANT_REGISTRY"] = tenant_registry_from_rows(
+        persistent_clubs,
+        results_db_path=db_path,
+        hy3_db_path=hy3_db_path,
+        standards_db_path=standards_db_path,
+    )
+    app.config["COACH_EMAIL_DOMAIN_MAP"] = coach_email_domain_map(app.config["TENANT_REGISTRY"])
     app.config["CONNECT_RESULTS_DB"] = connect_results_db
     app.config["CONNECT_HY3_DB"] = connect_hy3_db
+    app.config["APP_STARTED_AT"] = datetime.now(UTC)
     app.config.setdefault("CSRF_ENABLED", True)
     app.config.setdefault("LOGIN_RATE_LIMIT", "10/minute")
     app.config.setdefault("SHARE_ACCESS_RATE_LIMIT", "20/minute")
+    configure_audit_defaults(app)
 
     if not app.logger.handlers:
         logging.basicConfig(level=logging.INFO)

@@ -11,9 +11,11 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 from werkzeug.utils import secure_filename
 
+from auditlog.service import record_audit_event
 from auth.admin_login import verify_password_with_optional_pepper
 from intake.roster_file import parse_roster_file
 from infra.request_db import current_tenant, get_results_db
+from shared.constants import SPREADSHEET_COURSE_OPTIONS
 from swimmers.roster_import import import_roster_profiles
 
 
@@ -78,10 +80,12 @@ def register_auth_routes(
     club_optional_endpoints = {
         "index", "health", "static", "logout", "admin_login", "admin_dashboard",
         "admin_coaches", "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
+        "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_diagnostics",
     }
     admin_only_endpoints = {
         "admin_dashboard", "admin_coaches",
         "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
+        "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_diagnostics",
     }
     manager_endpoints = {
         "club_manage",
@@ -91,6 +95,7 @@ def register_auth_routes(
         "club_manage_remove",
         "club_manage_set_scope",
         "club_manage_roster_import",
+        "club_manage_export",
         "club_manage_groups_list",
         "club_manage_group_create",
         "club_manage_group_update",
@@ -354,10 +359,12 @@ def register_auth_routes(
         if "@" not in cleaned:
             return None
         domain = cleaned.rsplit("@", 1)[-1]
-        return coach_email_domain_map.get(domain)
+        mapping = current_app.config.get("COACH_EMAIL_DOMAIN_MAP") or coach_email_domain_map
+        return mapping.get(domain)
 
     def domain_rules_label() -> str:
-        domains = sorted(coach_email_domain_map.keys())
+        mapping = current_app.config.get("COACH_EMAIL_DOMAIN_MAP") or coach_email_domain_map
+        domains = sorted(mapping.keys())
         return ", ".join(f"@{item}" for item in domains)
 
     def club_url_path(endpoint: str, **values: Any) -> str:
@@ -491,6 +498,12 @@ def register_auth_routes(
                     session["coach_scope_gender"] = ""
                     session["coach_scope_age_group"] = ""
                 session["tenant_slug"] = tenant_slug
+                record_audit_event(
+                    "auth.coach_login",
+                    f"Coach signed in to {tenant_slug}.",
+                    category="authentication",
+                    club_slug=tenant_slug,
+                )
                 if is_safe_next_path_fn(next_target):
                     return redirect(next_target)
                 return redirect(url_for("index"))
@@ -573,6 +586,15 @@ def register_auth_routes(
                     club_name=tenant.display_name,
                     verify_url=verify_url,
                 )
+                record_audit_event(
+                    "member.signup",
+                    f"New coach signup created for {email}.",
+                    category="membership",
+                    club_slug=tenant.slug,
+                    actor_type="anonymous",
+                    actor_id=account_id,
+                    actor_email=email,
+                )
                 return redirect(url_for("login", registered="1", next=""))
 
         return render_template(
@@ -602,6 +624,14 @@ def register_auth_routes(
             connection,
             int(record["coach_account_id"]),
             verified_at=datetime.now(UTC).isoformat(),
+        )
+        record_audit_event(
+            "member.email_verified",
+            "Coach email address verified.",
+            category="membership",
+            club_slug=str(club_slug or ""),
+            actor_type="anonymous",
+            actor_id=int(record["coach_account_id"]),
         )
         return render_template(
             "verify_email.html",
@@ -691,6 +721,12 @@ def register_auth_routes(
                 session["admin_account_role"] = session_admin_role
                 if promoted_account:
                     session["coach_account_id"] = int(promoted_account["coach_account_id"])
+                record_audit_event(
+                    "auth.admin_login",
+                    f"{session_admin_role.title()} signed in to the admin console.",
+                    category="authentication",
+                    actor_email=email,
+                )
                 if is_safe_next_path_fn(next_target):
                     return redirect(next_target)
                 return redirect(url_for("admin_dashboard"))
@@ -713,6 +749,7 @@ def register_auth_routes(
                         "spreadsheet_url": f"/club/{tenant.slug}/spreadsheet",
                         "share_links_url": f"/club/{tenant.slug}/share-links",
                         "manage_url": f"/club/{tenant.slug}/manage",
+                        "edit_url": url_for("admin_club_edit", slug=tenant.slug),
                     }
                 )
         accounts = list_coach_accounts_fn(get_results_db())
@@ -783,6 +820,8 @@ def register_auth_routes(
             pending_count=len(pending),
             age_groups=age_groups,
             groups=groups,
+            export_seasons=available_seasons_fn(connection),
+            export_courses=SPREADSHEET_COURSE_OPTIONS,
             roster_import_summary={
                 key: request.args.get(key, type=int)
                 for key in (
@@ -830,6 +869,12 @@ def register_auth_routes(
             if temp_path is not None:
                 temp_path.unlink(missing_ok=True)
 
+        record_audit_event(
+            "member.roster_import",
+            f"Imported roster file {filename}: {summary.created_profiles} new profiles, {summary.updated_existing_profiles} updated.",
+            category="membership",
+            metadata={"filename": filename, **summary.to_dict()},
+        )
         return redirect(url_for("club_manage", roster_imported="1", **summary.to_dict()))
 
     @app.post("/manage/coaches/<int:coach_account_id>/approve")
@@ -848,6 +893,12 @@ def register_auth_routes(
             is_active=True,
             approved_at=datetime.now(UTC).isoformat(),
         )
+        record_audit_event(
+            "member.approved",
+            f"Approved coach account {account.get('email')}.",
+            category="membership",
+            metadata={"target_account_id": coach_account_id, "target_email": account.get("email")},
+        )
         return redirect(url_for("club_manage"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/deny")
@@ -863,6 +914,12 @@ def register_auth_routes(
         if bool(account.get("is_active")):
             return Response("Only pending signups can be denied.", status=400)
         delete_coach_account_fn(connection, coach_account_id)
+        record_audit_event(
+            "member.denied",
+            f"Denied pending coach signup {account.get('email')}.",
+            category="membership",
+            metadata={"target_account_id": coach_account_id, "target_email": account.get("email")},
+        )
         return redirect(url_for("club_manage"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/role")
@@ -884,6 +941,12 @@ def register_auth_routes(
         if str(account.get("role") or "coach") == target_role:
             return redirect(url_for("club_manage"))
         set_coach_account_role_fn(connection, coach_account_id, role=target_role)
+        record_audit_event(
+            "member.role_changed",
+            f"Changed {account.get('email')} from {account.get('role')} to {target_role}.",
+            category="membership",
+            metadata={"target_account_id": coach_account_id, "target_email": account.get("email"), "new_role": target_role},
+        )
         return redirect(url_for("club_manage"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/remove")
@@ -899,6 +962,12 @@ def register_auth_routes(
         if _club_manage_is_self_target(account):
             return Response("You cannot remove your own account.", status=400)
         delete_coach_account_fn(connection, coach_account_id)
+        record_audit_event(
+            "member.removed",
+            f"Removed coach account {account.get('email')}.",
+            category="membership",
+            metadata={"target_account_id": coach_account_id, "target_email": account.get("email")},
+        )
         return redirect(url_for("club_manage"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/scope")
@@ -950,6 +1019,20 @@ def register_auth_routes(
             allowed_gender=allowed_gender,
             allowed_age_group=allowed_age_group,
         )
+        record_audit_event(
+            "member.scope_changed",
+            f"Updated access scope for {account.get('email')}.",
+            category="membership",
+            metadata={
+                "target_account_id": coach_account_id,
+                "target_email": account.get("email"),
+                "can_view": can_view,
+                "can_share": can_share,
+                "can_upload": can_upload,
+                "gender": allowed_gender,
+                "age_group": allowed_age_group,
+            },
+        )
         return redirect(url_for("club_manage"))
 
     # ------------------------------------------------------------------
@@ -987,6 +1070,12 @@ def register_auth_routes(
             )
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
+        record_audit_event(
+            "group.created",
+            f"Created swimmer group {name}.",
+            category="groups",
+            metadata={"group_id": group_id},
+        )
         return jsonify({"group_id": group_id})
 
     @app.get("/manage/groups/<int:group_id>/members")
@@ -1024,6 +1113,12 @@ def register_auth_routes(
             )
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
+        record_audit_event(
+            "group.updated",
+            f"Updated swimmer group {name}.",
+            category="groups",
+            metadata={"group_id": group_id},
+        )
         return jsonify({"ok": True})
 
     @app.post("/manage/groups/<int:group_id>/delete")
@@ -1036,6 +1131,12 @@ def register_auth_routes(
         if fetch_group_fn(connection, group_id) is None:
             return jsonify({"error": "Group not found."}), 404
         delete_group_fn(connection, group_id)
+        record_audit_event(
+            "group.deleted",
+            f"Deleted swimmer group {group_id}.",
+            category="groups",
+            metadata={"group_id": group_id},
+        )
         return jsonify({"ok": True})
 
     @app.post("/manage/groups/<int:group_id>/members")
@@ -1063,6 +1164,12 @@ def register_auth_routes(
             swimmer_ids=cleaned,
             added_at=datetime.now(UTC).isoformat(),
         )
+        record_audit_event(
+            "group.members_changed",
+            f"Updated swimmer group {group_id} membership to {len(cleaned)} swimmers.",
+            category="groups",
+            metadata={"group_id": group_id, "member_count": len(cleaned)},
+        )
         return jsonify({"ok": True, "member_count": len(cleaned)})
 
     @app.get("/share/access/<token>")
@@ -1083,6 +1190,14 @@ def register_auth_routes(
         session["parent_allowed_season_id"] = permissions["allowed_season_id"]
         session["parent_allowed_gender"] = permissions["allowed_gender"]
         session["parent_allowed_age_group"] = permissions["allowed_age_group"]
+        record_audit_event(
+            "share.accessed",
+            f"Parent share link {row['share_link_id']} was opened.",
+            category="sharing",
+            actor_type="parent",
+            actor_id=int(row["share_link_id"]),
+            metadata={"scope": permissions["scope"]},
+        )
         landing_path = share_link_landing_path_fn(row)
         if landing_path == "/spreadsheet":
             return redirect(url_for("spreadsheet"))
@@ -1158,7 +1273,7 @@ def register_auth_routes(
 
         token = secrets.token_urlsafe(32)
         now = datetime.now(UTC)
-        create_share_link_fn(
+        share_link_id = create_share_link_fn(
             connection,
             token_hash=hash_share_token_fn(token),
             token_plaintext=token,
@@ -1170,6 +1285,20 @@ def register_auth_routes(
             allowed_season_id=allowed_season_id,
             allowed_gender=allowed_gender,
             allowed_age_group=allowed_age_group,
+        )
+        record_audit_event(
+            "share.created",
+            f"Created share link {label}.",
+            category="sharing",
+            metadata={
+                "share_link_id": share_link_id,
+                "label": label,
+                "scope": share_scope,
+                "expires_hours": expires_hours,
+                "allowed_season_id": allowed_season_id,
+                "allowed_gender": allowed_gender,
+                "allowed_age_group": allowed_age_group,
+            },
         )
         return external_club_url("share_access", token=token), ""
 
@@ -1248,7 +1377,15 @@ def register_auth_routes(
             return forbidden_response()
         if not is_valid_csrf():
             return Response("Invalid request token.", status=400)
-        revoke_share_link_fn(get_results_db(), share_link_id, revoked_at=datetime.now(UTC).isoformat())
+        connection = get_results_db()
+        row = fetch_share_link_by_id_fn(connection, share_link_id)
+        revoke_share_link_fn(connection, share_link_id, revoked_at=datetime.now(UTC).isoformat())
+        record_audit_event(
+            "share.revoked",
+            f"Revoked share link {row.get('label') if row else share_link_id}.",
+            category="sharing",
+            metadata={"share_link_id": share_link_id, "label": row.get("label") if row else None},
+        )
         return redirect(url_for("share_links"))
 
     @app.route("/help")

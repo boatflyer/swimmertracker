@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New Club' if is_new else 'Edit Club' }} · Swimresults{% endblock %}
+{% block shell_class %}admin-shell{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Admin Console</p>
+      <h1>{{ 'Create Club' if is_new else 'Edit Club' }}</h1>
+      <a class="button-secondary top-gap" href="{{ url_for('admin_dashboard') }}">Back to Admin Console</a>
+    </div>
+  </header>
+
+  <section class="panel detail admin-club-editor">
+    {% if error %}<div class="callout">{{ error }}</div>{% endif %}
+    <form class="upload-form top-gap" method="post" action="{{ url_for('admin_club_create') if is_new else url_for('admin_club_update', slug=club.slug) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        <span>Club name</span>
+        <input type="text" name="display_name" maxlength="100" value="{{ club.display_name if club else '' }}" required>
+      </label>
+      <label>
+        <span>Public slug</span>
+        <input type="text" name="slug" maxlength="32" value="{{ club.slug if club else '' }}" placeholder="example_aquatics" required>
+      </label>
+      <p class="muted">Used in URLs such as <code>/club/example_aquatics/</code>. Changing it keeps the existing club data in its stable internal namespace, but old bookmarks and share URLs that contain the previous slug will stop working.</p>
+      <label>
+        <span>HY3 team codes</span>
+        <input type="text" name="team_codes" value="{{ club.team_codes if club else '' }}" placeholder="EXA, ILEXA" required>
+      </label>
+      <label>
+        <span>Coach email domains</span>
+        <input type="text" name="coach_email_domains" value="{{ club.coach_email_domains if club else '' }}" placeholder="exampleaquatics.org">
+      </label>
+      <p class="muted">Separate multiple team codes or email domains with commas. Email domains control which club coaches can sign up for.</p>
+      <button class="button-primary" type="submit">{{ 'Create Club' if is_new else 'Save Club' }}</button>
+    </form>
+  </section>
+</div>
+{% endblock %}
