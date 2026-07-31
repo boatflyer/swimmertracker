@@ -184,22 +184,24 @@ See [`db_schema.md`](db_schema.md) for the full database schema and tenant table
 
 ## Deploy
 
-Rsync the repo to the remote `deploy-host` host without copying local virtualenvs or cache directories:
+Deploy to the remote `deploy-host` host without copying local databases, virtualenvs, or cache directories:
 
 ```bash
-./scripts/rsync_deploy-host.sh
+./scripts/rsync_deploy-host.sh --deploy
 ```
+
+The deploy option runs `uv sync --frozen` remotely, clears any systemd start-limit failure, restarts `swimresults-web.service`, and requires `/health` to pass. Use the script without `--deploy` when you only want to copy files.
 
 Optional overrides:
 
 ```bash
-REMOTE_USER=YOUR_USER REMOTE_DIR=~/apps/swimresults ./scripts/rsync_deploy-host.sh
+REMOTE_USER=YOUR_USER REMOTE_DIR=~/apps/swimresults ./scripts/rsync_deploy-host.sh --deploy
 ```
 
 If you want the remote tree pruned to match the local repo, use:
 
 ```bash
-./scripts/rsync_deploy-host.sh --delete
+./scripts/rsync_deploy-host.sh --delete --deploy
 ```
 
 ## VS Code Remote Debugging

@@ -111,6 +111,9 @@ Here's a list of bugs I want you to fix:
   - Added a generic `.content-page` class in `static/app.css` (flex-grow scroll container with `--shell-pad-x` padding) and wrapped both templates' content in `<div class="content-page">…</div>`. Now both pages match the spreadsheet's inset.
 
 ## Bugs 7/31
+- [x] ~~Production service enters a restart loop after deploying the export feature.~~
+  - The code deploy introduced `openpyxl`, but rsync intentionally excludes `.venv` and the remote environment was not synchronized afterward. `swimresults-web.service` failed at import time with `ModuleNotFoundError: No module named 'openpyxl'` until systemd hit its start limit. Synchronized the deployment host environment from `uv.lock`, cleared the failed state, restarted successfully, and added `--deploy` to `scripts/rsync_deploy-host.sh` so future deploys sync dependencies and verify `/health` before reporting success (`scripts/rsync_deploy-host.sh`, `docs/README.md`).
+  - The verification pass also found stale ARM wheel metadata for `greenlet` and `markupsafe` in deployment host's uv cache despite the x86-64 host. Cleared only those cached packages and resynchronized; `uv sync --check` now reports no changes.
 - [x] ~~Mobile navigation icon renders as one horizontal line.~~
   - The three burger spans were flex items in the default row direction, so they sat side-by-side and visually merged. Added a column direction to `.topnav-burger` in `static/app.css`.
 - [x] ~~A share-link label containing an apostrophe breaks Alpine filtering on Manage Links.~~
