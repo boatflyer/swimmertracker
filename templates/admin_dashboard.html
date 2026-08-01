@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Admin · Swimresults{% endblock %}
+{% block nav_admin %}active{% endblock %}
 {% block shell_class %}admin-shell{% endblock %}
 
 {% block content %}
@@ -19,7 +20,7 @@
   <div class="table-wrap top-gap">
     <table>
       <thead>
-        <tr><th>Club</th><th>Slug</th><th>Open</th></tr>
+        <tr><th>Club</th><th>Web address</th><th>Open</th></tr>
       </thead>
       <tbody>
         {% for club in clubs %}

@@ -12,6 +12,7 @@ PROJECT_DIR_EXPLICIT=0
 ENABLE_NOW=1
 START_NOW=1
 SHOW_STATUS=1
+TRUST_PROXY_HEADERS=0
 
 is_project_root() {
   local dir="$1"
@@ -30,6 +31,7 @@ Options:
   --project-dir PATH    Project root path (default: repo root)
   --host HOST           Bind host (default: 127.0.0.1)
   --port PORT           Bind port (default: 5000)
+  --trust-proxy-headers Trust X-Forwarded-For from a private reverse proxy
   --no-enable           Do not enable service at boot/login
   --no-start            Do not start/restart service now
   --no-status           Do not print service status after install
@@ -63,6 +65,10 @@ while [[ $# -gt 0 ]]; do
     --port)
       PORT="$2"
       shift 2
+      ;;
+    --trust-proxy-headers)
+      TRUST_PROXY_HEADERS=1
+      shift
       ;;
     --no-enable)
       ENABLE_NOW=0
@@ -147,6 +153,19 @@ UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 UNIT_PATH="${UNIT_DIR}/${SERVICE_NAME}.service"
 mkdir -p "$UNIT_DIR"
 
+for sensitive_file in "$PROJECT_DIR/.env" "$PROJECT_DIR/mylogin.txt" "${XDG_CONFIG_HOME:-$HOME/.config}/swimresults.env"; do
+  if [[ -f "$sensitive_file" ]]; then
+    chmod 600 "$sensitive_file"
+  fi
+done
+if [[ -d "$PROJECT_DIR/results" ]]; then
+  find "$PROJECT_DIR/results" -maxdepth 1 -type f \( -name '*.sqlite' -o -name '*.sqlite-*' \) -exec chmod 600 {} +
+fi
+if [[ -d "$PROJECT_DIR/results/hy3_uploads" ]]; then
+  find "$PROJECT_DIR/results/hy3_uploads" -type d -exec chmod 700 {} +
+  find "$PROJECT_DIR/results/hy3_uploads" -type f -exec chmod 600 {} +
+fi
+
 cat > "$UNIT_PATH" <<EOF
 [Unit]
 Description=Swimresults Web App
@@ -160,8 +179,10 @@ Type=notify
 NotifyAccess=all
 WatchdogSec=30s
 WorkingDirectory=$PROJECT_DIR
+UMask=0077
 Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=SWIMRESULTS_TRUST_PROXY_HEADERS=$TRUST_PROXY_HEADERS
 EnvironmentFile=-%h/.config/swimresults.env
 ExecStart=$VENV_PYTHON -m webapp --host $HOST --port $PORT
 Restart=always
@@ -173,6 +194,8 @@ MemoryMax=768M
 [Install]
 WantedBy=default.target
 EOF
+
+chmod 600 "$UNIT_PATH"
 
 echo "Wrote: $UNIT_PATH"
 

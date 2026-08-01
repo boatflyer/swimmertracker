@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Manage · {{ current_club_short_name }}{% endblock %}
-{% block nav_manage %}is-active{% endblock %}
+{% block nav_manage %}active{% endblock %}
 {% block shell_class %}admin-shell{% endblock %}
 
 {% block extra_head %}
@@ -23,7 +23,7 @@
 <section class="panel detail">
   <h2>Data Export</h2>
   <p class="muted">Download the selected season as one sheet per gender and exact age. Previous Best uses the latest earlier season with results in the same course.</p>
-  <form class="admin-form top-gap" method="post" action="{{ url_for('club_manage_export') }}">
+  <form class="admin-form top-gap" method="post" action="{{ url_for('club_manage_export') }}" data-pending-form data-pending-timeout="15000">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>
       <span>Season</span>
@@ -44,8 +44,8 @@
       </select>
     </label>
     <div class="admin-export-actions">
-      <button class="button-primary" type="submit" name="format" value="xlsx">Download XLSX</button>
-      <button class="button-secondary" type="submit" name="format" value="csv">Download CSV ZIP</button>
+      <button class="button-primary" type="submit" name="format" value="xlsx" data-pending-label="Preparing XLSX…">Download XLSX</button>
+      <button class="button-secondary" type="submit" name="format" value="csv" data-pending-label="Preparing CSV…">Download CSV ZIP</button>
     </div>
   </form>
   <p class="muted">CSV does not support workbook tabs, so the CSV download is a ZIP containing one CSV file per sheet.</p>
@@ -56,7 +56,7 @@
   <p class="muted">Upload a roster export as `.xlsx` or same-format `.csv` to create missing swimmer profiles for this club.</p>
 
   {% if roster_import_summary %}
-  <div class="callout callout-info top-gap">
+  <div class="callout callout-info top-gap" role="status" aria-live="polite">
     Imported roster:
     {{ roster_import_summary.created_profiles }} created,
     {{ roster_import_summary.updated_existing_profiles }} matched and updated,
@@ -66,13 +66,13 @@
   </div>
   {% endif %}
 
-  <form class="upload-form top-gap" method="post" action="{{ url_for('club_manage_roster_import') }}" enctype="multipart/form-data">
+  <form class="upload-form top-gap" method="post" action="{{ url_for('club_manage_roster_import') }}" enctype="multipart/form-data" data-pending-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>
       <span>Roster file</span>
       <input type="file" name="roster_file" accept=".xlsx,.csv" required>
     </label>
-    <button class="button-primary" type="submit">Import Roster</button>
+    <button class="button-primary" type="submit" data-pending-label="Importing…">Import Roster</button>
   </form>
 </section>
 
@@ -209,12 +209,12 @@
   <script id="groups-bootstrap-data" type="application/json">{{ groups | tojson }}</script>
   <div class="panel-head">
     <h2>Manage Groups</h2>
-    <button type="button" class="button-primary" @click="openCreate()">New Group</button>
+    <button type="button" class="button-primary" @click="openCreate($event.currentTarget)">New Group</button>
   </div>
   <p class="muted">Coach-defined groups (e.g. "Senior 1", "Pre-Comp"). Use the editor to assign swimmers — filter and search to whittle the roster down, then check the swimmers you want.</p>
 
-  <div x-show="message" x-cloak class="callout callout-info top-gap" x-text="message"></div>
-  <div x-show="error" x-cloak class="callout top-gap" x-text="error"></div>
+  <div x-show="message" x-cloak class="callout callout-info top-gap" role="status" aria-live="polite" x-text="message"></div>
+  <div x-show="error" x-cloak class="callout top-gap" role="alert" x-text="error"></div>
 
   <div class="table-wrap top-gap">
     <table>
@@ -235,8 +235,7 @@
             <td x-text="group.member_count"></td>
             <td class="muted" x-text="group.updated_at_display || formatDate(group.updated_at)"></td>
             <td>
-              <button type="button" class="button-secondary" @click="openEdit(group)">Edit</button>
-              <button type="button" class="button-secondary" @click="openMembers(group)">Members</button>
+              <button type="button" class="button-secondary" @click="openEdit(group, $event.currentTarget)">Edit</button>
               <button type="button" class="button-secondary" @click="confirmDelete(group)">Delete</button>
             </td>
           </tr>
@@ -249,19 +248,32 @@
   </div>
 
   {# ----- Create / edit group modal ----- #}
-  <div class="relay-editor-backdrop" x-show="editorOpen" x-cloak @click="closeEditor()"></div>
-  <section class="panel relay-editor-modal groups-editor" x-show="editorOpen" x-cloak>
+  <div class="relay-editor-backdrop" x-show="editorOpen" x-cloak @click="closeEditor()" aria-hidden="true"></div>
+  <section
+    x-ref="editorDialog"
+    class="panel relay-editor-modal groups-editor"
+    :class="{ 'groups-editor-has-members': editorMode === 'edit' && editingGroupId }"
+    x-show="editorOpen"
+    x-cloak
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="groups-editor-title"
+    :aria-busy="(membersLoading || savingMembers).toString()"
+    tabindex="-1"
+    @keydown.escape.stop.prevent="closeEditor()"
+    @keydown.tab="trapEditorFocus($event)"
+  >
     <div class="panel-head">
-      <h2 x-text="editorMode === 'create' ? 'New Group' : `Edit · ${editorName || ''}`"></h2>
+      <h2 id="groups-editor-title" x-text="editorMode === 'create' ? 'New Group' : `Edit · ${editorName || ''}`"></h2>
       <button type="button" class="button-secondary" @click="closeEditor()">Close</button>
     </div>
 
-    <div class="callout" x-show="editorError" x-cloak x-text="editorError"></div>
+    <div class="callout" x-show="editorError" x-cloak role="alert" x-text="editorError"></div>
 
     <form class="groups-meta-form" @submit.prevent="saveMeta()">
       <label>
         <span>Name</span>
-        <input type="text" x-model="editorName" required maxlength="80" placeholder="Senior 1">
+        <input x-ref="editorInitialFocus" type="text" x-model="editorName" required maxlength="80" placeholder="Senior 1">
       </label>
       <label>
         <span>Description</span>
@@ -271,9 +283,12 @@
     </form>
 
     <template x-if="editorMode === 'edit' && editingGroupId">
-      <div class="groups-members-pane top-gap">
+      <div class="groups-members-pane">
         <h3>Members</h3>
-        <p class="muted" x-text="`${selectedIds.size} selected · ${filteredSwimmers.length} match the current filters`"></p>
+        <p
+          class="muted"
+          x-text="membersLoading ? 'Loading members…' : `${selectedIds.size} selected · ${filteredSwimmers.length} match the current filters`"
+        ></p>
 
         <form class="filters" @submit.prevent>
           <label>
@@ -309,20 +324,47 @@
 
         <div class="groups-bulk-actions top-gap">
           <label class="checkbox-label">
-            <input type="checkbox" :checked="allFilteredSelected" @change="toggleSelectAllFiltered($event.target.checked)">
+            <input
+              type="checkbox"
+              :checked="allFilteredSelected"
+              :disabled="membersLoading || !membersLoaded"
+              @change="toggleSelectAllFiltered($event.target.checked)"
+            >
             <span x-text="`Select all matching (${filteredSwimmers.length})`"></span>
           </label>
-          <button type="button" class="button-secondary" @click="clearSelection()">Clear all</button>
-          <button type="button" class="button-primary" @click="saveMembers()" :disabled="savingMembers">Save Members</button>
+          <button
+            type="button"
+            class="button-secondary"
+            @click="clearSelection()"
+            :disabled="membersLoading || !membersLoaded"
+          >Clear all</button>
+          <button
+            type="button"
+            class="button-primary"
+            @click="saveMembers()"
+            :disabled="savingMembers || membersLoading || !membersLoaded"
+            x-text="membersLoading ? 'Loading Members…' : savingMembers ? 'Saving…' : 'Save Members'"
+          ></button>
         </div>
 
         <div class="groups-swimmer-list" x-ref="swimmerList">
-          <template x-if="!swimmers.length">
-            <p class="muted">No swimmers in the roster yet.</p>
+          <template x-if="membersLoading">
+            <p class="muted groups-empty-state">Loading members…</p>
+          </template>
+          <template x-if="membersLoaded && !swimmers.length">
+            <p class="muted groups-empty-state">No swimmers in the roster yet.</p>
+          </template>
+          <template x-if="membersLoaded && swimmers.length && !filteredSwimmers.length">
+            <p class="muted groups-empty-state">No swimmers match the current filters.</p>
           </template>
           <template x-for="swimmer in filteredSwimmers" :key="swimmer.swimmer_id">
-            <label class="groups-swimmer-row">
-              <input type="checkbox" :checked="selectedIds.has(swimmer.swimmer_id)" @change="toggleOne(swimmer.swimmer_id, $event.target.checked)">
+            <label class="groups-swimmer-row" x-show="membersLoaded">
+              <input
+                type="checkbox"
+                :checked="selectedIds.has(swimmer.swimmer_id)"
+                :disabled="membersLoading || !membersLoaded"
+                @change="toggleOne(swimmer.swimmer_id, $event.target.checked)"
+              >
               <span class="groups-swimmer-name" x-text="swimmer.name"></span>
               <span class="muted" x-text="`${swimmer.gender || '—'} · ${swimmer.age_group || 'Unknown age'}`"></span>
             </label>

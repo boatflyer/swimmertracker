@@ -1,22 +1,54 @@
 {% extends "base.html" %}
-{% block title %}HY3 Sandbox{% endblock %}
+{% block title %}HY3 Imports{% endblock %}
 {% block nav_upload %}active{% endblock %}
 
 {% block content %}
 <div class="content-page">
   <header class="hero">
     <div>
-      <h1>HY3 Sandbox</h1>
-      <p class="lede">Review imported HY3 roster members and source rows.</p>
+      <h1>HY3 Imports</h1>
+      <p class="lede">Review the swimmers and source records imported from meet files.</p>
+      <div class="top-gap test-actions">
+        <a class="button-primary" href="{{ url_for('hy3_upload') }}">Import another file</a>
+        <a class="button-secondary" href="{{ url_for('index') }}">View results</a>
+      </div>
     </div>
   </header>
 
   {% if upload_message %}
-  <div class="callout">{{ upload_message }}</div>
+  <div class="callout callout-info" role="status" aria-live="polite">{{ upload_message }}</div>
   {% endif %}
 
   <section class="panel detail">
-    <p>Members: {{ counts.member_count }} | Records: {{ counts.record_count }} | Imports: {{ counts.source_count }}</p>
+    <p>Swimmers: {{ counts.member_count }} · Source records: {{ counts.record_count }} · Files: {{ counts.source_count }}</p>
+
+    <form class="filters top-gap" method="get" action="{{ url_for('test_sandbox') }}">
+      <label>
+        <span>Search</span>
+        <input type="search" name="search" value="{{ search }}" placeholder="Swimmer name or ID">
+      </label>
+      <label>
+        <span>Source file</span>
+        <select name="source_file">
+          <option value="">All files</option>
+          {% for item in imports %}
+          <option value="{{ item.source_name }}" {% if item.source_name == source_file %}selected{% endif %}>{{ item.source_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>
+        <span>Swimmer</span>
+        <select name="member_key" {% if not members %}disabled{% endif %}>
+          {% for member in members %}
+          <option value="{{ member.member_key }}" {% if member.member_key == selected_member_key %}selected{% endif %}>{{ member.display_name }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <div class="test-actions">
+        <button type="submit" class="button-primary">Show</button>
+        <a class="button-secondary" href="{{ url_for('test_sandbox') }}">Clear</a>
+      </div>
+    </form>
 
     {% if selected_member %}
     <h2>{{ selected_member.display_name }}</h2>

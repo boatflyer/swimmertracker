@@ -1,3 +1,53 @@
+# Transactional Email
+
+Last updated: 2026-08-01
+
+The application sends club-branded HTML and plain-text email through Resend. Both current messages use the same visual system as the website: warm paper background, ink text, rust accent, a single primary action, and a plain fallback URL.
+
+## Configuration
+
+```bash
+RESEND_API_KEY=...
+SWIMRESULTS_FROM_EMAIL=noreply@example.invalid
+```
+
+Verify the sender domain in Resend and publish its SPF/DKIM records. Without `RESEND_API_KEY`, the application logs a warning and safely skips the send.
+
+## Verification email
+
+- Sent after a successful coach signup.
+- Uses a random token; only its SHA-256 hash is stored.
+- Expires after 24 hours and can be consumed once.
+- Is bound to the club in the link.
+- Grants read-only sign-in access after verification.
+- Makes the signup visible in the club administrator's approval queue.
+
+## Password-reset email
+
+- Requested from **Forgot password?** on a club's sign-in page.
+- The response is the same for existing, unknown, and unverified accounts so the form does not disclose membership.
+- Only active or email-verified accounts receive a message.
+- A newer request invalidates an older unused reset for the same account.
+- The one-time link expires after one hour and is bound to the club.
+- A successful reset consumes all unused reset tokens for the account.
+- Reset-token paths are redacted in request and audit logs.
+
+Default limits are 5 reset requests/hour and 20 reset-token views or submissions/hour per resolved client IP.
+
+## Delivery troubleshooting
+
+1. Check `journalctl --user -u swimresults-web.service` for Resend errors.
+2. Confirm `RESEND_API_KEY` is visible to the user service, normally through `~/.config/swimresults.env`.
+3. Confirm the From address uses a verified domain.
+4. Check the recipient's spam folder and the Resend delivery event.
+5. Keep links on the public HTTPS hostname; links generated from a local or SSH-forwarded request will use that request host.
+
+---
+
+# Project Outreach Archive
+
+The material below is retained as historical grant and coach correspondence. It is not runtime email configuration.
+
 Albert,
 
 This is genius - seriously. This would make my job and other coaches jobs 100% easier. I love the mockup and would utilize something like this all the time. I have to give credit where credit is due and mention that the data spreadsheet was actually something Coach Rob introduced to me. I have copied him in as he's very interested in your demo as well. Let me know if there's anything we can do to help you and Isaac or any letters we can write to help you receive that grant. 

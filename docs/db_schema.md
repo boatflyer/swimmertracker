@@ -19,7 +19,7 @@ Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below 
 
 Schemas for the per-tenant tables are 1:1 identical to the legacy versions — the namespace layer copies the column list verbatim. Only the documented schema is shown below.
 
-The `coach_accounts`, `clubs`, and `audit_logs` tables are **global** (not per-tenant). Club rows keep an editable public slug separate from the stable namespace used by tenant-prefixed data tables.
+The `coach_accounts`, account-token tables, `clubs`, and `audit_logs` tables are **global** (not per-tenant). Club rows keep an editable public slug separate from the stable namespace used by tenant-prefixed data tables.
 
 ## Schema version
 
@@ -32,7 +32,7 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **12**. The migration files document each step:
+Current head: **13**. The migration files document each step:
 
 | Version | Adds |
 | --- | --- |
@@ -48,6 +48,7 @@ Current head: **12**. The migration files document each step:
 | 010 | Per-coach view/share/upload, gender, and age-group scope columns |
 | 011 | Tenant-scoped swimmer groups and group membership tables |
 | 012 | Persistent `clubs` configuration and structured `audit_logs` / crash diagnostics |
+| 013 | One-time, expiring coach password-reset tokens |
 
 ## Global administration tables
 
@@ -176,7 +177,7 @@ CREATE INDEX idx_results_season_swimmer
 
 ### `coach_accounts`
 
-Global table. `role` decides what UI a sign-in unlocks; `is_active` gates whether they can sign in at all.
+Global table. `role` decides what UI an approved sign-in unlocks. An inactive account may sign in only after email verification, and then receives a read-only session until approval.
 
 ```sql
 CREATE TABLE coach_accounts (
@@ -193,6 +194,7 @@ CREATE TABLE coach_accounts (
     scope_can_upload  INTEGER NOT NULL DEFAULT 1,
     scope_gender      TEXT NOT NULL DEFAULT '',
     scope_age_group   TEXT NOT NULL DEFAULT '',
+    email_verified_at TEXT,
     UNIQUE(email, club_slug)
 );
 CREATE INDEX idx_coach_accounts_club_email ON coach_accounts (club_slug, email);
@@ -206,6 +208,28 @@ Roles:
 - **owner** — same as admin plus **global** admin (`/admin/`): manage every club's coaches, promote/demote admins, grant/revoke owner.
 
 The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMAIL`/`SWIMRESULTS_ADMIN_PASSWORD_HASH` env pair). On first admin login through that path, a `coach_accounts` row with `role='owner'` is materialized so the same identity exists in the DB and can be referenced from the admin UI.
+
+### `coach_email_verifications`
+
+Single-use signup verification tokens. The plaintext token appears only in the email; the database stores its SHA-256 hash. A pending signup appears in an admin's access-request queue only after `email_verified_at` is set.
+
+### `coach_password_resets`
+
+Single-use password-reset tokens. Creating a new reset removes any older unused reset for that account. A successful reset consumes every outstanding reset for the account.
+
+```sql
+CREATE TABLE coach_password_resets (
+    reset_id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    coach_account_id    INTEGER NOT NULL,
+    token_hash          TEXT UNIQUE NOT NULL,
+    created_at          TEXT NOT NULL,
+    expires_at          TEXT NOT NULL,
+    consumed_at         TEXT,
+    FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
+);
+CREATE INDEX idx_coach_password_resets_account
+    ON coach_password_resets (coach_account_id);
+```
 
 ### `share_links`
 
@@ -315,4 +339,4 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 
 The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).
 
-`coach_accounts`, `coach_email_verifications`, `clubs`, `audit_logs`, and `schema_version` are globally shared.
+`coach_accounts`, `coach_email_verifications`, `coach_password_resets`, `clubs`, `audit_logs`, and `schema_version` are globally shared.

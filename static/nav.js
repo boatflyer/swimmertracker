@@ -2,6 +2,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("appNav", () => ({
     mobileOpen: false,
     collapsed: false,
+    mobileTrigger: null,
     storageKey: "swimresults.navCollapsed",
 
     init() {
@@ -26,13 +27,14 @@ document.addEventListener("alpine:init", () => {
     },
 
     handleKeydown(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && this.mobileOpen) {
+        event.preventDefault();
         this.closeMobile();
       }
     },
 
     isMobile() {
-      return window.matchMedia("(max-width: 768px)").matches;
+      return window.matchMedia("(max-width: 1040px)").matches;
     },
 
     handleResize() {
@@ -54,15 +56,44 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    openMobile() {
+    openMobile(trigger = null) {
       if (!this.isMobile()) {
         return;
       }
+      this.mobileTrigger = trigger;
       this.mobileOpen = true;
+      this.$nextTick(() => {
+        const firstLink = document.querySelector("#mobile-navigation a, #mobile-navigation button");
+        firstLink?.focus();
+      });
     },
 
     closeMobile() {
+      const shouldRestoreFocus = this.mobileOpen;
       this.mobileOpen = false;
+      if (shouldRestoreFocus) {
+        this.$nextTick(() => this.mobileTrigger?.focus());
+      }
+    },
+
+    trapFocus(event) {
+      const drawer = document.getElementById("mobile-navigation");
+      if (!drawer) {
+        return;
+      }
+      const focusable = [...drawer.querySelectorAll("a[href], button:not([disabled])")];
+      if (!focusable.length) {
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     },
 
     toggleCollapse() {

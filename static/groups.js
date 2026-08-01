@@ -10,8 +10,13 @@ document.addEventListener("alpine:init", () => {
     editingGroupId: null,
     editorName: "",
     editorDescription: "",
+    editorTrigger: null,
+    bodyOverflowBeforeEditor: "",
 
     selectedIds: new Set(),
+    membersLoading: false,
+    membersLoaded: false,
+    membersLoadVersion: 0,
     savingMembers: false,
     message: "",
     error: "",
@@ -38,84 +43,143 @@ document.addEventListener("alpine:init", () => {
       this.loadSwimmers();
     },
 
-    clubPrefix() {
-      // The page lives at /club/<slug>/manage. Capture the club prefix so
-      // every fetch goes through the tenant-aware route (a bare /manage/...
-      // URL trips the auth middleware and redirects to the login page).
-      const match = window.location.pathname.match(/^\/club\/[^/]+/);
-      return match ? match[0] : "";
-    },
-
-    url(path) {
-      return `${this.clubPrefix()}${path}`;
+    destroy() {
+      this.membersLoadVersion += 1;
+      if (this.editorOpen) {
+        document.body.style.overflow = this.bodyOverflowBeforeEditor;
+      }
     },
 
     csrf() {
-      const meta = document.querySelector('meta[name="csrf-token"]');
-      if (meta && meta.getAttribute("content")) {
-        return meta.getAttribute("content");
+      if (window.SwimContext?.csrfToken) {
+        return window.SwimContext.csrfToken;
       }
       const input = document.querySelector('input[name="csrf_token"]');
       return input ? input.value : "";
     },
 
     async loadSwimmers() {
-      if (this.swimmersLoaded) return;
+      if (this.swimmersLoaded) return true;
       try {
-        const data = await SwimLib.fetchJson(this.url("/api/swimmers"));
+        const data = await SwimLib.fetchJson(SwimLib.clubUrl("/api/swimmers"));
         this.swimmers = Array.isArray(data?.swimmers) ? data.swimmers : [];
         this.swimmersLoaded = true;
+        return true;
       } catch (err) {
         this.error = `Failed to load swimmers: ${err.message}`;
+        return false;
       }
     },
 
     async refreshGroups() {
       try {
-        const data = await SwimLib.fetchJson(this.url("/manage/groups"));
+        const data = await SwimLib.fetchJson(SwimLib.clubUrl("/manage/groups"));
         this.groups = Array.isArray(data?.groups) ? data.groups : [];
       } catch (err) {
         this.error = `Failed to refresh groups: ${err.message}`;
       }
     },
 
-    openCreate() {
+    openCreate(trigger = null) {
       this.editorMode = "create";
       this.editingGroupId = null;
       this.editorName = "";
       this.editorDescription = "";
       this.selectedIds = new Set();
+      this.membersLoadVersion += 1;
+      this.membersLoading = false;
+      this.membersLoaded = false;
       this.editorError = "";
-      this.editorOpen = true;
+      this.showEditor(trigger);
     },
 
-    openEdit(group) {
+    openEdit(group, trigger = null) {
       this.editorMode = "edit";
       this.editingGroupId = group.group_id;
       this.editorName = group.name || "";
       this.editorDescription = group.description || "";
       this.editorError = "";
-      this.editorOpen = true;
-      this.loadMembers(group.group_id);
+      this.showEditor(trigger);
+      void this.loadMembers(group.group_id);
     },
 
-    openMembers(group) {
-      this.openEdit(group);
+    showEditor(trigger = null) {
+      this.editorTrigger = trigger || document.activeElement;
+      this.bodyOverflowBeforeEditor = document.body.style.overflow;
+      document.body.style.overflow = "hidden";
+      this.editorOpen = true;
+      this.$nextTick(() => {
+        (this.$refs.editorInitialFocus || this.$refs.editorDialog)?.focus();
+      });
     },
 
     closeEditor() {
+      if (!this.editorOpen) return;
+      const trigger = this.editorTrigger;
+      this.membersLoadVersion += 1;
+      this.membersLoading = false;
+      this.membersLoaded = false;
       this.editorOpen = false;
       this.editorError = "";
+      document.body.style.overflow = this.bodyOverflowBeforeEditor;
+      this.editorTrigger = null;
+      this.$nextTick(() => trigger?.focus());
+    },
+
+    trapEditorFocus(event) {
+      const dialog = this.$refs.editorDialog;
+      if (!dialog) return;
+      const focusable = [...dialog.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )].filter((element) => element.offsetParent !== null);
+      if (!focusable.length) {
+        event.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!dialog.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     },
 
     async loadMembers(groupId) {
+      const loadVersion = this.membersLoadVersion + 1;
+      this.membersLoadVersion = loadVersion;
+      this.membersLoading = true;
+      this.membersLoaded = false;
       this.selectedIds = new Set();
       try {
-        await this.loadSwimmers();
-        const data = await SwimLib.fetchJson(this.url(`/manage/groups/${groupId}/members`));
+        const swimmersLoaded = await this.loadSwimmers();
+        if (loadVersion !== this.membersLoadVersion || Number(groupId) !== Number(this.editingGroupId)) {
+          return;
+        }
+        if (!swimmersLoaded) {
+          this.editorError = "Members cannot be edited until the swimmer roster loads.";
+          return;
+        }
+        const data = await SwimLib.fetchJson(SwimLib.clubUrl(`/manage/groups/${groupId}/members`));
+        if (loadVersion !== this.membersLoadVersion || Number(groupId) !== Number(this.editingGroupId)) {
+          return;
+        }
         this.selectedIds = new Set((data?.swimmer_ids || []).map(Number));
+        this.membersLoaded = true;
       } catch (err) {
-        this.editorError = `Failed to load members: ${err.message}`;
+        if (loadVersion === this.membersLoadVersion) {
+          this.editorError = `Failed to load members: ${err.message}`;
+        }
+      } finally {
+        if (loadVersion === this.membersLoadVersion) {
+          this.membersLoading = false;
+        }
       }
     },
 
@@ -173,7 +237,7 @@ document.addEventListener("alpine:init", () => {
       }
       try {
         if (this.editorMode === "create") {
-          const resp = await fetch(this.url("/manage/groups"), {
+          const resp = await fetch(SwimLib.clubUrl("/manage/groups"), {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": this.csrf() },
             body: JSON.stringify(body),
@@ -189,7 +253,7 @@ document.addEventListener("alpine:init", () => {
           await this.refreshGroups();
           await this.loadMembers(this.editingGroupId);
         } else {
-          const resp = await fetch(this.url(`/manage/groups/${this.editingGroupId}`), {
+          const resp = await fetch(SwimLib.clubUrl(`/manage/groups/${this.editingGroupId}`), {
             method: "POST",
             headers: { "Content-Type": "application/json", "X-CSRF-Token": this.csrf() },
             body: JSON.stringify(body),
@@ -222,11 +286,11 @@ document.addEventListener("alpine:init", () => {
     },
 
     async saveMembers() {
-      if (!this.editingGroupId) return;
+      if (!this.editingGroupId || this.membersLoading || !this.membersLoaded || this.savingMembers) return;
       this.savingMembers = true;
       this.editorError = "";
       try {
-        const resp = await fetch(this.url(`/manage/groups/${this.editingGroupId}/members`), {
+        const resp = await fetch(SwimLib.clubUrl(`/manage/groups/${this.editingGroupId}/members`), {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": this.csrf() },
           body: JSON.stringify({
@@ -251,7 +315,7 @@ document.addEventListener("alpine:init", () => {
     async confirmDelete(group) {
       if (!confirm(`Delete group "${group.name}"? Memberships are removed; swimmers themselves are not affected.`)) return;
       try {
-        const resp = await fetch(this.url(`/manage/groups/${group.group_id}/delete`), {
+        const resp = await fetch(SwimLib.clubUrl(`/manage/groups/${group.group_id}/delete`), {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-CSRF-Token": this.csrf() },
           body: JSON.stringify({ csrf_token: this.csrf() }),

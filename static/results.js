@@ -24,7 +24,7 @@ document.addEventListener("alpine:init", () => {
 
     async init() {
       try {
-        const standards = await SwimLib.fetchJson("/api/national-standards");
+        const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));
         SwimLib.loadStandards(standards.standards);
       } catch (error) {
         this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
@@ -57,7 +57,7 @@ document.addEventListener("alpine:init", () => {
         gender: this.gender,
         age_group: this.ageGroup,
       });
-      return `/api/swimmers?${params.toString()}`;
+      return SwimLib.clubUrl(`/api/swimmers?${params.toString()}`);
     },
 
     async loadSwimmers() {
@@ -128,7 +128,7 @@ document.addEventListener("alpine:init", () => {
         season_id: this.seasonFilter,
         pb_only: this.pbOnly ? "1" : "",
       });
-      return `/api/swimmers/${this.selectedId}?${params.toString()}`;
+      return SwimLib.clubUrl(`/api/swimmers/${this.selectedId}?${params.toString()}`);
     },
 
     async loadDetail() {

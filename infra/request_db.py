@@ -42,7 +42,11 @@ def get_results_db() -> sqlite3.Connection:
         return connection
     tenant = current_tenant()
     connector: Callable[..., sqlite3.Connection] = current_app.config["CONNECT_RESULTS_DB"]
-    connection = connector(tenant.results_db_path, club_slug=tenant.database_slug)
+    connection = connector(
+        tenant.results_db_path,
+        club_slug=tenant.database_slug,
+        bootstrap_from_legacy=tenant.slug == _registry().default.slug,
+    )
     setattr(g, _RESULTS_KEY, connection)
     return connection
 
@@ -58,7 +62,11 @@ def get_hy3_db() -> sqlite3.Connection:
         return connection
 
     connector: Callable[..., sqlite3.Connection] = current_app.config["CONNECT_HY3_DB"]
-    connection = connector(tenant.hy3_db_path, club_slug=None)
+    connection = connector(
+        tenant.hy3_db_path,
+        club_slug=tenant.database_slug,
+        bootstrap_from_legacy=tenant.slug == _registry().default.slug,
+    )
     setattr(g, _HY3_KEY, connection)
     return connection
 

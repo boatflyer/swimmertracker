@@ -18,15 +18,6 @@ document.addEventListener("alpine:init", () => {
       });
     },
 
-    clubPrefix() {
-      const match = window.location.pathname.match(/^\/club\/[^/]+/);
-      return match ? match[0] : "";
-    },
-
-    url(path) {
-      return `${this.clubPrefix()}${path}`;
-    },
-
     eventKey(eventName, course) {
       return `${eventName || ""}|${course || ""}`;
     },
@@ -61,7 +52,7 @@ document.addEventListener("alpine:init", () => {
         if (eventName) params.set("event_name", eventName);
         if (course) params.set("course", course);
         const path = `/api/swimmers/${this.swimmerId}/analysis${params.toString() ? "?" + params : ""}`;
-        const data = await SwimLib.fetchJson(this.url(path));
+        const data = await SwimLib.fetchJson(SwimLib.clubUrl(path));
         this.payload = data;
         const sel = data?.selection;
         // Wait for x-for to mount the new <option> list before assigning

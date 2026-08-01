@@ -13,6 +13,7 @@ Migration completion checklist:
 - [x] Relay manager page added (`static/relays.js`, `templates/relays.html`).
 - [x] Contextual share modal added (`static/share.js`, `templates/_context_share.html`).
 - [x] Help page added (`templates/help.html`) — server-rendered, no JS needed.
+- [x] Spreadsheet filter selects use page-owned styling and responsive four/two/one-column layouts.
 
 This document specifies how to migrate the swimresults frontend from vanilla JS to Alpine.js. It is written as exact instructions that an AI should follow, with concrete code examples using the real data structures and API endpoints in this project.
 
@@ -121,6 +122,10 @@ Pure functions that don't need reactivity go into `lib.js`. These are imported b
 // static/lib.js — loaded before Alpine component files
 
 window.SwimLib = {
+  clubUrl(path) {
+    // Prefix tenant routes with the club rendered into the current tab.
+  },
+
   escapeHtml(value) {
     return String(value ?? "")
       .replaceAll("&", "&amp;")
@@ -233,6 +238,8 @@ window.SwimLib = {
   },
 };
 ```
+
+All tenant-scoped frontend requests must pass their route through `SwimLib.clubUrl()`. Do not call a bare `/api/...` or `/manage/...` URL: administrators can keep multiple clubs open in separate tabs, and session-derived tenant routing would let one tab drift into another club.
 
 ---
 

@@ -23,7 +23,7 @@ Here's a list of bugs I want you to fix:
 - [x] RISE login looked like it failed because the post-login page still showed FMC branding in the title/nav. Fixed templates to use the current club name/short name.
 - [x] A stale FMC session could make `/club/rise/login` render as already authenticated. Fixed context/session checks so auth UI only trusts sessions matching the current tenant.
 - [x] Old bare page endpoints like `/login`, `/results`, `/relays`, `/spreadsheet`, `/share-links`, and `/test/` could default into FMC. Deprecated those page endpoints and redirect them to club selection.
-- [x] Bare `/api/...` was briefly blocked, which broke existing frontend calls like relay options. Fixed it so bare API routes remain available but resolve through the authenticated session's tenant.
+- [x] ~~Bare `/api/...` calls depended on the last club stored in the session.~~ This allowed an admin with two club tabs open to make an older tab read or mutate the other club. All frontend requests now use the tab's explicit `/club/<slug>` prefix through `SwimLib.clubUrl()`, and bare tenant APIs fail closed with a 404 (`templates/base.html`, `static/lib.js`, page scripts, `auth/web.py`).
 - [x] Share-link activation redirected parents to bare `/` or `/spreadsheet`, which could drop tenant context. Fixed redirects to preserve `/club/<slug>/...`.
 - [x] Added regression coverage for RISE login, FMC/RISE route symmetry, FMC/RISE schema symmetry, tenant-scoped bare API behavior, and deprecated bare page routes.
 
@@ -33,7 +33,7 @@ Here's a list of bugs I want you to fix:
   - [ ] properties for each user
     - [ ] name
     - [x] email
-    - [ ] email is verified
+    - [x] email is verified
     - [x] club
     - [x] position in club (role)
 - [ ] data analysis for each swimmer
@@ -119,6 +119,60 @@ Here's a list of bugs I want you to fix:
 - [x] ~~A share-link label containing an apostrophe breaks Alpine filtering on Manage Links.~~
   - User text was interpolated inside a quoted `x-show` expression, so labels such as `Coach's Link` produced invalid JavaScript. Moved the filter values to escaped `data-*` attributes and read them through `$el.dataset` in `templates/share_links.html`; added integration coverage in `tests/test_webapp.py`.
 - [x] ~~HY3 Sandbox has a blank import count and clipped, edge-to-edge source paths.~~
-  - The template requested `counts.import_count` even though the service returns `source_count`, and the page lacked the shared scroll/padding container. Corrected the count, wrapped the page in `.content-page`, and rendered wrapped filenames instead of full paths (`hy3/web.py`, `templates/test.html`, `static/app.css`, `tests/test_webapp.py`).
+  - The template requested `counts.import_count` even though the service returns `source_count`, and the page lacked the shared scroll/padding container. Corrected the count, wrapped the page in `.content-page`, rendered filename-only paths, and added swimmer/ID search plus source-file and swimmer selection filters (`hy3/web.py`, `templates/test.html`, `static/app.css`, `tests/test_webapp.py`).
 - [x] ~~Results export loses the reference sheet's qualifier rows and swimmer-boundary formatting.~~
   - The XLSX renderer only emitted Regionals/Age Groups when cut data existed and applied generic thin borders to every row. It now always retains both reference rows, styles Regionals italic and Age Groups bold with highlighted cut values, bolds the standards/event headers, preserves qualifier emphasis on result cells, adds the fixed-column divider, and gives every swimmer's Previous Best row double top/bottom rules (`exports/service.py`, `tests/test_webapp.py`).
+- [x] ~~The HY3 JSON import endpoint can read arbitrary server files and write an arbitrary CSV path.~~
+  - Root cause: `/api/hy3/import` trusted client-provided `Path` values, accepted `csv_path`, and omitted CSRF validation. It now accepts only `.hy3` filenames confined to the app-owned upload directory (including symlink resolution), rejects server-side CSV paths, and uses the shared form/header/JSON CSRF validator (`hy3/web.py`, `shared/web_security.py`, `app/factory.py`).
+- [x] ~~Removed or demoted accounts keep their old session privileges for up to seven days.~~
+  - Coach/admin identity and permissions were copied into the signed session only at login. Protected requests now refresh the account from SQLite; deletion ends the session, demotion removes admin access immediately, and inactive verified accounts are forced to read-only coach scope (`auth/session_security.py`, `auth/web.py`).
+- [x] ~~All users share one login rate-limit bucket behind Caddy.~~
+  - Flask-Limiter used the socket peer (`127.0.0.1`) while audit logging had separate proxy logic. Both now use one trusted-proxy-aware client-IP helper, with forwarded headers ignored unless `SWIMRESULTS_TRUST_PROXY_HEADERS=1`; the production installer exposes the safe opt-in as `--trust-proxy-headers` (`shared/web_security.py`, `auditlog/service.py`, `app/factory.py`, `scripts/install_systemd_service.sh`).
+- [x] ~~Public health checks disclose database sizes, schema versions, and swimmer/member counts.~~
+  - `/health` now opens the results/HY3 files with SQLite `mode=ro` and `PRAGMA query_only=ON`, returning only `{"status":"ok"}`. A separate HY3 database is initialized during app startup instead of by the public probe; detailed information remains in owner-only Diagnostics (`infra/health.py`, `infra/database.py`, `infra/bootstrap.py`, `app/factory.py`).
+- [x] ~~The Manage group editor can render as an unbounded column and save an empty membership before loading finishes.~~
+  - Added explicit responsive grid areas, bounded scrolling, loading/success state, stale-request protection, disabled save controls until a successful load, and useful empty-filter feedback. The editor is now an ARIA modal with a backdrop, body scroll lock, Escape handling, keyboard focus trap, initial focus, and trigger-focus restoration (`templates/club_manage.html`, `static/groups.js`, `static/app.css`).
+- [x] ~~Tablet navigation clips links, omits Admin from the drawer, and leaves the closed drawer focusable.~~
+  - The accessible drawer now takes over through 1040px, includes Admin, uses `x-show`/`inert` and ARIA state, traps focus, restores focus on close, and supports a skip link/main landmark (`templates/base.html`, `static/nav.js`, `static/app.css`).
+- [x] ~~Uploads have no request-size ceiling and oversized requests fall into a generic error.~~
+  - Added a configurable 25 MB default limit (`SWIMRESULTS_MAX_UPLOAD_MB`) and a friendly 413 page/JSON response. Production Waitress now enforces that same body cap before Flask dispatch and limits request headers to 64 KB (`infra/bootstrap.py`, `app/factory.py`, `templates/413.html`).
+- [x] ~~Anonymous `/robots.txt` redirects through login.~~
+  - Added the endpoint to the explicit public policy and regression coverage (`auth/web.py`, `tests/test_webapp.py`).
+- [x] ~~Club admins can enter the global admin console and operate outside their club.~~
+  - Global admin sessions did not enforce the owner role consistently. `/admin/login`, protected-session refresh, Diagnostics, and club configuration now require an active owner identity; club admins retain only tenant-scoped `/club/<slug>/manage` capabilities (`auth/web.py`, `auth/session_security.py`).
+- [x] ~~Request and audit logs persist bearer tokens and concrete identifiers embedded in URL paths.~~
+  - Both loggers stored `request.path`, which exposed matched share/verification tokens. A shared safe-path helper now records the Flask route template for matched requests while retaining the literal path only for unmatched routes (`shared/web_security.py`, `auditlog/service.py`, `app/factory.py`).
+- [x] ~~HY3 uploads and separate HY3 database tables can bleed across club boundaries.~~
+  - Uploads shared one directory and separate-DB connections were not consistently installed under the current tenant namespace. Files now live beneath each club's stable database namespace, HY3 tables stay tenant-prefixed in either database mode, and new/separate namespaces are initialized without copying another club's legacy rows (`hy3/web.py`, `infra/request_db.py`, `adminpanel/web.py`, `infra/database.py`, `app/factory.py`).
+- [x] ~~Roster imports accept unbounded rows and unsafe XLSX ZIP expansion.~~
+  - CSV/XLSX parsing now caps data at 10,000 rows; XLSX validation caps archives at 1,000 entries and 32 MB expanded data, rejects encrypted workbooks, and rejects suspicious compression ratios (`intake/roster_file.py`).
+- [x] ~~HY3 uploads allow unbounded batches, disk growth, repeated requests, and inherited public file modes.~~
+  - Upload/API batches now default to 20 files, with 30/hour upload and 60/hour re-import limits per client. Each club is capped at 2,000 retained files and 512 MB; writes are serialized, partial file-save batches are removed, directories are forced to `0700`, and source files to `0600` (`hy3/service.py`, `hy3/web.py`, `infra/bootstrap.py`, `app/factory.py`).
+- [x] ~~Signup and login paths accept oversized credential input and signup can be spammed without a dedicated limit.~~
+  - Signup POSTs now default to 5/hour per client. Login, signup, and owner login validate email syntax/length (254 maximum) and password length (128 maximum) before database lookups or password hashing; signup still requires at least 8 characters (`auth/service.py`, `auth/web.py`, `app/factory.py`).
+- [x] ~~The production service inherits permissive process/file modes and leaves existing secrets/uploads unchanged.~~
+  - The installer now writes `UMask=0077`, stores the unit as `0600`, and repairs known environment/login files, result databases, and the default HY3 upload tree to owner-only modes before restart (`scripts/install_systemd_service.sh`).
+- [x] ~~Long-running exports and imports give no progress state and can be submitted twice.~~
+  - A shared pending-form handler marks forms busy, disables submit buttons, swaps in task-specific labels, blocks duplicates, and safely restores controls after a timeout. Export, roster import, and HY3 upload forms opt into it (`static/lib.js`, `templates/club_manage.html`, `templates/hy3_upload.html`).
+- [x] ~~A fresh non-default club can inherit swimmers, results, share links, or HY3 rows from legacy bare tables.~~
+  - Namespace installation previously treated every newly created tenant table as eligible for legacy bootstrap. Only the configured default tenant may now inherit legacy rows; request connections and owner-created clubs explicitly disable bootstrap for every other tenant (`infra/club_namespace.py`, `infra/request_db.py`, `adminpanel/web.py`, `tests/test_webapp.py`).
+- [x] ~~Visiting another club's GET route logs a coach out of the original club.~~
+  - Tenant mismatch was handled by clearing the signed session, so opening a second club or landing on its login page destroyed otherwise valid credentials. Wrong-club GETs now render unauthenticated/forbidden for that tenant while preserving the coach session for its original club (`auth/web.py`, `tests/test_webapp.py`).
+- [x] ~~Email verification tokens can be consumed through the wrong club and random-token scans immediately acquire a write transaction.~~
+  - Verification lookup now joins the account and requires the URL's `club_slug`, rejects missing/expired/consumed tokens with a read-only preflight before `BEGIN IMMEDIATE`, rechecks inside the transaction, and limits verification GETs to 30/hour per client IP (`auth/repository.py`, `auth/web.py`, `app/factory.py`, `tests/test_webapp.py`).
+- [x] ~~Denying or removing a signup-created coach fails with a foreign-key error.~~
+  - Signup accounts retain email-verification rows, but account deletion previously removed only the parent row. Coach deletion now removes verification tokens in the same immediate transaction before deleting the account, with route-level integration coverage for both deny and remove (`auth/repository.py`, `tests/test_webapp.py`).
+- [x] ~~The deployment host deploy script can copy local HY3 uploads into production.~~
+  - Rsync excluded SQLite databases but not the app-owned upload tree. Deploys now exclude `results/hy3_uploads/` as runtime data, with a regression check alongside the Waitress server configuration tests (`scripts/rsync_deploy-host.sh`, `tests/test_server_config.py`).
+- [x] ~~Production audit actions still record `127.0.0.1` behind Caddy.~~
+  - Live packet capture confirmed Caddy forwarded the public address, but Waitress 3 cleared the proxy headers before Flask because its trusted-proxy settings were unset. Production now trusts exactly one loopback Caddy hop, keeps untrusted proxy headers cleared, rejects proxy trust on a public bind, and validates the rightmost forwarded address instead of accepting a spoofable first value (`app/factory.py`, `auditlog/service.py`, `shared/web_security.py`, `tests/test_server_config.py`, `tests/test_web_security.py`).
+- [x] ~~Coach verification emails look unrelated to the website and there is no self-service password reset.~~
+  - Added a shared responsive transactional-email design with inline website colors, HTML/plain-text verification and reset messages, and a club-bound one-hour single-use password-reset flow. Reset requests do not reveal whether an account exists, newer requests invalidate older tokens, and reset paths are redacted in logs (`notifications/email.py`, `auth/repository.py`, `auth/web.py`, `app/factory.py`, `shared/web_security.py`, `templates/forgot_password.html`, `templates/reset_password.html`, `migrations/results/013_add_coach_password_resets.sql`, `tests/test_webapp.py`).
+- [x] ~~Unverified signups appear as access requests and can be approved before confirming their email.~~
+  - Both admin account lists now exclude inactive unverified rows, pending counts include only verified requests, and the approve endpoint independently rejects an unverified account (`auth/web.py`, `tests/test_webapp.py`).
+- [x] ~~Spreadsheet filter dropdowns do not match the site and collapse poorly between desktop and mobile.~~
+  - Added complete native-select styling, visible hover/focus/disabled/placeholder states, a consistent arrow, and four/two/one-column responsive layouts (`templates/spreadsheet.html`, `static/sheet.css`).
+- [x] ~~Owners cannot remove an obsolete club.~~
+  - Added owner-only, CSRF-protected club deletion with exact-name confirmation and primary-club protection. Coach accounts and their verification/reset tokens are removed; tenant meet/HY3 tables and uploads are retained for recovery (`clubs/repository.py`, `adminpanel/web.py`, `auth/web.py`, `templates/admin_club_form.html`, `tests/test_webapp.py`).
+- [x] ~~Help and operations documentation use outdated behavior and developer terms instead of coach-facing language.~~
+  - Rewrote the in-app Help page around real tasks and current behavior, replaced user-facing “slug” language with “club web address,” and refreshed the coach, security, schema, hosting, email, handoff, framework, and multi-club documentation (`templates/help.html`, `docs/*.md`).

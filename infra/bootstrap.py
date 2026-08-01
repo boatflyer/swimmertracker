@@ -128,6 +128,26 @@ def configure_runtime_app(
     app.config["RESULTS_DB_PATH"] = str(db_path)
     app.config["HY3_DB_PATH"] = str(hy3_db_path)
     app.config["STANDARDS_DB_PATH"] = str(standards_db_path)
+    try:
+        max_upload_mb = max(1, int(os.getenv("SWIMRESULTS_MAX_UPLOAD_MB", "25")))
+    except ValueError:
+        max_upload_mb = 25
+    app.config["MAX_CONTENT_LENGTH"] = max_upload_mb * 1024 * 1024
+    try:
+        max_hy3_files = max(1, min(100, int(os.getenv("SWIMRESULTS_MAX_HY3_FILES", "20"))))
+    except ValueError:
+        max_hy3_files = 20
+    try:
+        hy3_storage_mb = max(1, int(os.getenv("SWIMRESULTS_HY3_STORAGE_MB", "512")))
+    except ValueError:
+        hy3_storage_mb = 512
+    try:
+        hy3_stored_file_limit = max(1, int(os.getenv("SWIMRESULTS_HY3_STORAGE_FILES", "2000")))
+    except ValueError:
+        hy3_stored_file_limit = 2_000
+    app.config["MAX_HY3_FILES"] = max_hy3_files
+    app.config["HY3_STORED_FILE_LIMIT"] = hy3_stored_file_limit
+    app.config["HY3_STORAGE_LIMIT_BYTES"] = hy3_storage_mb * 1024 * 1024
 
     set_active_standards_db_path_fn(Path(app.config["STANDARDS_DB_PATH"]))
     ensure_standards_db_fn(Path(app.config["STANDARDS_DB_PATH"]))

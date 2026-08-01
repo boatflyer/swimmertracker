@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import secrets
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -9,26 +8,15 @@ from typing import Any
 from flask import Flask, Response, current_app, redirect, render_template, request, session, url_for
 
 from auditlog.service import record_audit_event
-from clubs.repository import create_club, fetch_club_by_slug, list_clubs, update_club
+from clubs.repository import create_club, delete_club, fetch_club_by_slug, list_clubs, update_club
 from clubs.service import normalize_club_form
 from infra.request_db import get_results_db
+from shared.web_security import is_valid_csrf_request
 
 from .service import build_diagnostics, refresh_tenant_configuration
 
 
 def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None:
-    def is_valid_csrf() -> bool:
-        if not csrf_enabled:
-            return True
-        expected = session.get("csrf_token")
-        provided = request.form.get("csrf_token", "")
-        return bool(
-            isinstance(expected, str)
-            and expected
-            and provided
-            and secrets.compare_digest(expected, provided)
-        )
-
     def owner_required() -> Response | None:
         if session.get("auth_role") == "admin" and session.get("admin_account_role") == "owner":
             return None
@@ -75,7 +63,7 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
         denied = owner_required()
         if denied is not None:
             return denied
-        if not is_valid_csrf():
+        if not is_valid_csrf_request(enabled=csrf_enabled):
             return Response("Invalid request token.", status=400)
         raw = {
             "slug": request.form.get("slug", ""),
@@ -96,7 +84,8 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             if Path(current_app.config["HY3_DB_PATH"]) != Path(current_app.config["RESULTS_DB_PATH"]):
                 hy3_connection = current_app.config["CONNECT_HY3_DB"](
                     Path(current_app.config["HY3_DB_PATH"]),
-                    club_slug=None,
+                    club_slug=values["slug"],
+                    bootstrap_from_legacy=False,
                 )
                 hy3_connection.close()
             create_club(
@@ -136,7 +125,7 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
         denied = owner_required()
         if denied is not None:
             return denied
-        if not is_valid_csrf():
+        if not is_valid_csrf_request(enabled=csrf_enabled):
             return Response("Invalid request token.", status=400)
         connection = get_results_db()
         club = fetch_club_by_slug(connection, slug)
@@ -173,6 +162,42 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             category="administration",
             club_slug=values["slug"],
             metadata={"previous_slug": slug, "team_codes": values["team_codes"], "coach_email_domains": values["coach_email_domains"]},
+        )
+        return redirect(url_for("admin_dashboard"))
+
+    @app.post("/admin/clubs/<slug>/delete")
+    def admin_club_delete(slug: str) -> str | Response:
+        denied = owner_required()
+        if denied is not None:
+            return denied
+        if not is_valid_csrf_request(enabled=csrf_enabled):
+            return Response("Invalid request token.", status=400)
+        connection = get_results_db()
+        club = fetch_club_by_slug(connection, slug)
+        if club is None:
+            return Response("Club not found.", status=404)
+        confirmation = " ".join(request.form.get("confirm_name", "").split())
+        if confirmation != str(club["display_name"]):
+            return render_club_form(
+                club=club,
+                error=f"Type {club['display_name']} exactly to confirm deletion.",
+            ), 400
+        try:
+            deleted = delete_club(connection, int(club["club_id"]))
+            refresh_tenant_configuration(current_app, connection)
+        except ValueError as error:
+            return render_club_form(club=club, error=str(error)), 400
+
+        record_audit_event(
+            "club.deleted",
+            f"Deleted club configuration for {deleted['display_name']} ({deleted['slug']}).",
+            category="administration",
+            club_slug=str(deleted["slug"]),
+            metadata={
+                "namespace_slug": deleted["namespace_slug"],
+                "deleted_account_count": deleted["deleted_account_count"],
+                "meet_data_retained": True,
+            },
         )
         return redirect(url_for("admin_dashboard"))
 

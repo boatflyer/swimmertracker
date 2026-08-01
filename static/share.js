@@ -39,7 +39,10 @@ document.addEventListener("alpine:init", () => {
 
     resolveContext() {
       const path = window.location.pathname || "/";
-      const routePath = path.replace(/^\/club\/[^/]+/, "") || "/";
+      const clubPrefix = window.SwimContext?.clubPrefix || "";
+      const routePath = clubPrefix && path.startsWith(clubPrefix)
+        ? path.slice(clubPrefix.length) || "/"
+        : path;
       const sheetContext = window.SwimShareContext || {};
       if (routePath.startsWith("/spreadsheet")) {
         if (sheetContext.hasFilters && sheetContext.seasonId && sheetContext.gender && sheetContext.ageGroup) {
@@ -94,7 +97,7 @@ document.addEventListener("alpine:init", () => {
       }
 
       try {
-        const response = await fetch("/api/share-links", {
+        const response = await fetch(SwimLib.clubUrl("/api/share-links"), {
           method: "POST",
           headers: {
             "Content-Type": "application/x-www-form-urlencoded",

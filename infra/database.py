@@ -94,6 +94,8 @@ def migrate_hy3_tables(
     if results_db_path == hy3_db_path:
         return
 
+    target = connect_hy3_db_fn(hy3_db_path)
+    target.close()
     results_db_path.parent.mkdir(parents=True, exist_ok=True)
     source = sqlite3.connect(results_db_path)
     source.row_factory = sqlite3.Row

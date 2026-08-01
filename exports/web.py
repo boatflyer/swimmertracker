@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import secrets
 from io import BytesIO
 from typing import Any, Callable
 
-from flask import Flask, Response, send_file, request, session
+from flask import Flask, Response, send_file, request
 
 from auditlog.service import record_audit_event
 from infra.request_db import current_tenant, get_results_db
 from shared.constants import SPREADSHEET_COURSE_LABELS
+from shared.web_security import is_valid_csrf_request
 
 from .service import build_export_sheets, render_csv_zip_export, render_xlsx_export
 
@@ -19,21 +19,9 @@ def register_export_routes(
     available_seasons_fn: Callable[[Any], list[dict[str, Any]]],
     csrf_enabled: bool = True,
 ) -> None:
-    def is_valid_csrf() -> bool:
-        if not csrf_enabled:
-            return True
-        expected = session.get("csrf_token")
-        provided = request.form.get("csrf_token", "")
-        return bool(
-            isinstance(expected, str)
-            and expected
-            and provided
-            and secrets.compare_digest(expected, provided)
-        )
-
     @app.post("/manage/export")
     def club_manage_export() -> Response:
-        if not is_valid_csrf():
+        if not is_valid_csrf_request(enabled=csrf_enabled):
             return Response("Invalid request token.", status=400)
 
         raw_season_id = str(request.form.get("season_id") or "").strip()

@@ -17,15 +17,15 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>
             <span>Club Email</span>
-            <input type="email" name="email" autocomplete="username" required>
+            <input type="email" name="email" autocomplete="username" maxlength="254" required>
           </label>
           <label>
             <span>Password</span>
-            <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+            <input type="password" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
           </label>
           <label>
             <span>Confirm Password</span>
-            <input type="password" name="confirm_password" autocomplete="new-password" minlength="8" required>
+            <input type="password" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required>
           </label>
           <button type="submit" class="button-primary" style="width: 100%; margin-top: 0.5rem;">Create Coach Account</button>
         </form>

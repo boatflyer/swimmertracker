@@ -177,3 +177,39 @@ def update_club(
     except Exception:
         connection.rollback()
         raise
+
+
+def delete_club(connection: sqlite3.Connection, club_id: int) -> dict[str, Any]:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        club = fetch_club(connection, club_id)
+        if club is None:
+            raise LookupError("Club not found.")
+        if club.get("is_default"):
+            raise ValueError("The primary club cannot be deleted.")
+        account_count = int(
+            connection.execute(
+                "SELECT COUNT(*) FROM coach_accounts WHERE club_slug = ?",
+                (str(club["slug"]),),
+            ).fetchone()[0]
+        )
+        connection.execute(
+            "DELETE FROM coach_password_resets WHERE coach_account_id IN "
+            "(SELECT coach_account_id FROM coach_accounts WHERE club_slug = ?)",
+            (str(club["slug"]),),
+        )
+        connection.execute(
+            "DELETE FROM coach_email_verifications WHERE coach_account_id IN "
+            "(SELECT coach_account_id FROM coach_accounts WHERE club_slug = ?)",
+            (str(club["slug"]),),
+        )
+        connection.execute(
+            "DELETE FROM coach_accounts WHERE club_slug = ?",
+            (str(club["slug"]),),
+        )
+        connection.execute("DELETE FROM clubs WHERE club_id = ?", (club_id,))
+        connection.commit()
+        return {**club, "deleted_account_count": account_count}
+    except Exception:
+        connection.rollback()
+        raise

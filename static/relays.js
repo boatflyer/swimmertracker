@@ -84,7 +84,7 @@ document.addEventListener("alpine:init", () => {
 
     async init() {
       try {
-        this.options = await SwimLib.fetchJson("/api/spreadsheet/options");
+        this.options = await SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options"));
       } catch (error) {
         this.error = `Failed to load relay options: ${error.message}`;
       }
@@ -113,7 +113,7 @@ document.addEventListener("alpine:init", () => {
         age_group: String(ageGroup),
         relay_type: String(relayType),
       });
-      return SwimLib.fetchJson(`/api/relays?${params.toString()}`);
+      return SwimLib.fetchJson(SwimLib.clubUrl(`/api/relays?${params.toString()}`));
     },
 
     setRelayCard(relayType, payload) {

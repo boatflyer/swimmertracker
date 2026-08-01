@@ -10,6 +10,8 @@ from typing import Any
 
 from flask import current_app, g, has_app_context, has_request_context, request, session
 
+from shared.web_security import request_client_ip, safe_request_path
+
 from .repository import insert_audit_log, prune_audit_logs
 
 
@@ -40,17 +42,6 @@ def _actor_context() -> tuple[str, str | None, str | None]:
     actor_id = session.get("coach_account_id") or session.get("share_link_id")
     email = session.get("admin_email") or session.get("coach_email")
     return role, str(actor_id) if actor_id is not None else None, str(email) if email else None
-
-
-def _request_ip() -> str | None:
-    if not has_request_context():
-        return None
-    trust_proxy = str(current_app.config.get("TRUST_PROXY_HEADERS") or "").lower() in {"1", "true", "yes"}
-    if trust_proxy:
-        forwarded = request.headers.get("X-Forwarded-For", "")
-        if forwarded:
-            return forwarded.split(",", 1)[0].strip()[:64]
-    return str(request.remote_addr or "")[:64] or None
 
 
 def record_audit_event(
@@ -90,11 +81,11 @@ def record_audit_event(
         "actor_type": str(actor_type or resolved_actor_type)[:32],
         "actor_id": str(actor_id if actor_id is not None else resolved_actor_id)[:100] if actor_id is not None or resolved_actor_id else None,
         "actor_email": str(actor_email or resolved_actor_email)[:254] if actor_email or resolved_actor_email else None,
-        "ip_address": _request_ip(),
+        "ip_address": request_client_ip() if has_request_context() else None,
         "user_agent": str(request.user_agent)[:500] if has_request_context() else None,
         "request_id": str(getattr(g, "request_id", ""))[:64] if has_request_context() else None,
         "method": request.method[:10] if has_request_context() else None,
-        "path": request.path[:1000] if has_request_context() else None,
+        "path": safe_request_path() if has_request_context() else None,
         "status_code": status_code,
         "metadata_json": json.dumps(_safe_metadata(metadata), sort_keys=True, separators=(",", ":")),
         "exception_type": exception_type,
@@ -130,4 +121,8 @@ def configure_audit_defaults(app: Any) -> None:
     except ValueError:
         retention_days = 90
     app.config.setdefault("AUDIT_RETENTION_DAYS", retention_days)
-    app.config.setdefault("TRUST_PROXY_HEADERS", os.getenv("SWIMRESULTS_TRUST_PROXY_HEADERS", "0"))
+    proxy_setting = os.getenv("SWIMRESULTS_TRUST_PROXY_HEADERS")
+    if proxy_setting is None:
+        app.config.setdefault("TRUST_PROXY_HEADERS", "0")
+    else:
+        app.config["TRUST_PROXY_HEADERS"] = proxy_setting

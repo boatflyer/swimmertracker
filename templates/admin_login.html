@@ -6,7 +6,7 @@
 <section class="panel auth-panel">
   <p class="eyebrow">Swimresults · Admin</p>
   <h1 style="font-size: 1.8rem; margin-bottom: 0.5rem;">Admin Sign In</h1>
-  <p class="lede">Sign in with credentials from <code>mylogin.txt</code> or <code>SWIMRESULTS_ADMIN_EMAIL</code>/<code>SWIMRESULTS_ADMIN_PASSWORD_HASH</code>, or with a coach account that has admin permissions.</p>
+  <p class="lede">Sign in with the bootstrap owner credentials or an active coach account with the owner role.</p>
 
   {% if error %}
   <div class="callout">{{ error }}</div>
@@ -17,11 +17,11 @@
     <input type="hidden" name="next" value="{{ next_target or '' }}">
     <label>
       <span>Email</span>
-      <input type="email" name="email" autocomplete="username" required>
+      <input type="email" name="email" autocomplete="username" maxlength="254" required>
     </label>
     <label>
       <span>Password</span>
-      <input type="password" name="password" autocomplete="current-password" required>
+      <input type="password" name="password" autocomplete="current-password" maxlength="128" required>
     </label>
     <button type="submit" class="button-primary">Sign In</button>
   </form>

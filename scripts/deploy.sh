@@ -67,6 +67,7 @@ RSYNC_ARGS=(
   # Do not sync local databases to remote.
   --exclude=results/*.sqlite
   --exclude=results/*.sqlite-*
+  --exclude=results/hy3_uploads/
   --exclude=tests/
   --exclude=htmlcov/
   --exclude=.tox/

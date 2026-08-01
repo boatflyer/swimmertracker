@@ -7,17 +7,27 @@ window.SwimContext = {
   csrfToken: swimresultsMetaContent("swimresults-csrf-token"),
   clubName: swimresultsMetaContent("swimresults-club-name"),
   clubShortName: swimresultsMetaContent("swimresults-club-short-name"),
+  clubPrefix: swimresultsMetaContent("swimresults-club-prefix"),
 };
 
-document.addEventListener("click", (event) => {
+document.addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) {
     return;
   }
   const copyButton = event.target.closest("[data-copy-text]");
   if (copyButton) {
     const text = copyButton.getAttribute("data-copy-text") || "";
-    if (text && navigator.clipboard) {
-      void navigator.clipboard.writeText(text);
+    if (text) {
+      const originalText = copyButton.textContent || "Copy";
+      try {
+        await navigator.clipboard.writeText(text);
+        copyButton.textContent = "Copied";
+      } catch (error) {
+        copyButton.textContent = "Copy failed";
+      }
+      window.setTimeout(() => {
+        copyButton.textContent = originalText;
+      }, 1800);
     }
   }
 });
@@ -33,7 +43,70 @@ document.addEventListener("submit", (event) => {
   }
 });
 
+document.addEventListener("submit", (event) => {
+  if (event.defaultPrevented || !(event.target instanceof HTMLFormElement)) {
+    return;
+  }
+  const form = event.target;
+  if (!form.matches("[data-pending-form]")) {
+    return;
+  }
+  if (form.dataset.pending === "true") {
+    event.preventDefault();
+    return;
+  }
+
+  form.dataset.pending = "true";
+  form.setAttribute("aria-busy", "true");
+  const buttons = [...form.querySelectorAll('button[type="submit"], input[type="submit"]')];
+  const originalStates = buttons.map((button) => ({
+    button,
+    disabled: button.disabled,
+    value: button instanceof HTMLInputElement ? button.value : button.textContent,
+  }));
+  const submitter = event.submitter;
+  if (submitter instanceof HTMLButtonElement && submitter.dataset.pendingLabel) {
+    submitter.textContent = submitter.dataset.pendingLabel;
+  } else if (submitter instanceof HTMLInputElement && submitter.dataset.pendingLabel) {
+    submitter.value = submitter.dataset.pendingLabel;
+  }
+  window.setTimeout(() => {
+    for (const button of buttons) {
+      button.disabled = true;
+    }
+  }, 0);
+
+  const timeout = Number(form.dataset.pendingTimeout || 60000);
+  window.setTimeout(() => {
+    if (!document.contains(form)) {
+      return;
+    }
+    form.dataset.pending = "false";
+    form.setAttribute("aria-busy", "false");
+    for (const state of originalStates) {
+      state.button.disabled = state.disabled;
+      if (state.button instanceof HTMLInputElement) {
+        state.button.value = state.value || "";
+      } else {
+        state.button.textContent = state.value || "";
+      }
+    }
+  }, Number.isFinite(timeout) && timeout > 0 ? timeout : 60000);
+});
+
 window.SwimLib = {
+  clubUrl(path) {
+    const rawPath = String(path || "");
+    const prefix = String(window.SwimContext?.clubPrefix || "").replace(/\/+$/, "");
+    if (!prefix || !rawPath || /^(?:[a-z][a-z\d+.-]*:)?\/\//i.test(rawPath)) {
+      return rawPath;
+    }
+    if (rawPath === prefix || rawPath.startsWith(`${prefix}/`) || rawPath.startsWith(`${prefix}?`)) {
+      return rawPath;
+    }
+    return `${prefix}${rawPath.startsWith("/") ? "" : "/"}${rawPath}`;
+  },
+
   escapeHtml(value) {
     return String(value ?? "")
       .replaceAll("&", "&amp;")
@@ -45,10 +118,16 @@ window.SwimLib = {
 
   async fetchJson(url) {
     const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Request failed: ${response.status}`);
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch (error) {
+      payload = null;
     }
-    return response.json();
+    if (!response.ok) {
+      throw new Error(payload?.error || `Request failed: ${response.status}`);
+    }
+    return payload;
   },
 
   debounce(fn, wait = 200) {

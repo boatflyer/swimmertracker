@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from typing import Any
 
 
@@ -58,6 +59,19 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
 
         CREATE INDEX IF NOT EXISTS idx_coach_email_verifications_account
         ON coach_email_verifications (coach_account_id);
+
+        CREATE TABLE IF NOT EXISTS coach_password_resets (
+            reset_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            coach_account_id INTEGER NOT NULL,
+            token_hash TEXT UNIQUE NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT,
+            FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
+        );
+
+        CREATE INDEX IF NOT EXISTS idx_coach_password_resets_account
+        ON coach_password_resets (coach_account_id);
         """
     )
     columns = {row[1] for row in connection.execute("PRAGMA table_info(coach_accounts)").fetchall()}
@@ -370,10 +384,123 @@ def delete_coach_account(
     connection.execute("BEGIN IMMEDIATE")
     try:
         connection.execute(
+            "DELETE FROM coach_password_resets WHERE coach_account_id = ?",
+            (coach_account_id,),
+        )
+        connection.execute(
+            "DELETE FROM coach_email_verifications WHERE coach_account_id = ?",
+            (coach_account_id,),
+        )
+        connection.execute(
             "DELETE FROM coach_accounts WHERE coach_account_id = ?",
             (coach_account_id,),
         )
         connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def create_password_reset_token(
+    connection: sqlite3.Connection,
+    *,
+    coach_account_id: int,
+    token_hash: str,
+    created_at: str,
+    expires_at: str,
+) -> int:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "DELETE FROM coach_password_resets WHERE coach_account_id = ? AND consumed_at IS NULL",
+            (coach_account_id,),
+        )
+        cursor = connection.execute(
+            """
+            INSERT INTO coach_password_resets (
+                coach_account_id, token_hash, created_at, expires_at
+            ) VALUES (?, ?, ?, ?)
+            """,
+            (coach_account_id, token_hash, created_at, expires_at),
+        )
+        connection.commit()
+        return int(cursor.lastrowid)
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def fetch_password_reset_token(
+    connection: sqlite3.Connection,
+    *,
+    token_hash: str,
+    club_slug: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT
+            reset.reset_id,
+            reset.coach_account_id,
+            reset.expires_at,
+            account.email,
+            account.club_slug
+        FROM coach_password_resets reset
+        JOIN coach_accounts account
+          ON account.coach_account_id = reset.coach_account_id
+        WHERE reset.token_hash = ?
+          AND reset.consumed_at IS NULL
+          AND account.club_slug = ?
+        """,
+        (token_hash, club_slug.strip().lower()),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def reset_password_with_token(
+    connection: sqlite3.Connection,
+    *,
+    token_hash: str,
+    club_slug: str,
+    password_hash: str,
+    reset_at: str,
+) -> dict[str, Any] | None:
+    def fetch_candidate() -> dict[str, Any] | None:
+        return fetch_password_reset_token(
+            connection,
+            token_hash=token_hash,
+            club_slug=club_slug,
+        )
+
+    def expired(record: dict[str, Any]) -> bool:
+        try:
+            expires_at = datetime.fromisoformat(str(record["expires_at"]).replace("Z", "+00:00"))
+            now = datetime.fromisoformat(reset_at.replace("Z", "+00:00"))
+            return expires_at <= now
+        except (TypeError, ValueError):
+            return True
+
+    candidate = fetch_candidate()
+    if candidate is None or expired(candidate):
+        return None
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        record = fetch_candidate()
+        if record is None or expired(record):
+            connection.rollback()
+            return None
+        account_id = int(record["coach_account_id"])
+        connection.execute(
+            "UPDATE coach_accounts SET password_hash = ? WHERE coach_account_id = ?",
+            (password_hash, account_id),
+        )
+        connection.execute(
+            "UPDATE coach_password_resets SET consumed_at = ? "
+            "WHERE coach_account_id = ? AND consumed_at IS NULL",
+            (reset_at, account_id),
+        )
+        connection.commit()
+        return record
     except Exception:
         connection.rollback()
         raise
@@ -429,28 +556,47 @@ def consume_email_verification_token(
     *,
     token_hash: str,
     consumed_at: str,
+    club_slug: str,
 ) -> dict[str, Any] | None:
-    """Look up a token and mark it consumed atomically.
-
-    Returns the verification row (with `coach_account_id`, `expires_at`) on
-    success, or None if the token is unknown / already consumed. Callers are
-    responsible for checking `expires_at` against the current time.
-    """
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    def fetch_candidate() -> dict[str, Any] | None:
         row = connection.execute(
             """
-            SELECT verification_id, coach_account_id, expires_at, consumed_at
-            FROM coach_email_verifications
-            WHERE token_hash = ?
+            SELECT
+                verification.verification_id,
+                verification.coach_account_id,
+                verification.expires_at,
+                verification.consumed_at,
+                account.club_slug
+            FROM coach_email_verifications verification
+            JOIN coach_accounts account
+              ON account.coach_account_id = verification.coach_account_id
+            WHERE verification.token_hash = ?
+              AND verification.consumed_at IS NULL
+              AND account.club_slug = ?
             """,
-            (token_hash,),
+            (token_hash, club_slug.strip().lower()),
         ).fetchone()
-        if row is None:
-            connection.rollback()
-            return None
-        record = dict(row)
-        if record.get("consumed_at"):
+        return dict(row) if row else None
+
+    def is_expired(record: dict[str, Any]) -> bool:
+        try:
+            expires_at = datetime.fromisoformat(str(record["expires_at"]).replace("Z", "+00:00"))
+            now = datetime.fromisoformat(consumed_at.replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return True
+        try:
+            return expires_at <= now
+        except TypeError:
+            return True
+
+    candidate = fetch_candidate()
+    if candidate is None or is_expired(candidate):
+        return None
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        record = fetch_candidate()
+        if record is None or is_expired(record):
             connection.rollback()
             return None
         connection.execute(

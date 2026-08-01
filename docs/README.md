@@ -8,10 +8,10 @@ Features:
 - Group spreadsheet with sticky columns, immersive scroll mode, and a per-cell inspector showing the gap to the next standard.
 - Relay Manager that solves the optimal medley/free relay assignment from each season's best times.
 - Multi-club tenancy (`/club/<slug>/...`) so multiple clubs share one binary with isolated tables.
-- Three-tier auth: **coach** (per-club), **admin** (per-club admin + scope flags), **owner** (global). Self-service signup with admin approval gate.
+- Three-tier auth: **coach** (per-club scopes), **admin** (manages one club), **owner** (global console). Email verification grants new accounts read-only access; a club admin approves broader permissions. Themed verification and one-hour password-reset emails are sent through Resend.
 - Parent share links — read-only, scoped to a results page or spreadsheet group; the URL stays retrievable from the Manage Links page until the link is revoked.
-- Admin-protected club data export to XLSX or a multi-file CSV ZIP, with gender/age sheets and previous same-course season bests.
-- Persistent owner-managed club configuration plus an admin diagnostics page with structured action/crash logs.
+- Club-admin/owner-protected data export to XLSX or a multi-file CSV ZIP, with gender/age sheets and previous same-course season bests.
+- Persistent owner-managed club configuration, guarded club deletion with retained meet data, plus an owner-only diagnostics page with structured action/crash logs.
 - Standalone Illinois and national time-standard exporters.
 
 ## Commands
@@ -62,12 +62,15 @@ Optional CSV export for the imported rows:
 uv run import-hy3-swimmers path/to/meet.hy3 --csv results/hy3_swimmers.csv
 ```
 
-The web app can also trigger the same importer with a local POST request to `/api/hy3/import`
-using JSON like `{"paths":["resources/example.hy3"]}`. Imported HY3 tables are stored in a separate HY3 SQLite database.
+The web app can also re-import a file already in its upload directory with an authenticated, CSRF-protected POST to `/club/<slug>/api/hy3/import`, using JSON such as `{"paths":["uploaded-meet.hy3"]}` and the `X-CSRF-Token` header. Paths outside the configured upload directory and client-selected CSV output paths are rejected.
 
-HY3 sandbox routes in the web app:
-- `http://127.0.0.1:5000/test/` for browsing imported HY3 members and raw roster rows
-- `http://127.0.0.1:5000/test/upload/` for uploading `.hy3` files into the app database
+Uploaded files live under a stable per-club namespace inside the app-owned upload root. HY3 tables use that same tenant namespace whether HY3 data shares the results database or uses a separate SQLite file. A configured separate HY3 database is initialized and migrated during startup, before the read-only health probe runs.
+
+HY3 upload defaults are 20 files per upload/import request, 2,000 retained files per club, and 512 MB retained storage per club. New uploads are refused when a club reaches either retained-storage limit; the app does not silently delete old source files. Override these with `SWIMRESULTS_MAX_HY3_FILES`, `SWIMRESULTS_HY3_STORAGE_FILES`, and `SWIMRESULTS_HY3_STORAGE_MB`. Upload POSTs are limited to 30/hour per client IP and JSON re-imports to 60/hour. Upload directories are kept mode `0700` and files mode `0600`.
+
+HY3 import routes in the web app:
+- `http://127.0.0.1:5000/club/<slug>/test/` for reviewing imported swimmers and source rows
+- `http://127.0.0.1:5000/club/<slug>/test/upload/` for uploading `.hy3` files into the app database
 
 The HY3 storage model is member-centered:
 - canonical swimmer identity uses `usaswimming_id` when the source row contains a valid 14-character USA Swimming ID
@@ -102,6 +105,16 @@ On deploy-host, if you are not running from the repo root, pass the deploy path 
 ./scripts/install_systemd_service.sh --project-dir /home/boatflyer/swimresults --host 127.0.0.1 --port 5000
 ```
 
+When the service is bound behind a trusted private reverse proxy such as Caddy, add `--trust-proxy-headers` so rate limits and audit entries use the original client IP:
+
+```bash
+./scripts/install_systemd_service.sh --host 127.0.0.1 --port 5000 --trust-proxy-headers
+```
+
+The flag configures Waitress to preserve headers from exactly one loopback proxy. Do not enable it for a directly exposed service or bind Waitress publicly while it is enabled.
+
+The installer writes the service with `UMask=0077` and repairs private permissions on the login/environment files, top-level result databases, and the default HY3 upload tree before restart. The generated unit file is also mode `0600`.
+
 Then manage it with:
 
 ```bash
@@ -120,12 +133,17 @@ Credential note:
 - The env-based `example@example.com / 1234` override has been **removed**. All coach login is DB-backed; the bootstrap admin/owner is sourced from `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` + `SWIMRESULTS_ADMIN_PASSWORD_HASH`).
 - Set `SWIMRESULTS_LOCAL_DEV=1` for local-loopback runs; the app then accepts an empty `SWIMRESULTS_SECRET_KEY`, sets `SESSION_COOKIE_SECURE=False`, and skips HSTS.
 - Non-local runs **must** provide a strong `SWIMRESULTS_SECRET_KEY` (or, equivalently, line 4 of `mylogin.txt`). The app aborts at boot otherwise.
+- Request bodies default to 25 MB. Flask and production Waitress use the same `SWIMRESULTS_MAX_UPLOAD_MB` cap, and Waitress additionally limits request headers to 64 KB. Override the app-owned upload directory with `SWIMRESULTS_HY3_UPLOAD_DIR`.
+- Roster CSV/XLSX imports accept at most 10,000 data rows. XLSX files are also limited to 1,000 archive entries and 32 MB expanded data, reject encryption, and reject unsafe compression ratios.
+- Request and audit logs store matched route templates (for example, `/share/access/<token>`) instead of concrete bearer tokens or path identifiers.
+- Signup and password-reset request POSTs default to 5/hour per client IP; reset-link requests default to 20/hour. Authentication rejects malformed or oversized credentials before database/hash work: email addresses are limited to 254 characters and passwords to 128; new passwords must be at least 8 characters.
+- Transactional email uses `RESEND_API_KEY` and `SWIMRESULTS_FROM_EMAIL` (default `noreply@example.invalid`). Password-reset responses are deliberately identical for unknown and ineligible accounts.
 
 `mylogin.txt` format (next to the app, or `SWIMRESULTS_ADMIN_LOGIN_FILE`):
 
 ```
 me@example.com:scrypt:32768:8:1$....$....   # line 1: bootstrap owner email + werkzeug password hash
-# optional second admin
+# optional second bootstrap owner
                                             # blank line OK
 <flask-secret-key-on-line-4>                # line 4: Flask SECRET_KEY (production fallback)
 ```
@@ -135,7 +153,7 @@ Generate the password hash:
 uv run python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('YOUR_PASSWORD'))"
 ```
 
-By default the web app reads results from `results/swimresults.sqlite`, reads and writes HY3 data in the same file (`SWIMRESULTS_SINGLE_DB=1`), reads standards from `standards/standards.sqlite`, and binds to port `80` unless overridden.
+By default the web app reads results from `results/swimresults.sqlite`, reads and writes HY3 data in the same file (`SWIMRESULTS_SINGLE_DB=1`), reads standards from `standards/standards.sqlite`, and binds to port `80` unless overridden. Club data and share links use tenant-prefixed tables. `coach_accounts`, clubs, and audit logs are global control tables; account queries must always filter by `club_slug` when operating in a club context.
 
 Recommended local dev URL is `http://127.0.0.1:5000` using `--host 127.0.0.1 --port 5000`.
 
@@ -167,24 +185,26 @@ Project layout note:
 Available views (replace `<slug>` with your tenant — `fmc` is the default):
 - Club selector: `http://127.0.0.1:5000/`
 - Coach login: `http://127.0.0.1:5000/club/<slug>/login`
-- Coach signup: `http://127.0.0.1:5000/club/<slug>/signup` (lands inactive — needs admin approval)
+- Coach signup: `http://127.0.0.1:5000/club/<slug>/signup` (email verification grants read-only access; admin approval grants full permissions)
+- Password reset request: `http://127.0.0.1:5000/club/<slug>/forgot-password`
 - Results: `http://127.0.0.1:5000/club/<slug>/`
 - Spreadsheet: `http://127.0.0.1:5000/club/<slug>/spreadsheet`
 - Relay Manager: `http://127.0.0.1:5000/club/<slug>/relays`
 - HY3 Upload: `http://127.0.0.1:5000/club/<slug>/upload/`
-- HY3 Member Profiles: `http://127.0.0.1:5000/club/<slug>/test/`
+- HY3 Member Profiles: `http://127.0.0.1:5000/club/<slug>/test/` (filter by swimmer/ID, source file, and selected swimmer)
 - Manage Links: `http://127.0.0.1:5000/club/<slug>/share-links` (coach only)
 - Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
 - Help: `http://127.0.0.1:5000/club/<slug>/help`
 - Admin login: `http://127.0.0.1:5000/admin/login`
-- Admin Console: `http://127.0.0.1:5000/admin/` (admin / owner)
-- Health: `http://127.0.0.1:5000/health`
+- Admin Console: `http://127.0.0.1:5000/admin/` (global owner only)
+- Diagnostics: `http://127.0.0.1:5000/admin/diagnostics` (global owner only)
+- Health: `http://127.0.0.1:5000/health` (minimal read-only results/HY3 database probe)
 
 See [`db_schema.md`](db_schema.md) for the full database schema and tenant table conventions.
 
 ## Deploy
 
-Deploy to the remote `deploy-host` host without copying local databases, virtualenvs, or cache directories:
+Deploy to the remote `deploy-host` host without copying local databases, HY3 uploads, virtualenvs, or cache directories:
 
 ```bash
 ./scripts/rsync_deploy-host.sh --deploy

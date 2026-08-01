@@ -52,9 +52,6 @@ def register_swimmer_routes(
             if session.get("parent_share_scope") == "results_page":
                 return render_template("index.html")
             return Response("Forbidden", status=403)
-        if auth_role in {"coach", "parent"}:
-            session.clear()
-
         registry = current_app.config.get("TENANT_REGISTRY")
         clubs: list[dict[str, str]] = []
         if registry is not None:

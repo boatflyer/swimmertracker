@@ -8,7 +8,7 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
-from zipfile import ZipFile
+from zipfile import BadZipFile, ZipFile
 import xml.etree.ElementTree as ET
 
 
@@ -26,6 +26,10 @@ NON_SWIMMER_ROSTERS = {"board", "coach", "coaches"}
 XLSX_NS = {"a": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL_NS = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
 OFFICE_REL_NS = {"r": "http://schemas.openxmlformats.org/officeDocument/2006/relationships"}
+MAX_ROSTER_ROWS = 10_000
+MAX_XLSX_ARCHIVE_ENTRIES = 1_000
+MAX_XLSX_UNCOMPRESSED_BYTES = 32 * 1024 * 1024
+MAX_XLSX_COMPRESSION_RATIO = 250
 
 
 @dataclass(frozen=True)
@@ -46,7 +50,10 @@ def parse_roster_file(path: str | Path, *, swimmers_only: bool = False) -> list[
     source = Path(path)
     suffix = source.suffix.lower()
     if suffix == ".xlsx":
-        rows = _read_xlsx_rows(source)
+        try:
+            rows = _read_xlsx_rows(source)
+        except (BadZipFile, ET.ParseError, KeyError, IndexError) as error:
+            raise ValueError("Roster workbook is not a valid .xlsx file.") from error
     elif suffix == ".csv":
         rows = _read_csv_rows(source)
     else:
@@ -87,20 +94,31 @@ def _read_csv_rows(path: Path) -> list[dict[str, Any]]:
         if reader.fieldnames is None:
             return []
         header_map = _header_map(reader.fieldnames)
-        return [
-            _normalize_row({field: row.get(header, "") for field, header in header_map.items()}, index)
-            for index, row in enumerate(reader, start=2)
-            if any(str(value or "").strip() for value in row.values())
-        ]
+        rows: list[dict[str, Any]] = []
+        for index, row in enumerate(reader, start=2):
+            if not any(str(value or "").strip() for value in row.values()):
+                continue
+            if len(rows) >= MAX_ROSTER_ROWS:
+                raise ValueError(f"Roster files are limited to {MAX_ROSTER_ROWS:,} data rows.")
+            rows.append(
+                _normalize_row(
+                    {field: row.get(header, "") for field, header in header_map.items()},
+                    index,
+                )
+            )
+        return rows
 
 
 def _read_xlsx_rows(path: Path) -> list[dict[str, Any]]:
     with ZipFile(path) as workbook:
+        _validate_xlsx_archive(workbook)
         shared_strings = _shared_strings(workbook)
         sheet_path = _first_sheet_path(workbook)
         sheet = ET.fromstring(workbook.read(sheet_path))
         matrix: list[tuple[int, list[Any]]] = []
         for row in sheet.findall(".//a:sheetData/a:row", XLSX_NS):
+            if len(matrix) >= MAX_ROSTER_ROWS + 1:
+                raise ValueError(f"Roster files are limited to {MAX_ROSTER_ROWS:,} data rows.")
             values: list[Any] = []
             for cell in row.findall("a:c", XLSX_NS):
                 column_index = _column_index(cell.attrib.get("r", ""))
@@ -129,6 +147,23 @@ def _read_xlsx_rows(path: Path) -> list[dict[str, Any]]:
         }
         parsed.append(_normalize_row({field: by_header.get(header, "") for field, header in header_map.items()}, row_number))
     return parsed
+
+
+def _validate_xlsx_archive(workbook: ZipFile) -> None:
+    entries = workbook.infolist()
+    if len(entries) > MAX_XLSX_ARCHIVE_ENTRIES:
+        raise ValueError("Roster workbook contains too many archive entries.")
+    total_size = 0
+    for entry in entries:
+        if entry.flag_bits & 0x1:
+            raise ValueError("Encrypted roster workbooks are not supported.")
+        total_size += int(entry.file_size)
+        if total_size > MAX_XLSX_UNCOMPRESSED_BYTES:
+            raise ValueError("Roster workbook expands beyond the 32 MB safety limit.")
+        if entry.file_size >= 2 * 1024 * 1024:
+            ratio = entry.file_size / max(1, entry.compress_size)
+            if ratio > MAX_XLSX_COMPRESSION_RATIO:
+                raise ValueError("Roster workbook has an unsafe compression ratio.")
 
 
 def _member_from_row(row: dict[str, Any]) -> RosterMember:

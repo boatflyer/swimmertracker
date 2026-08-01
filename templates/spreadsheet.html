@@ -25,7 +25,7 @@
         <form class="sheet-filters" @submit.prevent="generate()">
           <label>
             <span>Season</span>
-            <select x-model="season" :disabled="loading" @change="generate()">
+            <select x-model="season" :class="{ 'is-placeholder': !season }" :disabled="loading" @change="generate()">
               <option value="">Select season</option>
               <template x-if="options">
                 <template x-for="seasonRow in options.seasons" :key="seasonRow.id">
@@ -36,7 +36,7 @@
           </label>
           <label>
             <span>Gender</span>
-            <select x-model="gender" :disabled="loading" @change="generate()">
+            <select x-model="gender" :class="{ 'is-placeholder': !gender }" :disabled="loading" @change="generate()">
               <option value="">Select gender</option>
               <template x-if="options">
                 <template x-for="genderRow in options.genders" :key="genderRow.value">
@@ -47,7 +47,7 @@
           </label>
           <label>
             <span>Age Group</span>
-            <select x-model="ageGroup" :disabled="loading" @change="generate()">
+            <select x-model="ageGroup" :class="{ 'is-placeholder': !ageGroup }" :disabled="loading" @change="generate()">
               <option value="">Select age group</option>
               <template x-if="options">
                 <template x-for="group in options.age_groups" :key="group">
@@ -58,7 +58,7 @@
           </label>
           <label>
             <span>Course</span>
-            <select x-model="courseFilter" :disabled="loading" @change="generate()">
+            <select x-model="courseFilter" :class="{ 'is-placeholder': !courseFilter }" :disabled="loading" @change="generate()">
               <option value="">Select course</option>
               <template x-if="options">
                 <template x-for="courseRow in (options.courses || [])" :key="courseRow.value">

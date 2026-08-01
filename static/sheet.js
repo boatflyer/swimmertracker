@@ -97,14 +97,14 @@ document.addEventListener("alpine:init", () => {
       window.addEventListener("keydown", this.onKeydown);
 
       try {
-        const optionsPayload = await SwimLib.fetchJson("/api/spreadsheet/options");
+        const optionsPayload = await SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options"));
         this.options = optionsPayload;
       } catch (err) {
         this.error = `Error loading spreadsheet options: ${err.message}`;
       }
 
       try {
-        const standardsPayload = await SwimLib.fetchJson("/api/national-standards");
+        const standardsPayload = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));
         SwimLib.loadStandards(standardsPayload.standards);
       } catch (err) {
         this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
@@ -262,7 +262,7 @@ document.addEventListener("alpine:init", () => {
           age_group: this.ageGroup,
           course: this.courseFilter,
         });
-        const payload = await SwimLib.fetchJson(`/api/spreadsheet?${params.toString()}`);
+        const payload = await SwimLib.fetchJson(SwimLib.clubUrl(`/api/spreadsheet?${params.toString()}`));
         if (requestId !== this.pendingRequestId) {
           return;
         }

@@ -19,10 +19,8 @@ from werkzeug.exceptions import HTTPException
 
 try:
     from flask_limiter import Limiter
-    from flask_limiter.util import get_remote_address
 except ImportError:  # pragma: no cover - dependency is expected in deployed environments
     Limiter = None
-    get_remote_address = None
 
 from auth.admin_login import (
     admin_login_file_emails,
@@ -45,10 +43,12 @@ from auth.repository import (
     consume_email_verification_token,
     create_coach_account,
     create_email_verification_token,
+    create_password_reset_token,
     create_share_link,
     delete_coach_account,
     fetch_coach_account_by_email,
     fetch_coach_account_by_id,
+    fetch_password_reset_token,
     fetch_share_link_by_id,
     fetch_share_link_by_token_hash,
     increment_share_link_usage,
@@ -57,13 +57,14 @@ from auth.repository import (
     list_coach_accounts_by_club,
     list_share_links,
     mark_coach_email_verified,
+    reset_password_with_token,
     revoke_share_link,
     set_coach_account_active,
     set_coach_account_role,
     set_coach_account_scope,
     upsert_owner_account,
 )
-from notifications.email import send_verification_email
+from notifications.email import send_password_reset_email, send_verification_email
 from auth.service import (
     build_parent_permissions,
     can_activate_share_link,
@@ -92,7 +93,6 @@ from infra.health import register_health_routes
 from infra.request_db import register_db_teardown
 from intake.fmc import init_db as init_results_db
 from intake.hy3tosqlite import (
-    export_csv,
     fetch_import_rows,
     fetch_member_records,
     fetch_member_summaries,
@@ -107,6 +107,7 @@ from shared.constants import (
     SHARE_LINK_DEFAULT_HOURS,
     SHARE_LINK_DEFAULT_LABEL,
 )
+from shared.web_security import request_client_ip, safe_request_path, trust_proxy_headers_enabled
 from shared.time_utils import age_group_bounds, season_label
 from standards.loader import ensure_standards_db, set_active_standards_db_path
 from standards.service import national_standards_payload
@@ -123,7 +124,6 @@ from .tenants import Tenant, TenantRegistry
 DEFAULT_DB_PATH = Path("results/swimresults.sqlite")
 DEFAULT_HY3_DB_PATH = Path("results/swimresults.sqlite")
 DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
-HY3_UPLOAD_DIR = Path("results/hy3_uploads")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -370,6 +370,21 @@ def _register_security_headers(app: Flask) -> None:
 
 
 def _register_error_handlers(app: Flask) -> None:
+    @app.errorhandler(413)
+    def request_too_large(_error: Any) -> Any:
+        path = request.path or ""
+        max_upload_mb = int(app.config.get("MAX_CONTENT_LENGTH", 0)) // (1024 * 1024)
+        if path.startswith("/api/") or "/api/" in path:
+            from flask import jsonify
+
+            return jsonify({"error": "Upload is too large", "max_upload_mb": max_upload_mb}), 413
+        return_endpoint = "club_manage" if "/manage/" in path else "hy3_upload"
+        return render_template(
+            "413.html",
+            max_upload_mb=max_upload_mb,
+            return_endpoint=return_endpoint,
+        ), 413
+
     @app.errorhandler(404)
     def page_not_found(_error: Any) -> tuple[str, int]:
         # JSON 404s for API callers; HTML for everyone else.
@@ -417,7 +432,7 @@ def _register_request_logging(app: Flask) -> None:
             "request id=%s method=%s path=%s status=%s duration_ms=%.2f",
             getattr(g, "request_id", ""),
             request.method,
-            request.path,
+            safe_request_path(),
             response.status_code,
             duration_ms,
         )
@@ -463,7 +478,11 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         create_email_verification_token_fn=create_email_verification_token,
         consume_email_verification_token_fn=consume_email_verification_token,
         mark_coach_email_verified_fn=mark_coach_email_verified,
+        create_password_reset_token_fn=create_password_reset_token,
+        fetch_password_reset_token_fn=fetch_password_reset_token,
+        reset_password_with_token_fn=reset_password_with_token,
         send_verification_email_fn=send_verification_email,
+        send_password_reset_email_fn=send_password_reset_email,
         coach_email_domain_map=dict(app.config.get("COACH_EMAIL_DOMAIN_MAP") or {}),
         is_safe_next_path_fn=is_safe_next_path,
         hash_share_token_fn=hash_share_token,
@@ -479,6 +498,10 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         revoke_share_link_fn=revoke_share_link,
         limiter=limiter,
         login_rate_limit=str(app.config.get("LOGIN_RATE_LIMIT", "10/minute")),
+        signup_rate_limit=str(app.config.get("SIGNUP_RATE_LIMIT", "5/hour")),
+        email_verification_rate_limit=str(app.config.get("EMAIL_VERIFICATION_RATE_LIMIT", "30/hour")),
+        password_reset_rate_limit=str(app.config.get("PASSWORD_RESET_RATE_LIMIT", "5/hour")),
+        password_reset_token_rate_limit=str(app.config.get("PASSWORD_RESET_TOKEN_RATE_LIMIT", "20/hour")),
         share_access_rate_limit=str(app.config.get("SHARE_ACCESS_RATE_LIMIT", "20/minute")),
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
@@ -510,7 +533,7 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
 
     register_hy3_routes(
         app,
-        hy3_upload_dir=HY3_UPLOAD_DIR,
+        hy3_upload_dir=Path(app.config["HY3_UPLOAD_DIR"]),
         fetch_import_rows_fn=fetch_import_rows,
         fetch_member_summaries_fn=fetch_member_summaries,
         fetch_member_records_fn=fetch_member_records,
@@ -518,7 +541,12 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         hy3_summary_counts_fn=hy3_summary_counts,
         save_uploaded_hy3_files_fn=save_uploaded_hy3_files,
         import_hy3_paths_fn=import_hy3_paths,
-        export_hy3_csv_fn=export_csv,
+        max_hy3_files=int(app.config["MAX_HY3_FILES"]),
+        hy3_stored_file_limit=int(app.config["HY3_STORED_FILE_LIMIT"]),
+        hy3_storage_limit_bytes=int(app.config["HY3_STORAGE_LIMIT_BYTES"]),
+        limiter=limiter,
+        upload_rate_limit=str(app.config.get("HY3_UPLOAD_RATE_LIMIT", "30/hour")),
+        api_import_rate_limit=str(app.config.get("HY3_API_IMPORT_RATE_LIMIT", "60/hour")),
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
@@ -559,6 +587,9 @@ def create_app(
         static_folder=str(PROJECT_ROOT / "static"),
     )
     app.wsgi_app = ClubPathPrefixMiddleware(app.wsgi_app)
+    app.config["HY3_UPLOAD_DIR"] = str(
+        Path(os.getenv("SWIMRESULTS_HY3_UPLOAD_DIR") or db_path.parent / "hy3_uploads")
+    )
     raw_single_db_mode = os.getenv("SWIMRESULTS_SINGLE_DB")
     if raw_single_db_mode is None:
         single_db_mode = hy3_db_path == db_path
@@ -620,7 +651,13 @@ def create_app(
     app.config["APP_STARTED_AT"] = datetime.now(UTC)
     app.config.setdefault("CSRF_ENABLED", True)
     app.config.setdefault("LOGIN_RATE_LIMIT", "10/minute")
+    app.config.setdefault("SIGNUP_RATE_LIMIT", "5/hour")
+    app.config.setdefault("EMAIL_VERIFICATION_RATE_LIMIT", "30/hour")
+    app.config.setdefault("PASSWORD_RESET_RATE_LIMIT", "5/hour")
+    app.config.setdefault("PASSWORD_RESET_TOKEN_RATE_LIMIT", "20/hour")
     app.config.setdefault("SHARE_ACCESS_RATE_LIMIT", "20/minute")
+    app.config.setdefault("HY3_UPLOAD_RATE_LIMIT", "30/hour")
+    app.config.setdefault("HY3_API_IMPORT_RATE_LIMIT", "60/hour")
     configure_audit_defaults(app)
 
     if not app.logger.handlers:
@@ -632,9 +669,9 @@ def create_app(
     register_db_teardown(app)
 
     limiter: Any | None = None
-    if Limiter is not None and get_remote_address is not None:
+    if Limiter is not None:
         limiter = Limiter(
-            key_func=get_remote_address,
+            key_func=request_client_ip,
             app=app,
             default_limits=[],
             storage_uri="memory://",
@@ -711,6 +748,27 @@ def _start_watchdog_heartbeat(host: str, port: int, logger: logging.Logger) -> N
     threading.Thread(target=pulse, name="systemd-watchdog", daemon=True).start()
 
 
+def _waitress_server_options(app: Flask, *, host: str, port: int, threads: int) -> dict[str, Any]:
+    options: dict[str, Any] = {
+        "host": host,
+        "port": port,
+        "threads": threads,
+        "ident": "swimresults",
+        "max_request_body_size": int(app.config["MAX_CONTENT_LENGTH"]),
+        "max_request_header_size": 64 * 1024,
+    }
+    if trust_proxy_headers_enabled(app.config):
+        if host not in {"127.0.0.1", "::1"}:
+            raise ValueError("Trusted proxy headers require a loopback Waitress bind address.")
+        options.update(
+            trusted_proxy=host,
+            trusted_proxy_count=1,
+            trusted_proxy_headers="x-forwarded-for x-forwarded-host x-forwarded-proto",
+            clear_untrusted_proxy_headers=True,
+        )
+    return options
+
+
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
@@ -727,10 +785,12 @@ def main() -> int:
     try:
         server = create_server(
             app,
-            host=args.host,
-            port=args.port,
-            threads=args.threads,
-            ident="swimresults",
+            **_waitress_server_options(
+                app,
+                host=args.host,
+                port=args.port,
+                threads=args.threads,
+            ),
         )
     except OSError as exc:
         app.logger.error("waitress failed to bind %s:%s — %s", args.host, args.port, exc)

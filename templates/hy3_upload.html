@@ -7,24 +7,24 @@
       <header class="hero">
         <div>
           <h1>Import HY3 Files</h1>
-          <p class="lede">Upload one or more `.hy3` files and import their `D1` swimmer roster rows into the app's SQLite database.</p>
+          <p class="lede">Upload one or more <code>.hy3</code> meet files to add swimmers and individual results to this club.</p>
         </div>
       </header>
 
       {% for error in errors %}
-      <div class="callout">{{ error }}</div>
+      <div class="callout" role="alert">{{ error }}</div>
       {% endfor %}
 
       <section class="panel detail">
-        <form class="upload-form" action="{{ url_for('hy3_upload') }}" method="post" enctype="multipart/form-data">
+        <form class="upload-form" action="{{ url_for('hy3_upload') }}" method="post" enctype="multipart/form-data" data-pending-form>
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <label>
             <span>HY3 Files</span>
             <input type="file" name="hy3_files" accept=".hy3,.HY3" multiple required>
           </label>
           <div class="test-actions">
-            <button type="submit" class="button-primary">Upload And Import</button>
-            <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Back To Spreadsheet</a>
+            <button type="submit" class="button-primary" data-pending-label="Importing…">Upload and import</button>
+            <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Back to spreadsheet</a>
           </div>
         </form>
 
