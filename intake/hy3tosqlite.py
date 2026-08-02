@@ -10,7 +10,7 @@ import zlib
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Iterable, TextIO
+from typing import Callable, Iterable, TextIO
 
 
 STROKE_LETTER_TO_INT = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
@@ -110,8 +110,13 @@ def parse_dob(raw_value: str) -> str | None:
     if not text:
         return None
     if len(text) == 8 and text.isdigit():
-        return f"{text[4:8]}-{text[0:2]}-{text[2:4]}"
-    return text
+        candidate = f"{text[4:8]}-{text[0:2]}-{text[2:4]}"
+        try:
+            datetime.fromisoformat(candidate)
+        except ValueError:
+            return None
+        return candidate
+    return None
 
 
 def normalize_usaswimming_id(raw_value: str) -> str | None:
@@ -535,11 +540,14 @@ def replace_source_swimmers(
     imported_at: str,
     roster_connection: sqlite3.Connection | None = None,
     allowed_team_codes: Iterable[str] | None = None,
+    include_all_teams: bool = False,
+    identity_resolver_fn: Callable[[sqlite3.Connection, Hy3Swimmer], tuple[int | None, str]] | None = None,
+    resolution_counts: dict[str, int] | None = None,
 ) -> int:
     swimmer_rows = list(swimmers)
     allowed_codes = {
         normalize_team_code(code)
-        for code in (allowed_team_codes or DEFAULT_ALLOWED_TEAM_CODES)
+        for code in (() if include_all_teams else (allowed_team_codes or DEFAULT_ALLOWED_TEAM_CODES))
         if normalize_team_code(code)
     }
     connection.execute("DELETE FROM hy3_swimmer_records WHERE source_file = ?", (source_file,))
@@ -550,11 +558,14 @@ def replace_source_swimmers(
         swimmer_team_code = normalize_team_code(swimmer.team_code)
         if allowed_codes and swimmer_team_code not in allowed_codes:
             continue
-        if not swimmer.usaswimming_id:
-            # Without a USA Swimming ID we cannot create a stable profile — skip.
-            continue
-
-        fmc_swimmer_id = upsert_swimmer_profile(roster, swimmer, imported_at=imported_at)
+        if identity_resolver_fn is not None:
+            fmc_swimmer_id, resolution_status = identity_resolver_fn(roster, swimmer)
+            if resolution_counts is not None:
+                resolution_counts[resolution_status] = resolution_counts.get(resolution_status, 0) + 1
+        else:
+            if not swimmer.usaswimming_id:
+                continue
+            fmc_swimmer_id = upsert_swimmer_profile(roster, swimmer, imported_at=imported_at)
         member_key = build_member_key(swimmer, fmc_swimmer_id=fmc_swimmer_id)
         member_rows[member_key] = (
             member_key,
@@ -797,6 +808,8 @@ def import_hy3_paths(
     imported_at: str | None = None,
     roster_connection: sqlite3.Connection | None = None,
     allowed_team_codes: Iterable[str] | None = None,
+    include_all_teams: bool = False,
+    identity_resolver_fn: Callable[[sqlite3.Connection, Hy3Swimmer], tuple[int | None, str]] | None = None,
 ) -> list[dict[str, object]]:
     timestamp = imported_at or datetime.now(UTC).isoformat()
     roster = roster_connection or connection
@@ -806,6 +819,7 @@ def import_hy3_paths(
         swimmers, meet, hy3_results = parse_hy3_file_full(resolved_input)
         source_file = str(resolved_input.resolve())
         source_count = len(swimmers)
+        resolution_counts: dict[str, int] = {}
         imported_count = replace_source_swimmers(
             connection,
             source_file=source_file,
@@ -813,6 +827,9 @@ def import_hy3_paths(
             imported_at=timestamp,
             roster_connection=roster_connection,
             allowed_team_codes=allowed_team_codes,
+            include_all_teams=include_all_teams,
+            identity_resolver_fn=identity_resolver_fn,
+            resolution_counts=resolution_counts,
         )
 
         results_written = 0
@@ -836,6 +853,10 @@ def import_hy3_paths(
                 "source_count": source_count,
                 "imported_count": imported_count,
                 "excluded_count": source_count - imported_count,
+                "matched_count": resolution_counts.get("matched", 0),
+                "created_profiles": resolution_counts.get("created", 0),
+                "unresolved_count": resolution_counts.get("unresolved", 0),
+                "identity_excluded_count": resolution_counts.get("excluded", 0) + resolution_counts.get("ignored", 0),
                 "results_written": results_written,
                 "meet_name": meet.name if meet else "",
             }

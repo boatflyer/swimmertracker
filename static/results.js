@@ -23,6 +23,10 @@ document.addEventListener("alpine:init", () => {
     standardsWarning: "",
 
     async init() {
+      const initialParams = new URLSearchParams(window.location.search);
+      this.gender = initialParams.get("gender") || "";
+      this.ageGroup = initialParams.get("age_group") || "";
+      const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
         const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));
         SwimLib.loadStandards(standards.standards);
@@ -32,6 +36,17 @@ document.addEventListener("alpine:init", () => {
       }
       this.updateShareContext();
       await this.loadSwimmers();
+      if (initialSwimmerId && this.swimmers.some((swimmer) => swimmer.swimmer_id === initialSwimmerId)) {
+        this.selectSwimmer(initialSwimmerId);
+      }
+    },
+
+    groupSheetUrl() {
+      const params = new URLSearchParams();
+      if (this.gender) params.set("gender", this.gender);
+      if (this.ageGroup) params.set("age_group", this.ageGroup);
+      const query = params.toString();
+      return SwimLib.clubUrl(`/team-results/group-sheet${query ? `?${query}` : ""}`);
     },
 
     updateShareContext() {
@@ -161,7 +176,7 @@ document.addEventListener("alpine:init", () => {
         }
         this.detail = null;
         this.resultInsights = [];
-        this.detailError = `Failed to load swimmer detail: ${error.message}`;
+        this.detailError = "We couldn't load this swimmer's results. Refresh the page and try again.";
         console.error(error);
       } finally {
         if (requestId === this.pendingDetailRequestId) {

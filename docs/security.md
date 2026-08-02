@@ -13,6 +13,7 @@ This document summarizes a defensive security review of example.invalid and the 
 - Parent access is constrained by scoped permissions (results-only vs spreadsheet scopes).
 - Coach-only endpoints are explicitly denied for parent sessions; club-management endpoints require a club admin or owner, and global `/admin/*` endpoints require an owner.
 - Club data exports require an admin or owner session, a tenant-scoped URL, and a valid CSRF token.
+- Meet planning has its own coach scope; every create/update/delete, group assignment, and attendance change remains CSRF-protected and tenant-scoped.
 - Club creation, club identity changes, guarded deletion, diagnostics, and audit-log access are owner-only. The primary club cannot be deleted.
 - Audit metadata excludes password/token/CSRF/authorization/cookie fields and never stores request bodies. Matched request and audit paths store Flask route templates rather than concrete bearer-token or identifier values.
 - Open redirect handling for `next` uses path-only validation (must start with `/` and not `//`).
@@ -67,6 +68,9 @@ Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` 
 - [x] HY3 API imports require CSRF and can only resolve `.hy3` filenames inside the current club's stable upload namespace; client-selected output paths are rejected. HY3 tables remain tenant-prefixed even in a separate HY3 database.
 - [x] HY3 upload/import batches default to at most 20 files (API filenames must be unique); upload POSTs are limited to 30/hour and API re-imports to 60/hour per resolved client IP.
 - [x] Each club's retained HY3 source files default to 2,000 files and 512 MB total. Tenant/root upload directories are mode `0700`, files are mode `0600`, symlinks are ignored/rejected, and partial file-save batches are rolled back.
+- [x] HY3 ZIP uploads are inspected before expansion and never extracted by archive path. They are limited to 100 entries, 20 HY3 members, 16 MB per member, and 64 MB expanded HY3 data; encrypted entries, symlinks, nested ZIPs, unsupported compression, and suspicious compression ratios are rejected.
+- [x] External/school HY3 files preselect only retained matches, matching USA Swimming IDs, or one exact roster-name match. Fuzzy suggestions remain unselected; match/ignore decisions are retained inside the club namespace, and birth dates remain in the restricted identity table rather than result payloads.
+- [x] Import history stores source hashes for duplicate warnings and outcome counts without storing uploaded file contents in audit metadata.
 - [x] Coach and owner sessions are refreshed from the account table on protected requests, so deletion, demotion, and scope changes take effect immediately.
 - [x] Email verification is bound to the club in the URL, performs an unexpired/unconsumed read-only lookup before starting its write transaction, and is limited to 30 GETs/hour per resolved client IP.
 - [x] `/health` opens the results and HY3 databases with SQLite `mode=ro` plus `PRAGMA query_only=ON`, and exposes no sizes, schema versions, or roster counts. A separate HY3 database is initialized during startup rather than by the probe.

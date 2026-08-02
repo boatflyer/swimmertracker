@@ -45,6 +45,7 @@ def register_spreadsheet_routes(
     available_seasons_fn: Callable[[Any], list[dict[str, Any]]],
     build_spreadsheet_payload_fn: Callable[..., dict[str, Any]],
 ) -> None:
+    @app.get("/team-results/group-sheet")
     @app.get("/spreadsheet")
     def spreadsheet() -> str:
         return render_template("spreadsheet.html")

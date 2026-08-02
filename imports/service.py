@@ -1,0 +1,270 @@
+from __future__ import annotations
+
+import hashlib
+import re
+import sqlite3
+import unicodedata
+from dataclasses import dataclass
+from difflib import SequenceMatcher
+from pathlib import Path
+from typing import Any
+
+from intake.hy3tosqlite import Hy3Swimmer, build_member_key, parse_hy3_file_full, swimmer_display_name
+
+from .repository import (
+    fetch_identity_alias,
+    list_identity_swimmers,
+    save_identity_alias,
+    upsert_identity_profile,
+)
+
+
+@dataclass(frozen=True)
+class IdentityResolution:
+    swimmer_id: int | None
+    status: str
+
+
+def normalized_name(value: str) -> str:
+    decomposed = unicodedata.normalize("NFKD", value or "")
+    ascii_text = decomposed.encode("ascii", "ignore").decode("ascii").casefold()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", ascii_text).split())
+
+
+def source_names(swimmer: Hy3Swimmer) -> set[str]:
+    return {
+        normalized_name(f"{first} {swimmer.last_name}")
+        for first in (swimmer.first_name, swimmer.preferred_name)
+        if first and swimmer.last_name
+    }
+
+
+def file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _candidate_names(row: dict[str, Any]) -> set[str]:
+    names = {normalized_name(str(row.get("name") or ""))}
+    last_name = str(row.get("last_name") or "")
+    for first in (row.get("first_name"), row.get("preferred_name")):
+        if first and last_name:
+            names.add(normalized_name(f"{first} {last_name}"))
+    return {name for name in names if name}
+
+
+def candidate_matches(swimmer: Hy3Swimmer, roster: list[dict[str, Any]], *, limit: int = 3) -> list[dict[str, Any]]:
+    incoming_names = source_names(swimmer)
+    candidates: list[dict[str, Any]] = []
+    for row in roster:
+        if swimmer.gender and row.get("gender") and swimmer.gender != row.get("gender"):
+            continue
+        existing_names = _candidate_names(row)
+        if not incoming_names or not existing_names:
+            continue
+        exact = bool(incoming_names & existing_names)
+        score = 1.0 if exact else max(
+            SequenceMatcher(None, incoming, existing).ratio()
+            for incoming in incoming_names
+            for existing in existing_names
+        )
+        birth_date = str(row.get("birth_date") or "")
+        if swimmer.dob and birth_date and swimmer.dob != birth_date:
+            continue
+        if score < 0.72:
+            continue
+        candidate = dict(row)
+        candidate["score"] = round(score, 3)
+        candidate["exact"] = exact
+        candidates.append(candidate)
+    candidates.sort(key=lambda item: (-float(item["score"]), str(item["name"]).casefold()))
+    return candidates[:limit]
+
+
+def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_codes: set[str]) -> dict[str, Any]:
+    swimmers, meet, results = parse_hy3_file_full(path)
+    allowed = {code.strip().upper() for code in allowed_team_codes if code.strip()}
+    team_counts: dict[str, int] = {}
+    for swimmer in swimmers:
+        code = swimmer.team_code.strip().upper()
+        team_counts[code] = team_counts.get(code, 0) + 1
+    mode = "club" if any(code in allowed for code in team_counts) else "external"
+    roster = list_identity_swimmers(connection)
+    roster_by_id = {int(row["swimmer_id"]): row for row in roster}
+    roster_by_usas_id = {
+        str(row["usaswimming_id"]): row
+        for row in roster
+        if row.get("usaswimming_id")
+    }
+    review_rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for swimmer in swimmers:
+        key = build_member_key(swimmer)
+        if key in seen:
+            continue
+        seen.add(key)
+        alias = fetch_identity_alias(connection, "hy3", key)
+        candidates = candidate_matches(swimmer, roster)
+        exact_candidates = [candidate for candidate in candidates if candidate["exact"]]
+        default_decision = ""
+        match_reason = ""
+        matched_swimmer: dict[str, Any] | None = None
+        if alias and alias["decision"] == "match" and alias.get("swimmer_id") is not None:
+            matched_swimmer = roster_by_id.get(int(alias["swimmer_id"]))
+            if matched_swimmer:
+                default_decision = f"match:{matched_swimmer['swimmer_id']}"
+                match_reason = "previously confirmed"
+        elif alias and alias["decision"] == "ignore":
+            default_decision = "ignore"
+        elif swimmer.usaswimming_id and swimmer.usaswimming_id in roster_by_usas_id:
+            matched_swimmer = roster_by_usas_id[swimmer.usaswimming_id]
+            default_decision = f"match:{matched_swimmer['swimmer_id']}"
+            match_reason = "USA Swimming ID"
+        elif len(exact_candidates) == 1:
+            matched_swimmer = exact_candidates[0]
+            default_decision = f"match:{matched_swimmer['swimmer_id']}"
+            match_reason = "exact roster name"
+        review_rows.append(
+            {
+                "source_key": key,
+                "name": swimmer_display_name(swimmer),
+                "gender": swimmer.gender,
+                "age": swimmer.age,
+                "birth_date": swimmer.dob,
+                "team_code": swimmer.team_code,
+                "usaswimming_id": swimmer.usaswimming_id,
+                "alias": alias,
+                "candidates": candidates,
+                "default_decision": default_decision,
+                "matched_swimmer": matched_swimmer,
+                "match_reason": match_reason,
+                "likely": bool(candidates or alias or swimmer.usaswimming_id),
+            }
+        )
+    review_rows.sort(
+        key=lambda row: (
+            0 if str(row["default_decision"]).startswith("match:")
+            else 3 if row["default_decision"] == "ignore"
+            else 1 if row["candidates"]
+            else 2,
+            str(row["name"]).casefold(),
+        )
+    )
+    return {
+        "path": path,
+        "filename": path.name,
+        "source_hash": file_sha256(path),
+        "mode": mode,
+        "meet": meet,
+        "swimmer_count": len(swimmers),
+        "result_count": len(results),
+        "id_count": sum(bool(swimmer.usaswimming_id) for swimmer in swimmers),
+        "team_counts": sorted(team_counts.items(), key=lambda item: (-item[1], item[0])),
+        "review_rows": review_rows,
+    }
+
+
+def resolve_hy3_swimmer(
+    connection: sqlite3.Connection,
+    swimmer: Hy3Swimmer,
+    *,
+    mode: str,
+    decision: str | None,
+    imported_at: str,
+    actor: str,
+) -> IdentityResolution:
+    source_key = build_member_key(swimmer)
+    display_name = swimmer_display_name(swimmer)
+    alias = fetch_identity_alias(connection, "hy3", source_key)
+    if decision == "ignore":
+        save_identity_alias(
+            connection, source_kind="hy3", source_key=source_key, decision="ignore", swimmer_id=None,
+            source_name=display_name, source_gender=swimmer.gender, source_birth_date=swimmer.dob,
+            source_team_code=swimmer.team_code, created_at=imported_at, created_by=actor,
+        )
+        connection.commit()
+        return IdentityResolution(None, "ignored")
+    if decision and decision.startswith("match:") and decision[6:].isdigit():
+        swimmer_id = int(decision[6:])
+        exists = connection.execute("SELECT 1 FROM swimmers WHERE swimmer_id = ?", (swimmer_id,)).fetchone()
+        if exists is None:
+            return IdentityResolution(None, "unresolved")
+        save_identity_alias(
+            connection, source_kind="hy3", source_key=source_key, decision="match", swimmer_id=swimmer_id,
+            source_name=display_name, source_gender=swimmer.gender, source_birth_date=swimmer.dob,
+            source_team_code=swimmer.team_code, created_at=imported_at, created_by=actor,
+        )
+        upsert_identity_profile(
+            connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
+            preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
+        )
+        connection.commit()
+        return IdentityResolution(swimmer_id, "matched")
+
+    if not decision and alias:
+        if alias["decision"] == "ignore":
+            return IdentityResolution(None, "ignored")
+        if alias.get("swimmer_id") is not None:
+            return IdentityResolution(int(alias["swimmer_id"]), "matched")
+
+    if swimmer.usaswimming_id:
+        row = connection.execute(
+            "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
+            (swimmer.usaswimming_id,),
+        ).fetchone()
+        if row is not None:
+            swimmer_id = int(row["swimmer_id"])
+            upsert_identity_profile(
+                connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
+                preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
+            )
+            return IdentityResolution(swimmer_id, "matched")
+
+    roster = list_identity_swimmers(connection)
+    candidates = candidate_matches(swimmer, roster)
+    if mode == "club" and len(candidates) == 1 and candidates[0]["exact"]:
+        swimmer_id = int(candidates[0]["swimmer_id"])
+        return IdentityResolution(swimmer_id, "matched")
+
+    if mode == "external" and decision != "create":
+        return IdentityResolution(None, "unresolved" if candidates else "excluded")
+
+    if mode == "club" and len(candidates) > 1 and decision != "create":
+        return IdentityResolution(None, "unresolved")
+
+    if decision == "create" or mode == "club":
+        source_url = f"identity://hy3/{source_key}"
+        connection.execute(
+            """
+            INSERT INTO swimmers (
+                name, gender, hometown, swimmer_age, roster_page, roster_url, swimmer_url,
+                last_seen_at, last_synced_at, last_error, usaswimming_id
+            ) VALUES (?, ?, NULL, ?, 0, ?, ?, ?, ?, NULL, ?)
+            """,
+            (
+                display_name, swimmer.gender, swimmer.age, source_url, source_url,
+                imported_at, imported_at, swimmer.usaswimming_id,
+            ),
+        )
+        row = connection.execute(
+            "SELECT swimmer_id FROM swimmers WHERE swimmer_url = ? ORDER BY swimmer_id DESC LIMIT 1",
+            (source_url,),
+        ).fetchone()
+        if row is None:
+            return IdentityResolution(None, "unresolved")
+        swimmer_id = int(row["swimmer_id"])
+        upsert_identity_profile(
+            connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
+            preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
+        )
+        save_identity_alias(
+            connection, source_kind="hy3", source_key=source_key, decision="match", swimmer_id=swimmer_id,
+            source_name=display_name, source_gender=swimmer.gender, source_birth_date=swimmer.dob,
+            source_team_code=swimmer.team_code, created_at=imported_at, created_by=actor,
+        )
+        connection.commit()
+        return IdentityResolution(swimmer_id, "created")
+    return IdentityResolution(None, "unresolved")

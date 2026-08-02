@@ -119,7 +119,7 @@ if [[ -z "$uv_bin" ]]; then
 fi
 
 cd "$project_dir"
-"$uv_bin" sync --frozen
+"$uv_bin" sync --frozen --reinstall-package swimresults
 systemctl --user reset-failed "${service_name}.service" || true
 systemctl --user restart "${service_name}.service"
 

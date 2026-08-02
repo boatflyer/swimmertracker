@@ -36,26 +36,40 @@
     </section>
 
     <section class="panel help-section">
-      <h2>Upload Meet Results</h2>
+      <h2>Import Meet Results</h2>
       <p>An <strong>HY3 file</strong> is the meet-results file produced by Hy-Tek. Ask the meet host or your team's Hy-Tek operator for the file after a meet.</p>
       <ol class="help-steps">
-        <li>Open <strong>Upload</strong> from the navigation.</li>
-        <li>Choose one or more files ending in <code>.hy3</code>.</li>
-        <li>Select <strong>Upload and Import</strong>.</li>
-        <li>Review the confirmation. Results, spreadsheets, analysis, and relay suggestions update immediately.</li>
+        <li>Open <strong>Import</strong> and choose one or more <code>.hy3</code> files, or a <code>.zip</code> containing HY3 files.</li>
+        <li>Select <strong>Review Files</strong>, then review the detected club or external/school meet type.</li>
+        <li>Connect it to a planned meet and review swimmers who do not have a USA Swimming ID.</li>
+        <li>Select <strong>Confirm and Import</strong>. The summary explains what matched, what was created, and what was left out.</li>
       </ol>
       <ul>
         <li>Uploading the same file again is safe and is useful after a corrected meet file arrives.</li>
-        <li>Only swimmers belonging to your club's configured team codes are imported.</li>
-        <li>A swimmer normally needs a USA Swimming ID in the file so the app can match results to the right person.</li>
+        <li>Club meets use your selected team codes. School team codes are hidden for external meets because only matched or deliberately created club swimmers are imported.</li>
+        <li>Previously confirmed matches, matching USA Swimming IDs, and one exact roster-name match are selected and listed first. Fuzzy suggestions still wait for your decision, and every selection can be changed when you reopen the file.</li>
+        <li>ZIP files are checked before opening. Unsafe, encrypted, nested, oversized, or unusually compressed archives are rejected.</li>
       </ul>
     </section>
+
+    {% if coach_can_manage_meets %}
+    <section class="panel help-section">
+      <h2>Plan Meets and Attendance</h2>
+      <ol class="help-steps">
+        <li>Open <strong>Meets</strong> and create the meet with its dates, deadline, course, and notes.</li>
+        <li>Assign swimmer groups. Their current members are added as <strong>Undecided</strong>.</li>
+        <li>Mark swimmers attending or not attending, and add anyone outside the selected groups.</li>
+        <li>When results arrive, connect the HY3 file to this meet during import.</li>
+      </ol>
+      <p class="muted">The attendance list is a snapshot for this meet. Later group changes do not overwrite decisions already made.</p>
+    </section>
+    {% endif %}
     {% endif %}
 
     {% if is_coach or parent_share_scope == 'results_page' %}
     <section class="panel help-section">
       <h2>Find a Swimmer and Read Results</h2>
-      <p>Open <strong>Results</strong>, search by name, or narrow the list by gender and age group. Select a swimmer to see their meets and times.</p>
+      <p>Open <strong>Team Results</strong>, choose <strong>Swimmers</strong>, then search by name or narrow the list by gender and age group.</p>
       <table class="help-reference-table">
         <thead><tr><th>Item</th><th>What it means</th></tr></thead>
         <tbody>
@@ -89,7 +103,7 @@
 
     {% if is_coach or parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
     <section class="panel help-section">
-      <h2>Use the Group Spreadsheet</h2>
+      <h2>Use the Team Results Group Sheet</h2>
       {% if parent_share_scope != 'spreadsheet_group' %}
       <p>Choose a season, gender, age group, and course. The sheet appears after all four choices are made.</p>
       {% endif %}
@@ -110,7 +124,7 @@
       <h3>Analysis</h3>
       <p>Open a swimmer and choose <strong>Analysis</strong> to see time trends, strongest events, improvement, and how close the swimmer is to the next standard.</p>
       <h3>Relays</h3>
-      <p>Choose a season, gender, and age group. Free-relay suggestions use the fastest eligible freestylers. Medley suggestions assign one swimmer to each stroke and compare the strongest available combinations.</p>
+      <p>Open <strong>More → Relay Builder</strong>, then choose a season, gender, and age group. Free-relay suggestions use the fastest eligible freestylers. Medley suggestions assign one swimmer to each stroke and compare the strongest available combinations.</p>
       <p class="muted">Suggestions use recorded season-best times. A swimmer cannot be suggested for an event without an eligible time.</p>
     </section>
 
@@ -133,7 +147,7 @@
       <p>Club administrators use <strong>Manage</strong> for coach access, swimmer groups, roster imports, and data exports.</p>
       <ul>
         <li><strong>Access requests:</strong> Only people who verified their email appear for review. Approve trusted coaches or deny the request.</li>
-        <li><strong>Roles and permissions:</strong> Choose whether a coach can view, share, upload, or work with only a particular gender or age group.</li>
+        <li><strong>Roles and permissions:</strong> Choose whether a coach can view, share, upload, plan meets, or work with only a particular gender or age group.</li>
         <li><strong>Roster import:</strong> Add or update swimmer profiles from an XLSX or CSV roster file.</li>
         <li><strong>Groups:</strong> Build named swimmer groups for targeted spreadsheet links and coaching workflows.</li>
         <li><strong>Export:</strong> Download an XLSX workbook with worksheet tabs, or a ZIP containing one CSV file for each equivalent sheet. Only administrators with data-takeout permission can export.</li>
@@ -178,7 +192,7 @@
     <section class="panel help-section">
       <h2>Common Problems</h2>
       <h3>A meet or time is missing</h3>
-      <p>Ask a coach whether the meet's HY3 file has been uploaded. If it has, check that the swimmer had the correct team code and USA Swimming ID in the meet file.</p>
+      <p>Open Import History and check whether the swimmer was matched, created, or left out. School files often need a coach to confirm the swimmer by name.</p>
       <h3>The spreadsheet or relay page is empty</h3>
       <p>Make sure every filter is selected and that the chosen season has imported results in that course.</p>
       <h3>A swimmer's name, age, or team looks wrong</h3>

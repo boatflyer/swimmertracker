@@ -141,7 +141,17 @@ def register_auth_routes(
         "help",
     }
     scoped_share_endpoints = {"share_links", "share_link_revoke", "api_share_links_create"}
-    scoped_upload_endpoints = {"hy3_upload", "hy3_import", "test_sandbox"}
+    scoped_upload_endpoints = {"hy3_upload", "hy3_upload_confirm", "hy3_upload_review", "hy3_import", "test_sandbox"}
+    scoped_meet_endpoints = {
+        "planned_meets",
+        "planned_meet_create",
+        "planned_meet_detail",
+        "planned_meet_update",
+        "planned_meet_delete",
+        "planned_meet_groups_update",
+        "planned_meet_attendance_update",
+        "planned_meet_attendee_add",
+    }
     parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "swimmer_analysis", "national_standards", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
 
@@ -170,8 +180,8 @@ def register_auth_routes(
 
     def forbidden_response() -> Response | tuple[Response, int]:
         if request.path.startswith("/api/"):
-            return jsonify({"error": "Forbidden"}), 403
-        return Response("Forbidden", status=403)
+            return jsonify({"error": "Your account does not have permission to use this feature."}), 403
+        return Response("Your account does not have permission to use this feature. Ask a club administrator if you need access.", status=403)
 
     def club_specific_url_required_response() -> Response | tuple[Response, int]:
         if request.path.startswith("/api/"):
@@ -220,6 +230,7 @@ def register_auth_routes(
             "can_view": bool(session.get("coach_scope_can_view", True)),
             "can_share": bool(session.get("coach_scope_can_share", True)),
             "can_upload": bool(session.get("coach_scope_can_upload", True)),
+            "can_manage_meets": bool(session.get("coach_scope_can_manage_meets", True)),
             "allowed_gender": gender,
             "allowed_age_group": age_group,
         }
@@ -229,6 +240,8 @@ def register_auth_routes(
             return bool(scope.get("can_share"))
         if endpoint in scoped_upload_endpoints:
             return bool(scope.get("can_upload"))
+        if endpoint in scoped_meet_endpoints:
+            return bool(scope.get("can_manage_meets"))
         if endpoint in scoped_view_endpoints:
             return bool(scope.get("can_view"))
         return True
@@ -305,12 +318,24 @@ def register_auth_routes(
         is_owner = role == "admin" and admin_account_role == "owner"
         is_club_admin = role == "admin" or (role == "coach" and coach_account_role in {"admin", "owner"})
         coach_scope = get_coach_scope_permissions() or {}
+        registry = current_app.config.get("TENANT_REGISTRY")
+        admin_navigation_clubs = []
+        if role == "admin" and registry is not None:
+            admin_navigation_clubs = [
+                {
+                    "name": navigation_tenant.display_name,
+                    "slug": navigation_tenant.slug,
+                    "results_url": f"/club/{navigation_tenant.slug}/team-results/swimmers",
+                }
+                for navigation_tenant in registry.all()
+            ]
         return {
             "auth_role": role,
             "is_coach": role in {"coach", "admin"},
             "is_admin": role == "admin",
             "is_owner": is_owner,
             "is_club_admin": is_club_admin,
+            "coach_can_manage_meets": is_club_admin or bool(coach_scope.get("can_manage_meets", True)),
             "is_parent": role == "parent",
             "show_nav": role in {"coach", "admin", "parent"},
             "coach_email": session.get("coach_email", ""),
@@ -322,6 +347,7 @@ def register_auth_routes(
             "parent_group_swimmer_names": parent_group_swimmer_names,
             "parent_group_swimmer_more_count": parent_group_swimmer_more_count,
             "coach_scope": coach_scope,
+            "admin_navigation_clubs": admin_navigation_clubs,
         }
 
     def club_slug_for_email(email: str) -> str | None:
@@ -514,6 +540,7 @@ def register_auth_routes(
                     session["coach_scope_can_view"] = bool(account.get("scope_can_view", 1)) if account else True
                     session["coach_scope_can_share"] = bool(account.get("scope_can_share", 1)) if account else True
                     session["coach_scope_can_upload"] = bool(account.get("scope_can_upload", 1)) if account else True
+                    session["coach_scope_can_manage_meets"] = bool(account.get("scope_can_manage_meets", 1)) if account else True
                     scope_gender = str(account.get("scope_gender") or "").strip().upper() if account else ""
                     scope_age_group = str(account.get("scope_age_group") or "").strip() if account else ""
                     session["coach_scope_gender"] = scope_gender if scope_gender in {"", "M", "F"} else ""
@@ -523,6 +550,7 @@ def register_auth_routes(
                     session["coach_scope_can_view"] = True
                     session["coach_scope_can_share"] = False
                     session["coach_scope_can_upload"] = False
+                    session["coach_scope_can_manage_meets"] = False
                     session["coach_scope_gender"] = ""
                     session["coach_scope_age_group"] = ""
                 session["tenant_slug"] = tenant_slug
@@ -995,6 +1023,7 @@ def register_auth_routes(
                     "updated_existing_profiles",
                     "skipped_non_swimmers",
                     "skipped_missing_id",
+                    "provisional_profiles",
                 )
                 if request.args.get(key) is not None
             }
@@ -1157,6 +1186,7 @@ def register_auth_routes(
             can_view = request.form.get("scope_can_view") == "on"
             can_share = request.form.get("scope_can_share") == "on"
             can_upload = request.form.get("scope_can_upload") == "on"
+        can_manage_meets = request.form.get("scope_can_manage_meets") == "on"
         allowed_gender = str(request.form.get("scope_gender") or "").strip().upper()
         allowed_age_group = str(request.form.get("scope_age_group") or "").strip()
         if allowed_gender not in {"", "M", "F"}:
@@ -1181,6 +1211,7 @@ def register_auth_routes(
             can_view=can_view,
             can_share=can_share,
             can_upload=can_upload,
+            can_manage_meets=can_manage_meets,
             allowed_gender=allowed_gender,
             allowed_age_group=allowed_age_group,
         )
@@ -1194,6 +1225,7 @@ def register_auth_routes(
                 "can_view": can_view,
                 "can_share": can_share,
                 "can_upload": can_upload,
+                "can_manage_meets": can_manage_meets,
                 "gender": allowed_gender,
                 "age_group": allowed_age_group,
             },

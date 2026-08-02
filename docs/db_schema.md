@@ -32,7 +32,7 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **13**. The migration files document each step:
+Current head: **14**. The migration files document each step:
 
 | Version | Adds |
 | --- | --- |
@@ -49,6 +49,7 @@ Current head: **13**. The migration files document each step:
 | 011 | Tenant-scoped swimmer groups and group membership tables |
 | 012 | Persistent `clubs` configuration and structured `audit_logs` / crash diagnostics |
 | 013 | One-time, expiring coach password-reset tokens |
+| 014 | Import identity profiles/aliases/history, planned meets/attendance/result links, and the coach meet-planning permission |
 
 ## Global administration tables
 
@@ -103,7 +104,7 @@ CREATE TABLE audit_logs (
 
 ### `swimmers`
 
-Master roster row, one per swimmer per club. New rows get auto-created on HY3 import (keyed by USA Swimming ID) so coaches don't have to seed the roster manually.
+Master roster row, one per swimmer per club. USA Swimming IDs remain the strongest identity key, but a provisional profile may have a null ID until a later roster or reviewed meet supplies one.
 
 ```sql
 CREATE TABLE swimmers (
@@ -192,6 +193,7 @@ CREATE TABLE coach_accounts (
     scope_can_view    INTEGER NOT NULL DEFAULT 1,
     scope_can_share   INTEGER NOT NULL DEFAULT 1,
     scope_can_upload  INTEGER NOT NULL DEFAULT 1,
+    scope_can_manage_meets INTEGER NOT NULL DEFAULT 1,
     scope_gender      TEXT NOT NULL DEFAULT '',
     scope_age_group   TEXT NOT NULL DEFAULT '',
     email_verified_at TEXT,
@@ -208,6 +210,12 @@ Roles:
 - **owner** — same as admin plus **global** admin (`/admin/`): manage every club's coaches, promote/demote admins, grant/revoke owner.
 
 The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMAIL`/`SWIMRESULTS_ADMIN_PASSWORD_HASH` env pair). On first admin login through that path, a `coach_accounts` row with `role='owner'` is materialized so the same identity exists in the DB and can be referenced from the admin UI.
+
+## Import identity and meet-planning tables
+
+These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
+
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_groups` records assigned groups and the time their membership was copied. `planned_meet_attendance` is the swimmer-level attending/not-attending/undecided roster. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import.
 
 ### `coach_email_verifications`
 
@@ -336,6 +344,13 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 | `hy3_imports` | `club_fmc__hy3_imports` | `club_rise__hy3_imports` |
 | `hy3_members` | `club_fmc__hy3_members` | `club_rise__hy3_members` |
 | `hy3_swimmer_records` | `club_fmc__hy3_swimmer_records` | `club_rise__hy3_swimmer_records` |
+| `swimmer_identity_profiles` | `club_fmc__swimmer_identity_profiles` | `club_rise__swimmer_identity_profiles` |
+| `swimmer_identity_aliases` | `club_fmc__swimmer_identity_aliases` | `club_rise__swimmer_identity_aliases` |
+| `import_runs` | `club_fmc__import_runs` | `club_rise__import_runs` |
+| `planned_meets` | `club_fmc__planned_meets` | `club_rise__planned_meets` |
+| `planned_meet_groups` | `club_fmc__planned_meet_groups` | `club_rise__planned_meet_groups` |
+| `planned_meet_attendance` | `club_fmc__planned_meet_attendance` | `club_rise__planned_meet_attendance` |
+| `planned_meet_result_links` | `club_fmc__planned_meet_result_links` | `club_rise__planned_meet_result_links` |
 
 The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).
 

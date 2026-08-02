@@ -4,22 +4,17 @@
 {% block body_attrs %}class="spreadsheet-page"{% endblock %}
 {% block nav_spreadsheet %}active{% endblock %}
 
-{% block extra_head %}
-    <link rel="stylesheet" href="{{ url_for('static', filename='sheet.css') }}">
-    <script src="{{ url_for('static', filename='sheet.js') }}"></script>
-{% endblock %}
-
 {% block content %}
-  <div class="sheet-root" x-data="spreadsheetApp" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed, 'inspector-open': inspectorOpen }">
-      <header class="hero">
-        <div>
-          <div class="hero-title-row">
-            <h1>Group Sheets</h1>
-            {% include "_context_share.html" %}
-          </div>
-          <p class="lede">View a spreadsheet-style roster by season, age group, gender, and course.</p>
-        </div>
+  <div class="sheet-root" x-data="spreadsheetApp" data-team-results-page="group-sheet" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed, 'inspector-open': inspectorOpen }">
+      {% if is_coach %}
+      <header class="sheet-view-bar">
+          <nav class="team-results-tabs" data-active-view="group-sheet" aria-label="Team Results views">
+            <a data-team-results-view="swimmers" :href="swimmerResultsUrl()">Swimmers</a>
+            <a class="active" data-team-results-view="group-sheet" href="{{ request.script_root }}/team-results/group-sheet" aria-current="page">Group Sheet</a>
+          </nav>
+          {% include "_context_share.html" %}
       </header>
+      {% endif %}
 
       <section class="panel sheet-panel">
         <form class="sheet-filters" @submit.prevent="generate()">
@@ -148,6 +143,7 @@
                 <span class="cell-inspector-event" x-text="inspectorData.event"></span>
               </h3>
               <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
+              <a class="button-secondary" data-team-results-view="swimmers" :href="swimmerResultsUrl(inspectorData.swimmerId)">Open Swimmer Results</a>
 
               <div class="cell-inspector-pills">
                 <span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span>

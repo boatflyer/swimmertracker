@@ -92,7 +92,34 @@ document.addEventListener("alpine:init", () => {
     inspectorTouchStartY: null,
     standardsWarning: "",
 
+    selectionStorageKey() {
+      return `swimresults.sheetSelections:${window.SwimContext?.clubPrefix || "default"}`;
+    },
+
+    savedSelections() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(this.selectionStorageKey()) || "{}");
+        return saved && typeof saved === "object" ? saved : {};
+      } catch (error) {
+        return {};
+      }
+    },
+
+    persistSelections() {
+      try {
+        window.localStorage.setItem(this.selectionStorageKey(), JSON.stringify({
+          season: this.season,
+          gender: this.gender,
+          ageGroup: this.ageGroup,
+          course: this.courseFilter,
+        }));
+      } catch (error) {
+        return;
+      }
+    },
+
     async init() {
+      const initialParams = new URLSearchParams(window.location.search);
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("keydown", this.onKeydown);
 
@@ -100,7 +127,7 @@ document.addEventListener("alpine:init", () => {
         const optionsPayload = await SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options"));
         this.options = optionsPayload;
       } catch (err) {
-        this.error = `Error loading spreadsheet options: ${err.message}`;
+        this.error = "We couldn't load the available sheet choices. Refresh the page and try again.";
       }
 
       try {
@@ -125,7 +152,34 @@ document.addEventListener("alpine:init", () => {
 
       this.standardsBandCollapsed = true;
 
+      const saved = this.savedSelections();
+      const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
+      const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
+      const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
+      const validCourses = new Set((this.options?.courses || []).map((row) => String(row.value)));
+      const savedSeason = validSeasons.has(String(saved.season || "")) ? String(saved.season) : "";
+      const savedGender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
+      const savedAgeGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
+      const savedCourse = validCourses.has(String(saved.course || "")) ? String(saved.course) : "";
+
+      this.season = initialParams.get("season_id") || savedSeason;
+      this.gender = initialParams.get("gender") || savedGender;
+      this.ageGroup = initialParams.get("age_group") || savedAgeGroup;
+      this.courseFilter = initialParams.get("course") || savedCourse;
+
       this.updateShareContext();
+      if (this.hasFilters) {
+        await this.generate();
+      }
+    },
+
+    swimmerResultsUrl(swimmerId = "") {
+      const params = new URLSearchParams();
+      if (this.gender) params.set("gender", this.gender);
+      if (this.ageGroup) params.set("age_group", this.ageGroup);
+      if (swimmerId) params.set("swimmer_id", swimmerId);
+      const query = params.toString();
+      return SwimLib.clubUrl(`/team-results/swimmers${query ? `?${query}` : ""}`);
     },
 
     destroy() {
@@ -235,6 +289,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async generate() {
+      this.persistSelections();
       if (!this.hasFilters) {
         this.sheet = null;
         this.error = null;
@@ -282,7 +337,7 @@ document.addEventListener("alpine:init", () => {
         this.rowMetadata = [];
         this.inspectorOpen = false;
         this.inspectorData = null;
-        this.error = `Error Loading Sheet: ${err.message}`;
+        this.error = "We couldn't build this group sheet. Check the four selections and try again.";
         this.updateShareContext();
         this.$nextTick(() => {
           this.renderStandardsBand();
@@ -596,6 +651,7 @@ document.addEventListener("alpine:init", () => {
       const ageGroupQualified = !!selectedCell?.age_group_qualified;
 
       this.inspectorData = {
+        swimmerId: athlete.swimmer_id || athlete.swimmerId || "",
         athleteName: athlete.name || "Unknown athlete",
         event,
         timeDisplay: selectedCell ? formatTimeCell(selectedCell) : "No time",

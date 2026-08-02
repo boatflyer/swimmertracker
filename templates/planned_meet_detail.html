@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}{{ meet.name }} · {{ current_club_short_name }}{% endblock %}
+{% block nav_meets %}active{% endblock %}
+
+{% block content %}
+<div class="content-page meets-page" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
+  <header class="hero">
+    <div>
+      <a class="text-link" href="{{ url_for('planned_meets') }}" data-dynamic-page-link>← Season Meets</a>
+      <h1>{{ meet.name }}</h1>
+      <p class="lede">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %} · {{ meet.venue or 'Location not set' }}</p>
+    </div>
+    <a class="button-primary" href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Import Results</a>
+  </header>
+
+  {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
+
+  <section class="panel detail">
+    <div class="panel-head"><h2>Meet Details</h2></div>
+    <form class="meet-detail-form" method="post" action="{{ url_for('planned_meet_update', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label><span>Name</span><input name="name" value="{{ meet.name }}" required maxlength="160"></label>
+      <label><span>Starts</span><input name="start_date" type="date" value="{{ meet.start_date }}" required></label>
+      <label><span>Ends</span><input name="end_date" type="date" value="{{ meet.end_date or '' }}"></label>
+      <label><span>Location</span><input name="venue" value="{{ meet.venue or '' }}" maxlength="200"></label>
+      <label>
+        <span>Course</span>
+        <select name="course">
+          <option value="">Not decided</option>
+          <option value="Y" {% if meet.course == 'Y' %}selected{% endif %}>Short Course Yards</option>
+          <option value="M" {% if meet.course == 'M' %}selected{% endif %}>Short Course Meters</option>
+          <option value="L" {% if meet.course == 'L' %}selected{% endif %}>Long Course Meters</option>
+        </select>
+      </label>
+      <label><span>Entry deadline</span><input name="entry_deadline" type="date" value="{{ meet.entry_deadline or '' }}"></label>
+      <label>
+        <span>Status</span>
+        <select name="status">
+          {% for status in meet_statuses %}<option value="{{ status }}" {% if meet.status == status %}selected{% endif %}>{{ status | replace('_', ' ') | title }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="meet-notes"><span>Notes</span><textarea name="notes" rows="3" maxlength="2000">{{ meet.notes or '' }}</textarea></label>
+      <button class="button-primary" type="submit">Save Details</button>
+    </form>
+  </section>
+
+  <section class="panel detail top-gap">
+    <div class="panel-head"><h2>Attending Groups</h2></div>
+    <p class="muted">Selecting a group adds its current swimmers as undecided. Existing attendance decisions are kept when group rosters later change.</p>
+    <form method="post" action="{{ url_for('planned_meet_groups_update', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="meet-group-grid">
+        {% for group in groups %}
+        <label class="meet-group-option">
+          <input type="checkbox" name="group_ids" value="{{ group.group_id }}" {% if group.group_id in selected_group_ids %}checked{% endif %}>
+          <span><strong>{{ group.name }}</strong><small>{{ group.member_count }} swimmers{% if group.description %} · {{ group.description }}{% endif %}</small></span>
+        </label>
+        {% endfor %}
+      </div>
+      {% if groups %}<button class="button-secondary top-gap" type="submit">Save Groups and Refresh Roster</button>{% else %}<p class="muted">Create training groups in Manage before assigning them to meets.</p>{% endif %}
+    </form>
+  </section>
+
+  <section class="panel detail top-gap">
+    <div class="panel-head">
+      <h2>Swimmer Attendance</h2>
+      <span class="muted">{{ attendance | selectattr('attendance_status', 'equalto', 'attending') | list | length }} attending · {{ attendance | selectattr('attendance_status', 'equalto', 'undecided') | list | length }} undecided</span>
+    </div>
+    <form class="meet-add-swimmer" method="post" action="{{ url_for('planned_meet_attendee_add', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label><span>Add another swimmer</span><select name="swimmer_id"><option value="">Choose swimmer</option>{% for swimmer in available_swimmers %}<option value="{{ swimmer.swimmer_id }}">{{ swimmer.name }}</option>{% endfor %}</select></label>
+      <button class="button-secondary" type="submit">Add</button>
+    </form>
+
+    {% if attendance %}
+    <form method="post" action="{{ url_for('planned_meet_attendance_update', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="table-wrap top-gap">
+        <table>
+          <thead><tr><th>Swimmer</th><th>Group</th><th>Attendance</th><th>Imported Results</th></tr></thead>
+          <tbody>
+            {% for swimmer in attendance %}
+            <tr>
+              <td><strong>{{ swimmer.name }}</strong><div class="muted">{{ swimmer.gender or '—' }} · {{ swimmer.age_group }}</div></td>
+              <td>{{ swimmer.source_group_name or 'Added manually' }}</td>
+              <td>
+                <select name="attendance_{{ swimmer.swimmer_id }}" aria-label="Attendance for {{ swimmer.name }}">
+                  <option value="undecided" {% if swimmer.attendance_status == 'undecided' %}selected{% endif %}>Undecided</option>
+                  <option value="attending" {% if swimmer.attendance_status == 'attending' %}selected{% endif %}>Attending</option>
+                  <option value="not_attending" {% if swimmer.attendance_status == 'not_attending' %}selected{% endif %}>Not attending</option>
+                </select>
+              </td>
+              <td>{% if swimmer.has_individual_result %}<span class="status-pill cutoff-age-group">Individual result found</span>{% elif meet.status == 'completed' %}<span class="muted">No individual result imported</span>{% else %}<span class="muted">Not imported yet</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <button class="button-primary top-gap" type="submit">Save Attendance</button>
+    </form>
+    {% else %}<div class="empty-state"><p>Select groups or add a swimmer to build this meet roster.</p></div>{% endif %}
+  </section>
+
+  <section class="panel danger-zone top-gap">
+    <h2>Delete Meet</h2>
+    <p class="muted">This removes the plan and attendance list. Imported swimmer results are not deleted.</p>
+    <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <button class="button-secondary" type="submit" data-confirm="Delete this planned meet and its attendance list?">Delete Planned Meet</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

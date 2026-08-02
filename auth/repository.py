@@ -38,6 +38,7 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
             scope_can_view INTEGER NOT NULL DEFAULT 1,
             scope_can_share INTEGER NOT NULL DEFAULT 1,
             scope_can_upload INTEGER NOT NULL DEFAULT 1,
+            scope_can_manage_meets INTEGER NOT NULL DEFAULT 1,
             scope_gender TEXT NOT NULL DEFAULT '',
             scope_age_group TEXT NOT NULL DEFAULT '',
             role TEXT NOT NULL DEFAULT 'coach',
@@ -81,6 +82,10 @@ def init_auth_db(connection: sqlite3.Connection) -> None:
         )
     if "email_verified_at" not in columns:
         connection.execute("ALTER TABLE coach_accounts ADD COLUMN email_verified_at TEXT")
+    if "scope_can_manage_meets" not in columns:
+        connection.execute(
+            "ALTER TABLE coach_accounts ADD COLUMN scope_can_manage_meets INTEGER NOT NULL DEFAULT 1"
+        )
     connection.commit()
 
 
@@ -103,6 +108,7 @@ def fetch_coach_account_by_email(
                         scope_can_view,
                         scope_can_share,
                         scope_can_upload,
+                        scope_can_manage_meets,
                         scope_gender,
                         scope_age_group,
             role,
@@ -133,6 +139,7 @@ def fetch_coach_account_by_id(
             scope_can_view,
             scope_can_share,
             scope_can_upload,
+            scope_can_manage_meets,
             scope_gender,
             scope_age_group,
             role,
@@ -158,6 +165,7 @@ def list_coach_accounts(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             scope_can_view,
             scope_can_share,
             scope_can_upload,
+            scope_can_manage_meets,
             scope_gender,
             scope_age_group,
             role,
@@ -190,6 +198,7 @@ def list_coach_accounts_by_club(
             scope_can_view,
             scope_can_share,
             scope_can_upload,
+            scope_can_manage_meets,
             scope_gender,
             scope_age_group,
             role,
@@ -342,6 +351,7 @@ def set_coach_account_scope(
     can_view: bool,
     can_share: bool,
     can_upload: bool,
+    can_manage_meets: bool,
     allowed_gender: str,
     allowed_age_group: str,
 ) -> None:
@@ -358,6 +368,7 @@ def set_coach_account_scope(
                 scope_can_view = ?,
                 scope_can_share = ?,
                 scope_can_upload = ?,
+                scope_can_manage_meets = ?,
                 scope_gender = ?,
                 scope_age_group = ?
             WHERE coach_account_id = ?
@@ -366,6 +377,7 @@ def set_coach_account_scope(
                 1 if can_view else 0,
                 1 if can_share else 0,
                 1 if can_upload else 0,
+                1 if can_manage_meets else 0,
                 normalized_gender,
                 normalized_age_group,
                 coach_account_id,

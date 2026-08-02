@@ -66,6 +66,7 @@ def register_swimmer_routes(
                 )
         return render_template("club_select.html", clubs=clubs)
 
+    @app.get("/team-results/swimmers")
     @app.get("/results")
     def results_page() -> str:
         auth_role = session.get("auth_role")

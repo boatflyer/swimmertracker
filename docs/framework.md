@@ -14,6 +14,10 @@ Migration completion checklist:
 - [x] Contextual share modal added (`static/share.js`, `templates/_context_share.html`).
 - [x] Help page added (`templates/help.html`) — server-rendered, no JS needed.
 - [x] Spreadsheet filter selects use page-owned styling and responsive four/two/one-column layouts.
+- [x] Team Results provides stable Swimmers and Group Sheet URLs while remembering the coach's last subview.
+- [x] Import Center and Season Meets use dedicated domain modules and page-owned Alpine/CSS without adding a build step.
+- [x] Internal links and server-backed forms use one progressive app-shell navigator, including club tools, authentication, and the global Admin panel. Downloads, logout, external links, and Alpine-owned forms retain their purpose-built behavior (`static/dynamic_pages.js`).
+- [x] Team Results keeps Swimmers and Group Sheet mounted in one browser workspace after first use, so view switching preserves Alpine state, scroll position, selected swimmers, generated sheets, and filters (`static/team_results.js`).
 
 This document specifies how to migrate the swimresults frontend from vanilla JS to Alpine.js. It is written as exact instructions that an AI should follow, with concrete code examples using the real data structures and API endpoints in this project.
 
@@ -39,6 +43,8 @@ static/
 ├── sheet.css            Spreadsheet-specific styles (grid, cell inspector, standards band)
 ├── lib.js               Shared utilities (SwimLib namespace)
 ├── nav.js               Alpine component: sidebar navigation
+├── dynamic_pages.js     Fetches and replaces the server-rendered app shell without a document reload
+├── team_results.js      Keeps both Team Results views mounted after first use
 ├── results.js           Alpine component: results page
 ├── sheet.js             Alpine component: spreadsheet page
 ├── relays.js            Alpine component: relay manager page
@@ -46,6 +52,8 @@ static/
 ```
 
 The page-specific JS files define `Alpine.data()` components. The HTML wires them via `x-data` attributes. The CSS is **not changed at all** — Alpine controls visibility and classes, the existing CSS rules still apply.
+
+All component registrations load from `base.html` before Alpine boots. This is required because app-shell navigation does not execute scripts from a fetched document. `dynamic_pages.js` destroys the outgoing Alpine tree, replaces `.app-shell`, refreshes page metadata and `SwimContext`, initializes the incoming Alpine tree, and updates browser history. Normal links and forms remain usable if JavaScript is unavailable.
 
 ---
 
@@ -520,11 +528,6 @@ The key insight: instead of building HTML strings in JS and setting `innerHTML`,
 {% block body_attrs %}class="results-page"{% endblock %}
 {% block nav_results %}active{% endblock %}
 
-{% block extra_head %}
-<script src="{{ url_for('static', filename='lib.js') }}"></script>
-<script src="{{ url_for('static', filename='results.js') }}"></script>
-{% endblock %}
-
 {% block content %}
 <div x-data="resultsApp">
   <header class="hero">
@@ -926,12 +929,12 @@ document.addEventListener("alpine:init", () => {
 
 ---
 
-## Pages That Need No JS Changes
+## Server-rendered pages
 
-These pages are server-rendered forms with no client-side state. Keep them as Jinja templates:
+These pages remain ordinary Jinja routes and forms. The shared app-shell navigator enhances them automatically, so they do not need page-specific navigation code:
 
 - **`login.html`** — POST form, no JS
-- **`hy3_upload.html`** — file upload form, no JS
+- **`hy3_upload.html`** — file upload and staged review form
 - **`test.html` (HY3 sandbox)** — server-rendered list with pagination links, no client-side filtering
 
 ---
@@ -949,12 +952,15 @@ These pages are server-rendered forms with no client-side state. Keep them as Ji
 <head>
   <!-- ... fonts, CSS ... -->
   <script src="{{ url_for('static', filename='lib.js') }}"></script>
+  <script src="{{ url_for('static', filename='nav.js') }}"></script>
+  <script src="{{ url_for('static', filename='dynamic_pages.js') }}"></script>
+  <script src="{{ url_for('static', filename='team_results.js') }}"></script>
+  <!-- Alpine component registration files load here too. -->
   <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
-  {% block extra_head %}{% endblock %}
 </head>
 ```
 
-`lib.js` loads synchronously (fast, small). Alpine loads deferred. Page-specific component scripts (e.g., `results.js`) load in `{% block extra_head %}` — they register `Alpine.data()` handlers during the `alpine:init` event, which fires before Alpine processes the DOM.
+The local scripts load synchronously and register their `alpine:init` handlers. Alpine loads deferred and then processes the initial document. Keeping every component registration global also lets fetched app shells initialize without reloading or re-executing `<head>` scripts.
 
 ---
 

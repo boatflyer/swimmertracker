@@ -2,10 +2,6 @@
 {% block title %}{{ current_club_short_name }} Relays{% endblock %}
 {% block nav_relays %}active{% endblock %}
 
-{% block extra_head %}
-    <script src="{{ url_for('static', filename='relays.js') }}"></script>
-{% endblock %}
-
 {% block content %}
   <div class="results-root" x-data="relayApp">
       <header class="hero">

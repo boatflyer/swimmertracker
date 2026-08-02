@@ -3,10 +3,6 @@
 {% block nav_manage %}active{% endblock %}
 {% block shell_class %}admin-shell{% endblock %}
 
-{% block extra_head %}
-    <script src="{{ url_for('static', filename='groups.js') }}"></script>
-{% endblock %}
-
 {% block content %}
 <div class="admin-page">
 <header class="hero">
@@ -51,7 +47,7 @@
   <p class="muted">CSV does not support workbook tabs, so the CSV download is a ZIP containing one CSV file per sheet.</p>
 </section>
 
-<section class="panel detail">
+<section id="roster-import" class="panel detail">
   <h2>Roster Import</h2>
   <p class="muted">Upload a roster export as `.xlsx` or same-format `.csv` to create missing swimmer profiles for this club.</p>
 
@@ -61,7 +57,7 @@
     {{ roster_import_summary.created_profiles }} created,
     {{ roster_import_summary.updated_existing_profiles }} matched and updated,
     {{ roster_import_summary.existing_profiles }} already existed,
-    {{ roster_import_summary.skipped_missing_id }} skipped without ID,
+    {{ roster_import_summary.provisional_profiles or 0 }} provisional without USA ID,
     {{ roster_import_summary.skipped_non_swimmers }} non-swimmer rows ignored.
   </div>
   {% endif %}
@@ -119,6 +115,7 @@
               {{ 'View' if account.scope_can_view else 'No View' }} ·
               {{ 'Share' if account.scope_can_share else 'No Share' }} ·
               {{ 'Upload' if account.scope_can_upload else 'No Upload' }}
+              · {{ 'Plan Meets' if account.scope_can_manage_meets else 'No Meet Planning' }}
               {% if account.scope_gender %} · {{ 'Male' if account.scope_gender == 'M' else 'Female' }}{% endif %}
               {% if account.scope_age_group %} · {{ account.scope_age_group }}{% endif %}
             </div>
@@ -156,6 +153,11 @@
                 <option value="{{ group }}" {% if account.scope_age_group == group %}selected{% endif %}>{{ group }}</option>
                 {% endfor %}
               </select>
+
+              <label class="checkbox-label">
+                <input type="checkbox" name="scope_can_manage_meets" {% if account.scope_can_manage_meets %}checked{% endif %}>
+                <span>Plan meets and attendance</span>
+              </label>
 
               <button class="button-secondary" type="submit">Save Scope</button>
             </form>

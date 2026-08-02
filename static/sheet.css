@@ -62,13 +62,29 @@
 }
 
 .spreadsheet-page .app-topnav,
-.spreadsheet-page .hero {
+.spreadsheet-page .sheet-view-bar {
   flex: 0 0 auto;
   transition:
     max-height 180ms ease,
     margin 180ms ease,
     opacity 140ms ease,
     transform 180ms ease;
+}
+
+.spreadsheet-page .sheet-view-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 8px 0;
+}
+
+.spreadsheet-page .sheet-view-bar .team-results-tabs {
+  margin-top: 0;
+}
+
+.spreadsheet-page .sheet-view-bar .context-share-button {
+  flex: 0 0 auto;
 }
 
 .spreadsheet-page .hero {
@@ -664,7 +680,7 @@
   color: var(--accent);
 }
 
-.spreadsheet-page.sheet-immersive .hero,
+.spreadsheet-page.sheet-immersive .sheet-view-bar,
 .spreadsheet-page.sheet-immersive .sheet-filters,
 .spreadsheet-page.sheet-immersive .sheet-summary,
 .spreadsheet-page.sheet-immersive .sheet-standards-band {
@@ -893,7 +909,7 @@
   }
 
   .spreadsheet-page .app-topnav,
-  .spreadsheet-page .hero,
+  .spreadsheet-page .sheet-view-bar,
   .spreadsheet-page .sheet-filters,
   .spreadsheet-page .sheet-summary,
   .sheet-standards-band,

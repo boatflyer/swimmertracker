@@ -3,7 +3,9 @@
 Multi-tenant web app for browsing and analyzing swim meet results. Built around the **HY3 file format** (Hy-Tek meet management exports) — coaches upload an HY3 from each meet and the app instantly populates results, spreadsheet, and relay views.
 
 Features:
-- HY3 ingest: parses D1 (swimmers), E1/E2 (events + times), and B1/C1 (meet/team) records into a SQLite database. Auto-creates swimmer profiles keyed by USA Swimming ID.
+- Guided HY3 import: previews the meet, detects likely club/external files, connects results to a planned meet, and lets coaches review missing-ID swimmer matches before writing results.
+- Swimmer identity matching across HY3 and roster sources, with USA Swimming ID matching, remembered aliases, provisional profiles, and conservative name suggestions for school meets.
+- Preseason meet planning with group assignments, swimmer attendance decisions, deadlines, notes, and imported-result reconciliation.
 - Per-swimmer results page with national-standard color coding and Illinois Regional / Age Group cut indicators.
 - Group spreadsheet with sticky columns, immersive scroll mode, and a per-cell inspector showing the gap to the next standard.
 - Relay Manager that solves the optimal medley/free relay assignment from each season's best times.
@@ -69,17 +71,17 @@ Uploaded files live under a stable per-club namespace inside the app-owned uploa
 HY3 upload defaults are 20 files per upload/import request, 2,000 retained files per club, and 512 MB retained storage per club. New uploads are refused when a club reaches either retained-storage limit; the app does not silently delete old source files. Override these with `SWIMRESULTS_MAX_HY3_FILES`, `SWIMRESULTS_HY3_STORAGE_FILES`, and `SWIMRESULTS_HY3_STORAGE_MB`. Upload POSTs are limited to 30/hour per client IP and JSON re-imports to 60/hour. Upload directories are kept mode `0700` and files mode `0600`.
 
 HY3 import routes in the web app:
-- `http://127.0.0.1:5000/club/<slug>/test/` for reviewing imported swimmers and source rows
-- `http://127.0.0.1:5000/club/<slug>/test/upload/` for uploading `.hy3` files into the app database
+- `http://127.0.0.1:5000/club/<slug>/upload/` for the guided import center and import history
+- `http://127.0.0.1:5000/club/<slug>/test/upload/` as a compatibility URL for the same workflow
 
 The HY3 storage model is member-centered:
 - canonical swimmer identity uses `usaswimming_id` when the source row contains a valid 14-character USA Swimming ID
 - HY3 parser support now covers both observed D1 USA-ID layouts:
   - legacy offset slice `[71:85]`
   - newer offset slice `[69:83]` used by files with the new 14-character hex-style USA IDs
-- when a source row does not contain a valid USA Swimming ID, the app uses a deterministic fallback member key so sandbox uploads still import cleanly
-- HY3 imports are filtered to the current FMC roster when the destination database includes the local `swimmers` roster table
-- some HY3 meet-result exports (including the current IHSA sample files in `resources/`) still do not carry USA Swimming IDs in their `D1` swimmer rows, so those imports rely on FMC roster-name matching instead
+- when a row has no USA Swimming ID, the app creates a stable source key and asks a coach to confirm a suggested club profile, create a provisional profile, or leave the swimmer out
+- external/school meets never accept a name suggestion automatically; confirmed matches and “not our swimmer” decisions are remembered for later imports
+- club roster imports can create provisional profiles without an ID and attach a USA Swimming ID when a later roster supplies one
 
 Playwright requires a browser install the first time:
 
@@ -134,6 +136,7 @@ Credential note:
 - Set `SWIMRESULTS_LOCAL_DEV=1` for local-loopback runs; the app then accepts an empty `SWIMRESULTS_SECRET_KEY`, sets `SESSION_COOKIE_SECURE=False`, and skips HSTS.
 - Non-local runs **must** provide a strong `SWIMRESULTS_SECRET_KEY` (or, equivalently, line 4 of `mylogin.txt`). The app aborts at boot otherwise.
 - Request bodies default to 25 MB. Flask and production Waitress use the same `SWIMRESULTS_MAX_UPLOAD_MB` cap, and Waitress additionally limits request headers to 64 KB. Override the app-owned upload directory with `SWIMRESULTS_HY3_UPLOAD_DIR`.
+- HY3 import accepts direct `.hy3` files or ZIP archives. ZIPs are capped at 100 entries, 20 extracted HY3 files, 16 MB per HY3 member, and 64 MB expanded HY3 data; encryption, symlinks, nested ZIPs, uncommon compression, and unsafe compression ratios are rejected.
 - Roster CSV/XLSX imports accept at most 10,000 data rows. XLSX files are also limited to 1,000 archive entries and 32 MB expanded data, reject encryption, and reject unsafe compression ratios.
 - Request and audit logs store matched route templates (for example, `/share/access/<token>`) instead of concrete bearer tokens or path identifiers.
 - Signup and password-reset request POSTs default to 5/hour per client IP; reset-link requests default to 20/hour. Authentication rejects malformed or oversized credentials before database/hash work: email addresses are limited to 254 characters and passwords to 128; new passwords must be at least 8 characters.
@@ -187,11 +190,11 @@ Available views (replace `<slug>` with your tenant — `fmc` is the default):
 - Coach login: `http://127.0.0.1:5000/club/<slug>/login`
 - Coach signup: `http://127.0.0.1:5000/club/<slug>/signup` (email verification grants read-only access; admin approval grants full permissions)
 - Password reset request: `http://127.0.0.1:5000/club/<slug>/forgot-password`
-- Results: `http://127.0.0.1:5000/club/<slug>/`
-- Spreadsheet: `http://127.0.0.1:5000/club/<slug>/spreadsheet`
+- Team Results — Swimmers: `http://127.0.0.1:5000/club/<slug>/team-results/swimmers`
+- Team Results — Group Sheet: `http://127.0.0.1:5000/club/<slug>/team-results/group-sheet`
+- Season Meets: `http://127.0.0.1:5000/club/<slug>/meets`
 - Relay Manager: `http://127.0.0.1:5000/club/<slug>/relays`
-- HY3 Upload: `http://127.0.0.1:5000/club/<slug>/upload/`
-- HY3 Member Profiles: `http://127.0.0.1:5000/club/<slug>/test/` (filter by swimmer/ID, source file, and selected swimmer)
+- Import Meet Results: `http://127.0.0.1:5000/club/<slug>/upload/`
 - Manage Links: `http://127.0.0.1:5000/club/<slug>/share-links` (coach only)
 - Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
 - Help: `http://127.0.0.1:5000/club/<slug>/help`
@@ -210,7 +213,7 @@ Deploy to the remote `deploy-host` host without copying local databases, HY3 upl
 ./scripts/rsync_deploy-host.sh --deploy
 ```
 
-The deploy option runs `uv sync --frozen` remotely, clears any systemd start-limit failure, restarts `swimresults-web.service`, and requires `/health` to pass. Use the script without `--deploy` when you only want to copy files.
+The deploy option synchronizes locked dependencies and reinstalls the local application package so newly added domain packages are discoverable, then clears any systemd start-limit failure, restarts `swimresults-web.service`, and requires `/health` to pass. Use the script without `--deploy` when you only want to copy files.
 
 Optional overrides:
 

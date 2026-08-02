@@ -24,6 +24,7 @@ def apply_coach_account_to_session(
         session_data["coach_scope_can_view"] = True
         session_data["coach_scope_can_share"] = False
         session_data["coach_scope_can_upload"] = False
+        session_data["coach_scope_can_manage_meets"] = False
         session_data["coach_scope_gender"] = ""
         session_data["coach_scope_age_group"] = ""
         return True
@@ -33,6 +34,7 @@ def apply_coach_account_to_session(
     session_data["coach_scope_can_view"] = bool(account.get("scope_can_view", 1))
     session_data["coach_scope_can_share"] = bool(account.get("scope_can_share", 1))
     session_data["coach_scope_can_upload"] = bool(account.get("scope_can_upload", 1))
+    session_data["coach_scope_can_manage_meets"] = bool(account.get("scope_can_manage_meets", 1))
     gender = str(account.get("scope_gender") or "").strip().upper()
     age_group = str(account.get("scope_age_group") or "").strip()
     session_data["coach_scope_gender"] = gender if gender in {"", "M", "F"} else ""

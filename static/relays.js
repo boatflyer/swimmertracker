@@ -82,12 +82,50 @@ document.addEventListener("alpine:init", () => {
     editorError: "",
     relayTypes,
 
+    selectionStorageKey() {
+      return `swimresults.relaySelections:${window.SwimContext?.clubPrefix || "default"}`;
+    },
+
+    savedSelections() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(this.selectionStorageKey()) || "{}");
+        return saved && typeof saved === "object" ? saved : {};
+      } catch (error) {
+        return {};
+      }
+    },
+
+    persistSelections() {
+      try {
+        window.localStorage.setItem(this.selectionStorageKey(), JSON.stringify({
+          season: this.season,
+          gender: this.gender,
+          ageGroup: this.ageGroup,
+          relayType: this.relayType,
+        }));
+      } catch (error) {
+        return;
+      }
+    },
+
     async init() {
       try {
         this.options = await SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options"));
       } catch (error) {
-        this.error = `Failed to load relay options: ${error.message}`;
+        this.error = "We couldn't load the relay choices. Refresh the page and try again.";
+        return;
       }
+
+      const saved = this.savedSelections();
+      const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
+      const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
+      const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
+      const validRelayTypes = new Set(this.relayTypes.map((row) => row.key));
+      this.season = validSeasons.has(String(saved.season || "")) ? String(saved.season) : "";
+      this.gender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
+      this.ageGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
+      this.relayType = validRelayTypes.has(String(saved.relayType || "")) ? String(saved.relayType) : "";
+      if (this.hasFilters) await this.generateRelay();
     },
 
     get hasFilters() {
@@ -125,6 +163,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async generateRelay() {
+      this.persistSelections();
       this.selectedSwimmer = null;
       this.selectedSwimmerKey = "";
       this.editedLineup = null;
@@ -141,7 +180,7 @@ document.addEventListener("alpine:init", () => {
         this.setRelayCard(this.relayType, response);
       } catch (error) {
         this.card = null;
-        this.error = `Failed to build relay cards: ${error.message}`;
+        this.error = "We couldn't build relay suggestions for these selections. Check the group and try again.";
       } finally {
         this.loading = false;
       }

@@ -84,6 +84,20 @@ from clubs.service import coach_email_domain_map, tenant_registry_from_rows
 from exports.web import register_export_routes
 from hy3.service import hy3_display_name, hy3_summary_counts, save_uploaded_hy3_files
 from hy3.web import register_hy3_routes
+from meets.repository import (
+    add_manual_attendee,
+    create_planned_meet,
+    delete_planned_meet,
+    fetch_planned_meet,
+    list_available_swimmers,
+    list_meet_attendance,
+    list_planned_meets,
+    replace_attendance_statuses,
+    replace_meet_groups,
+    selected_group_ids,
+    update_planned_meet,
+)
+from meets.web import register_meet_routes
 from infra.bootstrap import configure_runtime_app, load_env_file
 from infra.club_routing import ClubPathPrefixMiddleware
 from infra.database import connect_hy3_db as infra_connect_hy3_db
@@ -547,6 +561,23 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         limiter=limiter,
         upload_rate_limit=str(app.config.get("HY3_UPLOAD_RATE_LIMIT", "30/hour")),
         api_import_rate_limit=str(app.config.get("HY3_API_IMPORT_RATE_LIMIT", "60/hour")),
+        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
+    )
+
+    register_meet_routes(
+        app,
+        list_planned_meets_fn=list_planned_meets,
+        fetch_planned_meet_fn=fetch_planned_meet,
+        create_planned_meet_fn=create_planned_meet,
+        update_planned_meet_fn=update_planned_meet,
+        delete_planned_meet_fn=delete_planned_meet,
+        list_groups_fn=list_groups,
+        selected_group_ids_fn=selected_group_ids,
+        replace_meet_groups_fn=replace_meet_groups,
+        list_meet_attendance_fn=list_meet_attendance,
+        replace_attendance_statuses_fn=replace_attendance_statuses,
+        add_manual_attendee_fn=add_manual_attendee,
+        list_available_swimmers_fn=list_available_swimmers,
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 

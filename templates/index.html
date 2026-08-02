@@ -3,19 +3,20 @@
 {% block body_attrs %}class="results-page"{% endblock %}
 {% block nav_results %}active{% endblock %}
 
-{% block extra_head %}
-    <script src="{{ url_for('static', filename='results.js') }}"></script>
-    <script src="{{ url_for('static', filename='analysis.js') }}"></script>
-{% endblock %}
-
 {% block content %}
-  <div class="results-root" x-data="resultsApp">
+  <div class="results-root" x-data="resultsApp" data-team-results-page="swimmers">
       <header class="hero">
         <div>
           <div class="hero-title-row">
             <h1>Swimmer Results</h1>
           </div>
           <p class="lede">Browse swimmer profiles, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
+          {% if is_coach %}
+          <nav class="team-results-tabs" data-active-view="swimmers" aria-label="Team Results views">
+            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Swimmers</a>
+            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Sheet</a>
+          </nav>
+          {% endif %}
         </div>
         <div class="legend">
           <span class="status-pill standard-b">B</span>
@@ -34,6 +35,12 @@
 
       <main class="layout" :class="{ 'detail-active': detailActive }">
         <aside class="panel sidebar">
+          {% if is_coach %}
+          <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views">
+            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Swimmers</a>
+            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Sheet</a>
+          </nav>
+          {% endif %}
           <div class="panel-head">
             <h2>Roster</h2>
             <div class="panel-head-actions">

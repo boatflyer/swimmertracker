@@ -66,7 +66,7 @@ document.addEventListener("alpine:init", () => {
         this.swimmersLoaded = true;
         return true;
       } catch (err) {
-        this.error = `Failed to load swimmers: ${err.message}`;
+        this.error = "We couldn't load the swimmer roster. Refresh the page and try again.";
         return false;
       }
     },
@@ -76,7 +76,7 @@ document.addEventListener("alpine:init", () => {
         const data = await SwimLib.fetchJson(SwimLib.clubUrl("/manage/groups"));
         this.groups = Array.isArray(data?.groups) ? data.groups : [];
       } catch (err) {
-        this.error = `Failed to refresh groups: ${err.message}`;
+        this.error = "We couldn't refresh the groups. Try again in a moment.";
       }
     },
 
@@ -174,7 +174,7 @@ document.addEventListener("alpine:init", () => {
         this.membersLoaded = true;
       } catch (err) {
         if (loadVersion === this.membersLoadVersion) {
-          this.editorError = `Failed to load members: ${err.message}`;
+          this.editorError = "We couldn't load this group's swimmers. Close the editor and try again.";
         }
       } finally {
         if (loadVersion === this.membersLoadVersion) {
@@ -267,7 +267,7 @@ document.addEventListener("alpine:init", () => {
           await this.refreshGroups();
         }
       } catch (err) {
-        this.editorError = err.message;
+        this.editorError = "The group could not be saved. Check its name and try again.";
       }
     },
 
@@ -306,7 +306,7 @@ document.addEventListener("alpine:init", () => {
         this.message = `Saved ${payload.member_count} member${payload.member_count === 1 ? "" : "s"}.`;
         await this.refreshGroups();
       } catch (err) {
-        this.editorError = err.message;
+        this.editorError = "The swimmer list could not be saved. Try again in a moment.";
       } finally {
         this.savingMembers = false;
       }
@@ -328,7 +328,7 @@ document.addEventListener("alpine:init", () => {
         this.message = `Deleted "${group.name}".`;
         await this.refreshGroups();
       } catch (err) {
-        this.error = err.message;
+        this.error = "The group could not be deleted. Refresh the page and try again.";
       }
     },
 
