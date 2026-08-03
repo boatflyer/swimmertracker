@@ -1,10 +1,41 @@
 document.addEventListener("alpine:init", () => {
+  Alpine.data("shareLinksPage", () => ({
+    searchText: "",
+    scopeFilter: "all",
+    statusFilter: "active",
+    createScope: "results_page",
+    allowedGender: "",
+    allowedAgeGroup: "",
+
+    init() {
+      this.allowedGender = this.$root.dataset.defaultGender || "";
+      this.allowedAgeGroup = this.$root.dataset.defaultAgeGroup || "";
+    },
+
+    get scopeDescription() {
+      if (this.createScope === "spreadsheet_group") {
+        return "Share one season, gender, and age-group sheet.";
+      }
+      if (this.createScope === "spreadsheet_all") {
+        return "Share the group-sheet workspace and let the family choose any available group.";
+      }
+      return "Share the swimmer-results view. Optional filters can limit it to one gender or age group.";
+    },
+
+    matches(searchLabel, scopeKey, statusKey) {
+      const needle = this.searchText.trim().toLocaleLowerCase();
+      return (this.scopeFilter === "all" || this.scopeFilter === scopeKey)
+        && (this.statusFilter === "all" || this.statusFilter === statusKey)
+        && (!needle || searchLabel.includes(needle));
+    },
+  }));
+
   Alpine.data("contextShare", () => ({
     isOpen: false,
     creating: false,
     error: "",
     label: "",
-    expiresOption: "never",
+    expiresOption: "7d",
     scopeLabel: "Results Page",
     shareScope: "results_page",
     allowedSeasonId: "",

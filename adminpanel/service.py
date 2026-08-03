@@ -88,7 +88,6 @@ def build_diagnostics(
                 "results": _safe_count(connection, f"{prefix}results"),
                 "hy3_members": _safe_count(connection, f"{prefix}hy3_members"),
                 "share_links": _safe_count(connection, f"{prefix}share_links"),
-                "groups": _safe_count(connection, f"{prefix}swimmer_groups"),
                 "coaches": int(
                     connection.execute(
                         "SELECT COUNT(*) FROM coach_accounts WHERE club_slug = ?",

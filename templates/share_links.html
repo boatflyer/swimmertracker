@@ -1,123 +1,148 @@
 {% extends "base.html" %}
-{% block title %}Parent Share Links{% endblock %}
+{% block title %}Family Access · {{ current_club_short_name }}{% endblock %}
 {% block nav_share %}active{% endblock %}
 
 {% block content %}
-    <div class="content-page">
-      <header class="hero">
-        <div>
-          <h1>Manage Links</h1>
-          <p class="lede">Review active and expired parent links, filter by scope, and revoke access as needed.</p>
-        </div>
-      </header>
-
-      {% if error %}
-      <div class="callout">{{ error }}</div>
-      {% endif %}
-      {% if created_link_url %}
-      <div class="callout callout-info">
-        <p><strong>New link created.</strong></p>
-        <p><a href="{{ created_link_url }}">{{ created_link_url }}</a></p>
-      </div>
-      {% endif %}
-
-      <section class="panel detail" x-data="{
-          searchText: '',
-          scopeFilter: 'all',
-          matches(searchLabel, scopeKey) {
-            const needle = this.searchText.trim().toLowerCase();
-            const scopeMatch = this.scopeFilter === 'all' || this.scopeFilter === scopeKey;
-            if (!scopeMatch) {
-              return false;
-            }
-            if (!needle) {
-              return true;
-            }
-            return searchLabel.includes(needle);
-          }
-        }">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <form class="filters" @submit.prevent>
-          <label>
-            <span>Search Label/Scope</span>
-            <input type="search" placeholder="Search links" x-model="searchText">
-          </label>
-          <label>
-            <span>Scope</span>
-            <select x-model="scopeFilter">
-              <option value="all">All</option>
-              <option value="results_page">Results Page</option>
-              <option value="spreadsheet_all">Spreadsheet App</option>
-              <option value="spreadsheet_group">Spreadsheet Group</option>
-            </select>
-          </label>
-          <div class="muted" style="align-self: end; padding-bottom: 0.35rem;">Create new links from the Share button in any page header.</div>
-        </form>
-
-        <div class="table-wrap top-gap">
-          <table>
-            <thead>
-              <tr>
-                <th>Label</th>
-                <th>Scope</th>
-                <th>Link</th>
-                <th>Status</th>
-                <th>Created</th>
-                <th>Expires</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for link in links %}
-              <tr
-                class="standard-none"
-                data-search-label="{{ (link.label ~ ' ' ~ link.scope_label ~ ' ' ~ (link.allowed_age_group or '')) | lower }}"
-                data-scope-key="{{ link.share_scope }}"
-                x-show="matches($el.dataset.searchLabel, $el.dataset.scopeKey)"
-              >
-                <td>{{ link.label }}</td>
-                <td>
-                  {{ link.scope_label }}
-                  {% if link.share_scope == "spreadsheet_group" %}
-                  <br>
-                  {{ link.season_label or link.allowed_season_id }} / {{ link.allowed_gender }} / {{ link.allowed_age_group }}
-                  {% elif link.share_scope == "results_page" and (link.allowed_gender or link.allowed_age_group) %}
-                  <br>
-                  {{ link.allowed_gender or "All genders" }} / {{ link.allowed_age_group or "All age groups" }}
-                  {% endif %}
-                </td>
-                <td>
-                  {% if link.share_link_url %}
-                  <a href="{{ link.share_link_url }}" target="_blank" rel="noreferrer">Open</a>
-                  <br>
-	                  <button
-	                    class="button-secondary"
-	                    type="button"
-	                    style="margin-top: 0.35rem;"
-	                    data-copy-text="{{ link.share_link_url }}"
-	                  >Copy</button>
-                  {% else %}
-                  <span class="muted">URL not stored — revoke and recreate to share.</span>
-                  {% endif %}
-                </td>
-                <td>{{ "Active" if link.is_active else "Inactive" }}</td>
-                <td>{{ link.created_at_display }}</td>
-                <td>{{ link.expires_at_display }}</td>
-                <td>
-                  {% if link.is_active %}
-                  <form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-	                    <button class="button-secondary" type="submit" data-confirm="Revoke this share link? This cannot be undone.">Revoke</button>
-                  </form>
-                  {% else %}
-                  —
-                  {% endif %}
-                </td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      </section>
+{% set restricted_gender = coach_scope.get('allowed_gender', '') if coach_scope else '' %}
+{% set restricted_age_group = coach_scope.get('allowed_age_group', '') if coach_scope else '' %}
+<div
+  class="content-page share-page"
+  x-data="shareLinksPage"
+  data-default-gender="{{ restricted_gender }}"
+  data-default-age-group="{{ restricted_age_group }}"
+>
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Read-only sharing</p>
+      <h1>Family Access</h1>
+      <p class="lede">Create the access a family needs, copy the link, and turn it off when it should no longer work.</p>
     </div>
+  </header>
+
+  {% if error %}<div class="callout" role="alert">{{ error }}</div>{% endif %}
+
+  <section class="panel detail share-create-panel">
+    <div class="panel-head">
+      <div><h2>Create Family Access</h2><p class="muted">Families can view the information you choose, but they cannot edit or open coach tools.</p></div>
+    </div>
+
+    <form method="post" action="{{ url_for('share_links') }}" class="share-create-form" data-dynamic-page-form data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+      <div class="share-create-grid">
+        <label>
+          <span>Who is this for?</span>
+          <input name="label" maxlength="120" required placeholder="the benchmark athlete family or 12U parents">
+        </label>
+        <label>
+          <span>What can they see?</span>
+          <select name="share_scope" x-model="createScope">
+            <option value="results_page">Swimmer results</option>
+            <option value="spreadsheet_group">One age-group sheet</option>
+            {% if not restricted_gender and not restricted_age_group %}<option value="spreadsheet_all">All group sheets</option>{% endif %}
+          </select>
+        </label>
+        <label>
+          <span>How long?</span>
+          <select name="expires_option">
+            <option value="24h">24 hours</option>
+            <option value="7d" selected>7 days</option>
+            <option value="30d">30 days</option>
+            <option value="never">No expiration</option>
+          </select>
+        </label>
+      </div>
+
+      <p class="share-scope-description" x-text="scopeDescription"></p>
+
+      <div class="share-audience-filters" x-show="createScope !== 'spreadsheet_all'" x-cloak>
+        <label x-show="createScope === 'spreadsheet_group'" x-cloak>
+          <span>Season</span>
+          <select name="allowed_season_id" :required="createScope === 'spreadsheet_group'">
+            <option value="">Choose season</option>
+            {% for season in seasons %}<option value="{{ season.id }}">{{ season.label }}</option>{% endfor %}
+          </select>
+        </label>
+        <label>
+          <span>Gender <small x-show="createScope === 'results_page'">Optional</small></span>
+          <select name="allowed_gender" x-model="allowedGender" :required="createScope === 'spreadsheet_group'">
+            {% if not restricted_gender %}<option value="">{{ 'All genders' }}</option>{% endif %}
+            {% if not restricted_gender or restricted_gender == 'F' %}<option value="F">Female</option>{% endif %}
+            {% if not restricted_gender or restricted_gender == 'M' %}<option value="M">Male</option>{% endif %}
+          </select>
+        </label>
+        <label>
+          <span>Age group <small x-show="createScope === 'results_page'">Optional</small></span>
+          <select name="allowed_age_group" x-model="allowedAgeGroup" :required="createScope === 'spreadsheet_group'">
+            {% if not restricted_age_group %}<option value="">All age groups</option>{% endif %}
+            {% for group in age_groups %}{% if not restricted_age_group or restricted_age_group == group %}<option value="{{ group }}">{{ group }}</option>{% endif %}{% endfor %}
+          </select>
+        </label>
+      </div>
+
+      <div class="share-create-actions">
+        <button class="button-primary" type="submit" data-pending-label="Creating…">Create Access Link</button>
+        <span class="muted">You can revoke it immediately from the list below.</span>
+      </div>
+    </form>
+  </section>
+
+  {% if created_link_url %}
+  <section class="callout callout-info share-created-link" role="status">
+    <div><strong>Access link ready</strong><p>Copy this link and send it to the intended family.</p></div>
+    <a href="{{ created_link_url }}" target="_blank" rel="noreferrer">{{ created_link_url }}</a>
+    <div class="share-created-actions">
+      <button class="button-primary" type="button" data-copy-text="{{ created_link_url }}">Copy Link</button>
+      <a class="button-secondary" href="{{ created_link_url }}" target="_blank" rel="noreferrer">Preview</a>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="panel detail top-gap share-access-list">
+    <div class="panel-head">
+      <div><h2>Existing Family Access</h2><p class="muted">Copy, preview, or revoke links created by your club.</p></div>
+      <span class="muted">{{ links | selectattr('is_active') | list | length }} active</span>
+    </div>
+
+    <form class="filters share-link-filters" @submit.prevent>
+      <label><span>Search</span><input type="search" placeholder="Family or purpose" x-model.debounce.120ms="searchText"></label>
+      <label><span>View</span><select x-model="statusFilter"><option value="all">All links</option><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
+      <label><span>Type</span><select x-model="scopeFilter"><option value="all">All types</option><option value="results_page">Swimmer results</option><option value="spreadsheet_group">One age-group sheet</option><option value="spreadsheet_all">All group sheets</option></select></label>
+    </form>
+
+    <div class="table-wrap top-gap">
+      <table class="share-links-table">
+        <thead><tr><th>Family / purpose</th><th>Access</th><th>Status</th><th>Last opened</th><th>Expires</th><th>Actions</th></tr></thead>
+        <tbody>
+          {% for link in links %}
+          <tr
+            data-search-label="{{ (link.label ~ ' ' ~ link.scope_label ~ ' ' ~ (link.allowed_age_group or '')) | lower }}"
+            data-scope-key="{{ link.share_scope }}"
+            data-status-key="{{ 'active' if link.is_active else 'inactive' }}"
+            x-show="matches($el.dataset.searchLabel, $el.dataset.scopeKey, $el.dataset.statusKey)"
+          >
+            <td><strong>{{ link.label }}</strong><small>Created {{ link.created_at_display }}</small></td>
+            <td>
+              {{ link.scope_label }}
+              {% if link.share_scope == 'spreadsheet_group' %}<small>{{ link.season_label or link.allowed_season_id }} · {{ link.allowed_gender }} · {{ link.allowed_age_group }}</small>{% elif link.share_scope == 'results_page' and (link.allowed_gender or link.allowed_age_group) %}<small>{{ link.allowed_gender or 'All genders' }} · {{ link.allowed_age_group or 'All age groups' }}</small>{% endif %}
+            </td>
+            <td><span class="status-pill {{ 'cutoff-age-group' if link.is_active else '' }}">{{ 'Active' if link.is_active else 'Inactive' }}</span></td>
+            <td>{{ link.last_used_at_display }}</td>
+            <td>{{ link.expires_at_display }}</td>
+            <td>
+              <div class="share-row-actions">
+                {% if link.share_link_url %}<button class="button-secondary" type="button" data-copy-text="{{ link.share_link_url }}">Copy</button><a class="button-secondary" href="{{ link.share_link_url }}" target="_blank" rel="noreferrer">Preview</a>{% endif %}
+                {% if link.is_active %}<form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}" data-dynamic-page-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button-secondary" type="submit" data-confirm="Revoke access for {{ link.label }}?">Revoke</button></form>{% endif %}
+              </div>
+              {% if not link.share_link_url %}<small class="muted">Recreate to recover the URL.</small>{% endif %}
+            </td>
+          </tr>
+          {% else %}
+          <tr><td colspan="6"><div class="empty-state"><p>No family access has been created yet.</p></div></td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
 {% endblock %}

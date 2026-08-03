@@ -12,7 +12,7 @@ Migration completion checklist:
 - [x] Legacy results script removed (`static/app.js`).
 - [x] Relay manager page added (`static/relays.js`, `templates/relays.html`).
 - [x] Contextual share modal added (`static/share.js`, `templates/_context_share.html`).
-- [x] Help page added (`templates/help.html`) — server-rendered, no JS needed.
+- [x] Role-aware Quick Tour added (`templates/help.html`, `static/walkthrough.js`).
 - [x] Spreadsheet filter selects use page-owned styling and responsive four/two/one-column layouts.
 - [x] Team Results provides stable Swimmers and Group Sheet URLs while remembering the coach's last subview.
 - [x] Import Center and Season Meets use dedicated domain modules and page-owned Alpine/CSS without adding a build step.

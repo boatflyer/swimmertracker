@@ -215,7 +215,7 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
 
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_groups` records assigned groups and the time their membership was copied. `planned_meet_attendance` is the swimmer-level attending/not-attending/undecided roster. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import.
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_attendance` is the swimmer-level attending/not-attending/undecided roster populated by direct roster search. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. The `swimmer_groups`, `swimmer_group_members`, and `planned_meet_groups` tables remain in migrated databases for historical data compatibility, but the current application has no group-management or group-assignment routes.
 
 ### `coach_email_verifications`
 
@@ -241,7 +241,7 @@ CREATE INDEX idx_coach_password_resets_account
 
 ### `share_links`
 
-Parent share-link tokens. `token_hash` is SHA-256 of the plaintext token (the lookup key on `/share/access/<token>`); `token_plaintext` is **populated at creation** so the Manage Links page can re-display the URL on later visits. Trade-off: anyone with read access to the SQLite file can read live tokens — acceptable here since the file lives on the same host as the secret key. To rotate, revoke and recreate.
+Parent share-link tokens. `token_hash` is SHA-256 of the plaintext token (the lookup key on `/share/access/<token>`); `token_plaintext` is **populated at creation** so Family Access can re-display the URL on later visits. Trade-off: anyone with read access to the SQLite file can read live tokens — acceptable here since the file lives on the same host as the secret key. To rotate, revoke and recreate.
 
 ```sql
 CREATE TABLE share_links (

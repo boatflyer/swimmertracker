@@ -11,7 +11,7 @@ Features:
 - Relay Manager that solves the optimal medley/free relay assignment from each season's best times.
 - Multi-club tenancy (`/club/<slug>/...`) so multiple clubs share one binary with isolated tables.
 - Three-tier auth: **coach** (per-club scopes), **admin** (manages one club), **owner** (global console). Email verification grants new accounts read-only access; a club admin approves broader permissions. Themed verification and one-hour password-reset emails are sent through Resend.
-- Parent share links — read-only, scoped to a results page or spreadsheet group; the URL stays retrievable from the Manage Links page until the link is revoked.
+- Family Access links — read-only, scoped to swimmer results or group sheets; coaches can create, copy, preview, and revoke them from **More → Family Access**.
 - Club-admin/owner-protected data export to XLSX or a multi-file CSV ZIP, with gender/age sheets and previous same-course season bests.
 - Persistent owner-managed club configuration, guarded club deletion with retained meet data, plus an owner-only diagnostics page with structured action/crash logs.
 - Standalone Illinois and national time-standard exporters.
@@ -190,14 +190,15 @@ Available views (replace `<slug>` with your tenant — `fmc` is the default):
 - Coach login: `http://127.0.0.1:5000/club/<slug>/login`
 - Coach signup: `http://127.0.0.1:5000/club/<slug>/signup` (email verification grants read-only access; admin approval grants full permissions)
 - Password reset request: `http://127.0.0.1:5000/club/<slug>/forgot-password`
+- Coach dashboard: `http://127.0.0.1:5000/club/<slug>/`
 - Team Results — Swimmers: `http://127.0.0.1:5000/club/<slug>/team-results/swimmers`
 - Team Results — Group Sheet: `http://127.0.0.1:5000/club/<slug>/team-results/group-sheet`
 - Season Meets: `http://127.0.0.1:5000/club/<slug>/meets`
 - Relay Manager: `http://127.0.0.1:5000/club/<slug>/relays`
 - Import Meet Results: `http://127.0.0.1:5000/club/<slug>/upload/`
-- Manage Links: `http://127.0.0.1:5000/club/<slug>/share-links` (coach only)
+- Family Access: `http://127.0.0.1:5000/club/<slug>/share-links` (coach sharing permission required)
 - Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
-- Help: `http://127.0.0.1:5000/club/<slug>/help`
+- Quick Tour: `http://127.0.0.1:5000/club/<slug>/help`
 - Admin login: `http://127.0.0.1:5000/admin/login`
 - Admin Console: `http://127.0.0.1:5000/admin/` (global owner only)
 - Diagnostics: `http://127.0.0.1:5000/admin/diagnostics` (global owner only)

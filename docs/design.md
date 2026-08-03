@@ -129,12 +129,12 @@ Keep it intentionally small:
 - Overview
 - Results
 - Progress
-- Help
+- Quick Tour
 
 For a group spreadsheet link:
 
 - Group Times
-- Standards Help
+- Standards explanation
 
 Do not show coach navigation in a disabled or unfamiliar form.
 
@@ -174,6 +174,10 @@ The first page after sign-in should show useful state and common actions:
 
 This turns the app from a collection of tools into a workspace.
 
+Implementation note (2026-08-02): the dashboard is now the coach landing page. It uses an automatically rotating suggestion carousel, upcoming/past meet tabs, permission-aware task cards in coaching-workflow order, task filters, and a remembered “continue where you left off” action. Decorative statistics and instructional carousel chrome were removed because they did not help a coach finish a task. Meet rosters now use direct swimmer search and filters instead of requiring reusable groups first. Quick swimmer search and data-quality warnings remain candidates for later refinement after coach feedback.
+
+Family sharing is treated as an action rather than a primary destination. **Family Access** lives under More and remains available from contextual Share controls and the dashboard. Its workspace creates access directly, defaults to a seven-day expiration, and keeps copy, preview, last-opened, expiry, and revoke controls together.
+
 ### Proposed coach navigation
 
 Desktop navigation should have four primary destinations and one overflow/admin area:
@@ -189,13 +193,13 @@ Inside More:
 - Import Meet
 - Family Sharing
 - Club Admin, when permitted
-- Help
+- Quick Tour
 
 An alternative is grouped navigation:
 
 | Group | Pages |
 | --- | --- |
-| Team | Home, Swimmers, Groups |
+| Team | Home, Swimmers |
 | Performance | Group Times, Relay Builder |
 | Operations | Import Meet, Family Sharing |
 | Administration | Coaches, Export, Club Settings, Diagnostics |
@@ -281,7 +285,7 @@ Proposed changes:
 - Split the current long Manage page into task tabs or sections:
   - Access Requests
   - Coaches and Permissions
-  - Groups and Roster
+  - Roster
   - Export
   - Club Settings
 - Show verified access requests as an inbox with a clear count and recommended next action.
@@ -332,7 +336,7 @@ Say “Short Course Yards (SCY)” the first time, then use SCY. Say “meet res
 
 ### 5. Explain unusual states at the point of use
 
-Do not make users visit Help to understand why a time is italic, why a swimmer is absent, or why a page is empty.
+Do not make users open the Quick Tour to understand why a time is italic, why a swimmer is absent, or why a page is empty.
 
 ### 6. Design mobile as a primary experience
 
@@ -414,8 +418,8 @@ The first implemented slice follows the planning discussion without treating the
 
 - **Import is staged.** Coaches first review meet details, then resolve missing-ID swimmers, then commit the import. External/school files hide source-team controls; high-confidence identity matches are visibly preselected, while fuzzy suggestions require an explicit decision.
 - **Identity is source-independent.** HY3 and roster imports can converge on the same swimmer profile; provisional profiles may exist before a USA Swimming ID becomes available.
-- **Meet planning exists before results.** Coaches can schedule meets, assign groups, capture attendance, and later connect imported results to that plan.
+- **Meet planning exists before results.** Coaches can schedule meets, search and filter the roster to add swimmers directly, capture attendance, and later connect imported results to that plan.
 - **Team Results is one destination with two views.** Swimmer history and the group sheet have stable URLs and visible tabs, while the coach's last view is remembered.
 - **New work follows domains.** Import identity and meet planning live in their own repository/service/web modules instead of growing auth or the HY3 parser into new monoliths.
 
-Still intentionally deferred: the coach dashboard, a purpose-built family overview, saved group views, and a broader visual redesign. Those need user observation rather than assumptions.
+Still intentionally deferred: a purpose-built family overview, saved result views, and deeper page-by-page visual refinement. Those need user observation rather than assumptions.

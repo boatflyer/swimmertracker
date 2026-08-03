@@ -13,7 +13,7 @@ This document summarizes a defensive security review of example.invalid and the 
 - Parent access is constrained by scoped permissions (results-only vs spreadsheet scopes).
 - Coach-only endpoints are explicitly denied for parent sessions; club-management endpoints require a club admin or owner, and global `/admin/*` endpoints require an owner.
 - Club data exports require an admin or owner session, a tenant-scoped URL, and a valid CSRF token.
-- Meet planning has its own coach scope; every create/update/delete, group assignment, and attendance change remains CSRF-protected and tenant-scoped.
+- Meet planning has its own coach scope; meet changes, swimmer-group creation/membership, group assignment, and attendance changes remain CSRF-protected and tenant-scoped.
 - Club creation, club identity changes, guarded deletion, diagnostics, and audit-log access are owner-only. The primary club cannot be deleted.
 - Audit metadata excludes password/token/CSRF/authorization/cookie fields and never stores request bodies. Matched request and audit paths store Flask route templates rather than concrete bearer-token or identifier values.
 - Open redirect handling for `next` uses path-only validation (must start with `/` and not `//`).

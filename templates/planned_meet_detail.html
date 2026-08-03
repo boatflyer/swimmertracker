@@ -44,32 +44,37 @@
     </form>
   </section>
 
-  <section class="panel detail top-gap">
-    <div class="panel-head"><h2>Attending Groups</h2></div>
-    <p class="muted">Selecting a group adds its current swimmers as undecided. Existing attendance decisions are kept when group rosters later change.</p>
-    <form method="post" action="{{ url_for('planned_meet_groups_update', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="meet-group-grid">
-        {% for group in groups %}
-        <label class="meet-group-option">
-          <input type="checkbox" name="group_ids" value="{{ group.group_id }}" {% if group.group_id in selected_group_ids %}checked{% endif %}>
-          <span><strong>{{ group.name }}</strong><small>{{ group.member_count }} swimmers{% if group.description %} · {{ group.description }}{% endif %}</small></span>
-        </label>
-        {% endfor %}
-      </div>
-      {% if groups %}<button class="button-secondary top-gap" type="submit">Save Groups and Refresh Roster</button>{% else %}<p class="muted">Create training groups in Manage before assigning them to meets.</p>{% endif %}
-    </form>
-  </section>
-
-  <section class="panel detail top-gap">
+  <section class="panel detail top-gap" x-data="meetRoster">
+    <script id="meet-roster-swimmers" type="application/json">{{ available_swimmers | tojson }}</script>
     <div class="panel-head">
-      <h2>Swimmer Attendance</h2>
+      <h2>Meet Roster</h2>
       <span class="muted">{{ attendance | selectattr('attendance_status', 'equalto', 'attending') | list | length }} attending · {{ attendance | selectattr('attendance_status', 'equalto', 'undecided') | list | length }} undecided</span>
     </div>
-    <form class="meet-add-swimmer" method="post" action="{{ url_for('planned_meet_attendee_add', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+
+    <form class="meet-roster-picker" method="post" action="{{ url_for('planned_meet_attendee_add', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <label><span>Add another swimmer</span><select name="swimmer_id"><option value="">Choose swimmer</option>{% for swimmer in available_swimmers %}<option value="{{ swimmer.swimmer_id }}">{{ swimmer.name }}</option>{% endfor %}</select></label>
-      <button class="button-secondary" type="submit">Add</button>
+      <div class="meet-roster-picker-head">
+        <div><h3>Add swimmers</h3><p class="muted">Search the roster, choose everyone going to this meet, then add them together.</p></div>
+        <button class="button-primary" type="submit" :disabled="!selectedIds.length" x-text="selectedIds.length ? `Add selected (${selectedIds.length})` : 'Add selected'"></button>
+      </div>
+      <div class="meet-roster-filters">
+        <label><span>Search</span><input type="search" x-model.debounce.120ms="search" placeholder="Swimmer name"></label>
+        <label><span>Gender</span><select x-model="gender"><option value="">All</option><option value="F">Female</option><option value="M">Male</option></select></label>
+        <label><span>Age group</span><select x-model="ageGroup"><option value="">All</option><template x-for="group in ageGroups" :key="group"><option :value="group" x-text="group"></option></template></select></label>
+      </div>
+      <div class="meet-roster-select-row" x-show="swimmers.length" x-cloak>
+        <span class="muted" x-text="`${filteredSwimmers.length} swimmer${filteredSwimmers.length === 1 ? '' : 's'} found`"></span>
+        <button class="text-button" type="button" @click="toggleAllVisible()" x-text="allVisibleSelected ? 'Clear shown' : 'Select all shown'"></button>
+      </div>
+      <div class="meet-roster-search-results" x-show="filteredSwimmers.length" x-cloak>
+        <template x-for="swimmer in filteredSwimmers" :key="swimmer.swimmer_id">
+          <label class="meet-roster-search-row">
+            <input type="checkbox" name="swimmer_ids" :value="swimmer.swimmer_id" x-model.number="selectedIds">
+            <span><strong x-text="swimmer.name"></strong><small x-text="`${genderLabel(swimmer.gender)} · ${swimmer.age_group}`"></small></span>
+          </label>
+        </template>
+      </div>
+      <p class="muted meet-roster-empty" x-show="!filteredSwimmers.length" x-cloak x-text="swimmers.length ? 'No swimmers match those filters.' : 'Everyone on the roster is already listed for this meet.'"></p>
     </form>
 
     {% if attendance %}
@@ -77,12 +82,11 @@
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <div class="table-wrap top-gap">
         <table>
-          <thead><tr><th>Swimmer</th><th>Group</th><th>Attendance</th><th>Imported Results</th></tr></thead>
+          <thead><tr><th>Swimmer</th><th>Attendance</th><th>Imported Results</th></tr></thead>
           <tbody>
             {% for swimmer in attendance %}
             <tr>
               <td><strong>{{ swimmer.name }}</strong><div class="muted">{{ swimmer.gender or '—' }} · {{ swimmer.age_group }}</div></td>
-              <td>{{ swimmer.source_group_name or 'Added manually' }}</td>
               <td>
                 <select name="attendance_{{ swimmer.swimmer_id }}" aria-label="Attendance for {{ swimmer.name }}">
                   <option value="undecided" {% if swimmer.attendance_status == 'undecided' %}selected{% endif %}>Undecided</option>
@@ -98,7 +102,7 @@
       </div>
       <button class="button-primary top-gap" type="submit">Save Attendance</button>
     </form>
-    {% else %}<div class="empty-state"><p>Select groups or add a swimmer to build this meet roster.</p></div>{% endif %}
+    {% else %}<div class="empty-state"><p>Search above and add the swimmers attending this meet.</p></div>{% endif %}
   </section>
 
   <section class="panel danger-zone top-gap">

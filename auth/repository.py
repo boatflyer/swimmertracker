@@ -427,7 +427,7 @@ def create_password_reset_token(
             "DELETE FROM coach_password_resets WHERE coach_account_id = ? AND consumed_at IS NULL",
             (coach_account_id,),
         )
-        cursor = connection.execute(
+        connection.execute(
             """
             INSERT INTO coach_password_resets (
                 coach_account_id, token_hash, created_at, expires_at
@@ -765,9 +765,14 @@ def create_share_link(
                 allowed_age_group,
             ),
         )
-        row = connection.execute("SELECT last_insert_rowid()").fetchone()
+        row = connection.execute(
+            "SELECT share_link_id FROM share_links WHERE token_hash = ?",
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("The access link was saved but could not be reopened.")
         connection.commit()
-        return int(row[0]) if row else 0
+        return int(row["share_link_id"])
     except Exception:
         connection.rollback()
         raise

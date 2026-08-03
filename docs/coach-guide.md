@@ -1,6 +1,6 @@
 # Coach Guide
 
-A quick reference for using Swim Results. For task-by-task instructions inside the website, open **Help** from the navigation.
+A quick reference for using Swim Results. For a short, interactive introduction inside the website, open **Quick Tour** from the navigation.
 
 ---
 
@@ -15,6 +15,8 @@ A quick reference for using Swim Results. For task-by-task instructions inside t
 ---
 
 ## The main things you'll use
+
+After signing in, the **Dashboard** is the starting point for coach work. Its cards follow the usual coaching sequence: plan meets, import results, review performance, then share. The large suggestion panel rotates automatically and can still be swiped or selected with the small position dots. It pauses while you point at it or use its controls. The meet panel switches between upcoming and past meets. Use the task filters to narrow the cards to the kind of work you are doing. The dashboard also remembers the last tool you opened so you can continue it when you return.
 
 ### 1. Team Results — browse swimmers or a group sheet
 
@@ -51,12 +53,12 @@ Switch to the **Group Sheet** tab for the spreadsheet view:
 - Times shown are projected totals based on season-best splits.
 - Relay Builder restores the last season, gender, age group, and relay event used for that club.
 
-### 3. Manage Links — give parents read-only access
+### 3. More → Family Access — give parents read-only access
 
 - **Quickest way**: open the page you want to share (Results or a specific Spreadsheet group), click the **share icon** in the top-right, pick an expiration, click **Create Link**, then **Copy Link** + **Done**.
 - **Scoped sharing**: if you're on a specific Spreadsheet group (e.g. 11-12 Girls), the link can be scoped to just that group — parents only see their own age group's data.
-- **Manage Links page** (sidebar): every link you've made, with the live URL, last-used timestamps, and a **Revoke** button. You can re-copy the URL later from this page — no need to keep a separate copy.
-- **Expirations**: Never (default) / 24h / 7d / 30d.
+- **Family Access page**: create access directly by naming the family or purpose, choosing swimmer results or a group-sheet scope, and setting an expiration. The same page lists every link with Copy, Preview, and Revoke controls.
+- **Expirations**: 24 hours / 7 days (default) / 30 days / no expiration.
 - Parents never see a login screen — the link logs them in automatically with read-only access.
 
 ---
@@ -97,19 +99,13 @@ Rows without a USA Swimming ID create provisional swimmer profiles instead of di
 Open **Meets** before the season or before entries are due:
 
 1. Create the meet with its dates, course, entry deadline, venue, and coach notes.
-2. Assign one or more swimmer groups. Current group members are copied into the meet as **Undecided**; later group edits do not erase attendance decisions already made for this meet.
-3. Mark each swimmer **Attending**, **Not attending**, or **Undecided**, and add individual swimmers who are not in an assigned group.
+2. Search the roster by swimmer name and narrow it by gender or age group. Select one swimmer, several swimmers, or everyone shown by the current filters, then add them together.
+3. Mark each swimmer **Attending**, **Not attending**, or **Undecided**.
 4. At import time, connect the HY3 results to this planned meet. The meet is marked completed and the roster shows which planned swimmers have an individual result.
 
 Meet planning is a separate coach permission. A club administrator can grant it without granting upload or sharing access.
 
 Creating a meet, saving attendance, and reviewing an import update within the current screen. The browser does not need to reload the complete website for each step.
-
----
-
-## Managing custom groups (admins and owners)
-
-Open **Manage → Groups**, then choose **New Group** or **Edit**. The editor opens as a modal: keyboard focus stays inside it, Escape closes it, and focus returns to the button that opened it. For membership changes, filter swimmers by name, gender, age group, or current membership; saving remains disabled until the roster and existing members finish loading.
 
 ---
 
@@ -131,9 +127,9 @@ Exports contain club-wide swimmer data and are available only to club admins and
 
 Only global owners can open **Admin → Diagnostics** to review runtime/database health, per-club record counts, major activity, and recorded application crashes. Each entry includes a request ID, timestamp, actor, club, IP address, and action summary. Passwords, share tokens, concrete bearer-token paths, and request bodies are not logged.
 
-Navigation and normal form actions throughout the coach and owner areas update the current screen instead of reloading the whole website. This includes Admin, Diagnostics filters, club setup, Manage, Links, Meets, and Import. Browser Back and Forward continue to work. File exports still download normally, and logging out intentionally ends the current page session.
+Navigation and normal form actions throughout the coach and owner areas update the current screen instead of reloading the whole website. This includes Admin, Diagnostics filters, club setup, Manage, Family Access, Meets, and Import. Browser Back and Forward continue to work. File exports still download normally, and logging out intentionally ends the current page session.
 
-Club admins use **Manage** for accounts, rosters, groups, and exports in their own club. Owners can also create clubs or edit a club's name, short web address, HY3 team codes, and allowed coach email domains. Changing the web address keeps the club's existing swimmer/results/HY3 data, but old bookmarks and shared links using the previous address stop working.
+Club admins use **Manage** for accounts, rosters, and exports in their own club. Owners can also create clubs or edit a club's name, short web address, HY3 team codes, and allowed coach email domains. Changing the web address keeps the club's existing swimmer/results/HY3 data, but old bookmarks and shared links using the previous address stop working.
 
 Owners may delete a non-primary club after typing the full club name. Deletion removes the club from the website and deletes its coach accounts; meet results, HY3 data, and uploaded source data are retained for operator recovery. The primary club cannot be deleted.
 
@@ -151,7 +147,7 @@ Owners may delete a non-primary club after typing the full club name. Deletion r
   → Team Results → Group Sheet → load Alex's group → share icon → *Scope: this group only* → copy the link to them.
 
 - **"I made a bad share link."**
-  → Manage Links → find the link → **Revoke**. Takes effect immediately.
+  → More → Family Access → find the link → **Revoke**. Takes effect immediately.
 
 - **"Did the import work?"**
   → Import → read the latest Import History summary, then use Team Results to spot-check a swimmer.
@@ -170,5 +166,5 @@ Owners may delete a non-primary club after typing the full club name. Deletion r
 
 ## Where to get more help
 
-- **In-app**: click **Help** in the sidebar — everything above, plus color keys, keyboard shortcuts, and parent-view details.
+- **In-app**: open **Quick Tour** for the shortest path through the tasks available to your account. Families get a separate three-step tour for finding and reading results.
 - **Your admin**: permission changes, a missing swimmer after import, or standards questions.

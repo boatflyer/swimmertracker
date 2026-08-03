@@ -1,0 +1,194 @@
+{% extends "base.html" %}
+{% block title %}{{ current_club_short_name }} Swim Results{% endblock %}
+{% block nav_dashboard %}active{% endblock %}
+
+{% block content %}
+{% set can_view = is_club_admin or coach_scope.get('can_view', true) %}
+{% set can_upload = is_club_admin or coach_scope.get('can_upload', true) %}
+{% set can_share = is_club_admin or coach_scope.get('can_share', true) %}
+{% set can_plan = is_club_admin or coach_scope.get('can_manage_meets', true) %}
+<div class="content-page dashboard-page" x-data="coachDashboard">
+  <header class="dashboard-hero">
+    <div class="dashboard-welcome">
+      <p class="dashboard-eyebrow">{{ current_club_name }} workspace</p>
+      <h1>What are we working on?</h1>
+      <p class="lede">Plan the season, bring in results, and get the right view to coaches and families without hunting through menus.</p>
+    </div>
+    <div class="dashboard-resume" x-show="lastAction" x-cloak>
+      <span>Continue where you left off</span>
+      <strong x-text="lastAction?.label"></strong>
+      <p x-text="lastAction?.detail"></p>
+      <a class="button-secondary" :href="lastAction?.href">Open again</a>
+    </div>
+  </header>
+
+  <div class="dashboard-overview-grid">
+    <section class="panel dashboard-suggestions" @mouseenter="suggestionsPaused = true" @mouseleave="suggestionsPaused = false" @focusin="suggestionsPaused = true" @focusout="suggestionsPaused = $root.contains($event.relatedTarget)">
+      <div class="dashboard-suggestion-track" x-ref="suggestionTrack" @scroll.debounce.80ms="syncSuggestionIndex()" @pointerdown="suggestionsPaused = true" @pointerup="suggestionsPaused = false">
+        {% if can_plan and dashboard.next_meet %}
+        <article class="dashboard-suggestion" data-dashboard-suggestion>
+          <div class="dashboard-section-head">
+            <div><span class="dashboard-card-area">Next meet</span><h2>{{ dashboard.next_meet.name }}</h2></div>
+            <span class="dashboard-date-block">{{ dashboard.next_meet.date_label }}</span>
+          </div>
+          <p class="muted">{{ dashboard.next_meet.venue or 'Location not set' }}{% if dashboard.next_meet.course %} · {{ {'Y': 'SCY', 'M': 'SCM', 'L': 'LCM'}.get(dashboard.next_meet.course, dashboard.next_meet.course) }}{% endif %}</p>
+          <div class="dashboard-readiness">
+            <div><span>Attendance decisions</span><strong>{{ dashboard.next_meet.decided_count }} of {{ dashboard.next_meet.swimmer_count }}</strong></div>
+            <div class="dashboard-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ dashboard.next_meet.readiness_percent }}"><span style="width: {{ dashboard.next_meet.readiness_percent }}%"></span></div>
+            {% if dashboard.next_meet.undecided_count %}<p>{{ dashboard.next_meet.undecided_count }} swimmer{{ '' if dashboard.next_meet.undecided_count == 1 else 's' }} still need{{ 's' if dashboard.next_meet.undecided_count == 1 else '' }} a decision.</p>{% elif dashboard.next_meet.swimmer_count %}<p>The attendance list is ready.</p>{% else %}<p>Add swimmers to build the meet roster.</p>{% endif %}
+          </div>
+          <a class="button-primary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.next_meet.planned_meet_id) }}" data-dashboard-action data-dashboard-label="{{ dashboard.next_meet.name }}" data-dashboard-detail="Continue the attendance roster." @click="rememberAction($event)">Continue meet setup</a>
+        </article>
+        {% elif can_plan %}
+        <article class="dashboard-suggestion" data-dashboard-suggestion>
+          <div><span class="dashboard-card-area">Season setup</span><h2>Put the next meet on the calendar</h2></div>
+          <p>Create a meet and choose the swimmers who are going before entries are due.</p>
+          <a class="button-primary" href="{{ url_for('planned_meets') }}" data-dashboard-action data-dashboard-label="Season Meets" data-dashboard-detail="Plan meets and attendance." @click="rememberAction($event)">Plan a meet</a>
+        </article>
+        {% endif %}
+
+        {% if can_upload %}
+        <article class="dashboard-suggestion" data-dashboard-suggestion>
+          <div><span class="dashboard-card-area">After the meet</span><h2>Bring in the latest results</h2></div>
+          <p>Upload an HY3 or ZIP, confirm swimmer matches, and connect the results to the meet you planned.</p>
+          <a class="button-primary" href="{{ url_for('hy3_upload') }}" data-dashboard-action data-dashboard-label="Import Results" data-dashboard-detail="Review and import HY3 meet files." @click="rememberAction($event)">Import meet results</a>
+        </article>
+        {% endif %}
+
+        {% if can_view %}
+        <article class="dashboard-suggestion" data-dashboard-suggestion>
+          <div><span class="dashboard-card-area">Performance</span><h2>Check who improved</h2></div>
+          <p>Open swimmer histories, personal bests, qualifying standards, and progression analysis.</p>
+          <a class="button-primary" href="{{ url_for('results_page') }}" data-dashboard-action data-dashboard-label="Swimmer Results" data-dashboard-detail="Browse swimmer profiles and history." @click="rememberAction($event)">Browse swimmer results</a>
+        </article>
+        {% endif %}
+
+        {% if can_share %}
+        <article class="dashboard-suggestion" data-dashboard-suggestion>
+          <div><span class="dashboard-card-area">Families</span><h2>Share the useful view, not the whole app</h2></div>
+          <p>Create a read-only link to swimmer results or a specific group sheet, with the scope and expiration you choose.</p>
+          <a class="button-primary" href="{{ url_for('share_links') }}" data-dashboard-action data-dashboard-label="Family Access" data-dashboard-detail="Create and manage read-only family access." @click="rememberAction($event)">Open family access</a>
+        </article>
+        {% endif %}
+
+        {% if not can_plan and not can_upload and not can_view and not can_share %}
+        <article class="dashboard-suggestion" data-dashboard-suggestion>
+          <div><span class="dashboard-card-area">Your access</span><h2>Ask a club administrator about your workspace</h2></div>
+          <p>Your account is active, but no coaching tools are currently assigned to it.</p>
+          <a class="button-secondary" href="{{ url_for('help') }}">Open the coach guide</a>
+        </article>
+        {% endif %}
+      </div>
+
+      <div class="dashboard-suggestion-dots" x-show="suggestionCount > 1" x-cloak>
+        <template x-for="index in suggestionCount" :key="index"><button type="button" :class="{ active: suggestionIndex === index - 1 }" :aria-label="`Open suggestion ${index}`" @click="goToSuggestion(index - 1)"></button></template>
+      </div>
+    </section>
+
+    <section class="panel dashboard-meets-window">
+      <div class="dashboard-section-head"><div><span class="dashboard-kicker">Meet calendar</span><h2>Meets</h2></div>{% if can_plan %}<a href="{{ url_for('planned_meets') }}">All meets</a>{% endif %}</div>
+      {% if can_plan %}
+      <div class="dashboard-meet-tabs" role="tablist" aria-label="Meet timeframe">
+        <button type="button" role="tab" :class="{ active: meetWindow === 'upcoming' }" :aria-selected="(meetWindow === 'upcoming').toString()" @click="meetWindow = 'upcoming'">Upcoming <span>{{ dashboard.upcoming_meets | length }}</span></button>
+        <button type="button" role="tab" :class="{ active: meetWindow === 'past' }" :aria-selected="(meetWindow === 'past').toString()" @click="meetWindow = 'past'">Past <span>{{ dashboard.past_meets | length }}</span></button>
+      </div>
+
+      <div class="dashboard-meet-list" x-show="meetWindow === 'upcoming'">
+        {% for meet in dashboard.upcoming_meets %}
+        <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}">
+          <span class="dashboard-meet-date">{{ meet.date_label }}</span>
+          <span><strong>{{ meet.name }}</strong><small>{{ meet.attending_count }} attending{% if meet.undecided_count %} · {{ meet.undecided_count }} undecided{% endif %}</small></span>
+          <span aria-hidden="true">→</span>
+        </a>
+        {% else %}
+        <div class="dashboard-meet-empty"><p>No upcoming meets yet.</p>{% if can_plan %}<a href="{{ url_for('planned_meets') }}">Plan the first one</a>{% endif %}</div>
+        {% endfor %}
+      </div>
+
+      <div class="dashboard-meet-list" x-show="meetWindow === 'past'" x-cloak>
+        {% for meet in dashboard.past_meets %}
+        <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}">
+          <span class="dashboard-meet-date">{{ meet.date_label }}</span>
+          <span><strong>{{ meet.name }}</strong><small>{{ meet.attending_count }} attended{% if meet.imported_meet_count %} · Results imported{% endif %}</small></span>
+          <span aria-hidden="true">→</span>
+        </a>
+        {% else %}
+        <div class="dashboard-meet-empty"><p>No past planned meets yet.</p></div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="dashboard-meet-empty"><p>Meet planning is not assigned to this account.</p></div>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="dashboard-actions" aria-labelledby="dashboard-actions-title">
+    <div class="dashboard-actions-head">
+      <div><span class="dashboard-kicker">Coach tools</span><h2 id="dashboard-actions-title">Choose a task</h2></div>
+      <div class="dashboard-filters" role="group" aria-label="Filter dashboard tasks">
+        <button type="button" :class="{ active: activeArea === 'all' }" :aria-pressed="(activeArea === 'all').toString()" @click="selectArea('all')">Everything</button>
+        {% if can_plan %}<button type="button" data-dashboard-filter="plan" :class="{ active: activeArea === 'plan' }" :aria-pressed="(activeArea === 'plan').toString()" @click="selectArea('plan')">Plan</button>{% endif %}
+        {% if can_upload or can_view %}<button type="button" data-dashboard-filter="results" :class="{ active: activeArea === 'results' }" :aria-pressed="(activeArea === 'results').toString()" @click="selectArea('results')">Results</button>{% endif %}
+        {% if can_view %}<button type="button" data-dashboard-filter="team" :class="{ active: activeArea === 'team' }" :aria-pressed="(activeArea === 'team').toString()" @click="selectArea('team')">Team</button>{% endif %}
+        {% if can_share or is_club_admin %}<button type="button" data-dashboard-filter="share" :class="{ active: activeArea === 'share' }" :aria-pressed="(activeArea === 'share').toString()" @click="selectArea('share')">Share &amp; manage</button>{% endif %}
+      </div>
+    </div>
+
+    <div class="dashboard-card-grid">
+      {% if can_plan %}
+      <a class="dashboard-action-card dashboard-card-plan" href="{{ url_for('planned_meets') }}" x-show="shows('plan')" x-transition.opacity data-dashboard-action data-dashboard-label="Season Meets" data-dashboard-detail="Plan the schedule and attendance." @click="rememberAction($event)">
+        <span class="dashboard-card-index">01</span><span class="dashboard-card-icon">CAL</span>
+        <div><span class="dashboard-card-area">Plan</span><h3>Season meets</h3><p>Set dates and confirm which swimmers are attending.</p></div>
+        <footer><span>{{ dashboard.counts.upcoming_meet_count }} upcoming</span><strong>Open schedule →</strong></footer>
+      </a>
+      {% endif %}
+
+      {% if can_upload %}
+      <a class="dashboard-action-card dashboard-card-results" href="{{ url_for('hy3_upload') }}" x-show="shows('results')" x-transition.opacity data-dashboard-action data-dashboard-label="Import Results" data-dashboard-detail="Review and import HY3 meet files." @click="rememberAction($event)">
+        <span class="dashboard-card-index">02</span><span class="dashboard-card-icon">HY3</span>
+        <div><span class="dashboard-card-area">Results</span><h3>Import meet results</h3><p>Upload HY3 or ZIP files, match swimmers, and connect results to a planned meet.</p></div>
+        <footer><span>HY3 or ZIP</span><strong>Start an import →</strong></footer>
+      </a>
+      {% endif %}
+
+      {% if can_view %}
+      <a class="dashboard-action-card dashboard-card-results" href="{{ url_for('results_page') }}" x-show="shows('results')" x-transition.opacity data-dashboard-action data-dashboard-label="Swimmer Results" data-dashboard-detail="Browse swimmer profiles and history." @click="rememberAction($event)">
+        <span class="dashboard-card-index">03</span><span class="dashboard-card-icon">PB</span>
+        <div><span class="dashboard-card-area">Results</span><h3>Swimmer results</h3><p>Search the roster, review personal bests, and open progression analysis.</p></div>
+        <footer><span>{{ dashboard.counts.swimmer_count }} swimmer{{ '' if dashboard.counts.swimmer_count == 1 else 's' }}</span><strong>Browse results →</strong></footer>
+      </a>
+
+      <a class="dashboard-action-card dashboard-card-team" href="{{ url_for('spreadsheet') }}" x-show="shows('team')" x-transition.opacity data-dashboard-action data-dashboard-label="Group Sheet" data-dashboard-detail="Compare the team by event and meet." @click="rememberAction($event)">
+        <span class="dashboard-card-index">04</span><span class="dashboard-card-icon">GRID</span>
+        <div><span class="dashboard-card-area">Team</span><h3>Group sheet</h3><p>Compare season and previous bests across an age group in one working sheet.</p></div>
+        <footer><span>Season × age group</span><strong>Build a sheet →</strong></footer>
+      </a>
+
+      <a class="dashboard-action-card dashboard-card-team" href="{{ url_for('relays') }}" x-show="shows('team')" x-transition.opacity data-dashboard-action data-dashboard-label="Relay Builder" data-dashboard-detail="Find and adjust relay lineups." @click="rememberAction($event)">
+        <span class="dashboard-card-index">05</span><span class="dashboard-card-icon">4×</span>
+        <div><span class="dashboard-card-area">Team</span><h3>Relay builder</h3><p>Find the fastest lineup, compare alternates, and make coaching adjustments.</p></div>
+        <footer><span>Free & medley</span><strong>Build lineups →</strong></footer>
+      </a>
+      {% endif %}
+
+      {% if can_share %}
+      <a class="dashboard-action-card dashboard-card-share" href="{{ url_for('share_links') }}" x-show="shows('share')" x-transition.opacity data-dashboard-action data-dashboard-label="Family Access" data-dashboard-detail="Create and manage read-only family access." @click="rememberAction($event)">
+        <span class="dashboard-card-index">06</span><span class="dashboard-card-icon">LINK</span>
+        <div><span class="dashboard-card-area">Share</span><h3>Family access</h3><p>Create safe, read-only access to results or a specific group sheet.</p></div>
+        <footer><span>{{ dashboard.counts.active_share_link_count }} active</span><strong>Open sharing →</strong></footer>
+      </a>
+      {% endif %}
+
+      {% if is_club_admin %}
+      <a class="dashboard-action-card dashboard-card-manage" href="{{ url_for('club_manage') }}" x-show="shows('share')" x-transition.opacity data-dashboard-action data-dashboard-label="Manage Club" data-dashboard-detail="Manage roster, coaches, and exports." @click="rememberAction($event)">
+        <span class="dashboard-card-index">07</span><span class="dashboard-card-icon">ADM</span>
+        <div><span class="dashboard-card-area">Manage</span><h3>Club administration</h3><p>Import the official roster, approve coaches, adjust permissions, and export club data.</p></div>
+        <footer><span>{% if dashboard.counts.pending_coach_count %}{{ dashboard.counts.pending_coach_count }} requests{% else %}Admin tools{% endif %}</span><strong>Manage club →</strong></footer>
+      </a>
+      {% endif %}
+    </div>
+  </section>
+
+  <footer class="dashboard-help-strip"><span>New here?</span><a href="{{ url_for('help') }}">Take the 2-minute tour →</a></footer>
+</div>
+{% endblock %}

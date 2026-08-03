@@ -18,8 +18,9 @@
 
   <div class="not-found-actions">
     {% if is_coach %}
+      <a class="button-primary" href="{{ url_for('index') }}">Dashboard</a>
       <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Spreadsheet</a>
-      <a class="button-secondary" href="{{ url_for('index') }}">Results</a>
+      <a class="button-secondary" href="{{ url_for('results_page') }}">Results</a>
       <a class="button-secondary" href="{{ url_for('relays') }}">Relays</a>
       <a class="button-secondary" href="{{ url_for('hy3_upload') }}">Upload HY3</a>
       <a class="button-secondary" href="{{ url_for('help') }}">Help</a>

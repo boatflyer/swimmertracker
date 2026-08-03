@@ -1,205 +1,81 @@
 {% extends "base.html" %}
-{% block title %}Help — {{ current_club_short_name }} Swim Results{% endblock %}
+{% block title %}Quick Tour · {{ current_club_short_name }}{% endblock %}
 {% block nav_help %}active{% endblock %}
 
 {% block content %}
-<div class="help-page">
-  <header class="hero">
+{% set coach_tour = not is_parent %}
+{% set tour_count = 4 if coach_tour else 3 %}
+<div class="help-page quick-tour-page" x-data="quickTour({{ tour_count }})">
+  <header class="hero quick-tour-hero">
     <div>
-      <p class="eyebrow">Quick Guide</p>
-      <h1>Help</h1>
-      <p class="lede">
-        {% if is_parent %}
-        How to find and understand the swim information your coach shared with you.
-        {% else %}
-        Straightforward instructions for keeping {{ current_club_name }} results current and useful.
-        {% endif %}
-      </p>
+      <p class="eyebrow">2-minute tour</p>
+      <h1>{% if is_parent %}Find what your swimmer needs{% else %}The simplest way through the app{% endif %}</h1>
+      <p class="lede">{% if is_parent %}Three quick steps for finding results and understanding what they mean.{% else %}Follow the same basic path for every meet: plan, import, review, share.{% endif %}</p>
     </div>
   </header>
 
-  <div class="help-sections">
-    {% if is_coach %}
-    <section class="panel help-section">
-      <h2>Your Coach Account</h2>
-      <h3>Signing up</h3>
-      <ol class="help-steps">
-        <li>Create an account from your club's sign-in page using an approved club email address.</li>
-        <li>Open the verification email and click <strong>Verify email</strong>. Requests do not appear for club administrators until this step is complete.</li>
-        <li>After verification, you can sign in and look around with read-only access.</li>
-        <li>A club administrator reviews your request and decides whether to grant upload, sharing, or other coach permissions.</li>
-      </ol>
-
-      <h3>Forgot your password?</h3>
-      <p>Choose <strong>Forgot password?</strong> on the sign-in page. Enter your account email and use the one-time link sent to your inbox. The link expires after one hour.</p>
-      <p class="muted">If no message arrives, check spam first. For security, the website will not confirm whether an email address has an account.</p>
-    </section>
-
-    <section class="panel help-section">
-      <h2>Import Meet Results</h2>
-      <p>An <strong>HY3 file</strong> is the meet-results file produced by Hy-Tek. Ask the meet host or your team's Hy-Tek operator for the file after a meet.</p>
-      <ol class="help-steps">
-        <li>Open <strong>Import</strong> and choose one or more <code>.hy3</code> files, or a <code>.zip</code> containing HY3 files.</li>
-        <li>Select <strong>Review Files</strong>, then review the detected club or external/school meet type.</li>
-        <li>Connect it to a planned meet and review swimmers who do not have a USA Swimming ID.</li>
-        <li>Select <strong>Confirm and Import</strong>. The summary explains what matched, what was created, and what was left out.</li>
-      </ol>
-      <ul>
-        <li>Uploading the same file again is safe and is useful after a corrected meet file arrives.</li>
-        <li>Club meets use your selected team codes. School team codes are hidden for external meets because only matched or deliberately created club swimmers are imported.</li>
-        <li>Previously confirmed matches, matching USA Swimming IDs, and one exact roster-name match are selected and listed first. Fuzzy suggestions still wait for your decision, and every selection can be changed when you reopen the file.</li>
-        <li>ZIP files are checked before opening. Unsafe, encrypted, nested, oversized, or unusually compressed archives are rejected.</li>
-      </ul>
-    </section>
-
-    {% if coach_can_manage_meets %}
-    <section class="panel help-section">
-      <h2>Plan Meets and Attendance</h2>
-      <ol class="help-steps">
-        <li>Open <strong>Meets</strong> and create the meet with its dates, deadline, course, and notes.</li>
-        <li>Assign swimmer groups. Their current members are added as <strong>Undecided</strong>.</li>
-        <li>Mark swimmers attending or not attending, and add anyone outside the selected groups.</li>
-        <li>When results arrive, connect the HY3 file to this meet during import.</li>
-      </ol>
-      <p class="muted">The attendance list is a snapshot for this meet. Later group changes do not overwrite decisions already made.</p>
-    </section>
-    {% endif %}
-    {% endif %}
-
-    {% if is_coach or parent_share_scope == 'results_page' %}
-    <section class="panel help-section">
-      <h2>Find a Swimmer and Read Results</h2>
-      <p>Open <strong>Team Results</strong>, choose <strong>Swimmers</strong>, then search by name or narrow the list by gender and age group.</p>
-      <table class="help-reference-table">
-        <thead><tr><th>Item</th><th>What it means</th></tr></thead>
-        <tbody>
-          <tr><td>Course</td><td>SCY is short-course yards, LCM is long-course meters, and SCM is short-course meters.</td></tr>
-          <tr><td>Improvement</td><td>How the time changed from the swimmer's earlier swim in the same event and course.</td></tr>
-          <tr><td>Personal bests</td><td>Shows only the swimmer's fastest recorded time in each event.</td></tr>
-          <tr><td>Flags</td><td>Meet markings such as DQ, no-show, or scratch.</td></tr>
-        </tbody>
-      </table>
-      <p>Use the filters above a swimmer's results to choose a season, course, event, or personal-best view.</p>
-    </section>
-    {% endif %}
-
-    {% if is_coach or parent_share_scope %}
-    <section class="panel help-section">
-      <h2>Understand Time Standards</h2>
-      <p>The colored labels compare a swimmer's time with the standard for their age, gender, event, and course.</p>
-      <div class="help-standards-grid">
-        <div class="help-standard-row"><span class="status-pill standard-b">B</span><span>First national motivational standard.</span></div>
-        <div class="help-standard-row"><span class="status-pill standard-bb">BB</span><span>Developing competitive performance.</span></div>
-        <div class="help-standard-row"><span class="status-pill standard-a">A</span><span>Strong competitive performance.</span></div>
-        <div class="help-standard-row"><span class="status-pill standard-aa">AA</span><span>Advanced performance.</span></div>
-        <div class="help-standard-row"><span class="status-pill standard-aaa">AAA</span><span>High national-level performance.</span></div>
-        <div class="help-standard-row"><span class="status-pill standard-aaaa">AAAA</span><span>Top national motivational standard.</span></div>
-        <div class="help-standard-row"><span class="status-pill cutoff-regional">Regionals</span><span>Meets the configured regional championship cut.</span></div>
-        <div class="help-standard-row"><span class="status-pill cutoff-age-group">Age Groups</span><span>Meets the configured age-group championship cut.</span></div>
-      </div>
-      <p class="muted">Standards change by age, gender, course, and event. Always compare the time with the row shown for that swimmer's group.</p>
-    </section>
-    {% endif %}
-
-    {% if is_coach or parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
-    <section class="panel help-section">
-      <h2>Use the Team Results Group Sheet</h2>
-      {% if parent_share_scope != 'spreadsheet_group' %}
-      <p>Choose a season, gender, age group, and course. The sheet appears after all four choices are made.</p>
-      {% endif %}
-      <ul>
-        <li><strong>Season Best</strong> is the swimmer's fastest time in each event during the selected season.</li>
-        <li>Each following row is a meet from the selected season.</li>
-        <li>A double rule separates one swimmer from the next.</li>
-        <li>Bold times meet the age-group championship cut. Italic times meet the regional cut.</li>
-        <li>Select a time to see its meet, standard, qualifying cuts, and event history.</li>
-      </ul>
-      <p>Use <strong>Show standards</strong> for the complete standards table. On a keyboard, arrow keys move between cells. The small edge arrow hides or restores the swimmer-name columns when you need more room.</p>
-    </section>
-    {% endif %}
-
-    {% if is_coach %}
-    <section class="panel help-section">
-      <h2>Swimmer Analysis and Relays</h2>
-      <h3>Analysis</h3>
-      <p>Open a swimmer and choose <strong>Analysis</strong> to see time trends, strongest events, improvement, and how close the swimmer is to the next standard.</p>
-      <h3>Relays</h3>
-      <p>Open <strong>More → Relay Builder</strong>, then choose a season, gender, and age group. Free-relay suggestions use the fastest eligible freestylers. Medley suggestions assign one swimmer to each stroke and compare the strongest available combinations.</p>
-      <p class="muted">Suggestions use recorded season-best times. A swimmer cannot be suggested for an event without an eligible time.</p>
-    </section>
-
-    <section class="panel help-section">
-      <h2>Share Results with Families</h2>
-      <p>Share links give families read-only access without creating an account.</p>
-      <ol class="help-steps">
-        <li>Open the Results page or the group spreadsheet you want to share.</li>
-        <li>Use the share control and choose how long the link should work.</li>
-        <li>Copy the link and send it to the intended families.</li>
-      </ol>
-      <p>The <strong>Links</strong> page shows active links, their access, expiration, and last use. You can copy a stored link again or revoke it immediately.</p>
-      <p class="muted">Anyone who has a working link can open the shared view. Revoke a link if it reaches the wrong person.</p>
-    </section>
-    {% endif %}
-
-    {% if is_club_admin %}
-    <section class="panel help-section">
-      <h2>Manage Your Club</h2>
-      <p>Club administrators use <strong>Manage</strong> for coach access, swimmer groups, roster imports, and data exports.</p>
-      <ul>
-        <li><strong>Access requests:</strong> Only people who verified their email appear for review. Approve trusted coaches or deny the request.</li>
-        <li><strong>Roles and permissions:</strong> Choose whether a coach can view, share, upload, plan meets, or work with only a particular gender or age group.</li>
-        <li><strong>Roster import:</strong> Add or update swimmer profiles from an XLSX or CSV roster file.</li>
-        <li><strong>Groups:</strong> Build named swimmer groups for targeted spreadsheet links and coaching workflows.</li>
-        <li><strong>Export:</strong> Download an XLSX workbook with worksheet tabs, or a ZIP containing one CSV file for each equivalent sheet. Only administrators with data-takeout permission can export.</li>
-      </ul>
-    </section>
-    {% endif %}
-
-    {% if is_admin %}
-    <section class="panel help-section">
-      <h2>Admin Console and Diagnostics</h2>
-      <p>The Admin Console gives owners a view across all clubs. Open a club to inspect its results or manage its coaches.</p>
-      <ul>
-        <li><strong>Diagnostics</strong> shows application health, database checks, major actions, failures, request IDs, user details, and the user's network address when available.</li>
-        {% if is_owner %}
-        <li><strong>Club settings</strong> let you change the club name, the short name used in its web address, Hy-Tek team codes, and allowed coach email domains.</li>
-        <li><strong>Delete Club</strong> removes the club from the website and removes its coach accounts. Its meet and HY3 data are retained for operator recovery. The primary club cannot be deleted.</li>
-        {% endif %}
-      </ul>
-    </section>
-    {% endif %}
-
-    {% if is_parent %}
-    <section class="panel help-section">
-      <h2>Your Shared Access</h2>
-      <p>
-        {% if parent_share_scope == 'results_page' %}
-        Your coach shared the swimmer-results view with you.
-        {% elif parent_share_scope == 'spreadsheet_all' %}
-        Your coach shared the group spreadsheet and allowed you to choose the group.
-        {% else %}
-        Your coach shared one specific group spreadsheet with you.
-        {% endif %}
-      </p>
-      <ul>
-        <li>You can view information but cannot change or upload anything.</li>
-        <li>The link stops working when it expires or a coach revokes it.</li>
-        <li>Choose <strong>End Session</strong> when you are finished on a shared computer.</li>
-      </ul>
-    </section>
-    {% endif %}
-
-    <section class="panel help-section">
-      <h2>Common Problems</h2>
-      <h3>A meet or time is missing</h3>
-      <p>Open Import History and check whether the swimmer was matched, created, or left out. School files often need a coach to confirm the swimmer by name.</p>
-      <h3>The spreadsheet or relay page is empty</h3>
-      <p>Make sure every filter is selected and that the chosen season has imported results in that course.</p>
-      <h3>A swimmer's name, age, or team looks wrong</h3>
-      <p>That information comes from the imported meet or roster file. A coach can upload a corrected file or roster update.</p>
-      <h3>A link or password-reset email expired</h3>
-      <p>Ask a coach for a new shared link, or return to sign in and request a new password-reset email.</p>
-    </section>
+  <div class="quick-tour-progress" role="tablist" aria-label="Tour steps">
+    <template x-for="number in stepCount" :key="number">
+      <button type="button" role="tab" :class="{ active: step === number - 1, complete: step > number - 1 }" :aria-selected="(step === number - 1).toString()" @click="goTo(number - 1)">
+        <span x-text="number"></span><strong x-text="stepLabel(number - 1)"></strong>
+      </button>
+    </template>
   </div>
+
+  {% if coach_tour %}
+  <section class="panel quick-tour-card" x-show="step === 0" x-transition.opacity>
+    <div class="quick-tour-number">01</div>
+    <div><span class="dashboard-card-area">Before the season</span><h2>Put meets on the calendar</h2></div>
+    <p>Create each meet once. Add dates, course, location, and entry deadline, then search the roster and select the swimmers who may attend.</p>
+    {% if coach_can_manage_meets %}<a class="button-primary" href="{{ url_for('planned_meets') }}">Open season meets</a>{% else %}<p class="callout callout-info">Your account does not currently include meet planning.</p>{% endif %}
+  </section>
+
+  <section class="panel quick-tour-card" x-show="step === 1" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">02</div>
+    <div><span class="dashboard-card-area">After a meet</span><h2>Import the HY3 or ZIP file</h2></div>
+    <p>Choose the file, connect it to the planned meet, and review only the swimmers the app could not identify confidently. School meets can match by name even when USA Swimming IDs are missing.</p>
+    {% if coach_can_upload %}<a class="button-primary" href="{{ url_for('hy3_upload') }}">Import meet results</a>{% else %}<p class="callout callout-info">Your account does not currently include result imports.</p>{% endif %}
+  </section>
+
+  <section class="panel quick-tour-card" x-show="step === 2" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">03</div>
+    <div><span class="dashboard-card-area">Coach review</span><h2>Check swimmer results or the team sheet</h2></div>
+    <p>Use Swimmers for one athlete’s history and progress. Switch to Group Sheet when you need a whole age group arranged by event and meet.</p>
+    {% if coach_can_view %}<a class="button-primary" href="{{ url_for('results_page') }}">Open team results</a>{% else %}<p class="callout callout-info">Your account does not currently include result viewing.</p>{% endif %}
+  </section>
+
+  <section class="panel quick-tour-card" x-show="step === 3" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">04</div>
+    <div><span class="dashboard-card-area">Families</span><h2>Share a read-only link</h2></div>
+    <p>Create a link for the exact view families need. They can read results but cannot upload, edit, or open coach tools. Revoke the link whenever it should stop working.</p>
+    {% if coach_can_share %}<a class="button-primary" href="{{ url_for('share_links') }}">Open family access</a>{% else %}<p class="callout callout-info">Your account does not currently include family sharing.</p>{% endif %}
+  </section>
+  {% else %}
+  <section class="panel quick-tour-card" x-show="step === 0" x-transition.opacity>
+    <div class="quick-tour-number">01</div>
+    <div><span class="dashboard-card-area">Start here</span><h2>Find your swimmer</h2></div>
+    <p>Use the search box on the Results page and choose your swimmer’s name. The page shows their meets, events, times, and best performances.</p>
+    {% if parent_share_scope == 'results_page' %}<a class="button-primary" href="{{ url_for('results_page') }}">Open swimmer results</a>{% else %}<a class="button-primary" href="{{ url_for('spreadsheet') }}">Open the shared sheet</a>{% endif %}
+  </section>
+
+  <section class="panel quick-tour-card" x-show="step === 1" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">02</div>
+    <div><span class="dashboard-card-area">Read a result</span><h2>Look at the event, course, and improvement</h2></div>
+    <p>SCY means yards; SCM and LCM mean meters. Improvement compares the swim with an earlier result in the same event and course. PB marks a personal best.</p>
+  </section>
+
+  <section class="panel quick-tour-card" x-show="step === 2" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">03</div>
+    <div><span class="dashboard-card-area">Time standards</span><h2>Colors show the level reached</h2></div>
+    <p>B through AAAA are national motivational standards. Regionals and Age Groups show configured championship cuts. The comparison always uses the swimmer’s age, gender, event, and course.</p>
+    <div class="quick-tour-standards"><span class="status-pill standard-b">B</span><span class="status-pill standard-a">A</span><span class="status-pill standard-aa">AA</span><span class="status-pill standard-aaaa">AAAA</span><span class="status-pill cutoff-regional">Regionals</span><span class="status-pill cutoff-age-group">Age Groups</span></div>
+  </section>
+  {% endif %}
+
+  <nav class="quick-tour-controls" aria-label="Tour controls">
+    <button class="button-secondary" type="button" @click="previous()" :disabled="step === 0">Back</button>
+    <span x-text="`${step + 1} of ${stepCount}`"></span>
+    <button class="button-primary" type="button" @click="next()" x-text="step === stepCount - 1 ? 'Start over' : 'Next'"></button>
+  </nav>
 </div>
 {% endblock %}

@@ -21,12 +21,9 @@ def register_meet_routes(
     create_planned_meet_fn: Callable[..., int],
     update_planned_meet_fn: Callable[..., None],
     delete_planned_meet_fn: Callable[..., None],
-    list_groups_fn: Callable[..., list[dict[str, Any]]],
-    selected_group_ids_fn: Callable[..., set[int]],
-    replace_meet_groups_fn: Callable[..., None],
     list_meet_attendance_fn: Callable[..., list[dict[str, Any]]],
     replace_attendance_statuses_fn: Callable[..., None],
-    add_manual_attendee_fn: Callable[..., None],
+    add_manual_attendees_fn: Callable[..., None],
     list_available_swimmers_fn: Callable[..., list[dict[str, Any]]],
     csrf_enabled: bool = True,
 ) -> None:
@@ -70,16 +67,15 @@ def register_meet_routes(
         if meet is None:
             return Response("That planned meet could not be found.", status=404)
         attendance = list_meet_attendance_fn(connection, planned_meet_id)
-        for swimmer in attendance:
+        available_swimmers = list_available_swimmers_fn(connection, planned_meet_id)
+        for swimmer in (*attendance, *available_swimmers):
             age = swimmer.get("swimmer_age")
             swimmer["age_group"] = age_group_for_age(int(age)) if age is not None else "Unknown age"
         return render_template(
             "planned_meet_detail.html",
             meet=meet,
-            groups=list_groups_fn(connection),
-            selected_group_ids=selected_group_ids_fn(connection, planned_meet_id),
             attendance=attendance,
-            available_swimmers=list_available_swimmers_fn(connection, planned_meet_id),
+            available_swimmers=available_swimmers,
             meet_statuses=MEET_STATUSES,
             meet_courses=MEET_COURSES,
             attendance_statuses=ATTENDANCE_STATUSES,
@@ -124,22 +120,6 @@ def register_meet_routes(
         )
         return redirect(url_for("planned_meets"))
 
-    @app.post("/meets/<int:planned_meet_id>/groups")
-    def planned_meet_groups_update(planned_meet_id: int) -> Response:
-        if (response := invalid_csrf()) is not None:
-            return response
-        group_ids = [int(value) for value in request.form.getlist("group_ids") if value.isdigit()]
-        replace_meet_groups_fn(
-            get_results_db(), planned_meet_id, group_ids=group_ids, snapshot_at=now(), actor=actor_email()
-        )
-        record_audit_event(
-            "meet.groups_updated",
-            "Updated the groups assigned to a planned meet.",
-            category="meet_planning",
-            metadata={"planned_meet_id": planned_meet_id, "group_ids": group_ids},
-        )
-        return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message="Groups and new swimmers added."))
-
     @app.post("/meets/<int:planned_meet_id>/attendance")
     def planned_meet_attendance_update(planned_meet_id: int) -> Response:
         if (response := invalid_csrf()) is not None:
@@ -165,10 +145,21 @@ def register_meet_routes(
     def planned_meet_attendee_add(planned_meet_id: int) -> Response:
         if (response := invalid_csrf()) is not None:
             return response
-        swimmer_id = request.form.get("swimmer_id", type=int)
-        if swimmer_id is None:
-            return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message="Choose a swimmer to add."))
-        add_manual_attendee_fn(
-            get_results_db(), planned_meet_id, swimmer_id, updated_at=now(), actor=actor_email()
+        swimmer_ids = [int(value) for value in request.form.getlist("swimmer_ids") if value.isdigit()]
+        if not swimmer_ids:
+            return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message="Choose at least one swimmer to add."))
+        connection = get_results_db()
+        if fetch_planned_meet_fn(connection, planned_meet_id) is None:
+            return Response("That planned meet could not be found.", status=404)
+        count = add_manual_attendees_fn(
+            connection, planned_meet_id, swimmer_ids, updated_at=now(), actor=actor_email()
         )
-        return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message="Swimmer added to the meet roster."))
+        if not count:
+            return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message="Those swimmers are already on the meet roster."))
+        record_audit_event(
+            "meet.swimmers_added",
+            f"Added {count} swimmer{'s' if count != 1 else ''} to a planned meet.",
+            category="meet_planning",
+            metadata={"planned_meet_id": planned_meet_id, "swimmer_count": count},
+        )
+        return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message=f"Added {count} swimmer{'s' if count != 1 else ''} to the meet."))

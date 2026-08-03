@@ -9,14 +9,12 @@ def list_planned_meets(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         """
         SELECT
             m.*,
-            COUNT(DISTINCT g.group_id) AS group_count,
             COUNT(DISTINCT a.swimmer_id) AS swimmer_count,
             COUNT(DISTINCT CASE WHEN a.attendance_status = 'attending' THEN a.swimmer_id END) AS attending_count,
             COUNT(DISTINCT CASE WHEN a.attendance_status = 'not_attending' THEN a.swimmer_id END) AS not_attending_count,
             COUNT(DISTINCT CASE WHEN a.attendance_status = 'undecided' THEN a.swimmer_id END) AS undecided_count,
             COUNT(DISTINCT l.imported_meet_id) AS imported_meet_count
         FROM planned_meets m
-        LEFT JOIN planned_meet_groups g ON g.planned_meet_id = m.planned_meet_id
         LEFT JOIN planned_meet_attendance a ON a.planned_meet_id = m.planned_meet_id
         LEFT JOIN planned_meet_result_links l ON l.planned_meet_id = m.planned_meet_id
         GROUP BY m.planned_meet_id
@@ -96,66 +94,6 @@ def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) ->
         raise
 
 
-def selected_group_ids(connection: sqlite3.Connection, planned_meet_id: int) -> set[int]:
-    rows = connection.execute(
-        "SELECT group_id FROM planned_meet_groups WHERE planned_meet_id = ?",
-        (planned_meet_id,),
-    ).fetchall()
-    return {int(row["group_id"]) for row in rows}
-
-
-def replace_meet_groups(
-    connection: sqlite3.Connection,
-    planned_meet_id: int,
-    *,
-    group_ids: list[int],
-    snapshot_at: str,
-    actor: str,
-) -> None:
-    selected = sorted(set(group_ids))
-    connection.execute("BEGIN IMMEDIATE")
-    try:
-        if selected:
-            placeholders = ",".join("?" for _ in selected)
-            connection.execute(
-                f"DELETE FROM planned_meet_groups WHERE planned_meet_id = ? AND group_id NOT IN ({placeholders})",
-                (planned_meet_id, *selected),
-            )
-        else:
-            connection.execute("DELETE FROM planned_meet_groups WHERE planned_meet_id = ?", (planned_meet_id,))
-        for group_id in selected:
-            existing_group = connection.execute(
-                "SELECT 1 FROM planned_meet_groups WHERE planned_meet_id = ? AND group_id = ?",
-                (planned_meet_id, group_id),
-            ).fetchone()
-            if existing_group is None:
-                connection.execute(
-                    "INSERT INTO planned_meet_groups (planned_meet_id, group_id, member_snapshot_at) VALUES (?, ?, ?)",
-                    (planned_meet_id, group_id, snapshot_at),
-                )
-            else:
-                connection.execute(
-                    "UPDATE planned_meet_groups SET member_snapshot_at = ? WHERE planned_meet_id = ? AND group_id = ?",
-                    (snapshot_at, planned_meet_id, group_id),
-                )
-            connection.execute(
-                """
-                INSERT OR IGNORE INTO planned_meet_attendance (
-                    planned_meet_id, swimmer_id, attendance_status, source_group_id,
-                    added_manually, updated_at, updated_by
-                )
-                SELECT ?, member.swimmer_id, 'undecided', ?, 0, ?, ?
-                FROM swimmer_group_members member
-                WHERE member.group_id = ?
-                """,
-                (planned_meet_id, group_id, snapshot_at, actor, group_id),
-            )
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-
-
 def list_meet_attendance(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
@@ -207,34 +145,38 @@ def replace_attendance_statuses(
         raise
 
 
-def add_manual_attendee(
+def add_manual_attendees(
     connection: sqlite3.Connection,
     planned_meet_id: int,
-    swimmer_id: int,
+    swimmer_ids: list[int],
     *,
     updated_at: str,
     actor: str,
-) -> None:
-    existing = connection.execute(
-        "SELECT 1 FROM planned_meet_attendance WHERE planned_meet_id = ? AND swimmer_id = ?",
-        (planned_meet_id, swimmer_id),
-    ).fetchone()
-    if existing is None:
-        connection.execute(
+) -> int:
+    selected = sorted(set(swimmer_ids))
+    if not selected:
+        return 0
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        changes_before = connection.total_changes
+        connection.executemany(
             """
-            INSERT INTO planned_meet_attendance (
+            INSERT OR IGNORE INTO planned_meet_attendance (
                 planned_meet_id, swimmer_id, attendance_status, source_group_id,
                 added_manually, updated_at, updated_by
-            ) VALUES (?, ?, 'undecided', NULL, 1, ?, ?)
+            )
+            SELECT ?, swimmer_id, 'undecided', NULL, 1, ?, ?
+            FROM swimmers
+            WHERE swimmer_id = ? AND last_error IS NULL
             """,
-            (planned_meet_id, swimmer_id, updated_at, actor),
+            [(planned_meet_id, updated_at, actor, swimmer_id) for swimmer_id in selected],
         )
-    else:
-        connection.execute(
-            "UPDATE planned_meet_attendance SET added_manually = 1 WHERE planned_meet_id = ? AND swimmer_id = ?",
-            (planned_meet_id, swimmer_id),
-        )
-    connection.commit()
+        added_count = connection.total_changes - changes_before
+        connection.commit()
+        return added_count
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def list_available_swimmers(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:

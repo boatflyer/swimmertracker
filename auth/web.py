@@ -54,13 +54,6 @@ def register_auth_routes(
     set_coach_account_scope_fn: Callable[..., None],
     delete_coach_account_fn: Callable[..., None],
     upsert_owner_account_fn: Callable[..., int],
-    list_groups_fn: Callable[[Any], list[dict[str, Any]]],
-    fetch_group_fn: Callable[[Any, int], dict[str, Any] | None],
-    fetch_group_member_ids_fn: Callable[[Any, int], set[int]],
-    create_group_fn: Callable[..., int],
-    update_group_fn: Callable[..., None],
-    delete_group_fn: Callable[..., None],
-    replace_group_members_fn: Callable[..., None],
     admin_login_file_emails_fn: Callable[[], list[str]],
     admin_login_password_hash_fn: Callable[[str], str | None],
     fetch_coach_account_by_email_fn: Callable[..., dict[str, Any] | None],
@@ -118,14 +111,11 @@ def register_auth_routes(
         "club_manage_set_scope",
         "club_manage_roster_import",
         "club_manage_export",
-        "club_manage_groups_list",
-        "club_manage_group_create",
-        "club_manage_group_update",
-        "club_manage_group_delete",
-        "club_manage_group_members",
-        "club_manage_group_members_set",
     }
-    coach_only_endpoints = {"hy3_upload", "hy3_import", "share_links", "share_link_revoke", "api_share_links_create"}
+    coach_only_endpoints = {
+        "coach_dashboard", "hy3_upload", "hy3_import", "share_links",
+        "share_link_revoke", "api_share_links_create",
+    }
     scoped_view_endpoints = {
         "index",
         "results_page",
@@ -148,7 +138,6 @@ def register_auth_routes(
         "planned_meet_detail",
         "planned_meet_update",
         "planned_meet_delete",
-        "planned_meet_groups_update",
         "planned_meet_attendance_update",
         "planned_meet_attendee_add",
     }
@@ -282,6 +271,10 @@ def register_auth_routes(
                 "is_coach": False,
                 "is_parent": False,
                 "show_nav": False,
+                "coach_can_view": False,
+                "coach_can_share": False,
+                "coach_can_upload": False,
+                "coach_can_manage_meets": False,
                 "coach_email": "",
                 "current_club_name": "Swimresults",
                 "current_club_short_name": "Swim",
@@ -325,7 +318,7 @@ def register_auth_routes(
                 {
                     "name": navigation_tenant.display_name,
                     "slug": navigation_tenant.slug,
-                    "results_url": f"/club/{navigation_tenant.slug}/team-results/swimmers",
+                    "club_url": f"/club/{navigation_tenant.slug}/",
                 }
                 for navigation_tenant in registry.all()
             ]
@@ -335,6 +328,9 @@ def register_auth_routes(
             "is_admin": role == "admin",
             "is_owner": is_owner,
             "is_club_admin": is_club_admin,
+            "coach_can_view": is_club_admin or bool(coach_scope.get("can_view", True)),
+            "coach_can_share": is_club_admin or bool(coach_scope.get("can_share", True)),
+            "coach_can_upload": is_club_admin or bool(coach_scope.get("can_upload", True)),
             "coach_can_manage_meets": is_club_admin or bool(coach_scope.get("can_manage_meets", True)),
             "is_parent": role == "parent",
             "show_nav": role in {"coach", "admin", "parent"},
@@ -1001,16 +997,11 @@ def register_auth_routes(
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["approved_at_display"] = format_datetime_label(row.get("approved_at"))
         pending = [row for row in accounts if not row.get("is_active") and row.get("email_verified_at")]
-        groups = list_groups_fn(connection)
-        for grp in groups:
-            grp["created_at_display"] = format_datetime_label(grp.get("created_at"))
-            grp["updated_at_display"] = format_datetime_label(grp.get("updated_at"))
         return render_template(
             "club_manage.html",
             accounts=accounts,
             pending_count=len(pending),
             age_groups=age_groups,
-            groups=groups,
             export_seasons=available_seasons_fn(connection),
             export_courses=SPREADSHEET_COURSE_OPTIONS,
             roster_import_summary={
@@ -1232,151 +1223,6 @@ def register_auth_routes(
         )
         return redirect(url_for("club_manage"))
 
-    # ------------------------------------------------------------------
-    # Manage Groups — coach-defined swimmer groups, scoped per club.
-    # ------------------------------------------------------------------
-
-    def _manager_can_write() -> bool:
-        return is_admin_session() or is_club_admin_session()
-
-    @app.get("/manage/groups")
-    def club_manage_groups_list() -> Any:
-        if not _manager_can_write():
-            return forbidden_response()
-        rows = list_groups_fn(get_results_db())
-        return jsonify({"groups": rows})
-
-    @app.post("/manage/groups")
-    def club_manage_group_create() -> Any:
-        if not _manager_can_write():
-            return forbidden_response()
-        if not is_valid_csrf():
-            return jsonify({"error": "Invalid request token."}), 400
-        payload = request_json_object()
-        if payload is None:
-            return jsonify({"error": "JSON body must be an object."}), 400
-        payload = payload or request.form.to_dict()
-        name = str(payload.get("name") or "").strip()
-        description = str(payload.get("description") or "").strip()
-        if not name:
-            return jsonify({"error": "Group name is required."}), 400
-        try:
-            group_id = create_group_fn(
-                get_results_db(),
-                name=name,
-                description=description,
-                created_by=session.get("admin_email") or session.get("coach_email") or "system",
-                created_at=datetime.now(UTC).isoformat(),
-            )
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        record_audit_event(
-            "group.created",
-            f"Created swimmer group {name}.",
-            category="groups",
-            metadata={"group_id": group_id},
-        )
-        return jsonify({"group_id": group_id})
-
-    @app.get("/manage/groups/<int:group_id>/members")
-    def club_manage_group_members(group_id: int) -> Any:
-        if not _manager_can_write():
-            return forbidden_response()
-        connection = get_results_db()
-        group = fetch_group_fn(connection, group_id)
-        if group is None:
-            return jsonify({"error": "Group not found."}), 404
-        member_ids = sorted(fetch_group_member_ids_fn(connection, group_id))
-        return jsonify({"group": group, "swimmer_ids": member_ids})
-
-    @app.post("/manage/groups/<int:group_id>")
-    def club_manage_group_update(group_id: int) -> Any:
-        if not _manager_can_write():
-            return forbidden_response()
-        if not is_valid_csrf():
-            return jsonify({"error": "Invalid request token."}), 400
-        connection = get_results_db()
-        if fetch_group_fn(connection, group_id) is None:
-            return jsonify({"error": "Group not found."}), 404
-        payload = request_json_object()
-        if payload is None:
-            return jsonify({"error": "JSON body must be an object."}), 400
-        payload = payload or request.form.to_dict()
-        name = str(payload.get("name") or "").strip()
-        description = str(payload.get("description") or "").strip()
-        if not name:
-            return jsonify({"error": "Group name is required."}), 400
-        try:
-            update_group_fn(
-                connection,
-                group_id,
-                name=name,
-                description=description,
-                updated_at=datetime.now(UTC).isoformat(),
-            )
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        record_audit_event(
-            "group.updated",
-            f"Updated swimmer group {name}.",
-            category="groups",
-            metadata={"group_id": group_id},
-        )
-        return jsonify({"ok": True})
-
-    @app.post("/manage/groups/<int:group_id>/delete")
-    def club_manage_group_delete(group_id: int) -> Any:
-        if not _manager_can_write():
-            return forbidden_response()
-        if not is_valid_csrf():
-            return jsonify({"error": "Invalid request token."}), 400
-        connection = get_results_db()
-        if fetch_group_fn(connection, group_id) is None:
-            return jsonify({"error": "Group not found."}), 404
-        delete_group_fn(connection, group_id)
-        record_audit_event(
-            "group.deleted",
-            f"Deleted swimmer group {group_id}.",
-            category="groups",
-            metadata={"group_id": group_id},
-        )
-        return jsonify({"ok": True})
-
-    @app.post("/manage/groups/<int:group_id>/members")
-    def club_manage_group_members_set(group_id: int) -> Any:
-        if not _manager_can_write():
-            return forbidden_response()
-        if not is_valid_csrf():
-            return jsonify({"error": "Invalid request token."}), 400
-        connection = get_results_db()
-        if fetch_group_fn(connection, group_id) is None:
-            return jsonify({"error": "Group not found."}), 404
-        payload = request_json_object()
-        if payload is None:
-            return jsonify({"error": "JSON body must be an object."}), 400
-        raw_ids = payload.get("swimmer_ids")
-        if not isinstance(raw_ids, list):
-            return jsonify({"error": "swimmer_ids must be a list."}), 400
-        cleaned: list[int] = []
-        for entry in raw_ids:
-            try:
-                cleaned.append(int(entry))
-            except (TypeError, ValueError):
-                continue
-        replace_group_members_fn(
-            connection,
-            group_id,
-            swimmer_ids=cleaned,
-            added_at=datetime.now(UTC).isoformat(),
-        )
-        record_audit_event(
-            "group.members_changed",
-            f"Updated swimmer group {group_id} membership to {len(cleaned)} swimmers.",
-            category="groups",
-            metadata={"group_id": group_id, "member_count": len(cleaned)},
-        )
-        return jsonify({"ok": True, "member_count": len(cleaned)})
-
     @app.get("/share/access/<token>")
     @_limit(share_access_rate_limit, methods=["GET"])
     def share_access(token: str) -> str | Response:
@@ -1413,9 +1259,11 @@ def register_auth_routes(
         *,
         form_data: dict[str, Any],
         available_season_ids: set[int],
-    ) -> tuple[str, str]:
+    ) -> tuple[str, str, int | None]:
         error = ""
         label = str(form_data.get("label", "")).strip() or share_link_default_label
+        if len(label) > 120:
+            return "", "Use a shorter family or purpose label.", None
         expires_option = str(form_data.get("expires_option", "")).strip().lower()
         expires_hours_text = str(form_data.get("expires_hours", "")).strip()
         share_scope = normalize_parent_share_scope_fn(str(form_data.get("share_scope", "")))
@@ -1438,7 +1286,7 @@ def register_auth_routes(
             if expires_hours <= 0:
                 raise ValueError("hours")
         except ValueError:
-            return "", "Expiration hours must be a positive integer."
+            return "", "Expiration hours must be a positive integer.", None
 
         allowed_season_id: int | None = None
         if share_scope == parent_share_scope_spreadsheet_group:
@@ -1453,13 +1301,13 @@ def register_auth_routes(
             if not error and allowed_age_group not in age_groups:
                 error = "Age group is required for spreadsheet group sharing."
             if error:
-                return "", error
+                return "", error, None
         elif share_scope == parent_share_scope_results_page:
             allowed_season_id = None
             if allowed_gender not in {"", "M", "F"}:
-                return "", "Gender filter is not valid."
+                return "", "Gender filter is not valid.", None
             if allowed_age_group and allowed_age_group not in age_groups:
-                return "", "Age group filter is not valid."
+                return "", "Age group filter is not valid.", None
         else:
             allowed_season_id = None
             allowed_gender = ""
@@ -1470,11 +1318,11 @@ def register_auth_routes(
             scope_age_group = str(coach_scope.get("allowed_age_group") or "")
             if share_scope == parent_share_scope_spreadsheet:
                 if scope_gender or scope_age_group:
-                    return "", "Scoped coaches cannot create unrestricted spreadsheet links."
+                    return "", "Scoped coaches cannot create unrestricted spreadsheet links.", None
             if scope_gender and allowed_gender != scope_gender:
-                return "", "Share link gender must match your coach scope."
+                return "", "Share link gender must match your coach scope.", None
             if scope_age_group and allowed_age_group != scope_age_group:
-                return "", "Share link age group must match your coach scope."
+                return "", "Share link age group must match your coach scope.", None
 
         token = secrets.token_urlsafe(32)
         now = datetime.now(UTC)
@@ -1505,7 +1353,7 @@ def register_auth_routes(
                 "allowed_age_group": allowed_age_group,
             },
         )
-        return external_club_url("share_access", token=token), ""
+        return external_club_url("share_access", token=token), "", share_link_id
 
     @app.route("/share-links", methods=["GET", "POST"])
     def share_links() -> str | Response:
@@ -1521,11 +1369,20 @@ def register_auth_routes(
             if not is_valid_csrf():
                 error = "Invalid request token."
             else:
-                created_link_url, error = create_share_link_submission(
+                created_link_url, error, created_link_id = create_share_link_submission(
                     connection,
                     form_data=request.form.to_dict(),
                     available_season_ids=available_season_ids,
                 )
+                if not error and created_link_id is not None:
+                    return redirect(url_for("share_links", created=created_link_id), code=303)
+
+        created_link_id = request.args.get("created", type=int)
+        if request.method == "GET" and created_link_id is not None:
+            created_row = fetch_share_link_by_id_fn(connection, created_link_id)
+            token_plaintext = str(created_row.get("token_plaintext") or "").strip() if created_row else ""
+            if token_plaintext:
+                created_link_url = external_club_url("share_access", token=token_plaintext)
 
         rows = list_share_links_fn(connection)
         for row in rows:
@@ -1533,6 +1390,7 @@ def register_auth_routes(
             row["scope_label"] = parent_share_scope_label_fn(row.get("share_scope"))
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["expires_at_display"] = format_datetime_label(row.get("expires_at"))
+            row["last_used_at_display"] = format_datetime_label(row.get("last_used_at"))
             token_plaintext = str(row.get("token_plaintext") or "").strip()
             if token_plaintext:
                 row["share_link_url"] = external_club_url("share_access", token=token_plaintext)
@@ -1569,7 +1427,7 @@ def register_auth_routes(
         connection = get_results_db()
         season_rows = available_seasons_fn(connection)
         available_season_ids = {int(row["id"]) for row in season_rows}
-        created_link_url, error = create_share_link_submission(
+        created_link_url, error, _created_link_id = create_share_link_submission(
             connection,
             form_data=payload,
             available_season_ids=available_season_ids,
