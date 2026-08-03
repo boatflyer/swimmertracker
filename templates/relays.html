@@ -10,7 +10,7 @@
             <h1>Relay Manager</h1>
             {% include "_context_share.html" %}
           </div>
-          <p class="lede">Generate optimized free and medley relay lineups by season, gender, and age group.</p>
+          <p class="lede">Build free and medley relay lineups from recorded season-best times.</p>
         </div>
       </header>
 
@@ -50,6 +50,17 @@
             </select>
           </label>
           <label>
+            <span>Course</span>
+            <select x-model="course" :disabled="loading" @change="generateRelay()">
+              <option value="">Select course</option>
+              <template x-if="options">
+                <template x-for="courseRow in (options.courses || [])" :key="courseRow.value">
+                  <option :value="courseRow.value" x-text="courseRow.label"></option>
+                </template>
+              </template>
+            </select>
+          </label>
+          <label>
             <span>Relay</span>
             <select x-model="relayType" :disabled="loading" @change="generateRelay()">
               <option value="">Select relay</option>
@@ -64,7 +75,7 @@
         <div x-show="error" class="callout" x-text="error" x-cloak></div>
 
         <div class="empty-state compact-empty" x-show="!loading && !card && !error" x-cloak>
-          <p>Select season, gender, age group, and relay type to generate recommendations.</p>
+          <p>Choose a season, gender, age group, course, and relay event to view a lineup.</p>
         </div>
 
         <article class="panel relay-card" x-show="card" x-cloak>
@@ -99,7 +110,7 @@
                         type="button"
                         :disabled="!leg.swimmer"
                         x-text="leg.swimmer || 'Open'"
-                        @click="showSwimmer(leg.swimmer)"
+                        @click="showSwimmer(leg.swimmer_id)"
                       ></button>
                     </td>
                     <td x-text="leg.time_display || '—'"></td>
@@ -131,7 +142,7 @@
             <h2>Edit Lineup</h2>
             <button type="button" class="button-secondary" @click="closeEditor()">Close</button>
           </div>
-          <p class="muted">Check swimmers who are available and optionally add one custom split time per swimmer.</p>
+          <p class="muted">Choose the available swimmers. Free relays also allow an optional adjusted free time.</p>
           <div class="callout" x-show="editorError" x-text="editorError" x-cloak></div>
           <div class="table-wrap relay-editor-table">
             <table>
@@ -139,16 +150,17 @@
                 <tr>
                   <th>Swim</th>
                   <th>Swimmer</th>
-                  <th>Custom Time</th>
+                  <th x-text="relayKind === 'free' ? 'Custom Free Time' : 'Recorded Stroke Times'"></th>
                 </tr>
               </thead>
               <tbody>
-                <template x-for="(row, idx) in editorRows" :key="`edit-${idx}`">
+                <template x-for="row in editorRows" :key="`edit-${row.swimmer_id}`">
                   <tr>
                     <td><input type="checkbox" x-model="row.enabled"></td>
                     <td x-text="row.name"></td>
                     <td>
-                      <input type="text" x-model="row.customTime" placeholder="SS.ss or M:SS.ss">
+                      <input type="text" x-show="relayKind === 'free'" x-model="row.customTime" placeholder="SS.ss or M:SS.ss">
+                      <span class="muted" x-show="relayKind === 'medley'" x-text="`BK ${formatSeconds(row.back)} · BR ${formatSeconds(row.breast)} · FL ${formatSeconds(row.fly)} · FR ${formatSeconds(row.free)}`"></span>
                     </td>
                   </tr>
                 </template>

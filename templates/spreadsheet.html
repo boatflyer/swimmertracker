@@ -96,7 +96,12 @@
           </div>
         </section>
 
-        <div x-show="sheet" x-cloak x-ref="sheetWrap" class="sheet-wrap" tabindex="0" aria-label="Spreadsheet grid">
+        <div x-show="sheet && !athleteCount" class="empty-state compact-empty" x-cloak>
+          <h2>No results for these choices yet</h2>
+          <p>The standards are shown above. Another season, group, or course may have swimmer results.</p>
+        </div>
+
+        <div x-show="sheet && athleteCount" x-cloak x-ref="sheetWrap" class="sheet-wrap" tabindex="0" aria-label="Spreadsheet grid">
           <button
             type="button"
             class="sheet-fixed-handle"

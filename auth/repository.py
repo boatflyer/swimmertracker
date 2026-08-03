@@ -435,8 +435,14 @@ def create_password_reset_token(
             """,
             (coach_account_id, token_hash, created_at, expires_at),
         )
+        row = connection.execute(
+            "SELECT reset_id FROM coach_password_resets WHERE token_hash = ?",
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("Password reset token was not saved.")
         connection.commit()
-        return int(cursor.lastrowid)
+        return int(row[0])
     except Exception:
         connection.rollback()
         raise

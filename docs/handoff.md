@@ -171,7 +171,7 @@ The frontend uses **Alpine.js 3.14.8** (pinned CDN version). No build step. Each
 - Removed legacy `app.js`
 
 ### Phase 4 — Feature Development
-- **Relay Manager**: `/relays` page with optimal lineup solver for free and medley relays (brute-force permutation for small rosters), 5 relay types, alternate lineups, edit modal
+- **Relay Manager**: `/relays` page with SCY/LCM lineup solver for free and medley relays (brute-force permutation for small rosters), 5 relay types, alternate lineups, edit modal, and flat-start handling for the lead-off leg
 - **Contextual Share**: Quick-share modal (`share.js`, `_context_share.html`) available on Results, Spreadsheet, and Relays pages — uses SVG share icon
 - **Spreadsheet Enhancements**: Standards reference band (dropdown overlay), cell inspector panel with drag handle for mobile, fixed-column collapse toggle, keyboard hints (hidden on touch), immersive exit button, print stylesheet
 - **Results Enhancements**: Time improvement indicators, inline sparklines per event, standards explainer tooltips, detail-loading overlay with spinner

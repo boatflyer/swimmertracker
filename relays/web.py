@@ -22,6 +22,7 @@ def register_relays_routes(
         gender = request.args.get("gender", "").strip()
         age_group = request.args.get("age_group", "").strip()
         relay_type = request.args.get("relay_type", "").strip()
+        course = request.args.get("course", "Y").strip()
         coach_scope = getattr(g, "coach_scope", None)
         if coach_scope:
             gender = str(coach_scope.get("allowed_gender") or "") or gender
@@ -35,11 +36,15 @@ def register_relays_routes(
         except ValueError:
             return jsonify({"error": "season_id must be an integer"}), 400
 
-        payload = build_relay_payload_fn(
-            get_results_db(),
-            season_id=season_id,
-            gender=gender,
-            age_group=age_group,
-            relay_type=relay_type,
-        )
+        try:
+            payload = build_relay_payload_fn(
+                get_results_db(),
+                season_id=season_id,
+                gender=gender,
+                age_group=age_group,
+                relay_type=relay_type,
+                course=course,
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
         return jsonify(payload)

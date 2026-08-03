@@ -322,7 +322,7 @@ document.addEventListener("alpine:init", () => {
         B: "B is an entry national benchmark for this age group.",
         Regionals: "Regional qualifier for Illinois championship standards.",
         "Age Groups": "Age Groups qualifier for Illinois championship standards.",
-        None: "No national standard achieved for this swim.",
+        None: "No national standard is shown for this swim.",
       };
       return descriptions[label] || descriptions.None;
     },

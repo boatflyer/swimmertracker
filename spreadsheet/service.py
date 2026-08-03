@@ -46,7 +46,17 @@ def build_spreadsheet_payload(
 ) -> dict:
     started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
-    course_code = course if course in SPREADSHEET_COURSE_LABELS else SPREADSHEET_COURSE_CODE
+    requested_course = str(course or SPREADSHEET_COURSE_CODE).strip().upper()
+    course_code = next(
+        (
+            code
+            for code, label in SPREADSHEET_COURSE_LABELS.items()
+            if requested_course in {code, label}
+        ),
+        None,
+    )
+    if course_code is None:
+        raise ValueError("Choose a valid course.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
     columns = spreadsheet_columns(age_group, gender, course=course_label)

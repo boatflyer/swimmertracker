@@ -126,11 +126,14 @@ def register_spreadsheet_routes(
         if coach_scope:
             gender = str(coach_scope.get("allowed_gender") or "") or gender
             age_group = str(coach_scope.get("allowed_age_group") or "") or age_group
-        payload = build_spreadsheet_payload_fn(
-            get_results_db(),
-            season_id=season_id,
-            gender=gender,
-            age_group=age_group,
-            course=course,
-        )
+        try:
+            payload = build_spreadsheet_payload_fn(
+                get_results_db(),
+                season_id=season_id,
+                gender=gender,
+                age_group=age_group,
+                course=course,
+            )
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 400
         return jsonify(payload)

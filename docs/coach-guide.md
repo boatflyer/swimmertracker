@@ -44,14 +44,14 @@ Switch to the **Group Sheet** tab for the spreadsheet view:
 - Switching between **Swimmers** and **Group Sheet** does not reload the page. Your selected swimmer, filters, generated sheet, inspector, and scroll position remain where you left them.
 - The last valid season, gender, age group, and course are restored the next time you open Group Sheet for that club.
 
-### 2. More → Relay Builder — optimal lineup suggestions
+### 2. More → Relay Builder — lineup suggestions
 
-- Pick Season + Gender + Age Group + Relay Type (200/400 Free or 200/400 Medley).
+- Pick Season + Gender + Age Group + Course + Relay Type (200/400/800 Free or 200/400 Medley).
 - The app solves for the fastest possible lineup using each swimmer's best times.
 - For medley: it picks the best assignment of swimmers to Back / Breast / Fly / Free.
-- **Alternates** below the main card show the next-best combos — useful if someone's sick or you want to rest a swimmer.
-- Times shown are projected totals based on season-best splits.
-- Relay Builder restores the last season, gender, age group, and relay event used for that club.
+- **Alternates** below the main card show other available combinations when attendance or coaching plans change.
+- Projected lead-off times use the recorded flat start; the other three legs use the relay-start adjustment.
+- Relay Builder restores the last season, gender, age group, course, and relay event used for that club.
 
 ### 3. More → Family Access — give parents read-only access
 
@@ -68,7 +68,7 @@ Switch to the **Group Sheet** tab for the spreadsheet view:
 When a new meet finishes and you get the HY3 file from the meet host:
 
 1. Open **Import**, drop in `.hy3` files or a `.zip` containing HY3 files, and choose **Review Files**. A batch may contain up to 20 extracted HY3 files in total.
-2. Review whether each file was detected as a club meet or an external/school meet and connect it to a preseason meet, create a meet from the file, or leave it unconnected. School team-code controls are hidden for external meets.
+2. Review whether each file was detected as a club meet or an external/school meet and connect it to a preseason meet, create a meet from the file, or leave it unconnected. Club files automatically use the club's configured team codes; coaches do not need to select the team again.
 3. Review swimmers without USA Swimming IDs. Previously confirmed matches, matching IDs, and one exact roster-name match are selected and listed first. Each row shows the source swimmer's age when the file includes it. Fuzzy suggestions remain unselected: choose the existing club swimmer, create a provisional profile, mark the row as not your swimmer, or leave it out for now.
 4. Choose **Confirm and Import**. The summary shows matched rows, new profiles, swimmers left out, and written results. Import History lets you reopen the saved file and revise decisions.
 

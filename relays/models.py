@@ -8,6 +8,7 @@ RelayType = Literal["200_free", "400_free", "800_free", "200_medley", "400_medle
 
 class RelayLeg(TypedDict):
     stroke: str
+    swimmer_id: int | None
     swimmer: str | None
     time_seconds: float | None
     time_display: str | None
@@ -26,4 +27,4 @@ class RelayResult(TypedDict):
     warning: str | None
     optimal: RelayLineup
     alternates: list[RelayLineup]
-    available_swimmers: list[dict[str, float | str | None]]
+    available_swimmers: list[dict[str, float | str | int | None]]

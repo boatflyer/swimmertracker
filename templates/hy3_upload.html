@@ -74,7 +74,7 @@
         <label>
           <span>How should this file be handled?</span>
           <select name="mode_{{ preview_index }}" x-init="setMode({{ preview_index }}, $el.value)" @change="setMode({{ preview_index }}, $el.value)">
-            <option value="club" {% if preview.mode == 'club' %}selected{% endif %}>Club meet — import selected team codes</option>
+            <option value="club" {% if preview.mode == 'club' %}selected{% endif %}>Club meet — import this club's swimmers</option>
             <option value="external" {% if preview.mode == 'external' %}selected{% endif %}>External/school meet — import matched swimmers only</option>
           </select>
         </label>
@@ -90,18 +90,6 @@
           </select>
         </label>
       </div>
-
-      {% if preview.mode == 'club' %}
-      <details class="import-team-codes" open x-show="modeFor({{ preview_index }}, 'club') === 'club'" x-cloak>
-        <summary>Teams found in the file · {{ preview.team_counts | length }}</summary>
-        <p class="muted">Check the team codes that belong to this club.</p>
-        <div class="import-team-grid">
-          {% for code, count in preview.team_counts %}
-          <label class="checkbox-label"><input type="checkbox" name="team_codes_{{ preview_index }}" value="{{ code }}" {% if code in current_team_codes %}checked{% endif %}><span>{{ code or 'No code' }} · {{ count }}</span></label>
-          {% endfor %}
-        </div>
-      </details>
-      {% endif %}
 
       {% if preview.mode == 'external' or preview.id_count < preview.swimmer_count %}
       <section class="import-review">

@@ -162,10 +162,17 @@ document.addEventListener("alpine:init", () => {
       const savedAgeGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
       const savedCourse = validCourses.has(String(saved.course || "")) ? String(saved.course) : "";
 
-      this.season = initialParams.get("season_id") || savedSeason;
-      this.gender = initialParams.get("gender") || savedGender;
-      this.ageGroup = initialParams.get("age_group") || savedAgeGroup;
-      this.courseFilter = initialParams.get("course") || savedCourse;
+      const requestedSeason = initialParams.get("season_id") || "";
+      const requestedGender = initialParams.get("gender") || "";
+      const requestedAgeGroup = initialParams.get("age_group") || "";
+      const requestedCourse = (initialParams.get("course") || "").toUpperCase();
+      const courseAliases = { SCY: "Y", LCM: "M", L: "M" };
+      const normalizedCourse = courseAliases[requestedCourse] || requestedCourse;
+
+      this.season = validSeasons.has(requestedSeason) ? requestedSeason : savedSeason;
+      this.gender = validGenders.has(requestedGender) ? requestedGender : savedGender;
+      this.ageGroup = validAgeGroups.has(requestedAgeGroup) ? requestedAgeGroup : savedAgeGroup;
+      this.courseFilter = validCourses.has(normalizedCourse) ? normalizedCourse : savedCourse;
 
       this.updateShareContext();
       if (this.hasFilters) {
@@ -655,7 +662,7 @@ document.addEventListener("alpine:init", () => {
         athleteName: athlete.name || "Unknown athlete",
         event,
         timeDisplay: selectedCell ? formatTimeCell(selectedCell) : "No time",
-        standardText: classification.label ? `${classification.label} Standard` : "No standard achieved",
+        standardText: classification.label ? `${classification.label} Standard` : "No standard shown",
         standardClass: classification.label
           ? `status-pill ${classification.className || ""}`.trim()
           : "status-pill standard-none",

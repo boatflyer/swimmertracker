@@ -8,6 +8,7 @@ window.SwimContext = {
   clubName: swimresultsMetaContent("swimresults-club-name"),
   clubShortName: swimresultsMetaContent("swimresults-club-short-name"),
   clubPrefix: swimresultsMetaContent("swimresults-club-prefix"),
+  isCoach: swimresultsMetaContent("swimresults-is-coach") === "1",
 };
 
 document.addEventListener("click", async (event) => {

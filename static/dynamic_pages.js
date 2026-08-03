@@ -1,6 +1,48 @@
 (() => {
   let navigationController = null;
 
+  function resumeStorageKey(prefix) {
+    return `swimresults:${prefix || "club"}:dashboard-action`;
+  }
+
+  function pageIsCoach(documentNode) {
+    return documentNode.querySelector('meta[name="swimresults-is-coach"]')?.content === "1";
+  }
+
+  function clubPrefix(documentNode) {
+    return documentNode.querySelector('meta[name="swimresults-club-prefix"]')?.content || "";
+  }
+
+  function isDashboardUrl(url, prefix) {
+    const normalizedPrefix = String(prefix || "").replace(/\/+$/, "");
+    return url.pathname === `${normalizedPrefix}/` || url.pathname === `${normalizedPrefix}/dashboard`;
+  }
+
+  function rememberDocument(documentNode, rawUrl) {
+    if (!pageIsCoach(documentNode)) return;
+    const prefix = clubPrefix(documentNode);
+    if (!prefix) return;
+    const url = new URL(rawUrl, location.href);
+    if (url.origin !== location.origin || !url.pathname.startsWith(`${prefix}/`) || isDashboardUrl(url, prefix)) return;
+    if (/\/(?:login|logout)$/.test(url.pathname)) return;
+
+    const activeTeamView = documentNode.querySelector("[data-team-results-view].active")?.textContent?.trim();
+    const heading = documentNode.querySelector(".app-main h1")?.textContent?.trim();
+    const title = String(documentNode.title || "").split("·", 1)[0].trim();
+    const action = {
+      label: activeTeamView || heading || title || "Previous page",
+      detail: "Return to your last working page.",
+      href: url.href,
+    };
+    try {
+      localStorage.setItem(resumeStorageKey(prefix), JSON.stringify(action));
+    } catch {
+      return;
+    }
+  }
+
+  window.SwimResume = { rememberDocument };
+
   function isModifiedClick(event) {
     return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
   }
@@ -87,6 +129,7 @@
       "swimresults-club-name",
       "swimresults-club-short-name",
       "swimresults-club-prefix",
+      "swimresults-is-coach",
     ]) {
       const current = document.querySelector(`meta[name="${name}"]`);
       const next = nextDocument.querySelector(`meta[name="${name}"]`);
@@ -98,6 +141,7 @@
       clubName: document.querySelector('meta[name="swimresults-club-name"]')?.content || "",
       clubShortName: document.querySelector('meta[name="swimresults-club-short-name"]')?.content || "",
       clubPrefix: document.querySelector('meta[name="swimresults-club-prefix"]')?.content || "",
+      isCoach: document.querySelector('meta[name="swimresults-is-coach"]')?.content === "1",
     };
   }
 
@@ -169,6 +213,7 @@
     const targetPath = `${target.pathname}${target.search}${target.hash}`;
     if (historyMode === "push") history.pushState({ appNavigation: true }, "", targetPath);
     if (historyMode === "replace") history.replaceState({ appNavigation: true }, "", targetPath);
+    rememberDocument(document, target.href);
 
     if (scrollState) {
       window.requestAnimationFrame(() => restoreScrollState(scrollState));
@@ -226,6 +271,10 @@
       return;
     }
     if (!link || !shouldHandleLink(link, event)) return;
+    const destination = new URL(link.href);
+    if (isDashboardUrl(destination, window.SwimContext?.clubPrefix || "")) {
+      rememberDocument(document, location.href);
+    }
     event.preventDefault();
 
     const restoreLink = markPendingLink(link);
@@ -278,4 +327,7 @@
         if (navigationController === controller) navigationController = null;
       });
   });
+
+  window.addEventListener("DOMContentLoaded", () => rememberDocument(document, location.href));
+  window.addEventListener("pagehide", () => rememberDocument(document, location.href));
 })();

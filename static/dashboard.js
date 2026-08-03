@@ -20,7 +20,15 @@ document.addEventListener("alpine:init", () => {
 
       try {
         const savedAction = JSON.parse(localStorage.getItem(this.actionStorageKey()) || "null");
-        if (savedAction?.href && savedAction?.label) this.lastAction = savedAction;
+        if (savedAction?.href && savedAction?.label) {
+          const savedUrl = new URL(savedAction.href, location.href);
+          const prefix = String(window.SwimContext?.clubPrefix || "").replace(/\/+$/, "");
+          if (savedUrl.origin === location.origin && savedUrl.pathname.startsWith(`${prefix}/`)) {
+            this.lastAction = { ...savedAction, href: savedUrl.href };
+          } else {
+            localStorage.removeItem(this.actionStorageKey());
+          }
+        }
       } catch {
         localStorage.removeItem(this.actionStorageKey());
       }

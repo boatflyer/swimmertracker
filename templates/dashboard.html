@@ -73,9 +73,9 @@
 
         {% if not can_plan and not can_upload and not can_view and not can_share %}
         <article class="dashboard-suggestion" data-dashboard-suggestion>
-          <div><span class="dashboard-card-area">Your access</span><h2>Ask a club administrator about your workspace</h2></div>
-          <p>Your account is active, but no coaching tools are currently assigned to it.</p>
-          <a class="button-secondary" href="{{ url_for('help') }}">Open the coach guide</a>
+          <div><span class="dashboard-card-area">Your workspace</span><h2>Your coaching tools will appear here</h2></div>
+          <p>This workspace is ready. Available tools depend on the access set for this account.</p>
+          <a class="button-secondary" href="{{ url_for('help') }}">View the quick tour</a>
         </article>
         {% endif %}
       </div>

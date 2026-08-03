@@ -38,18 +38,20 @@ document.addEventListener("alpine:init", () => {
     return parsed;
   }
 
-  function expectedRelaySplit(rawSeconds) {
+  function expectedRelaySplit(rawSeconds, leadOff = false) {
     if (rawSeconds === null || rawSeconds === undefined) {
       return null;
     }
+    if (leadOff) return Number(rawSeconds);
     return Math.max(Number(rawSeconds) - relayStartSavingsSeconds, 0);
   }
 
-  function relayLeg(stroke, swimmerName, rawSeconds, sourceLabel) {
-    const adjusted = expectedRelaySplit(rawSeconds);
+  function relayLeg(stroke, swimmer, rawSeconds, sourceLabel, leadOff = false) {
+    const adjusted = expectedRelaySplit(rawSeconds, leadOff);
     return {
       stroke,
-      swimmer: swimmerName || null,
+      swimmer_id: swimmer?.swimmer_id || null,
+      swimmer: swimmer?.name || null,
       time_seconds: adjusted === null ? null : Number(adjusted.toFixed(2)),
       time_display: adjusted === null ? null : SwimLib.formatTime({ time_seconds: adjusted }),
       meet_name: sourceLabel || null,
@@ -70,6 +72,7 @@ document.addEventListener("alpine:init", () => {
     season: "",
     gender: "",
     ageGroup: "",
+    course: "",
     relayType: "",
     loading: false,
     error: null,
@@ -80,6 +83,7 @@ document.addEventListener("alpine:init", () => {
     editorOpen: false,
     editorRows: [],
     editorError: "",
+    pendingRequestId: 0,
     relayTypes,
 
     selectionStorageKey() {
@@ -101,6 +105,7 @@ document.addEventListener("alpine:init", () => {
           season: this.season,
           gender: this.gender,
           ageGroup: this.ageGroup,
+          course: this.course,
           relayType: this.relayType,
         }));
       } catch (error) {
@@ -120,16 +125,18 @@ document.addEventListener("alpine:init", () => {
       const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
       const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
+      const validCourses = new Set((this.options?.courses || []).map((row) => String(row.value)));
       const validRelayTypes = new Set(this.relayTypes.map((row) => row.key));
       this.season = validSeasons.has(String(saved.season || "")) ? String(saved.season) : "";
       this.gender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
       this.ageGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
+      this.course = validCourses.has(String(saved.course || "")) ? String(saved.course) : "";
       this.relayType = validRelayTypes.has(String(saved.relayType || "")) ? String(saved.relayType) : "";
       if (this.hasFilters) await this.generateRelay();
     },
 
     get hasFilters() {
-      return Boolean(this.season && this.gender && this.ageGroup && this.relayType);
+      return Boolean(this.season && this.gender && this.ageGroup && this.course && this.relayType);
     },
 
     get relayKind() {
@@ -149,6 +156,7 @@ document.addEventListener("alpine:init", () => {
         season_id: String(seasonId),
         gender: String(gender),
         age_group: String(ageGroup),
+        course: String(this.course),
         relay_type: String(relayType),
       });
       return SwimLib.fetchJson(SwimLib.clubUrl(`/api/relays?${params.toString()}`));
@@ -163,6 +171,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async generateRelay() {
+      const requestId = ++this.pendingRequestId;
       this.persistSelections();
       this.selectedSwimmer = null;
       this.selectedSwimmerKey = "";
@@ -170,6 +179,7 @@ document.addEventListener("alpine:init", () => {
       if (!this.hasFilters) {
         this.card = null;
         this.error = null;
+        this.loading = false;
         return;
       }
 
@@ -177,12 +187,14 @@ document.addEventListener("alpine:init", () => {
       this.error = null;
       try {
         const response = await this.fetchRelayPayload(this.season, this.gender, this.ageGroup, this.relayType);
+        if (requestId !== this.pendingRequestId) return;
         this.setRelayCard(this.relayType, response);
       } catch (error) {
+        if (requestId !== this.pendingRequestId) return;
         this.card = null;
-        this.error = "We couldn't build relay suggestions for these selections. Check the group and try again.";
+        this.error = "The relay lineup could not be built for these choices. Try another course, group, or event.";
       } finally {
-        this.loading = false;
+        if (requestId === this.pendingRequestId) this.loading = false;
       }
     },
 
@@ -191,14 +203,15 @@ document.addEventListener("alpine:init", () => {
       if (!available.length) {
         return;
       }
-      const currentlySelected = new Set((this.displayLineup()?.legs || []).map((leg) => leg.swimmer).filter(Boolean));
+      const currentlySelected = new Set((this.displayLineup()?.legs || []).map((leg) => Number(leg.swimmer_id)).filter(Boolean));
       this.editorRows = available.map((swimmer) => ({
+        swimmer_id: Number(swimmer.swimmer_id),
         name: swimmer.name,
         back: swimmer.back,
         breast: swimmer.breast,
         fly: swimmer.fly,
         free: swimmer.free,
-        enabled: currentlySelected.has(swimmer.name),
+        enabled: currentlySelected.has(Number(swimmer.swimmer_id)),
         customTime: "",
       }));
       this.editorError = "";
@@ -221,21 +234,23 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
-      const customSecondsByName = new Map();
-      for (const row of selectedRows) {
-        const parsed = parseCustomSeconds(row.customTime);
-        if (row.customTime && parsed === null) {
-          this.editorError = `Custom time for ${row.name} is invalid. Use SS.ss or M:SS.ss.`;
-          return;
-        }
-        if (parsed !== null) {
-          customSecondsByName.set(row.name, parsed);
+      const customSecondsById = new Map();
+      if (this.relayKind === "free") {
+        for (const row of selectedRows) {
+          const parsed = parseCustomSeconds(row.customTime);
+          if (row.customTime && parsed === null) {
+            this.editorError = `Custom time for ${row.name} is invalid. Use SS.ss or M:SS.ss.`;
+            return;
+          }
+          if (parsed !== null) {
+            customSecondsById.set(row.swimmer_id, parsed);
+          }
         }
       }
 
       const result = this.relayKind === "medley"
-        ? this.buildEditedMedley(selectedRows, customSecondsByName)
-        : this.buildEditedFree(selectedRows, customSecondsByName);
+        ? this.buildEditedMedley(selectedRows)
+        : this.buildEditedFree(selectedRows, customSecondsById);
 
       if (!result) {
         this.editorError = "Unable to produce a full lineup from the selected swimmers.";
@@ -247,14 +262,14 @@ document.addEventListener("alpine:init", () => {
       this.editorError = "";
     },
 
-    buildEditedFree(rows, customSecondsByName) {
+    buildEditedFree(rows, customSecondsById) {
       const candidates = rows
         .map((row) => {
-          const rawFree = customSecondsByName.get(row.name) ?? Number(row.free);
+          const rawFree = customSecondsById.get(row.swimmer_id) ?? Number(row.free);
           return {
             row,
             rawSeconds: Number.isNaN(rawFree) || rawFree <= 0 ? null : rawFree,
-            source: customSecondsByName.has(row.name) ? "Coach Custom" : "Season Best",
+            source: customSecondsById.has(row.swimmer_id) ? "Coach Custom" : "Season Best",
           };
         })
         .filter((entry) => entry.rawSeconds !== null)
@@ -265,24 +280,24 @@ document.addEventListener("alpine:init", () => {
       }
 
       const ordered = freeLegOrder.map((index) => candidates[index]).filter(Boolean);
-      const legs = ordered.map((entry) => relayLeg("Free", entry.row.name, entry.rawSeconds, entry.source));
+      const legs = ordered.map((entry, index) => relayLeg("Free", entry.row, entry.rawSeconds, entry.source, index === 0));
       return {
         optimal: lineupFromLegs(legs),
         alternates: [],
       };
     },
 
-    buildEditedMedley(rows, customSecondsByName) {
+    buildEditedMedley(rows) {
       const byStroke = {};
       for (const stroke of medleyStrokes) {
         const field = strokeField[stroke];
         byStroke[stroke] = rows
           .map((row) => {
-            const raw = customSecondsByName.get(row.name) ?? Number(row[field]);
+            const raw = Number(row[field]);
             return {
               row,
               rawSeconds: Number.isNaN(raw) || raw <= 0 ? null : raw,
-              source: customSecondsByName.has(row.name) ? "Coach Custom" : "Season Best",
+              source: "Season Best",
             };
           })
           .filter((entry) => entry.rawSeconds !== null)
@@ -300,11 +315,14 @@ document.addEventListener("alpine:init", () => {
           for (const fly of byStroke.Fly) {
             for (const free of byStroke.Free) {
               const picks = [back, breast, fly, free];
-              const names = picks.map((pick) => pick.row.name);
-              if ((new Set(names)).size < 4) {
+              const swimmerIds = picks.map((pick) => pick.row.swimmer_id);
+              if ((new Set(swimmerIds)).size < 4) {
                 continue;
               }
-              const total = picks.reduce((sum, pick) => sum + (expectedRelaySplit(pick.rawSeconds) || 0), 0);
+              const total = picks.reduce(
+                (sum, pick, index) => sum + (expectedRelaySplit(pick.rawSeconds, index === 0) || 0),
+                0,
+              );
               assignments.push({
                 total,
                 picks,
@@ -322,7 +340,7 @@ document.addEventListener("alpine:init", () => {
       const top = assignments.slice(0, 3).map((assignment) => {
         const legs = medleyStrokes.map((stroke, index) => {
           const pick = assignment.picks[index];
-          return relayLeg(stroke, pick.row.name, pick.rawSeconds, pick.source);
+          return relayLeg(stroke, pick.row, pick.rawSeconds, pick.source, index === 0);
         });
         return lineupFromLegs(legs);
       });
@@ -332,16 +350,16 @@ document.addEventListener("alpine:init", () => {
       };
     },
 
-    showSwimmer(swimmerName) {
-      if (!this.card || !swimmerName) {
+    showSwimmer(swimmerId) {
+      if (!this.card || !swimmerId) {
         this.selectedSwimmer = null;
         this.selectedSwimmerKey = "";
         return;
       }
       const swimmers = this.card.payload?.available_swimmers || [];
-      const selected = swimmers.find((swimmer) => swimmer.name === swimmerName) || null;
+      const selected = swimmers.find((swimmer) => Number(swimmer.swimmer_id) === Number(swimmerId)) || null;
       this.selectedSwimmer = selected;
-      this.selectedSwimmerKey = swimmerName;
+      this.selectedSwimmerKey = String(swimmerId);
     },
 
     formatSeconds(seconds) {

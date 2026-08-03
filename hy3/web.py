@@ -89,7 +89,6 @@ def register_hy3_routes(
             "planned_meets": list_planned_meets(get_results_db()),
             "import_history": list_import_runs(get_results_db()),
             "selected_planned_meet_id": request.args.get("planned_meet_id", type=int),
-            "current_team_codes": set(current_tenant().team_codes),
             "success_message": (
                 "The meet results are ready. Review the summary below for swimmers that were matched, created, or left out."
                 if completed_imports else ""
@@ -177,13 +176,7 @@ def register_hy3_routes(
             mode = str(request.form.get(f"mode_{index}") or preview["mode"])
             if mode not in {"club", "external"}:
                 mode = preview["mode"]
-            selected_codes = {
-                value.strip().upper()
-                for value in request.form.getlist(f"team_codes_{index}")
-                if value.strip()
-            }
-            if mode == "club" and not selected_codes:
-                selected_codes = set(current_tenant().team_codes)
+            selected_codes = set(current_tenant().team_codes)
 
             decisions = {
                 row["source_key"]: str(request.form.get(f"decision_{index}_{row['source_key']}") or "")
