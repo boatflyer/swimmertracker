@@ -1,156 +1,184 @@
 {% extends "base.html" %}
-{% block title %}Import Meet Results{% endblock %}
-{% block nav_upload %}active{% endblock %}
+{% block title %}Add Meet Results{% endblock %}
+{% block nav_upload %}{% if not selected_planned_meet %}active{% endif %}{% endblock %}
+{% block nav_meets %}{% if selected_planned_meet or create_meet %}active{% endif %}{% endblock %}
 
 {% block content %}
+{% macro decision_select(row, preview_index) %}
+<select name="decision_{{ preview_index }}_{{ row.source_key }}" aria-label="Decision for {{ row.name }}">
+  {% if row.default_decision.startswith('match:') and row.matched_swimmer %}
+  <option value="{{ row.default_decision }}" selected>Use {{ row.matched_swimmer.name }} · {{ row.match_reason }}</option>
+  <option value="">Leave out for now</option>
+  {% elif row.default_decision == 'ignore' %}
+  <option value="">Leave out for now</option>
+  <option value="ignore" selected>Not our swimmer · remember</option>
+  {% else %}
+  <option value="" selected>Leave out for now</option>
+  {% endif %}
+  {% for candidate in row.candidates %}{% if not row.matched_swimmer or candidate.swimmer_id != row.matched_swimmer.swimmer_id %}<option value="match:{{ candidate.swimmer_id }}">Use {{ candidate.name }}{% if candidate.exact %} · exact name{% endif %}</option>{% endif %}{% endfor %}
+  <option value="create">Create a new club swimmer</option>
+  {% if row.default_decision != 'ignore' %}<option value="ignore">Not our swimmer · remember</option>{% endif %}
+</select>
+{% endmacro %}
+
 <div class="content-page import-page" x-data="importCenter" data-dynamic-page-root="imports" data-dynamic-page-history="stay">
-  <header class="hero">
+  <header class="hero import-hero">
     <div>
-      <h1>Import Meet Results</h1>
-      <p class="lede">Upload the HY3 meet file, confirm which meet it belongs to, and review swimmers who need help matching.</p>
+      {% if selected_planned_meet %}<a class="text-link" href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) }}">← {{ selected_planned_meet.name }}</a>{% endif %}
+      <h1>{% if selected_planned_meet %}Add results to {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
+      <p class="lede">Choose the meet result file (HY3). Club swimmers are matched automatically; unresolved club-file identities are the only rows that need a decision.</p>
     </div>
   </header>
 
   {% for error in errors %}<div class="callout" role="alert">{{ error }}</div>{% endfor %}
-  {% if success_message %}<div class="callout callout-info" role="status">{{ success_message }}</div>{% endif %}
 
-  {% if not previews %}
+  {% if imports %}
+  <section class="panel detail import-complete" role="status">
+    <span class="dashboard-kicker">Complete</span>
+    <h2>{% if selected_planned_meet %}Results added to {{ selected_planned_meet.name }}{% else %}Results added{% endif %}</h2>
+    <p>{{ success_message }}</p>
+    <div class="import-result-list">
+      {% for item in imports %}
+      <div><strong>{{ item.results_written }} results</strong><span>{{ item.matched_count }} matched{% if item.created_profiles %} · {{ item.created_profiles }} new swimmer{{ '' if item.created_profiles == 1 else 's' }}{% endif %}{% if item.unresolved_count + item.identity_excluded_count %} · {{ item.unresolved_count + item.identity_excluded_count }} left out{% endif %}</span></div>
+      {% endfor %}
+    </div>
+    <div class="test-actions">
+      {% if selected_planned_meet %}<a class="button-primary" href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) }}">Return to meet</a>{% endif %}
+      <a class="{% if selected_planned_meet %}button-secondary{% else %}button-primary{% endif %}" href="{{ url_for('results_page') }}">Open Team Results</a>
+      <a class="button-secondary" href="{{ url_for('hy3_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('hy3_upload') }}">Add another file</a>
+    </div>
+  </section>
+  {% elif not previews %}
   <section class="panel detail">
+    {% if selected_planned_meet %}
+    <div class="import-meet-context"><span>Adding to</span><strong>{{ selected_planned_meet.start_date }} · {{ selected_planned_meet.name }}</strong></div>
+    {% endif %}
     <form class="upload-form" action="{{ url_for('hy3_upload') }}" method="post" enctype="multipart/form-data" data-pending-form data-dynamic-page-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
+      {% if selected_planned_meet_id %}<input type="hidden" name="planned_meet_id" value="{{ selected_planned_meet_id }}">{% endif %}
       <label class="import-dropzone" :class="{ 'is-dragging': dragging }" @dragenter.prevent="dragging = true" @dragover.prevent @dragleave.prevent="dragging = false" @drop.prevent="acceptDrop($event)">
-        <span class="import-dropzone-title">Choose meet result files</span>
-        <span class="muted">Drop HY3 files or a ZIP containing HY3 files here, or browse your computer.</span>
+        <span class="import-dropzone-title">Choose the result file</span>
+        <span class="muted">Drop an HY3 file or ZIP here, or browse your computer.</span>
         <input x-ref="fileInput" type="file" name="hy3_files" accept=".hy3,.HY3,.zip,.ZIP" multiple required @change="updateFiles($event.target.files)">
       </label>
-      <template x-if="fileNames.length">
-        <div class="import-file-list"><strong x-text="`${fileNames.length} file${fileNames.length === 1 ? '' : 's'} selected`"></strong><span x-text="fileNames.join(', ')"></span></div>
-      </template>
-      <div class="test-actions">
-        <button type="submit" class="button-primary" data-pending-label="Reading meet files…">Review Files</button>
-        <a class="button-secondary" href="{{ url_for('planned_meets') }}">Season Meets</a>
-      </div>
+      <template x-if="fileNames.length"><div class="import-file-list"><strong x-text="`${fileNames.length} file${fileNames.length === 1 ? '' : 's'} selected`"></strong><span x-text="fileNames.join(', ')"></span></div></template>
+      <div class="test-actions"><button type="submit" class="button-primary" data-pending-label="Reading meet file…">Continue</button>{% if not selected_planned_meet %}<a class="button-secondary" href="{{ url_for('planned_meets') }}">Back to meets</a>{% endif %}</div>
     </form>
   </section>
-  {% if is_club_admin %}<p class="muted top-gap">Updating the club roster? <a class="text-link" href="{{ url_for('club_manage') }}#roster-import">Open roster import in Manage</a>.</p>{% endif %}
   {% endif %}
 
   {% if previews %}
   <form method="post" action="{{ url_for('hy3_upload_confirm') }}" data-pending-form data-dynamic-page-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
     {% for preview in previews %}
     {% set preview_index = loop.index0 %}
     <input type="hidden" name="filenames" value="{{ preview.filename }}">
     <section class="panel detail import-preview {% if not loop.first %}top-gap{% endif %}">
       <div class="panel-head">
-        <div><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2><p class="muted">{{ preview.filename }}</p></div>
-        <span class="status-pill">{{ 'Club meet' if preview.mode == 'club' else 'External or school meet' }}</span>
+        <div><span class="dashboard-kicker">File ready</span><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2>{% if preview.meet and preview.meet.start_date %}<p class="muted">{{ preview.meet.start_date }}</p>{% endif %}</div>
+        <span class="status-pill cutoff-age-group">{{ preview.result_count }} results found</span>
       </div>
 
-      {% if preview.previous_import %}
-      <div class="callout callout-warning">This exact file was imported before. Continue only if you want to refresh its results or change swimmer matches.</div>
-      {% endif %}
+      {% if preview.previous_import %}<div class="callout callout-warning">This file was added before. Continue only if it contains corrected results or you want to change a swimmer decision.</div>{% endif %}
 
-      <div class="import-summary-grid">
-        <div><span>Meet date</span><strong>{{ preview.meet.start_date if preview.meet and preview.meet.start_date else 'Not included' }}</strong></div>
-        <div><span>Swimmer rows</span><strong>{{ preview.swimmer_count }}</strong></div>
-        <div><span>Individual results</span><strong>{{ preview.result_count }}</strong></div>
-        <div><span>USA Swimming IDs</span><strong>{{ preview.id_count }}</strong></div>
-      </div>
-
-      {% if preview.id_count == 0 %}
-      <div class="callout callout-info">This file does not include USA Swimming IDs. That is common for school meets. You can match likely club swimmers below without importing everyone else.</div>
-      {% endif %}
-
-      <div class="import-confirm-grid">
+      <div class="import-outcome-grid">
         {% if preview.mode == 'external' %}
-        <div class="import-mode-summary" x-init="setMode({{ preview_index }}, 'external')">
-          <span>File type</span>
-          <strong>External or school meet</strong>
-          <small>Only swimmers matched to a club profile, or deliberately created below, will be imported.</small>
-          <input type="hidden" name="mode_{{ preview_index }}" value="external">
-        </div>
+        <div><strong>{{ preview.matched_count }}</strong><span>club swimmers recognized</span></div>
+        <div><strong>{{ preview.swimmer_count - preview.matched_count }}</strong><span>other-team or unresolved swimmers ignored</span></div>
         {% else %}
-        <label>
-          <span>How should this file be handled?</span>
-          <select name="mode_{{ preview_index }}" x-init="setMode({{ preview_index }}, $el.value)" @change="setMode({{ preview_index }}, $el.value)">
-            <option value="club" {% if preview.mode == 'club' %}selected{% endif %}>Club meet — import this club's swimmers</option>
-            <option value="external" {% if preview.mode == 'external' %}selected{% endif %}>External/school meet — import matched swimmers only</option>
-          </select>
-        </label>
+        <div><strong>{{ preview.automatic_count }}</strong><span>handled automatically</span></div>
+        <div class="{% if preview.attention_count %}needs-attention{% endif %}"><strong>{{ preview.attention_count }}</strong><span>need your decision</span></div>
         {% endif %}
-        <label>
-          <span>Connect results to</span>
-          <select name="planned_meet_id_{{ preview_index }}">
-            {% if preview.meet and preview.meet.start_date %}<option value="new">Create a new meet from this file</option>{% endif %}
-            <option value="">Import without connecting to a planned meet</option>
-            {% for meet in planned_meets %}
-            <option value="{{ meet.planned_meet_id }}" {% if selected_planned_meet_id == meet.planned_meet_id %}selected{% endif %}>{{ meet.start_date }} · {{ meet.name }}</option>
-            {% endfor %}
-          </select>
-        </label>
       </div>
 
-      {% if preview.mode == 'external' or preview.id_count < preview.swimmer_count %}
-      <section class="import-review">
-        <div class="panel-head"><div><h3>Review swimmer matches</h3><p class="muted">Confirmed and exact matches are included by default and listed first. Check the remaining suggestions before importing.</p></div></div>
-        <label class="import-review-search"><span>Find a source swimmer</span><input type="search" placeholder="Name, school code, or age" x-model="reviewSearch"></label>
+      {% if selected_planned_meet %}
+      <input type="hidden" name="planned_meet_id_{{ preview_index }}" value="{{ selected_planned_meet.planned_meet_id }}">
+      <div class="import-meet-context"><span>These results will be added to</span><strong>{{ selected_planned_meet.start_date }} · {{ selected_planned_meet.name }}</strong></div>
+      {% else %}
+      <label class="import-meet-choice">
+        <span>Which meet is this?</span>
+        <select name="planned_meet_id_{{ preview_index }}">
+          {% for meet in planned_meets %}<option value="{{ meet.planned_meet_id }}" {% if meet.planned_meet_id == preview.suggested_planned_meet_id %}selected{% endif %}>{{ meet.start_date }} · {{ meet.name }}{% if meet.planned_meet_id == preview.suggested_planned_meet_id %} · likely match{% endif %}</option>{% endfor %}
+          {% if preview.meet and preview.meet.start_date %}<option value="new" {% if not preview.suggested_planned_meet_id %}selected{% endif %}>Create {{ preview.meet.name or 'a meet' }} from this file</option>{% endif %}
+          {% if not create_meet %}<option value="">Do not connect it to a meet</option>{% endif %}
+        </select>
+      </label>
+      {% endif %}
+
+      {% if preview.mode == 'external' %}
+      <div class="callout callout-info import-external-summary">
+        <strong>Club swimmers will be matched automatically.</strong>
+        <span>{{ preview.matched_count }} recognized · {{ preview.swimmer_count - preview.matched_count }} other-team or unresolved swimmers ignored</span>
+      </div>
+      {% elif preview.attention_rows %}
+      <section class="import-review import-attention">
+        <div class="panel-head"><div><h3>Decisions needed</h3><p class="muted">Choose the club swimmer, create a profile, or leave the result out.</p></div></div>
+        <label class="import-review-search"><span>Find a swimmer</span><input type="search" placeholder="Name, team, or age" x-model="reviewSearch"></label>
         <div class="table-wrap import-review-table">
           <table>
-            <thead><tr><th>Source swimmer</th><th>{{ 'School code' if preview.mode == 'external' else 'Team' }}</th><th>Decision</th></tr></thead>
+            <thead><tr><th>File swimmer</th><th>Team</th><th>What should happen?</th></tr></thead>
             <tbody>
-              {% for row in preview.review_rows %}
-              <tr data-review-text="{{ row.name }} {{ row.team_code }} {{ row.age or '' }}" x-show="matchesReview($el.dataset.reviewText)" class="{% if row.default_decision.startswith('match:') %}import-matched-row{% elif row.likely %}import-likely-match{% endif %}">
-                <td><div class="import-swimmer-name"><strong>{{ row.name }}</strong>{% if row.default_decision.startswith('match:') %}<span class="status-pill cutoff-age-group">Matched</span>{% endif %}</div><div class="muted">{{ row.gender or '—' }} · Age {{ row.age if row.age is not none else 'not included' }}{% if row.usaswimming_id %} · USA Swimming ID included{% endif %}{% if row.alias %} · Previously reviewed{% endif %}</div></td>
+              {% for row in preview.attention_rows %}
+              <tr data-review-text="{{ row.name }} {{ row.team_code }} {{ row.age or '' }}" x-show="matchesReview($el.dataset.reviewText)" class="{% if row.likely %}import-likely-match{% endif %}">
+                <td><strong>{{ row.name }}</strong><div class="muted">{{ row.gender or '—' }}{% if row.age is not none %} · Age {{ row.age }}{% endif %}{% if row.usaswimming_id %} · USA Swimming ID included{% endif %}</div></td>
                 <td>{{ row.team_code or '—' }}</td>
-                <td>
-                  <select name="decision_{{ preview_index }}_{{ row.source_key }}" aria-label="Match decision for {{ row.name }}">
-                    {% if row.default_decision.startswith('match:') and row.matched_swimmer %}
-                    <option value="{{ row.default_decision }}" selected>Include results in {{ row.matched_swimmer.name }}'s profile · {{ row.match_reason }}</option>
-                    <option value="">Leave out for now</option>
-                    {% elif row.default_decision == 'ignore' %}
-                    <option value="">Leave out for now</option>
-                    <option value="ignore" selected>Not our swimmer · remembered</option>
-                    {% else %}
-                    <option value="" selected>Leave out for now</option>
-                    {% endif %}
-                    {% for candidate in row.candidates %}{% if not row.matched_swimmer or candidate.swimmer_id != row.matched_swimmer.swimmer_id %}<option value="match:{{ candidate.swimmer_id }}">Include results in {{ candidate.name }}'s profile{% if candidate.exact %} · exact name{% endif %}</option>{% endif %}{% endfor %}
-                    <option value="create">Create a new club profile</option>
-                    {% if row.default_decision != 'ignore' %}<option value="ignore">Not our swimmer · remember</option>{% endif %}
-                  </select>
-                </td>
+                <td>{{ decision_select(row, preview_index) }}</td>
               </tr>
               {% endfor %}
             </tbody>
           </table>
         </div>
       </section>
+      {% else %}
+      <div class="callout callout-info import-no-attention">Every swimmer was recognized. No decisions are needed.</div>
       {% endif %}
+
+      {% if preview.mode != 'external' and preview.automatic_rows %}
+      <details class="import-automatic">
+        <summary>Review {{ preview.automatic_count }} automatic decision{{ '' if preview.automatic_count == 1 else 's' }}</summary>
+        <p class="muted">Open this only if a swimmer was matched incorrectly or should be left out.</p>
+        <div class="table-wrap import-review-table">
+          <table>
+            <thead><tr><th>File swimmer</th><th>Decision</th></tr></thead>
+            <tbody>
+              {% for row in preview.automatic_rows %}
+              <tr><td><strong>{{ row.name }}</strong><div class="muted">{{ row.team_code or '—' }}{% if row.age is not none %} · Age {{ row.age }}{% endif %}</div></td><td>{{ decision_select(row, preview_index) }}</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </details>
+      {% endif %}
+
+      <details class="import-file-details">
+        <summary>File details</summary>
+        <div class="import-summary-grid">
+          <div><span>File</span><strong>{{ preview.filename }}</strong></div>
+          <div><span>Swimmers</span><strong>{{ preview.swimmer_count }}</strong></div>
+          <div><span>Results</span><strong>{{ preview.result_count }}</strong></div>
+          <div><span>USA Swimming IDs</span><strong>{{ preview.id_count }}</strong></div>
+        </div>
+        {% if preview.mode == 'external' %}
+        <div class="import-mode-summary" x-init="setMode({{ preview_index }}, 'external')"><strong>External or school meet</strong><small>Only swimmers connected to a club profile will be included.</small><input type="hidden" name="mode_{{ preview_index }}" value="external"></div>
+        {% else %}
+        <label><span>File handling</span><select name="mode_{{ preview_index }}" x-init="setMode({{ preview_index }}, $el.value)" @change="setMode({{ preview_index }}, $el.value)"><option value="club" selected>Club meet</option><option value="external">External or school meet</option></select></label>
+        {% endif %}
+      </details>
     </section>
     {% endfor %}
-    <div class="import-confirm-actions" aria-live="polite">
-      <button class="button-primary" type="submit" data-pending-label="Importing results…">Confirm and Import</button>
-      <a class="button-secondary" href="{{ url_for('hy3_upload') }}">Start Over</a>
-    </div>
+    <div class="import-confirm-actions" aria-live="polite"><button class="button-primary" type="submit" data-pending-label="Adding results…">Add results</button><a class="button-secondary" href="{{ url_for('hy3_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('hy3_upload') }}">Choose a different file</a></div>
   </form>
   {% endif %}
 
-  {% if imports %}
-  <section class="panel detail top-gap">
-    <div class="panel-head"><h2>Import Summary</h2></div>
-    <div class="table-wrap"><table><thead><tr><th>File</th><th>Matched rows</th><th>New profiles</th><th>Left out</th><th>Results</th></tr></thead><tbody>
-      {% for item in imports %}<tr><td>{{ item.source_file }}</td><td>{{ item.matched_count }}</td><td>{{ item.created_profiles }}</td><td>{{ item.unresolved_count + item.identity_excluded_count }}</td><td>{{ item.results_written }}</td></tr>{% endfor %}
-    </tbody></table></div>
-  </section>
-  {% endif %}
-
-  <section id="history" class="panel detail top-gap">
-    <div class="panel-head"><h2>Import History</h2><span class="muted">Most recent 50</span></div>
+  <details id="history" class="panel detail top-gap import-history">
+    <summary>Past result files</summary>
     {% if import_history %}
-    <div class="table-wrap"><table><thead><tr><th>Imported</th><th>Meet</th><th>Mode</th><th>Profiles</th><th>Results</th><th>Status</th></tr></thead><tbody>
-      {% for item in import_history %}<tr><td>{{ item.created_at[:16] | replace('T', ' ') }}</td><td><strong>{{ item.meet_name or item.source_file }}</strong>{% if item.planned_meet_name %}<div class="muted">Connected to {{ item.planned_meet_name }}</div>{% endif %}</td><td>{{ item.mode | title }}</td><td>{{ item.matched_rows }} matched · {{ item.created_profiles }} new</td><td>{{ item.results_written }}</td><td><span class="status-pill {% if item.status == 'completed' %}cutoff-age-group{% endif %}">{{ item.status | title }}</span>{% if item.error_message %}<div class="muted">{{ item.error_message }}</div>{% endif %}<div><a class="text-link" href="{{ url_for('hy3_upload_review', filename=item.source_file) }}" data-pending-label="Opening review…">Review or import again</a></div></td></tr>{% endfor %}
+    <div class="table-wrap"><table><thead><tr><th>Added</th><th>Meet</th><th>Results</th><th></th></tr></thead><tbody>
+      {% for item in import_history %}<tr><td>{{ item.created_at[:10] }}</td><td><strong>{{ item.meet_name or item.source_file }}</strong>{% if item.planned_meet_name %}<div class="muted">{{ item.planned_meet_name }}</div>{% endif %}</td><td>{{ item.results_written }}{% if item.status != 'completed' %}<div class="muted">{{ item.status | title }}</div>{% endif %}</td><td><a class="text-link" href="{{ url_for('hy3_upload_review', filename=item.source_file) }}" data-pending-label="Opening…">Review</a></td></tr>{% endfor %}
     </tbody></table></div>
-    {% else %}<div class="empty-state"><p>No meet files have been imported through the new workflow yet.</p></div>{% endif %}
-  </section>
+    {% else %}<div class="empty-state"><p>No result files have been added yet.</p></div>{% endif %}
+  </details>
 </div>
 {% endblock %}

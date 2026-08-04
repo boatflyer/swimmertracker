@@ -140,15 +140,9 @@ def build_top_cut_rows(
     distinct_ages: set[int] = set()
     for athlete in athletes:
         current_age = athlete.get("current_swimmer_age")
-        if current_age is not None and illinois_age_label_fn(current_age) is None:
-            continue
-        for age in athlete.get("illinois_ages") or []:
-            if illinois_age_label_fn(age) is not None:
-                distinct_ages.add(age)
-        if not athlete.get("illinois_ages"):
-            age = athlete.get("swimmer_age")
-            if age is not None and illinois_age_label_fn(age) is not None:
-                distinct_ages.add(age)
+        age = current_age if current_age is not None else athlete.get("swimmer_age")
+        if age is not None and illinois_age_label_fn(age) is not None:
+            distinct_ages.add(age)
 
     top_cut_rows: list[dict[str, Any]] = []
     for age in sorted(distinct_ages):

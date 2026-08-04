@@ -14,19 +14,37 @@ from pypdf import PdfReader
 
 NATIONAL_SOURCE = {
     "name": "usa_motivational_standards_2024_2028",
+    "source_season": "2024-2028",
     "url": "https://www.usaswimming.org/docs/default-source/timesdocuments/time-standards/2025/2028-motivational-standards-age-group.pdf",
 }
 
 ILLINOIS_SOURCES = (
     {
         "name": "illinois_regional_standards_2025_2026",
+        "source_season": "2025-2026",
         "meet_level": "regional",
         "url": "https://www.gomotionapp.com/ilslsc/UserFiles/Image/QuickUpload/time-standards-25-26-regional_035896.pdf",
     },
     {
         "name": "illinois_age_group_champs_standards_2025_2026",
+        "source_season": "2025-2026",
         "meet_level": "age_group_champs",
         "url": "https://www.gomotionapp.com/ilslsc/UserFiles/Image/QuickUpload/time-standards-25-26-age-group-champs_027998.pdf",
+    },
+)
+
+ILLINOIS_SENIOR_SOURCES = (
+    {
+        "name": "illinois_winter_senior_standards_2025_2026",
+        "source_season": "2025-2026",
+        "season": "winter",
+        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2025-2026-senior-time-standards---winter_063330.pdf",
+    },
+    {
+        "name": "illinois_summer_senior_standards_2025_2026",
+        "source_season": "2025-2026",
+        "season": "summer",
+        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2025-2026-senior-time-standards---summer_051822.pdf",
     },
 )
 
@@ -275,6 +293,7 @@ def parse_national_text(text: str) -> list[dict[str, str]]:
                 {
                     "source": NATIONAL_SOURCE["name"],
                     "source_url": NATIONAL_SOURCE["url"],
+                    "source_season": NATIONAL_SOURCE["source_season"],
                     "age_group": current_age_group,
                     "gender": "Female",
                     "event": event,
@@ -290,6 +309,7 @@ def parse_national_text(text: str) -> list[dict[str, str]]:
                 {
                     "source": NATIONAL_SOURCE["name"],
                     "source_url": NATIONAL_SOURCE["url"],
+                    "source_season": NATIONAL_SOURCE["source_season"],
                     "age_group": current_age_group,
                     "gender": "Male",
                     "event": event,
@@ -303,7 +323,13 @@ def parse_national_text(text: str) -> list[dict[str, str]]:
     return rows
 
 
-def parse_illinois_text(text: str, source_name: str, source_url: str, meet_level: str) -> list[dict[str, str]]:
+def parse_illinois_text(
+    text: str,
+    source_name: str,
+    source_url: str,
+    meet_level: str,
+    source_season: str = "",
+) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     current_section: str | None = None
 
@@ -336,6 +362,7 @@ def parse_illinois_text(text: str, source_name: str, source_url: str, meet_level
                 {
                     "source": source_name,
                     "source_url": source_url,
+                    "source_season": source_season,
                     "meet_level": meet_level,
                     "gender": "Female",
                     "section": current_section,
@@ -352,6 +379,7 @@ def parse_illinois_text(text: str, source_name: str, source_url: str, meet_level
                 {
                     "source": source_name,
                     "source_url": source_url,
+                    "source_season": source_season,
                     "meet_level": meet_level,
                     "gender": "Male",
                     "section": current_section,
@@ -363,6 +391,94 @@ def parse_illinois_text(text: str, source_name: str, source_url: str, meet_level
                 }
             )
 
+    return rows
+
+
+def normalize_senior_event(event: str, course: str) -> str | None:
+    text = " ".join((event or "").replace("ﬂ", "fl").split())
+    if "Relay" in text:
+        return None
+    replacements = {
+        "Freestyle": "Free",
+        "Backstroke": "Back",
+        "Breaststroke": "Breast",
+        "Butterfly": "Fly",
+        "Individual Medley": "IM",
+    }
+    for source, target in replacements.items():
+        text = text.replace(source, target)
+    if text.startswith("400/500 Free"):
+        return "500 Free" if course == "SCY" else "400 Free"
+    if text.startswith("800/1000 Free"):
+        return "1000 Free" if course == "SCY" else "800 Free"
+    if text.startswith("1500/1650 Free"):
+        return "1650 Free" if course == "SCY" else "1500 Free"
+    return text
+
+
+def parse_illinois_senior_text(
+    text: str,
+    *,
+    source_name: str,
+    source_url: str,
+    season: str,
+    source_season: str = "",
+) -> list[dict[str, str]]:
+    lines = clean_pdf_text(text)
+    time_rows = [
+        [normalize_time(token) for token in line.split()]
+        for line in lines
+        if len(line.split()) == 6 and all(is_time_token(token) for token in line.split())
+    ]
+    event_rows = [
+        line.replace("ﬂ", "fl")
+        for line in lines
+        if re.match(r"^(?:\d+/\d+|\d+) ", line)
+        and any(
+            marker in line.replace("ﬂ", "fl")
+            for marker in ("Freestyle", "Backstroke", "Breaststroke", "Butterfly", "Individual Medley", "Relay")
+        )
+    ]
+    if len(time_rows) != len(event_rows) or not time_rows:
+        raise ValueError(f"Could not parse {season} Illinois senior standards.")
+
+    try:
+        regional_start = event_rows.index("50 Freestyle", 1)
+    except ValueError as exc:
+        raise ValueError(f"Could not separate {season} senior and regional standards.") from exc
+
+    rows: list[dict[str, str]] = []
+    sections = (
+        (0, regional_start, f"{season}_senior_champs", f"{season.title()} Senior"),
+        (regional_start, len(event_rows), f"{season}_senior_regional", f"{season.title()} Senior Regional"),
+    )
+    female_courses = ("LCM", "SCM", "SCY")
+    male_courses = ("SCY", "SCM", "LCM")
+    for start, end, meet_level, section in sections:
+        for event, values in zip(event_rows[start:end], time_rows[start:end]):
+            for gender, courses, times in (
+                ("Female", female_courses, values[:3]),
+                ("Male", male_courses, values[3:]),
+            ):
+                for course, time in zip(courses, times):
+                    normalized_event = normalize_senior_event(event, course)
+                    if normalized_event is None:
+                        continue
+                    rows.append(
+                        {
+                            "source": source_name,
+                            "source_url": source_url,
+                            "source_season": source_season,
+                            "meet_level": meet_level,
+                            "gender": gender,
+                            "section": section,
+                            "age_group": "15-18",
+                            "event": normalized_event,
+                            "course": course,
+                            "time": time,
+                            "seconds": f"{time_to_seconds(time):.2f}",
+                        }
+                    )
     return rows
 
 
@@ -400,6 +516,7 @@ def init_standards_db(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS national_standards (
             source TEXT NOT NULL,
             source_url TEXT NOT NULL,
+            source_season TEXT NOT NULL DEFAULT '',
             age_group TEXT NOT NULL,
             gender TEXT NOT NULL,
             event TEXT NOT NULL,
@@ -415,6 +532,7 @@ def init_standards_db(connection: sqlite3.Connection) -> None:
         CREATE TABLE IF NOT EXISTS illinois_standards (
             source TEXT NOT NULL,
             source_url TEXT NOT NULL,
+            source_season TEXT NOT NULL DEFAULT '',
             meet_level TEXT NOT NULL,
             gender TEXT NOT NULL,
             section TEXT NOT NULL,
@@ -430,6 +548,10 @@ def init_standards_db(connection: sqlite3.Connection) -> None:
         ON illinois_standards (age_group, gender, event_normalized, course, meet_level, seconds);
         """
     )
+    for table in ("national_standards", "illinois_standards"):
+        columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
+        if "source_season" not in columns:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN source_season TEXT NOT NULL DEFAULT ''")
     connection.commit()
 
 
@@ -447,13 +569,14 @@ def write_standards_sqlite(db_path: Path, national_rows: Iterable[dict[str, str]
         connection.executemany(
             """
             INSERT INTO national_standards (
-                source, source_url, age_group, gender, event, course, standard, time, seconds
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                source, source_url, source_season, age_group, gender, event, course, standard, time, seconds
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
                     row["source"],
                     row["source_url"],
+                    row.get("source_season", ""),
                     row["age_group"],
                     row["gender"],
                     row["event"],
@@ -468,14 +591,15 @@ def write_standards_sqlite(db_path: Path, national_rows: Iterable[dict[str, str]
         connection.executemany(
             """
             INSERT INTO illinois_standards (
-                source, source_url, meet_level, gender, section, age_group, event,
+                source, source_url, source_season, meet_level, gender, section, age_group, event,
                 event_normalized, course, time, seconds
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
                 (
                     row["source"],
                     row["source_url"],
+                    row.get("source_season", ""),
                     row["meet_level"],
                     row["gender"],
                     row["section"],
@@ -521,6 +645,18 @@ def export_standards(output_dir: Path) -> Path:
                 source_name=source["name"],
                 source_url=source["url"],
                 meet_level=source["meet_level"],
+                source_season=source["source_season"],
+            )
+        )
+
+    for source in ILLINOIS_SENIOR_SOURCES:
+        illinois_rows.extend(
+            parse_illinois_senior_text(
+                fetch_pdf_text(source["url"]),
+                source_name=source["name"],
+                source_url=source["url"],
+                season=source["season"],
+                source_season=source["source_season"],
             )
         )
 

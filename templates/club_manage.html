@@ -17,8 +17,8 @@
 </header>
 
 <section class="panel detail">
-  <h2>Data Export</h2>
-  <p class="muted">Download the selected season as one sheet per gender and exact age. Previous Best uses the latest earlier season with results in the same course.</p>
+  <h2>Full club export</h2>
+  <p class="muted">This administrative export covers the full selected season. For only the swimmers and columns currently on screen, export from Group Times.</p>
   <form class="admin-form top-gap" method="post" action="{{ url_for('club_manage_export') }}" data-pending-form data-pending-timeout="15000">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <label>
@@ -45,31 +45,6 @@
     </div>
   </form>
   <p class="muted">CSV does not support workbook tabs, so the CSV download is a ZIP containing one CSV file per sheet.</p>
-</section>
-
-<section id="roster-import" class="panel detail">
-  <h2>Roster Import</h2>
-  <p class="muted">Upload a roster export as `.xlsx` or same-format `.csv` to create missing swimmer profiles for this club.</p>
-
-  {% if roster_import_summary %}
-  <div class="callout callout-info top-gap" role="status" aria-live="polite">
-    Imported roster:
-    {{ roster_import_summary.created_profiles }} created,
-    {{ roster_import_summary.updated_existing_profiles }} matched and updated,
-    {{ roster_import_summary.existing_profiles }} already existed,
-    {{ roster_import_summary.provisional_profiles or 0 }} provisional without USA ID,
-    {{ roster_import_summary.skipped_non_swimmers }} non-swimmer rows ignored.
-  </div>
-  {% endif %}
-
-  <form class="upload-form top-gap" method="post" action="{{ url_for('club_manage_roster_import') }}" enctype="multipart/form-data" data-pending-form>
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>
-      <span>Roster file</span>
-      <input type="file" name="roster_file" accept=".xlsx,.csv" required>
-    </label>
-    <button class="button-primary" type="submit" data-pending-label="Importing…">Import Roster</button>
-  </form>
 </section>
 
 <section class="panel detail">

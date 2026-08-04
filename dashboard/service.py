@@ -52,4 +52,8 @@ def build_dashboard_summary(
         "upcoming_meets": upcoming_meets,
         "next_meet": upcoming_meets[0] if upcoming_meets else None,
         "past_meets": past_meets,
+        "results_due": next(
+            (meet for meet in past_meets if not int(meet.get("imported_meet_count") or 0)),
+            None,
+        ),
     }

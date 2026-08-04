@@ -5,18 +5,42 @@
 {% block nav_spreadsheet %}active{% endblock %}
 
 {% block content %}
-  <div class="sheet-root" x-data="spreadsheetApp" data-team-results-page="group-sheet" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed, 'inspector-open': inspectorOpen }">
+  <div class="sheet-root" x-data="spreadsheetApp" data-team-results-page="group-sheet" data-planned-meet-id="{{ planned_meet_id or '' }}" :class="{ 'fixed-pane-collapsed': fixedPaneCollapsed, 'inspector-open': inspectorOpen }">
+      <script id="planned-meets-data" type="application/json">{{ planned_meets | tojson }}</script>
       {% if is_coach %}
       <header class="sheet-view-bar">
           <nav class="team-results-tabs" data-active-view="group-sheet" aria-label="Team Results views">
-            <a data-team-results-view="swimmers" :href="swimmerResultsUrl()">Swimmers</a>
-            <a class="active" data-team-results-view="group-sheet" href="{{ request.script_root }}/team-results/group-sheet" aria-current="page">Group Sheet</a>
+            <a data-team-results-view="swimmers" :href="swimmerResultsUrl()">Individual Times</a>
+            <a class="active" data-team-results-view="group-sheet" href="{{ request.script_root }}/team-results/group-sheet" aria-current="page">Group Times</a>
           </nav>
           {% include "_context_share.html" %}
+          <div class="sheet-view-actions">
+            {% if planned_meets %}<button class="button-primary" type="button" x-show="viewMode === 'results'" @click="openMeetPicker()">Edit meet entries</button>{% endif %}
+            <button class="button-secondary" type="button" x-show="viewMode === 'entries'" x-cloak @click="showResultsView()">Back to group times</button>
+            <details class="split-menu export-menu" x-show="(viewMode === 'results' && sheet) || (viewMode === 'entries' && entrySheet)" x-cloak>
+              <summary class="button-secondary">Export <span aria-hidden="true">▾</span></summary>
+              <div class="split-menu-panel">
+                <form x-show="viewMode === 'results'" method="post" action="{{ url_for('spreadsheet_current_view_export', format_name='xlsx') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="season_id" :value="season"><input type="hidden" name="gender" :value="gender"><template x-for="age in ageGroupsSelected" :key="`xlsx-${age}`"><input type="hidden" name="age_group" :value="age"></template><input type="hidden" name="course" :value="courseFilter"><button type="submit"><strong>Excel workbook</strong><span>.xlsx with the current group view</span></button></form>
+                <form x-show="viewMode === 'results'" method="post" action="{{ url_for('spreadsheet_current_view_export', format_name='csv') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="season_id" :value="season"><input type="hidden" name="gender" :value="gender"><template x-for="age in ageGroupsSelected" :key="`csv-${age}`"><input type="hidden" name="age_group" :value="age"></template><input type="hidden" name="course" :value="courseFilter"><button type="submit"><strong>CSV file</strong><span>.csv with the current group view</span></button></form>
+                <form x-show="viewMode === 'entries'" method="post" :action="entryExportUrl('xlsx')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit"><strong>Excel workbook</strong><span>.xlsx meet entry sheet</span></button></form>
+                <form x-show="viewMode === 'entries'" method="post" :action="entryExportUrl('csv')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit"><strong>CSV file</strong><span>.csv meet entry sheet</span></button></form>
+              </div>
+            </details>
+          </div>
       </header>
+
+      <dialog class="app-dialog meet-picker-dialog" x-ref="meetPickerDialog">
+        <div class="app-dialog-card">
+          <div class="panel-head"><div><h2>Edit meet entries</h2><p class="muted">Choose a future or current meet. The entry grid opens here in Group Times.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+          <form class="app-form" @submit.prevent="openSelectedMeet()">
+            <label><span>Meet</span><select x-model="selectedPlannedMeetId" required><option value="">Select a meet</option><template x-for="meet in plannedMeets" :key="meet.planned_meet_id"><option :value="String(meet.planned_meet_id)" x-text="`${meet.start_date} · ${meet.name}`"></option></template></select></label>
+            <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit">Open entry grid</button></div>
+          </form>
+        </div>
+      </dialog>
       {% endif %}
 
-      <section class="panel sheet-panel">
+      <section class="panel sheet-panel" x-show="viewMode === 'results'">
         <form class="sheet-filters" @submit.prevent="generate()">
           <label>
             <span>Season</span>
@@ -40,17 +64,7 @@
               </template>
             </select>
           </label>
-          <label>
-            <span>Age Group</span>
-            <select x-model="ageGroup" :class="{ 'is-placeholder': !ageGroup }" :disabled="loading" @change="generate()">
-              <option value="">Select age group</option>
-              <template x-if="options">
-                <template x-for="group in options.age_groups" :key="group">
-                  <option :value="group" x-text="group"></option>
-                </template>
-              </template>
-            </select>
-          </label>
+          <fieldset class="multi-filter sheet-age-filter"><legend>Age groups</legend><div><template x-for="age in (options?.age_groups || [])" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected" :disabled="loading" @change="generate()"><span x-text="age"></span></label></template></div></fieldset>
           <label>
             <span>Course</span>
             <select x-model="courseFilter" :class="{ 'is-placeholder': !courseFilter }" :disabled="loading" @change="generate()">
@@ -68,8 +82,8 @@
         <div x-show="loading" class="callout callout-info" x-cloak>Loading spreadsheet...</div>
 
         <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak>
-          <h2>No Sheet Yet</h2>
-          <p>Choose season, gender, age group, and course to view a spreadsheet.</p>
+          <h2>Choose a group</h2>
+          <p>Select the season, gender, age group, and course to compare swimmers by event.</p>
         </div>
 
         <div x-show="error" class="callout" x-text="error" x-cloak></div>
@@ -134,7 +148,7 @@
         <aside
           class="panel cell-inspector"
           :class="{ open: inspectorOpen }"
-          x-show="sheet"
+          x-show="sheet && inspectorOpen"
           x-cloak
           @touchstart="startInspectorTouch($event)"
           @touchend="endInspectorTouch($event)"
@@ -154,6 +168,9 @@
                 <span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span>
                 <span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified" x-cloak>Regionals ✓</span>
                 <span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span>
+                <template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified)" :key="cut.meet_level">
+                  <span :class="`status-pill ${cut.style}`" x-text="`${cut.label} ✓`"></span>
+                </template>
               </div>
 
               <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
@@ -162,14 +179,17 @@
               <dl class="cell-inspector-meta">
                 <div><dt>Meet</dt><dd x-text="inspectorData.sourceText"></dd></div>
                 <div><dt>Best</dt><dd x-text="inspectorData.bestText"></dd></div>
-                <div :class="{ 'is-muted': !inspectorData.regionalQualified }">
+                <div x-show="!inspectorData.seniorCuts.length" :class="{ 'is-muted': !inspectorData.regionalQualified }">
                   <dt>Regionals</dt>
                   <dd x-text="inspectorData.regionalText"></dd>
                 </div>
-                <div :class="{ 'is-muted': !inspectorData.ageGroupQualified }">
+                <div x-show="!inspectorData.seniorCuts.length" :class="{ 'is-muted': !inspectorData.ageGroupQualified }">
                   <dt>Age Groups</dt>
                   <dd x-text="inspectorData.ageGroupText"></dd>
                 </div>
+                <template x-for="cut in inspectorData.seniorCuts" :key="cut.meet_level">
+                  <div :class="{ 'is-muted': !cut.qualified }"><dt x-text="cut.label"></dt><dd x-text="cut.detail"></dd></div>
+                </template>
               </dl>
 
               <p class="muted" x-show="inspectorData.emptyText" x-text="inspectorData.emptyText" x-cloak></p>
@@ -200,6 +220,59 @@
             </div>
           </template>
         </aside>
+      </section>
+
+      <section class="panel sheet-panel meet-entry-panel" x-show="viewMode === 'entries'" x-cloak>
+        <div x-show="entryLoading" class="callout callout-info" x-cloak>Loading meet entries…</div>
+        <div x-show="entryError" class="callout" x-text="entryError" x-cloak></div>
+        <template x-if="entrySheet">
+          <div class="meet-entry-workspace">
+            <div class="meet-entry-heading">
+              <div><span class="dashboard-kicker">Meet entry grid</span><h1 x-text="entrySheet.meet.name"></h1><p class="muted" x-text="`${entrySheet.meet.start_date} · ${entrySheet.course}`"></p></div>
+              <div class="meet-entry-actions">
+                <a class="button-secondary" :href="entryAttendanceUrl()">Attendance</a>
+                <button class="button-secondary" type="button" x-show="entrySheet.can_edit" @click="$refs.entryEventsDialog.showModal()">Edit meet events</button>
+                <button class="button-primary" type="button" x-show="entrySheet.can_edit && entrySheet.events.length && !entryEditMode" @click="startEntryEditing()">Edit entries</button>
+                <button class="button-secondary" type="button" x-show="entryEditMode" @click="cancelEntryEditing()" x-cloak>Cancel</button>
+                <button class="button-primary" type="button" x-show="entryEditMode" @click="saveMeetEntries()" :disabled="entrySaving" x-text="entrySaving ? 'Saving…' : 'Save entries'" x-cloak></button>
+              </div>
+            </div>
+
+            <dialog class="app-dialog" x-ref="entryEventsDialog">
+              <div class="app-dialog-card">
+                <div class="panel-head"><div><h2>Meet events</h2><p class="muted">Choose the events offered at this meet. Their catalog order becomes the grid order.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+                <div class="meet-event-options">
+                  <template x-for="event in entrySheet.event_catalog" :key="event.event_key"><label><input type="checkbox" :value="event.event_key" x-model="entrySelectedEvents"><span x-text="event.label"></span></label></template>
+                </div>
+                <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="button" @click="saveMeetEvents()" :disabled="entrySaving" x-text="entrySaving ? 'Saving…' : 'Save meet events'"></button></div>
+              </div>
+            </dialog>
+
+            <div class="meet-entry-filters app-form">
+              <label><span>Search</span><input type="search" x-model.debounce.120ms="entrySearch" placeholder="Swimmer name"></label>
+              <label><span>Gender</span><select x-model="entryGender"><option value="">All</option><option value="F">Female</option><option value="M">Male</option></select></label>
+              <fieldset class="multi-filter age-multi-filter"><legend>Age</legend><div><template x-for="age in entryAgeGroups" :key="age"><label><input type="checkbox" :value="age" x-model="entryAgeGroupsSelected"><span x-text="age"></span></label></template></div></fieldset>
+              <label><span>Group</span><select x-model="entryGroup"><option value="">All</option><template x-for="name in entryGroups" :key="name"><option :value="name" x-text="name"></option></template></select></label>
+              <label><span>Attendance</span><select x-model="entryAttendance"><option value="">All</option><option value="attending">Yes</option><option value="not_attending">No</option></select></label>
+            </div>
+
+            <div class="empty-state" x-show="!entrySheet.events.length" x-cloak><h2>No meet events selected</h2><p>Choose Edit meet events to build the entry grid.</p></div>
+            <div class="meet-entry-table-wrap" x-show="entrySheet.events.length" x-cloak>
+              <table class="meet-entry-table">
+                <thead><tr><th>Swimmer</th><template x-for="event in entrySheet.events" :key="event.event_key"><th x-text="event.label"></th></template></tr></thead>
+                <tbody>
+                  <template x-for="swimmer in entryFilteredSwimmers" :key="swimmer.swimmer_id">
+                    <tr :class="{ 'not-attending': swimmer.attendance_status !== 'attending' }">
+                      <th><strong x-text="swimmer.name"></strong><small x-text="entrySwimmerMeta(swimmer)"></small></th>
+                      <template x-for="event in entrySheet.events" :key="event.event_key"><td><button type="button" :disabled="!entryEditMode || swimmer.attendance_status !== 'attending'" @click="toggleMeetEntry(swimmer.swimmer_id, event.event_key)" :aria-label="meetEntryLabel(swimmer, event)" x-text="hasMeetEntry(swimmer.swimmer_id, event.event_key) ? 'X' : ''"></button></td></template>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </div>
+            <p class="muted meet-entry-count" x-text="`${entryFilteredSwimmers.length} swimmers shown · ${meetEntryCount} entries`"></p>
+          </div>
+        </template>
       </section>
       </div>
 {% endblock %}

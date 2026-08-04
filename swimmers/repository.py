@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from imports.repository import upsert_identity_profile
+
 
 def fetch_swimmer_summary_rows(
     connection: sqlite3.Connection,
@@ -153,3 +155,132 @@ def fetch_available_season_ids(connection: sqlite3.Connection) -> list[int]:
         "SELECT DISTINCT season_id FROM results WHERE season_id IS NOT NULL ORDER BY season_id DESC"
     ).fetchall()
     return [row["season_id"] for row in rows]
+
+
+def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT
+            s.swimmer_id,
+            s.name,
+            s.gender,
+            s.swimmer_age,
+            s.usaswimming_id,
+            s.swimmer_url,
+            s.last_seen_at,
+            p.first_name,
+            p.last_name,
+            p.preferred_name,
+            p.birth_date,
+            COUNT(DISTINCT r.event_id) AS result_count,
+            GROUP_CONCAT(DISTINCT g.name) AS groups
+        FROM swimmers s
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+        LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
+        LEFT JOIN swimmer_group_members gm ON gm.swimmer_id = s.swimmer_id
+        LEFT JOIN swimmer_groups g ON g.group_id = gm.group_id
+        WHERE s.last_error IS NULL
+        GROUP BY
+            s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
+            s.swimmer_url, s.last_seen_at, p.first_name, p.last_name,
+            p.preferred_name, p.birth_date
+        ORDER BY s.name COLLATE NOCASE
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def create_manual_swimmer_row(
+    connection: sqlite3.Connection,
+    *,
+    display_name: str,
+    gender: str,
+    swimmer_age: int | None,
+    usaswimming_id: str | None,
+    first_name: str,
+    last_name: str,
+    preferred_name: str,
+    birth_date: str | None,
+    source_key: str,
+    timestamp: str,
+) -> int:
+    source_url = f"manual://{source_key}"
+    connection.execute(
+        """
+        INSERT INTO swimmers (
+            name, gender, hometown, swimmer_age, roster_page, roster_url, swimmer_url,
+            last_seen_at, last_synced_at, last_error, usaswimming_id
+        ) VALUES (?, ?, NULL, ?, 0, ?, ?, ?, ?, NULL, ?)
+        """,
+        (
+            display_name,
+            gender,
+            swimmer_age,
+            source_url,
+            source_url,
+            timestamp,
+            timestamp,
+            usaswimming_id,
+        ),
+    )
+    row = connection.execute(
+        "SELECT swimmer_id FROM swimmers WHERE swimmer_url = ? ORDER BY swimmer_id DESC LIMIT 1",
+        (source_url,),
+    ).fetchone()
+    if row is None:
+        connection.rollback()
+        raise RuntimeError("The swimmer was saved but could not be reopened.")
+    swimmer_id = int(row["swimmer_id"])
+    upsert_identity_profile(
+        connection,
+        swimmer_id,
+        first_name=first_name,
+        last_name=last_name,
+        preferred_name=preferred_name,
+        birth_date=birth_date,
+        updated_at=timestamp,
+    )
+    connection.commit()
+    return swimmer_id
+
+
+def update_roster_swimmer_row(
+    connection: sqlite3.Connection,
+    swimmer_id: int,
+    *,
+    display_name: str,
+    gender: str,
+    swimmer_age: int | None,
+    usaswimming_id: str | None,
+    first_name: str,
+    last_name: str,
+    preferred_name: str,
+    birth_date: str | None,
+    timestamp: str,
+) -> bool:
+    exists = connection.execute(
+        "SELECT 1 FROM swimmers WHERE swimmer_id = ? AND last_error IS NULL",
+        (swimmer_id,),
+    ).fetchone()
+    if exists is None:
+        return False
+    connection.execute(
+        """
+        UPDATE swimmers
+        SET name = ?, gender = ?, swimmer_age = ?, usaswimming_id = ?,
+            last_seen_at = ?, last_synced_at = ?, last_error = NULL
+        WHERE swimmer_id = ?
+        """,
+        (display_name, gender, swimmer_age, usaswimming_id, timestamp, timestamp, swimmer_id),
+    )
+    upsert_identity_profile(
+        connection,
+        swimmer_id,
+        first_name=first_name,
+        last_name=last_name,
+        preferred_name=preferred_name,
+        birth_date=birth_date,
+        updated_at=timestamp,
+    )
+    connection.commit()
+    return True

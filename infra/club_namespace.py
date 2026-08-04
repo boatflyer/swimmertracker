@@ -337,7 +337,7 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             CREATE TABLE IF NOT EXISTS {table} (
                 planned_meet_id INTEGER NOT NULL,
                 swimmer_id INTEGER NOT NULL,
-                attendance_status TEXT NOT NULL DEFAULT 'undecided',
+                attendance_status TEXT NOT NULL DEFAULT 'not_attending',
                 source_group_id INTEGER,
                 added_manually INTEGER NOT NULL DEFAULT 0,
                 updated_at TEXT NOT NULL,
@@ -347,6 +347,51 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             """
         ),
         pk_columns=("planned_meet_id", "swimmer_id"),
+    ),
+    TableSpec(
+        base_name="planned_meet_events",
+        columns=(
+            "planned_meet_id", "event_key", "event_distance", "event_stroke", "course",
+            "is_relay", "sort_order",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                planned_meet_id INTEGER NOT NULL,
+                event_key TEXT NOT NULL,
+                event_distance INTEGER NOT NULL,
+                event_stroke TEXT NOT NULL,
+                course TEXT NOT NULL,
+                is_relay INTEGER NOT NULL DEFAULT 0,
+                sort_order INTEGER NOT NULL,
+                PRIMARY KEY (planned_meet_id, event_key)
+            )
+            """
+        ),
+        pk_columns=("planned_meet_id", "event_key"),
+    ),
+    TableSpec(
+        base_name="planned_meet_entries",
+        columns=(
+            "planned_meet_id", "swimmer_id", "event_key", "entry_status", "seed_time",
+            "notes", "updated_at", "updated_by",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                planned_meet_id INTEGER NOT NULL,
+                swimmer_id INTEGER NOT NULL,
+                event_key TEXT NOT NULL,
+                entry_status TEXT NOT NULL DEFAULT 'entered',
+                seed_time TEXT,
+                notes TEXT,
+                updated_at TEXT NOT NULL,
+                updated_by TEXT NOT NULL,
+                PRIMARY KEY (planned_meet_id, swimmer_id, event_key)
+            )
+            """
+        ),
+        pk_columns=("planned_meet_id", "swimmer_id", "event_key"),
     ),
     TableSpec(
         base_name="planned_meet_result_links",
@@ -678,10 +723,21 @@ def install_club_namespace(
             results_table = _quote_identifier(_club_table_name(normalized_slug, "results"))
             share_table = _quote_identifier(_club_table_name(normalized_slug, "share_links"))
             group_members_table = _quote_identifier(_club_table_name(normalized_slug, "swimmer_group_members"))
+            attendance_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meet_attendance"))
+            entries_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meet_entries"))
+            connection.execute(
+                f"DELETE FROM {attendance_table} WHERE attendance_status IN ('undecided', 'not_attending')"
+            )
             connection.execute(
                 (
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmer_group_members_swimmer'))} "
                     f"ON {group_members_table} (swimmer_id)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'planned_meet_entries_swimmer'))} "
+                    f"ON {entries_table} (planned_meet_id, swimmer_id)"
                 )
             )
             connection.execute(

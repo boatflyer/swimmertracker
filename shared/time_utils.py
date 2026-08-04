@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from typing import Any
 
 
@@ -12,8 +13,21 @@ def compute_status(*, result_count: int, last_error: str | None) -> str:
     return "empty"
 
 
+def age_on_date(birth_date: str | None, on_date: date | None = None) -> int | None:
+    if not birth_date:
+        return None
+    try:
+        born = date.fromisoformat(birth_date)
+    except ValueError:
+        return None
+    reference_date = on_date or date.today()
+    return reference_date.year - born.year - (
+        (reference_date.month, reference_date.day) < (born.month, born.day)
+    )
+
+
 def age_group_for_age(age: int | None) -> str | None:
-    if age is None:
+    if age is None or age < 0 or age > 18:
         return None
     if age <= 10:
         return "10 & under"
@@ -24,6 +38,33 @@ def age_group_for_age(age: int | None) -> str | None:
     if age <= 16:
         return "15-16"
     return "17-18"
+
+
+def coach_age_band_for_age(age: int | None) -> str | None:
+    if age is None or age < 0 or age > 18:
+        return None
+    if age <= 9:
+        return "9 & under"
+    if age <= 14:
+        return str(age)
+    if age <= 16:
+        return "15-16"
+    return "17-18"
+
+
+def standards_age_group_for_coach_band(age_band: str) -> str | None:
+    normalized = (age_band or "").strip()
+    if normalized in {"9 & under", "10", "10 & under"}:
+        return "10 & under"
+    if normalized in {"11", "12", "11-12"}:
+        return "11-12"
+    if normalized in {"13", "14", "13-14"}:
+        return "13-14"
+    if normalized == "15-16":
+        return "15-16"
+    if normalized == "17-18":
+        return "17-18"
+    return None
 
 
 def age_group_for_event_age(event_age: str | None) -> str | None:
@@ -93,6 +134,8 @@ def illinois_age_label(age: int | None) -> str | None:
         return "9&U"
     if age <= 14:
         return str(age)
+    if age <= 18:
+        return "15-18"
     return None
 
 
@@ -123,6 +166,11 @@ def normalize_match_text(value: str | None) -> str:
 def age_group_bounds(age_group: str) -> tuple[int | None, int | None]:
     """Return (min_age, max_age) for the given age group label."""
     normalized = (age_group or "").strip()
+    if normalized == "9 & under":
+        return None, 9
+    if normalized in {"10", "11", "12", "13", "14"}:
+        age = int(normalized)
+        return age, age
     if normalized == "10 & under":
         return None, 10
     if normalized == "11-12":
@@ -132,5 +180,22 @@ def age_group_bounds(age_group: str) -> tuple[int | None, int | None]:
     if normalized == "15-16":
         return 15, 16
     if normalized == "17-18":
-        return 17, None
+        return 17, 18
     return None, None
+
+
+def age_matches_group(age: int | None, age_group: str) -> bool:
+    if age is None:
+        return False
+    minimum, maximum = age_group_bounds(age_group)
+    if minimum is None and maximum is None:
+        return False
+    if minimum is not None and age < minimum:
+        return False
+    if maximum is not None and age > maximum:
+        return False
+    return True
+
+
+def age_matches_any_group(age: int | None, age_groups: tuple[str, ...] | list[str]) -> bool:
+    return any(age_matches_group(age, age_group) for age_group in age_groups)

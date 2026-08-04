@@ -153,6 +153,8 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
             str(row["name"]).casefold(),
         )
     )
+    attention_rows = [row for row in review_rows if not row["default_decision"]]
+    automatic_rows = [row for row in review_rows if row["default_decision"]]
     return {
         "path": path,
         "filename": path.name,
@@ -164,6 +166,16 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
         "id_count": sum(bool(swimmer.usaswimming_id) for swimmer in swimmers),
         "team_counts": sorted(team_counts.items(), key=lambda item: (-item[1], item[0])),
         "review_rows": review_rows,
+        "attention_rows": attention_rows,
+        "automatic_rows": automatic_rows,
+        "attention_count": len(attention_rows),
+        "automatic_count": len(automatic_rows),
+        "matched_count": sum(
+            str(row["default_decision"]).startswith("match:") for row in automatic_rows
+        ),
+        "remembered_exclusion_count": sum(
+            row["default_decision"] == "ignore" for row in automatic_rows
+        ),
     }
 
 
@@ -225,7 +237,7 @@ def resolve_hy3_swimmer(
 
     roster = list_identity_swimmers(connection)
     candidates = candidate_matches(swimmer, roster)
-    if mode == "club" and len(candidates) == 1 and candidates[0]["exact"]:
+    if len(candidates) == 1 and candidates[0]["exact"]:
         swimmer_id = int(candidates[0]["swimmer_id"])
         return IdentityResolution(swimmer_id, "matched")
 

@@ -3,13 +3,14 @@ from __future__ import annotations
 from typing import Any
 
 from .constants import FMC_2526_MANUAL_MEET_FILTERS, FMC_TEAM_MEET_KEYWORDS, MEET_STANDARD_RULES
-from .time_utils import normalize_match_text
+from .time_utils import normalize_match_text, standards_age_group_for_coach_band
 
 
 def manual_spreadsheet_meet_filters(*, season_id: int, age_group: str) -> tuple[dict[str, Any], ...]:
     if season_id != 29:
         return ()
-    return FMC_2526_MANUAL_MEET_FILTERS.get(age_group, ())
+    standards_group = standards_age_group_for_coach_band(age_group) or age_group
+    return FMC_2526_MANUAL_MEET_FILTERS.get(standards_group, ())
 
 
 def include_manual_spreadsheet_meet(

@@ -50,6 +50,7 @@ Current head: **14**. The migration files document each step:
 | 012 | Persistent `clubs` configuration and structured `audit_logs` / crash diagnostics |
 | 013 | One-time, expiring coach password-reset tokens |
 | 014 | Import identity profiles/aliases/history, planned meets/attendance/result links, and the coach meet-planning permission |
+| 015 | Default-No attendance cleanup plus planned meet event programs and swimmer entries |
 
 ## Global administration tables
 
@@ -215,7 +216,7 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
 
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_attendance` is the swimmer-level attending/not-attending/undecided roster populated by direct roster search. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. The `swimmer_groups`, `swimmer_group_members`, and `planned_meet_groups` tables remain in migrated databases for historical data compatibility, but the current application has no group-management or group-assignment routes.
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_attendance` stores only swimmers marked attending; an absent row means No. `planned_meet_events` stores the canonical event program and display order for a scheduled meet. `planned_meet_entries` stores an attending swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. The `swimmer_groups`, `swimmer_group_members`, and `planned_meet_groups` tables remain in migrated databases for historical data compatibility, but the current application has no group-management or group-assignment routes.
 
 ### `coach_email_verifications`
 
@@ -350,6 +351,8 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 | `planned_meets` | `club_fmc__planned_meets` | `club_rise__planned_meets` |
 | `planned_meet_groups` | `club_fmc__planned_meet_groups` | `club_rise__planned_meet_groups` |
 | `planned_meet_attendance` | `club_fmc__planned_meet_attendance` | `club_rise__planned_meet_attendance` |
+| `planned_meet_events` | `club_fmc__planned_meet_events` | `club_rise__planned_meet_events` |
+| `planned_meet_entries` | `club_fmc__planned_meet_entries` | `club_rise__planned_meet_entries` |
 | `planned_meet_result_links` | `club_fmc__planned_meet_result_links` | `club_rise__planned_meet_result_links` |
 
 The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).

@@ -14,10 +14,10 @@ Migration completion checklist:
 - [x] Contextual share modal added (`static/share.js`, `templates/_context_share.html`).
 - [x] Role-aware Quick Tour added (`templates/help.html`, `static/walkthrough.js`).
 - [x] Spreadsheet filter selects use page-owned styling and responsive four/two/one-column layouts.
-- [x] Team Results provides stable Swimmers and Group Sheet URLs while remembering the coach's last subview.
+- [x] Team Results provides stable Swimmers and Group Times URLs while remembering the coach's last subview.
 - [x] Import Center and Season Meets use dedicated domain modules and page-owned Alpine/CSS without adding a build step.
 - [x] Internal links and server-backed forms use one progressive app-shell navigator, including club tools, authentication, and the global Admin panel. Downloads, logout, external links, and Alpine-owned forms retain their purpose-built behavior (`static/dynamic_pages.js`).
-- [x] Team Results keeps Swimmers and Group Sheet mounted in one browser workspace after first use, so view switching preserves Alpine state, scroll position, selected swimmers, generated sheets, and filters (`static/team_results.js`).
+- [x] Team Results keeps Swimmers and Group Times mounted in one browser workspace after first use, so view switching preserves Alpine state, scroll position, selected swimmers, generated sheets, and filters (`static/team_results.js`). Relay Builder is the third related view and opens as its own interactive page (`static/relays.js`).
 
 This document specifies how to migrate the swimresults frontend from vanilla JS to Alpine.js. It is written as exact instructions that an AI should follow, with concrete code examples using the real data structures and API endpoints in this project.
 

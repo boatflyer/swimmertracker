@@ -72,7 +72,6 @@ HY3 upload defaults are 20 files per upload/import request, 2,000 retained files
 
 HY3 import routes in the web app:
 - `http://127.0.0.1:5000/club/<slug>/upload/` for the guided import center and import history
-- `http://127.0.0.1:5000/club/<slug>/test/upload/` as a compatibility URL for the same workflow
 
 The HY3 storage model is member-centered:
 - canonical swimmer identity uses `usaswimming_id` when the source row contains a valid 14-character USA Swimming ID
@@ -192,10 +191,10 @@ Available views (replace `<slug>` with your tenant — `fmc` is the default):
 - Password reset request: `http://127.0.0.1:5000/club/<slug>/forgot-password`
 - Coach dashboard: `http://127.0.0.1:5000/club/<slug>/`
 - Team Results — Swimmers: `http://127.0.0.1:5000/club/<slug>/team-results/swimmers`
-- Team Results — Group Sheet: `http://127.0.0.1:5000/club/<slug>/team-results/group-sheet`
+- Team Results — Group Times: `http://127.0.0.1:5000/club/<slug>/team-results/group-sheet`
 - Season Meets: `http://127.0.0.1:5000/club/<slug>/meets`
 - Relay Manager: `http://127.0.0.1:5000/club/<slug>/relays`
-- Import Meet Results: `http://127.0.0.1:5000/club/<slug>/upload/`
+- Add Meet Results: `http://127.0.0.1:5000/club/<slug>/upload/`
 - Family Access: `http://127.0.0.1:5000/club/<slug>/share-links` (coach sharing permission required)
 - Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
 - Quick Tour: `http://127.0.0.1:5000/club/<slug>/help`

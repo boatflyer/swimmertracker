@@ -13,6 +13,7 @@ from imports.service import preview_hy3, resolve_hy3_swimmer
 from intake.hy3tosqlite import build_meet_id, build_member_key
 from meets.repository import create_planned_meet, fetch_planned_meet, link_imported_meet, list_planned_meets
 from meets.service import validate_meet_form
+from shared.time_utils import normalize_match_text
 from shared.web_security import is_valid_csrf_request, request_json_object
 
 
@@ -64,6 +65,17 @@ def register_hy3_routes(
     def actor_email() -> str:
         return str(session.get("coach_email") or session.get("admin_email") or "unknown")
 
+    def matching_planned_meet_id(connection: Any, meet: Any) -> int | None:
+        if meet is None or not meet.start_date:
+            return None
+        normalized_name = normalize_match_text(meet.name)
+        for planned in list_planned_meets(connection):
+            if planned.get("start_date") != meet.start_date:
+                continue
+            if normalized_name and normalize_match_text(str(planned.get("name") or "")) == normalized_name:
+                return int(planned["planned_meet_id"])
+        return None
+
     def upload_context(**extra: Any) -> dict[str, Any]:
         completed_ids = [
             int(value)
@@ -82,30 +94,35 @@ def register_hy3_routes(
             }
             for item in completed_runs
         ]
+        selected_planned_meet_id = request.values.get("planned_meet_id", type=int)
+        selected_planned_meet = (
+            fetch_planned_meet(get_results_db(), selected_planned_meet_id)
+            if selected_planned_meet_id is not None
+            else None
+        )
+        if selected_planned_meet is None:
+            selected_planned_meet_id = None
         context = {
             "errors": [],
             "previews": [],
             "imports": completed_imports,
             "planned_meets": list_planned_meets(get_results_db()),
             "import_history": list_import_runs(get_results_db()),
-            "selected_planned_meet_id": request.args.get("planned_meet_id", type=int),
+            "selected_planned_meet_id": selected_planned_meet_id,
+            "selected_planned_meet": selected_planned_meet,
+            "create_meet": str(request.values.get("create_meet") or "").lower() in {"1", "true", "yes", "on"},
             "success_message": (
-                "The meet results are ready. Review the summary below for swimmers that were matched, created, or left out."
+                "The results were added. Review the short summary below, then continue with the meet or Team Results."
                 if completed_imports else ""
             ),
         }
         context.update(extra)
         return context
 
-    @app.get("/test/")
-    def test_sandbox() -> Any:
-        get_hy3_db()
-        return render_template("hy3_upload.html", **upload_context())
-
     @app.route("/upload/", methods=["GET", "POST"])
-    @app.route("/test/upload/", methods=["GET", "POST"])
     @limit(upload_rate_limit, methods=["POST"])
     def hy3_upload() -> str | tuple[str, int]:
+        get_hy3_db()
         if request.method == "GET":
             return render_template("hy3_upload.html", **upload_context())
         if not is_valid_csrf_request(enabled=csrf_enabled):
@@ -125,6 +142,9 @@ def register_hy3_routes(
             ]
             for preview in previews:
                 preview["previous_import"] = find_import_by_hash(get_results_db(), preview["source_hash"])
+                preview["suggested_planned_meet_id"] = matching_planned_meet_id(
+                    get_results_db(), preview.get("meet")
+                )
             record_audit_event(
                 "hy3.upload_previewed",
                 f"Prepared {len(previews)} meet file(s) for review.",
@@ -161,6 +181,7 @@ def register_hy3_routes(
             ), 400
         imports: list[dict[str, Any]] = []
         import_run_ids: list[int] = []
+        linked_planned_meet_ids: set[int] = set()
         timestamp = datetime.now(UTC).isoformat()
         results_connection = get_results_db()
         for index, raw_filename in enumerate(raw_filenames):
@@ -191,28 +212,30 @@ def register_hy3_routes(
                     planned_meet_id = None
             elif planned_value == "new" and preview["meet"] is not None and preview["meet"].start_date:
                 meet = preview["meet"]
-                try:
-                    values = validate_meet_form(
-                        {
-                            "name": meet.name or Path(filename).stem,
-                            "start_date": meet.start_date,
-                            "end_date": meet.end_date,
-                            "venue": meet.venue,
-                            "course": "",
-                            "status": "open",
-                        },
-                        timestamp=timestamp,
-                        actor=actor_email(),
-                    )
-                except ValueError as error:
-                    return render_template(
-                        "hy3_upload.html",
-                        **upload_context(
-                            previews=[preview],
-                            errors=[f"We could not create the planned meet: {error}"],
-                        ),
-                    ), 400
-                planned_meet_id = create_planned_meet(results_connection, values)
+                planned_meet_id = matching_planned_meet_id(results_connection, meet)
+                if planned_meet_id is None:
+                    try:
+                        values = validate_meet_form(
+                            {
+                                "name": meet.name or Path(filename).stem,
+                                "start_date": meet.start_date,
+                                "end_date": meet.end_date,
+                                "venue": meet.venue,
+                                "course": "",
+                                "status": "open",
+                            },
+                            timestamp=timestamp,
+                            actor=actor_email(),
+                        )
+                    except ValueError as error:
+                        return render_template(
+                            "hy3_upload.html",
+                            **upload_context(
+                                previews=[preview],
+                                errors=[f"We could not create the planned meet: {error}"],
+                            ),
+                        ), 400
+                    planned_meet_id = create_planned_meet(results_connection, values)
 
             def resolver(connection: Any, swimmer: Any) -> tuple[int | None, str]:
                 resolution = resolve_hy3_swimmer(
@@ -247,6 +270,7 @@ def register_hy3_routes(
                     imported_meet_id=build_meet_id(preview["meet"]), source_file=str(path.resolve()),
                     linked_at=timestamp, actor=actor_email(),
                 )
+                linked_planned_meet_ids.add(planned_meet_id)
             import_run_ids.append(create_import_run(
                 results_connection,
                 {
@@ -273,7 +297,12 @@ def register_hy3_routes(
                 "results_written": sum(int(item.get("results_written") or 0) for item in imports),
             },
         )
-        return redirect(url_for("hy3_upload", completed=",".join(str(value) for value in import_run_ids)))
+        redirect_values: dict[str, Any] = {
+            "completed": ",".join(str(value) for value in import_run_ids),
+        }
+        if len(linked_planned_meet_ids) == 1:
+            redirect_values["planned_meet_id"] = next(iter(linked_planned_meet_ids))
+        return redirect(url_for("hy3_upload", **redirect_values))
 
     @app.get("/upload/review/<path:filename>")
     def hy3_upload_review(filename: str) -> str | tuple[str, int]:

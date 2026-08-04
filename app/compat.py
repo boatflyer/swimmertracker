@@ -5,6 +5,7 @@ from typing import Any
 
 from shared.time_utils import (
     age_group_for_age,
+    coach_age_band_for_age,
     compute_status,
     season_label,
 )
@@ -32,14 +33,16 @@ def fetch_swimmer_summaries(
     search: str = "",
     gender: str = "",
     age_group: str = "",
+    age_groups: tuple[str, ...] = (),
 ) -> list[dict[str, Any]]:
     return swimmers_fetch_swimmer_summaries(
         connection,
         search=search,
         gender=gender,
         age_group=age_group,
+        age_groups=age_groups,
         compute_status_fn=compute_status,
-        age_group_for_age_fn=age_group_for_age,
+        age_group_for_age_fn=coach_age_band_for_age,
     )
 
 
@@ -60,7 +63,7 @@ def fetch_swimmer_detail(
         season_id=season_id,
         pb_only=pb_only,
         compute_status_fn=compute_status,
-        age_group_for_age_fn=age_group_for_age,
+        age_group_for_age_fn=coach_age_band_for_age,
         classify_standard_fn=classify_standard,
         classify_illinois_qualifiers_fn=classify_illinois_qualifiers,
     )

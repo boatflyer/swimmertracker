@@ -6,7 +6,7 @@ document.addEventListener("alpine:init", () => {
 
     search: "",
     gender: "",
-    ageGroup: "",
+    ageGroupsSelected: [],
 
     detail: null,
     detailLoading: false,
@@ -25,7 +25,7 @@ document.addEventListener("alpine:init", () => {
     async init() {
       const initialParams = new URLSearchParams(window.location.search);
       this.gender = initialParams.get("gender") || "";
-      this.ageGroup = initialParams.get("age_group") || "";
+      this.ageGroupsSelected = [...new Set(initialParams.getAll("age_group"))];
       const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
         const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));
@@ -44,7 +44,7 @@ document.addEventListener("alpine:init", () => {
     groupSheetUrl() {
       const params = new URLSearchParams();
       if (this.gender) params.set("gender", this.gender);
-      if (this.ageGroup) params.set("age_group", this.ageGroup);
+      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       const query = params.toString();
       return SwimLib.clubUrl(`/team-results/group-sheet${query ? `?${query}` : ""}`);
     },
@@ -54,24 +54,21 @@ document.addEventListener("alpine:init", () => {
       if (this.gender) {
         parts.push(this.gender === "M" ? "Boys" : "Girls");
       }
-      if (this.ageGroup) {
-        parts.push(this.ageGroup);
+      if (this.ageGroupsSelected.length) {
+        parts.push(this.ageGroupsSelected.join(", "));
       }
       window.SwimShareContext = {
         page: "results",
-        hasResultsFilters: Boolean(this.gender || this.ageGroup),
+        hasResultsFilters: Boolean(this.gender || this.ageGroupsSelected.length === 1),
         gender: this.gender,
-        ageGroup: this.ageGroup,
+        ageGroup: this.ageGroupsSelected.length === 1 ? this.ageGroupsSelected[0] : "",
         scopeLabel: parts.length ? `Results · ${parts.join(" · ")}` : "Results Page",
       };
     },
 
     swimmerQuery() {
-      const params = new URLSearchParams({
-        search: this.search.trim(),
-        gender: this.gender,
-        age_group: this.ageGroup,
-      });
+      const params = new URLSearchParams({ search: this.search.trim(), gender: this.gender });
+      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       return SwimLib.clubUrl(`/api/swimmers?${params.toString()}`);
     },
 
@@ -324,6 +321,8 @@ document.addEventListener("alpine:init", () => {
         "Age Groups": "Age Groups qualifier for Illinois championship standards.",
         None: "No national standard is shown for this swim.",
       };
+      if (String(label || "").includes("Senior")) return `${label} qualifying time.`;
+      if (String(label || "").includes("Regionals")) return `${label} qualifying time.`;
       return descriptions[label] || descriptions.None;
     },
 
@@ -355,6 +354,11 @@ document.addEventListener("alpine:init", () => {
       }
       if (result.age_group_qualified && national.label !== "Age Groups") {
         badges.push({ label: "Age Groups", cssClass: "cutoff-age-group" });
+      }
+      for (const cut of (result.senior_cuts || [])) {
+        if (cut.qualified) {
+          badges.push({ label: cut.label, cssClass: cut.style || "cutoff-age-group" });
+        }
       }
       return badges;
     },

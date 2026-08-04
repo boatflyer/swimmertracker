@@ -4,15 +4,12 @@
 
 {% block content %}
   <div class="results-root" x-data="relayApp">
-      <header class="hero">
-        <div>
-          <div class="hero-title-row">
-            <h1>Relay Manager</h1>
-            {% include "_context_share.html" %}
-          </div>
-          <p class="lede">Build free and medley relay lineups from recorded season-best times.</p>
-        </div>
+      {% if is_coach %}
+      <header class="relay-view-bar">
+        <div><a class="text-link" href="{{ url_for('spreadsheet') }}">← Team Results</a> <span class="status-pill">Experimental</span></div>
+        {% include "_context_share.html" %}
       </header>
+      {% endif %}
 
       <section class="panel detail relay-panel">
         <form class="detail-toolbar" @submit.prevent="generateRelay()">
@@ -75,7 +72,8 @@
         <div x-show="error" class="callout" x-text="error" x-cloak></div>
 
         <div class="empty-state compact-empty" x-show="!loading && !card && !error" x-cloak>
-          <p>Choose a season, gender, age group, course, and relay event to view a lineup.</p>
+          <h2>Choose a relay group</h2>
+          <p>Select the season, swimmers, course, and relay event above. The lineup will appear here.</p>
         </div>
 
         <article class="panel relay-card" x-show="card" x-cloak>

@@ -205,13 +205,34 @@ def _illinois_cuts_for(
     event_name: str,
     course_label: str,
 ) -> dict[str, Any]:
-    """Return Regional + Age Group cuts that apply to a swimmer of this
-    age, or empty dicts when the swimmer is outside the 9-14 IL bracket."""
     label = illinois_age_label(swimmer_age)
     gender_value = standards_gender(gender)
     if not label or gender_value is None:
-        return {"regional": None, "age_group": None, "illinois_age_label": label}
+        return {"regional": None, "age_group": None, "senior": [], "illinois_age_label": label}
     lookup = load_illinois_standards()
+    if label == "15-18":
+        senior_levels = (
+            ("winter_senior_regional", "Winter Regionals", "cutoff-regional"),
+            ("winter_senior_champs", "Winter Championships", "cutoff-age-group"),
+            ("summer_senior_regional", "Summer Regionals", "cutoff-regional"),
+            ("summer_senior_champs", "Summer Championships", "cutoff-age-group"),
+        )
+        return {
+            "illinois_age_label": label,
+            "regional": None,
+            "age_group": None,
+            "senior": [
+                {
+                    "meet_level": meet_level,
+                    "label": level_label,
+                    "css_class": css_class,
+                    "seconds": float(cut["seconds"]),
+                    "time": str(cut["time"]),
+                }
+                for meet_level, level_label, css_class in senior_levels
+                if (cut := lookup.get((label, gender_value, event_name, course_label, meet_level)))
+            ],
+        }
     regional = lookup.get((label, gender_value, event_name, course_label, "regional"))
     age_group_cut = lookup.get((label, gender_value, event_name, course_label, "age_group_champs"))
     return {
@@ -226,6 +247,7 @@ def _illinois_cuts_for(
             if age_group_cut
             else None
         ),
+        "senior": [],
     }
 
 
@@ -255,7 +277,7 @@ def build_swimmer_analysis(
             "selection": None,
             "swims": [],
             "national_standards": [],
-            "illinois_cuts": {"illinois_age_label": None, "regional": None, "age_group": None},
+            "illinois_cuts": {"illinois_age_label": None, "regional": None, "age_group": None, "senior": []},
             "age_up_markers": [],
         }
 

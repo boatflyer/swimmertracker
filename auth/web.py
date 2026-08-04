@@ -1,15 +1,12 @@
 from __future__ import annotations
 
 import secrets
-import tempfile
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from typing import Any, Callable
 
 from flask import Flask, Response, current_app, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
-from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
 from auth.admin_login import verify_password_with_optional_pepper
@@ -23,11 +20,9 @@ from auth.service import (
     is_bounded_auth_password,
     is_valid_auth_email,
 )
-from intake.roster_file import parse_roster_file
 from infra.request_db import current_tenant, get_results_db
-from shared.constants import SPREADSHEET_COURSE_OPTIONS
+from shared.constants import NATIONAL_AGE_GROUPS, SPREADSHEET_COURSE_OPTIONS
 from shared.web_security import get_or_create_csrf_token, is_valid_csrf_request, request_json_object
-from swimmers.roster_import import import_roster_profiles
 
 
 def register_auth_routes(
@@ -88,6 +83,7 @@ def register_auth_routes(
     share_access_rate_limit: str = "20/minute",
     csrf_enabled: bool = True,
 ) -> None:
+    scope_age_groups = tuple(dict.fromkeys((*age_groups, *NATIONAL_AGE_GROUPS)))
     public_endpoints = {
         "index", "login", "signup", "verify_email", "forgot_password", "reset_password",
         "logout", "share_access", "health", "static", "admin_login", "robots_txt",
@@ -109,8 +105,8 @@ def register_auth_routes(
         "club_manage_set_role",
         "club_manage_remove",
         "club_manage_set_scope",
-        "club_manage_roster_import",
         "club_manage_export",
+        "roster_import",
     }
     coach_only_endpoints = {
         "coach_dashboard", "hy3_upload", "hy3_import", "share_links",
@@ -125,13 +121,17 @@ def register_auth_routes(
         "spreadsheet",
         "spreadsheet_options",
         "spreadsheet_data",
+        "spreadsheet_meet_data",
+        "spreadsheet_current_view_export",
+        "spreadsheet_meet_export",
         "relays",
         "relays_data",
         "national_standards",
         "help",
+        "roster_page",
     }
     scoped_share_endpoints = {"share_links", "share_link_revoke", "api_share_links_create"}
-    scoped_upload_endpoints = {"hy3_upload", "hy3_upload_confirm", "hy3_upload_review", "hy3_import", "test_sandbox"}
+    scoped_upload_endpoints = {"hy3_upload", "hy3_upload_confirm", "hy3_upload_review", "hy3_import"}
     scoped_meet_endpoints = {
         "planned_meets",
         "planned_meet_create",
@@ -139,7 +139,10 @@ def register_auth_routes(
         "planned_meet_update",
         "planned_meet_delete",
         "planned_meet_attendance_update",
-        "planned_meet_attendee_add",
+        "roster_swimmer_create",
+        "roster_swimmer_update",
+        "spreadsheet_meet_events_update",
+        "spreadsheet_meet_entries_update",
     }
     parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "swimmer_analysis", "national_standards", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
@@ -213,7 +216,7 @@ def register_auth_routes(
         age_group = str(session.get("coach_scope_age_group") or "").strip()
         if gender not in {"", "M", "F"}:
             gender = ""
-        if age_group and age_group not in age_groups:
+        if age_group and age_group not in scope_age_groups:
             age_group = ""
         return {
             "can_view": bool(session.get("coach_scope_can_view", True)),
@@ -398,7 +401,7 @@ def register_auth_routes(
                     email=str(session.get("coach_email") or ""),
                     club_slug=str(session.get("tenant_slug") or ""),
                 )
-            return apply_coach_account_to_session(session, account, age_groups=age_groups)
+            return apply_coach_account_to_session(session, account, age_groups=scope_age_groups)
         if role == "admin":
             source = str(session.get("admin_auth_source") or "")
             file_emails = admin_login_file_emails_fn()
@@ -540,7 +543,7 @@ def register_auth_routes(
                     scope_gender = str(account.get("scope_gender") or "").strip().upper() if account else ""
                     scope_age_group = str(account.get("scope_age_group") or "").strip() if account else ""
                     session["coach_scope_gender"] = scope_gender if scope_gender in {"", "M", "F"} else ""
-                    session["coach_scope_age_group"] = scope_age_group if scope_age_group in age_groups else ""
+                    session["coach_scope_age_group"] = scope_age_group if scope_age_group in scope_age_groups else ""
                 else:
                     # Verified but not yet admin-approved → read-only override.
                     session["coach_scope_can_view"] = True
@@ -1004,61 +1007,7 @@ def register_auth_routes(
             age_groups=age_groups,
             export_seasons=available_seasons_fn(connection),
             export_courses=SPREADSHEET_COURSE_OPTIONS,
-            roster_import_summary={
-                key: request.args.get(key, type=int)
-                for key in (
-                    "parsed_rows",
-                    "swimmer_rows",
-                    "created_profiles",
-                    "existing_profiles",
-                    "updated_existing_profiles",
-                    "skipped_non_swimmers",
-                    "skipped_missing_id",
-                    "provisional_profiles",
-                )
-                if request.args.get(key) is not None
-            }
-            if request.args.get("roster_imported")
-            else None,
         )
-
-    @app.post("/manage/roster/import")
-    def club_manage_roster_import() -> Response:
-        if not is_valid_csrf():
-            return Response("Invalid request token.", status=400)
-        uploaded = request.files.get("roster_file")
-        if uploaded is None or not uploaded.filename:
-            return Response("Choose a roster .xlsx or .csv file.", status=400)
-        filename = secure_filename(uploaded.filename)
-        suffix = Path(filename).suffix.lower()
-        if suffix not in {".xlsx", ".csv"}:
-            return Response("Roster import supports .xlsx and .csv files only.", status=400)
-
-        temp_path: Path | None = None
-        try:
-            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
-                temp_path = Path(handle.name)
-                uploaded.save(handle)
-            members = parse_roster_file(temp_path)
-            summary = import_roster_profiles(
-                get_results_db(),
-                members,
-                imported_at=datetime.now(UTC).isoformat(),
-                source_label=filename,
-            )
-        except ValueError as exc:
-            return Response(str(exc), status=400)
-        finally:
-            if temp_path is not None:
-                temp_path.unlink(missing_ok=True)
-
-        record_audit_event(
-            "member.roster_import",
-            f"Imported roster file {filename}: {summary.created_profiles} new profiles, {summary.updated_existing_profiles} updated.",
-            category="membership",
-            metadata={"filename": filename, **summary.to_dict()},
-        )
-        return redirect(url_for("club_manage", roster_imported="1", **summary.to_dict()))
 
     @app.post("/manage/coaches/<int:coach_account_id>/approve")
     def club_manage_approve(coach_account_id: int) -> Response:
@@ -1182,7 +1131,7 @@ def register_auth_routes(
         allowed_age_group = str(request.form.get("scope_age_group") or "").strip()
         if allowed_gender not in {"", "M", "F"}:
             return Response("Unsupported gender scope.", status=400)
-        if allowed_age_group and allowed_age_group not in age_groups:
+        if allowed_age_group and allowed_age_group not in scope_age_groups:
             return Response("Unsupported age-group scope.", status=400)
         if can_share and not can_view:
             return Response("Share scope requires view scope.", status=400)
@@ -1298,7 +1247,7 @@ def register_auth_routes(
                 error = "Selected season is not valid."
             if not error and allowed_gender not in {"M", "F"}:
                 error = "Gender is required for spreadsheet group sharing."
-            if not error and allowed_age_group not in age_groups:
+            if not error and allowed_age_group not in scope_age_groups:
                 error = "Age group is required for spreadsheet group sharing."
             if error:
                 return "", error, None
@@ -1306,7 +1255,7 @@ def register_auth_routes(
             allowed_season_id = None
             if allowed_gender not in {"", "M", "F"}:
                 return "", "Gender filter is not valid.", None
-            if allowed_age_group and allowed_age_group not in age_groups:
+            if allowed_age_group and allowed_age_group not in scope_age_groups:
                 return "", "Age group filter is not valid.", None
         else:
             allowed_season_id = None

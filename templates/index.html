@@ -10,11 +10,11 @@
           <div class="hero-title-row">
             <h1>Swimmer Results</h1>
           </div>
-          <p class="lede">Browse swimmer profiles, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
+          <p class="lede">Open one swimmer to review best times, progress, and meet history.</p>
           {% if is_coach %}
           <nav class="team-results-tabs" data-active-view="swimmers" aria-label="Team Results views">
-            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Swimmers</a>
-            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Sheet</a>
+            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Individual Times</a>
+            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
           </nav>
           {% endif %}
         </div>
@@ -37,8 +37,8 @@
         <aside class="panel sidebar">
           {% if is_coach %}
           <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views">
-            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Swimmers</a>
-            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Sheet</a>
+            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Individual Times</a>
+            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
           </nav>
           {% endif %}
           <div class="panel-head">
@@ -62,17 +62,7 @@
                 <option value="F">Female</option>
               </select>
             </label>
-            <label>
-              <span>Age Group</span>
-              <select name="age_group" x-model="ageGroup" @change="loadSwimmers()">
-                <option value="">All</option>
-                <option value="10 &amp; under">10 &amp; under</option>
-                <option value="11-12">11-12</option>
-                <option value="13-14">13-14</option>
-                <option value="15-16">15-16</option>
-                <option value="17-18">17-18</option>
-              </select>
-            </label>
+            <fieldset class="multi-filter results-age-filter"><legend>Age groups</legend><div>{% for age in ['9 & under', '10', '11', '12', '13', '14', '15-16', '17-18'] %}<label><input type="checkbox" value="{{ age }}" x-model="ageGroupsSelected" @change="loadSwimmers()"><span>{{ age }}</span></label>{% endfor %}</div></fieldset>
           </form>
 
           <div class="swimmer-list">
@@ -89,7 +79,7 @@
             </template>
 
             <template x-if="!swimmersLoading && swimmers.length === 0">
-              <div class="empty-state"><p>No swimmers match the current filters.</p></div>
+              <div class="empty-state"><h2>No swimmers found</h2><p>Clear a filter, or add the club roster from Manage Club if this is a new setup.</p></div>
             </template>
 
             <template x-if="!swimmersLoading && swimmers.length > 0">

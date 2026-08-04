@@ -269,6 +269,16 @@ document.addEventListener("alpine:init", () => {
           cssClass: "cutoff-age-group",
         });
       }
+      for (const cut of (cuts.senior || [])) {
+        if (!inYRange(cut.seconds)) continue;
+        illinoisLines.push({
+          label: cut.label,
+          seconds: cut.seconds,
+          time: cut.time,
+          y: yFor(cut.seconds),
+          cssClass: cut.css_class || "cutoff-age-group",
+        });
+      }
 
       const goalLine = goal !== null && inYRange(goal)
         ? { y: yFor(goal), seconds: goal, time: this.formatSeconds(goal) }

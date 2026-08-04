@@ -15,6 +15,30 @@ document.addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) {
     return;
   }
+
+  const dialogTrigger = event.target.closest("[data-dialog-open]");
+  if (dialogTrigger) {
+    const dialogId = dialogTrigger.getAttribute("data-dialog-open") || "";
+    const dialog = document.getElementById(dialogId);
+    const currentDialog = dialogTrigger.closest("dialog");
+    if (currentDialog instanceof HTMLDialogElement) {
+      currentDialog.close();
+    }
+    if (dialog instanceof HTMLDialogElement && !dialog.open) {
+      dialog.showModal();
+    }
+    return;
+  }
+
+  const dialogClose = event.target.closest("[data-dialog-close]");
+  if (dialogClose) {
+    const dialog = dialogClose.closest("dialog");
+    if (dialog instanceof HTMLDialogElement) {
+      dialog.close();
+    }
+    return;
+  }
+
   const copyButton = event.target.closest("[data-copy-text]");
   if (copyButton) {
     const text = copyButton.getAttribute("data-copy-text") || "";
@@ -216,6 +240,20 @@ window.SwimLib = {
     if (numericAge <= 16) {
       return "15-16";
     }
+    return "17-18";
+  },
+
+  coachAgeBandForAge(age) {
+    if (age === null || age === undefined || age === "") {
+      return null;
+    }
+    const numericAge = Number(age);
+    if (Number.isNaN(numericAge)) {
+      return null;
+    }
+    if (numericAge <= 9) return "9 & under";
+    if (numericAge <= 14) return String(Math.trunc(numericAge));
+    if (numericAge <= 16) return "15-16";
     return "17-18";
   },
 

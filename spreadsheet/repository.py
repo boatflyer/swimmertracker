@@ -11,10 +11,9 @@ def fetch_spreadsheet_rows(
     *,
     season_id: int,
     gender: str,
-    age_group: str,
+    age_groups: tuple[str, ...],
 ) -> list[dict[str, object]]:
     params: list[object] = [season_id, gender]
-    age_min, age_max = _age_group_bounds(age_group)
 
     query = """
         SELECT
@@ -45,15 +44,20 @@ def fetch_spreadsheet_rows(
           AND s.swimmer_age IS NOT NULL
     """
 
-    if age_min is not None and age_max is not None:
-        query += " AND s.swimmer_age BETWEEN ? AND ?"
-        params.extend([age_min, age_max])
-    elif age_min is not None:
-        query += " AND s.swimmer_age >= ?"
-        params.append(age_min)
-    elif age_max is not None:
-        query += " AND s.swimmer_age <= ?"
-        params.append(age_max)
+    age_clauses: list[str] = []
+    for age_group in age_groups:
+        age_min, age_max = _age_group_bounds(age_group)
+        if age_min is not None and age_max is not None:
+            age_clauses.append("s.swimmer_age BETWEEN ? AND ?")
+            params.extend([age_min, age_max])
+        elif age_min is not None:
+            age_clauses.append("s.swimmer_age >= ?")
+            params.append(age_min)
+        elif age_max is not None:
+            age_clauses.append("s.swimmer_age <= ?")
+            params.append(age_max)
+    if age_clauses:
+        query += f" AND ({' OR '.join(age_clauses)})"
 
     query += """
         ORDER BY

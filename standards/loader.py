@@ -13,6 +13,15 @@ LEGACY_ILLINOIS_STANDARDS_PATH = Path("illinois_standards.csv")
 
 _ACTIVE_STANDARDS_DB_PATH = DEFAULT_STANDARDS_DB_PATH
 
+ILLINOIS_MEET_LABELS = {
+    "regional": "Regionals",
+    "age_group_champs": "Age Groups",
+    "winter_senior_regional": "Winter Regionals",
+    "winter_senior_champs": "Winter Championships",
+    "summer_senior_regional": "Summer Regionals",
+    "summer_senior_champs": "Summer Championships",
+}
+
 
 def set_active_standards_db_path(db_path: Path) -> None:
     global _ACTIVE_STANDARDS_DB_PATH
@@ -104,7 +113,7 @@ def load_illinois_standards() -> dict[tuple[str, str, str, str, str], dict[str, 
                 row["meet_level"],
             )
             standards[key] = {
-                "label": "Age Groups" if row["meet_level"] == "age_group_champs" else "Regionals",
+                "label": ILLINOIS_MEET_LABELS.get(row["meet_level"], str(row["meet_level"]).replace("_", " ").title()),
                 "meet_level": row["meet_level"],
                 "time": row["time"],
                 "seconds": float(row["seconds"]),

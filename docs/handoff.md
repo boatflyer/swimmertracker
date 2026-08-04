@@ -104,7 +104,7 @@ swimresults/
 │   ├── imports.js         HY3 drop zone and swimmer-review search
 │   ├── results.js         Alpine component: results page (swimmer list, detail, sparklines, improvements)
 │   ├── sheet.js           Alpine component: spreadsheet (grid, cell inspector, keyboard nav, immersive mode)
-│   ├── team_results.js    Keeps Swimmers/Group Sheet mounted and preserves their live state
+│   ├── team_results.js    Keeps Swimmers/Group Times mounted and preserves their live state
 │   ├── relays.js          Alpine component: relay manager (lineup cards, alternates, edit modal)
 │   └── share.js           Alpine component: contextual share modal
 │

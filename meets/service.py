@@ -1,12 +1,26 @@
 from __future__ import annotations
 
 from datetime import date
+import sqlite3
 from typing import Any, Mapping
+
+from shared.time_utils import age_on_date, coach_age_band_for_age
+from standards.service import individual_event_catalog
+
+from .repository import (
+    fetch_planned_meet,
+    list_meet_attendance,
+    list_planned_meet_entries,
+    list_planned_meet_events,
+    replace_planned_meet_entries,
+    replace_planned_meet_events,
+)
 
 
 MEET_STATUSES = ("draft", "open", "closed", "completed", "cancelled")
 MEET_COURSES = ("Y", "M", "L")
-ATTENDANCE_STATUSES = ("undecided", "attending", "not_attending")
+ATTENDANCE_STATUSES = ("attending", "not_attending")
+MEET_STANDARDS_COURSES = {"Y": "SCY", "M": "SCM", "L": "LCM"}
 
 
 def season_id_for_date(value: str) -> int | None:
@@ -63,3 +77,85 @@ def validate_meet_form(form: Mapping[str, Any], *, timestamp: str, actor: str) -
         "created_by": actor,
         "updated_at": timestamp,
     }
+
+
+def build_meet_entry_sheet(connection: sqlite3.Connection, planned_meet_id: int) -> dict[str, Any] | None:
+    meet = fetch_planned_meet(connection, planned_meet_id)
+    if meet is None:
+        return None
+    course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "SCY")
+    catalog = individual_event_catalog(course)
+    catalog_by_key = {str(event["event_key"]): event for event in catalog}
+    selected_rows = list_planned_meet_events(connection, planned_meet_id)
+    selected_events = [catalog_by_key[row["event_key"]] for row in selected_rows if row["event_key"] in catalog_by_key]
+    roster = list_meet_attendance(connection, planned_meet_id)
+    meet_date = date.fromisoformat(str(meet["start_date"]))
+    for swimmer in roster:
+        age = age_on_date(swimmer.get("birth_date"), meet_date)
+        if age is None:
+            age = swimmer.get("swimmer_age")
+        swimmer["swimmer_age"] = age
+        swimmer["age_group"] = coach_age_band_for_age(int(age)) if age is not None else "Unknown age"
+        swimmer["groups"] = sorted(filter(None, str(swimmer.get("group_names") or "").split(",")))
+    entries = [
+        {"swimmer_id": int(row["swimmer_id"]), "event_key": str(row["event_key"])}
+        for row in list_planned_meet_entries(connection, planned_meet_id)
+    ]
+    return {
+        "meet": meet,
+        "course": course,
+        "event_catalog": catalog,
+        "events": selected_events,
+        "swimmers": roster,
+        "entries": entries,
+    }
+
+
+def save_meet_events(connection: sqlite3.Connection, planned_meet_id: int, event_keys: list[str]) -> int:
+    meet = fetch_planned_meet(connection, planned_meet_id)
+    if meet is None:
+        raise ValueError("That planned meet could not be found.")
+    course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "SCY")
+    catalog = individual_event_catalog(course)
+    catalog_by_key = {str(event["event_key"]): event for event in catalog}
+    unique_keys = list(dict.fromkeys(str(key) for key in event_keys))
+    if any(key not in catalog_by_key for key in unique_keys):
+        raise ValueError("One or more selected events are not valid for this meet course.")
+    replace_planned_meet_events(connection, planned_meet_id, [catalog_by_key[key] for key in unique_keys])
+    return len(unique_keys)
+
+
+def save_meet_entries(
+    connection: sqlite3.Connection,
+    planned_meet_id: int,
+    entries: list[dict[str, Any]],
+    *,
+    updated_at: str,
+    actor: str,
+) -> int:
+    if fetch_planned_meet(connection, planned_meet_id) is None:
+        raise ValueError("That planned meet could not be found.")
+    event_keys = {str(row["event_key"]) for row in list_planned_meet_events(connection, planned_meet_id)}
+    attending_ids = {
+        int(row["swimmer_id"])
+        for row in list_meet_attendance(connection, planned_meet_id)
+        if row["attendance_status"] == "attending"
+    }
+    validated: list[tuple[int, str]] = []
+    for entry in entries:
+        swimmer_id = entry.get("swimmer_id")
+        event_key = str(entry.get("event_key") or "")
+        if not isinstance(swimmer_id, int) or swimmer_id not in attending_ids:
+            raise ValueError("Entries can only be saved for attending swimmers.")
+        if event_key not in event_keys:
+            raise ValueError("Entries can only use events selected for this meet.")
+        validated.append((swimmer_id, event_key))
+    unique_entries = list(dict.fromkeys(validated))
+    replace_planned_meet_entries(
+        connection,
+        planned_meet_id,
+        unique_entries,
+        updated_at=updated_at,
+        actor=actor,
+    )
+    return len(unique_entries)
