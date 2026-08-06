@@ -21,7 +21,7 @@ from auth.service import (
     is_valid_auth_email,
 )
 from infra.request_db import current_tenant, get_results_db
-from shared.constants import NATIONAL_AGE_GROUPS, SPREADSHEET_COURSE_OPTIONS
+from shared.constants import NATIONAL_AGE_GROUPS
 from shared.web_security import get_or_create_csrf_token, is_valid_csrf_request, request_json_object
 
 
@@ -105,7 +105,6 @@ def register_auth_routes(
         "club_manage_set_role",
         "club_manage_remove",
         "club_manage_set_scope",
-        "club_manage_export",
         "roster_import",
     }
     coach_only_endpoints = {
@@ -138,9 +137,9 @@ def register_auth_routes(
         "planned_meet_detail",
         "planned_meet_update",
         "planned_meet_delete",
-        "planned_meet_attendance_update",
         "roster_swimmer_create",
         "roster_swimmer_update",
+        "roster_swimmer_delete",
         "spreadsheet_meet_events_update",
         "spreadsheet_meet_entries_update",
     }
@@ -1005,8 +1004,6 @@ def register_auth_routes(
             accounts=accounts,
             pending_count=len(pending),
             age_groups=age_groups,
-            export_seasons=available_seasons_fn(connection),
-            export_courses=SPREADSHEET_COURSE_OPTIONS,
         )
 
     @app.post("/manage/coaches/<int:coach_account_id>/approve")

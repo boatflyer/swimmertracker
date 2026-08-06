@@ -29,7 +29,6 @@ def available_age_groups_for_results(
     query = """
         SELECT DISTINCT s.swimmer_age
         FROM swimmers s
-        JOIN results r ON r.swimmer_id = s.swimmer_id
         WHERE s.last_error IS NULL
           AND s.swimmer_age IS NOT NULL
     """

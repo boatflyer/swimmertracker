@@ -42,6 +42,10 @@ document.addEventListener("alpine:init", () => {
       return this.editForm.swimmer_id ? SwimLib.clubUrl(`/roster/swimmers/${this.editForm.swimmer_id}`) : "";
     },
 
+    get deleteAction() {
+      return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/delete`) : "";
+    },
+
     resultsUrl(swimmerId) {
       return SwimLib.clubUrl(`/team-results/swimmers?swimmer_id=${encodeURIComponent(swimmerId)}`);
     },

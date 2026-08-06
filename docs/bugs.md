@@ -234,3 +234,14 @@ Here's a list of bugs I want you to fix:
   - A separate Alpine component and template branch replaced the Team Results shell. Entry state now lives in `spreadsheetApp`, opens from a visible top toolbar action, configures events in a modal, toggles and saves `X` cells in the existing workspace, and exports XLSX/CSV from one menu (`templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`, `exports/service.py`, `tests/test_browser_workflows.py`).
 - [x] ~~Roster swimmer names do not open a swimmer profile.~~
   - Rows linked directly to results and had no in-roster identity view. Clicking a row now opens a deep-linkable profile dialog with identity status, USA Swimming ID, groups, and a clear Individual Times action; add/edit/import forms also use dialogs (`templates/roster.html`, `static/roster.js`, `static/app.css`, `tests/test_browser_workflows.py`).
+
+## Bugs 8/5
+
+- [x] ~~Meet planning requires a separate attendance roster even though participation is already represented by entries and imported results.~~
+  - Removed attendance and swimmer-group tables, routes, services, filters, and dashboard calculations. Meet pages now emphasize their stored details and provide direct manual/HY3 entry paths; participation is derived from saved entries or linked results (`meets/`, `dashboard/`, `infra/club_namespace.py`, `migrations/results/016_remove_groups_and_attendance.sql`, `templates/planned_meet_detail.html`).
+- [x] ~~Future-meet entries require a second grid, a separate event-program step, and disabled swimmers.~~
+  - Planned meets now appear alongside every other season meet in Group Times. All catalog events are available by default, any matching roster swimmer can receive an X, click/Space/Enter toggles cells in place, and one Save and exit action finishes editing (`spreadsheet/`, `static/sheet.js`, `templates/spreadsheet.html`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`).
+- [x] ~~Group Times mixes winter and summer senior standards and its export no longer resembles the working meet workbook.~~
+  - SCY now exposes only Winter Regionals/Championships and LCM only Summer Regionals/Championships. The current-view XLSX export restores the standards block, black event header, double swimmer separators, qualifying emphasis, gray inactive meet rows, frozen panes, and X entry marks (`standards/`, `exports/service.py`, `tests/test_webapp.py`).
+- [x] ~~Meet, roster, and management actions are hidden, undersized, or duplicated.~~
+  - Meet cards place a three-dot edit action beside the meet name; important controls and close buttons have larger targets; roster profiles can delete a swimmer with confirmation; the obsolete Manage full-club export and internal Back buttons are gone; menus and dialogs close on outside click or Escape; native hover titles are hydrated from accessible labels (`templates/`, `static/app.css`, `static/lib.js`, `swimmers/`, `app/factory.py`).

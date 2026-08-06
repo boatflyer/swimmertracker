@@ -216,7 +216,7 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
 
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_attendance` stores only swimmers marked attending; an absent row means No. `planned_meet_events` stores the canonical event program and display order for a scheduled meet. `planned_meet_entries` stores an attending swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. The `swimmer_groups`, `swimmer_group_members`, and `planned_meet_groups` tables remain in migrated databases for historical data compatibility, but the current application has no group-management or group-assignment routes.
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. Migration 016 removes the obsolete attendance and swimmer-group tables from both bare and tenant-prefixed schemas.
 
 ### `coach_email_verifications`
 
@@ -349,8 +349,6 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 | `swimmer_identity_aliases` | `club_fmc__swimmer_identity_aliases` | `club_rise__swimmer_identity_aliases` |
 | `import_runs` | `club_fmc__import_runs` | `club_rise__import_runs` |
 | `planned_meets` | `club_fmc__planned_meets` | `club_rise__planned_meets` |
-| `planned_meet_groups` | `club_fmc__planned_meet_groups` | `club_rise__planned_meet_groups` |
-| `planned_meet_attendance` | `club_fmc__planned_meet_attendance` | `club_rise__planned_meet_attendance` |
 | `planned_meet_events` | `club_fmc__planned_meet_events` | `club_rise__planned_meet_events` |
 | `planned_meet_entries` | `club_fmc__planned_meet_entries` | `club_rise__planned_meet_entries` |
 | `planned_meet_result_links` | `club_fmc__planned_meet_result_links` | `club_rise__planned_meet_result_links` |

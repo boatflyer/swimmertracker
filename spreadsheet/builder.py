@@ -6,7 +6,9 @@ from typing import Any, Callable
 def build_athletes_payload(
     *,
     filtered_rows: list[dict[str, Any]],
-    allowed_meet_ids: set[int],
+    roster_rows: list[dict[str, Any]],
+    planned_meets: list[dict[str, Any]],
+    planned_entries: list[dict[str, Any]],
     columns: list[str],
     gender: str,
     age_group_for_age_fn: Callable[[int | None], str | None],
@@ -15,12 +17,36 @@ def build_athletes_payload(
     spreadsheet_course_codes: tuple[str, ...],
 ) -> list[dict[str, Any]]:
     athletes: dict[int, dict[str, Any]] = {}
-    season_meets: dict[int, dict[str, Any]] = {}
+    season_meets: dict[str, dict[str, Any]] = {}
     column_set = set(columns)
 
+    if planned_meets:
+        for row in roster_rows:
+            current_age = row.get("current_swimmer_age")
+            athletes[int(row["swimmer_id"])] = {
+                "swimmer_id": int(row["swimmer_id"]),
+                "name": row["name"],
+                "swimmer_age": current_age,
+                "current_swimmer_age": current_age,
+                "illinois_ages": set(),
+                "age_group": age_group_for_age_fn(current_age),
+                "season_best": {},
+                "meets": {},
+                "participated_meet_keys": set(),
+            }
+
+    for meet in planned_meets:
+        meet_key = f"planned:{int(meet['planned_meet_id'])}"
+        season_meets[meet_key] = {
+            "meet_key": meet_key,
+            "meet_id": None,
+            "planned_meet_id": int(meet["planned_meet_id"]),
+            "meet_name": meet.get("meet_name"),
+            "meet_date": meet.get("meet_date"),
+            "is_planned": True,
+        }
+
     for row in filtered_rows:
-        if row["meet_id"] not in allowed_meet_ids:
-            continue
         current_age_group = age_group_for_age_fn(row.get("current_swimmer_age"))
 
         athlete = athletes.setdefault(
@@ -34,19 +60,24 @@ def build_athletes_payload(
                 "age_group": current_age_group,
                 "season_best": {},
                 "meets": {},
-                "participated_meet_ids": set(),
+                "participated_meet_keys": set(),
             },
         )
         if athlete["swimmer_age"] is None:
             athlete["swimmer_age"] = row.get("current_swimmer_age") or row.get("swimmer_age")
         if row.get("swimmer_age") is not None:
             athlete["illinois_ages"].add(row["swimmer_age"])
-        athlete["participated_meet_ids"].add(row["meet_id"])
-        season_meets[row["meet_id"]] = {
+        planned_meet_id = row.get("planned_meet_id")
+        meet_key = f"planned:{int(planned_meet_id)}" if planned_meet_id is not None else f"result:{int(row['meet_id'])}"
+        athlete["participated_meet_keys"].add(meet_key)
+        season_meets.setdefault(meet_key, {
+            "meet_key": meet_key,
             "meet_id": row["meet_id"],
+            "planned_meet_id": int(planned_meet_id) if planned_meet_id is not None else None,
             "meet_name": row["meet_name"],
             "meet_date": row["meet_date"],
-        }
+            "is_planned": planned_meet_id is not None,
+        })
 
         if row.get("event_course") not in spreadsheet_course_codes:
             continue
@@ -63,13 +94,16 @@ def build_athletes_payload(
             athlete["season_best"][event] = spreadsheet_cell_payload_fn(row, gender)
 
         meet = athlete["meets"].setdefault(
-            row["meet_id"],
+            meet_key,
             {
+                "meet_key": meet_key,
                 "meet_id": row["meet_id"],
+                "planned_meet_id": int(planned_meet_id) if planned_meet_id is not None else None,
                 "meet_name": row["meet_name"],
                 "meet_date": row["meet_date"],
                 "cells": {},
                 "participated": True,
+                "is_planned": planned_meet_id is not None,
             },
         )
         new_payload = spreadsheet_cell_payload_fn(row, gender)
@@ -95,22 +129,46 @@ def build_athletes_payload(
             else:
                 existing_meet_value["rounds"] = existing_rounds
 
+    for entry in planned_entries:
+        swimmer_id = int(entry["swimmer_id"])
+        athlete = athletes.get(swimmer_id)
+        event_key = str(entry["event_key"])
+        if athlete is None or event_key not in column_set:
+            continue
+        meet_key = f"planned:{int(entry['planned_meet_id'])}"
+        meet_meta = season_meets.get(meet_key)
+        if meet_meta is None:
+            continue
+        athlete["participated_meet_keys"].add(meet_key)
+        meet = athlete["meets"].setdefault(
+            meet_key,
+            {**meet_meta, "cells": {}, "participated": True},
+        )
+        meet["cells"].setdefault(
+            event_key,
+            {
+                "entry_status": "entered",
+                "planned_meet_id": int(entry["planned_meet_id"]),
+                "event_key": event_key,
+                "time_text": "X",
+                "time_seconds": None,
+            },
+        )
+
     sorted_season_meets = sorted(season_meets.values(), key=lambda meet: (meet["meet_date"] or "", meet["meet_name"] or ""))
     athlete_rows: list[dict[str, Any]] = []
     for athlete in athletes.values():
         athlete_meets: list[dict[str, Any]] = []
         for meet in sorted_season_meets:
             athlete_meet = athlete["meets"].get(
-                meet["meet_id"],
+                meet["meet_key"],
                 {
-                    "meet_id": meet["meet_id"],
-                    "meet_name": meet["meet_name"],
-                    "meet_date": meet["meet_date"],
+                    **meet,
                     "cells": {},
                     "participated": False,
                 },
             )
-            athlete_meet["participated"] = meet["meet_id"] in athlete["participated_meet_ids"]
+            athlete_meet["participated"] = meet["meet_key"] in athlete["participated_meet_keys"]
             athlete_meets.append(athlete_meet)
         if athlete["season_best"] or athlete_meets:
             athlete_rows.append(
@@ -154,6 +212,7 @@ def build_top_cut_rows(
                 {
                     "label": f"{row['label']} {age_label}",
                     "style": row["style"],
+                    "season": row.get("season", ""),
                     "cells": row["cells"],
                 }
             )

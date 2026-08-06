@@ -5,7 +5,7 @@ Multi-tenant web app for browsing and analyzing swim meet results. Built around 
 Features:
 - Guided HY3 import: previews the meet, detects likely club/external files, connects results to a planned meet, and lets coaches review missing-ID swimmer matches before writing results.
 - Swimmer identity matching across HY3 and roster sources, with USA Swimming ID matching, remembered aliases, provisional profiles, and conservative name suggestions for school meets.
-- Preseason meet planning with group assignments, swimmer attendance decisions, deadlines, notes, and imported-result reconciliation.
+- Preseason meet planning with entries, deadlines, notes, and imported-result reconciliation.
 - Per-swimmer results page with national-standard color coding and Illinois Regional / Age Group cut indicators.
 - Group spreadsheet with sticky columns, immersive scroll mode, and a per-cell inspector showing the gap to the next standard.
 - Relay Manager that solves the optimal medley/free relay assignment from each season's best times.

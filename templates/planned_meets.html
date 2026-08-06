@@ -7,7 +7,7 @@
   <header class="hero meet-list-hero">
     <div>
       <h1>Meets</h1>
-      <p class="lede">Plan attendance, mark entries, and add results from one meet workspace.</p>
+      <p class="lede">Keep meet dates, entries, and results together.</p>
     </div>
     <div class="meet-create-actions">
       <details class="split-menu">
@@ -24,7 +24,7 @@
 
   <dialog id="create-meet-dialog" class="app-dialog" x-ref="createDialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>Plan a meet</h2><p class="muted">You can set attendance and events after saving.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2>Plan a meet</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
       <form class="meet-create-form app-form" method="post" action="{{ url_for('planned_meet_create') }}" data-dynamic-page-form data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label><span>Meet name</span><input name="name" required maxlength="160" placeholder="Spring Into Season"></label>
@@ -39,30 +39,34 @@
   </dialog>
 
   <section class="panel detail meet-schedule">
-    <div class="panel-head"><div><h2>Your meets</h2><p class="muted">Open a meet to continue its next task.</p></div><span class="muted">{{ meets | length }} total</span></div>
+    <div class="panel-head"><div><h2>Your meets</h2></div><span>{{ meets | length }} total</span></div>
     {% if meets %}
     <div class="meet-card-grid">
       {% for meet in meets %}
       <article class="meet-card-shell">
-        <a class="meet-card" href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-link>
-          <div class="meet-card-date">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</div>
-          <h3>{{ meet.name }}</h3>
-          {% if meet.venue %}<p class="muted">{{ meet.venue }}</p>{% endif %}
-          <div class="meet-card-stats">
-            {% if meet.imported_meet_count %}<span class="status-pill cutoff-age-group">Results ready</span><strong>Use results →</strong>
-            {% elif meet.start_date < today %}<span class="status-pill">Results needed</span><strong>Add results →</strong>
-            {% elif meet.attending_count %}<span class="status-pill cutoff-age-group">{{ meet.attending_count }} attending</span><strong>Edit entries →</strong>
-            {% else %}<span class="status-pill">Attendance defaults to No</span><strong>Set attendance →</strong>{% endif %}
+        <div class="meet-card">
+          <div class="meet-card-title-row">
+            <h3><a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-link>{{ meet.name }}</a></h3>
+            <button class="icon-menu-button meet-card-menu" type="button" data-dialog-open="meet-actions-{{ meet.planned_meet_id }}" aria-label="Edit {{ meet.name }}">•••</button>
           </div>
-        </a>
-        <button class="icon-menu-button meet-card-menu" type="button" data-dialog-open="meet-actions-{{ meet.planned_meet_id }}" aria-label="More actions for {{ meet.name }}">•••</button>
+          <a class="meet-card-body" href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-link>
+            <div class="meet-card-date">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</div>
+            {% if meet.venue %}<p>{{ meet.venue }}</p>{% endif %}
+            <div class="meet-card-stats">
+              {% if meet.imported_meet_count %}<span class="status-pill cutoff-age-group">Results added</span><strong>Open meet</strong>
+              {% elif meet.entry_count %}<span class="status-pill cutoff-age-group">{{ meet.entry_count }} entries</span><strong>Open meet</strong>
+              {% elif meet.start_date < today %}<span class="status-pill">Results needed</span><strong>Open meet</strong>
+              {% else %}<span class="status-pill">Entries not added</span><strong>Open meet</strong>{% endif %}
+            </div>
+          </a>
+        </div>
         <dialog id="meet-actions-{{ meet.planned_meet_id }}" class="app-dialog action-dialog">
           <div class="app-dialog-card">
             <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
             <div class="action-dialog-list">
-            <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}#edit-meet">Edit details</a>
-            <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Edit entries</a>
-            <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add or correct results</a>
+            <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}?edit=1">Edit meet details</a>
+            <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Add or edit entries manually</a>
+            <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add entries or results from HY3</a>
             <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? Imported results will remain.">Delete meet</button>

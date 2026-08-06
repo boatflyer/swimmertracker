@@ -29,12 +29,12 @@
       </div>
       {% elif can_plan and dashboard.next_meet %}
       <p class="dashboard-task-context">{{ dashboard.next_meet.date_label }} · {{ dashboard.next_meet.name }}</p>
-      {% if not dashboard.next_meet.attending_count %}
-      <h2>Mark who is going</h2>
-      <p>Everyone defaults to No. Open the meet and mark the swimmers attending.</p>
+      {% if not dashboard.next_meet.entry_count %}
+      <h2>Add meet entries</h2>
+      <p>Open Group Times to mark each swimmer's events, or add them from an HY3 file.</p>
       {% else %}
       <h2>The next meet is ready</h2>
-      <p>{{ dashboard.next_meet.attending_count }} swimmer{{ '' if dashboard.next_meet.attending_count == 1 else 's' }} marked attending. Open the meet whenever plans change.</p>
+      <p>{{ dashboard.next_meet.entry_count }} entr{{ 'y' if dashboard.next_meet.entry_count == 1 else 'ies' }} saved for {{ dashboard.next_meet.entered_swimmer_count }} swimmer{{ '' if dashboard.next_meet.entered_swimmer_count == 1 else 's' }}.</p>
       {% endif %}
       <div class="dashboard-task-actions">
         <a class="button-primary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.next_meet.planned_meet_id) }}">Open meet</a>
@@ -42,7 +42,7 @@
       </div>
       {% elif can_plan %}
       <h2>Plan the next meet</h2>
-      <p>Create the meet first. Attendance, result files, and follow-up work will stay together in one place.</p>
+      <p>Create the meet first. Entries, result files, and follow-up work will stay together in one place.</p>
       <div class="dashboard-task-actions"><a class="button-primary" href="{{ url_for('planned_meets') }}">Create a meet</a></div>
       {% elif can_view %}
       <h2>Review team results</h2>
@@ -64,7 +64,7 @@
         {% for meet in dashboard.upcoming_meets[:2] %}
         <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}">
           <span class="dashboard-meet-date">{{ meet.date_label }}</span>
-          <span><strong>{{ meet.name }}</strong><small>{{ meet.attending_count }} attending</small></span>
+          <span><strong>{{ meet.name }}</strong><small>{{ meet.entry_count }} entries</small></span>
           <span aria-hidden="true">→</span>
         </a>
         {% endfor %}
@@ -90,7 +90,7 @@
     </div>
     <div class="dashboard-shortcut-grid">
       {% if can_plan %}
-      <a class="dashboard-shortcut" href="{{ url_for('planned_meets') }}"><strong>Meets</strong><span>Plan dates, attendance, and result follow-up.</span><b>Open meets →</b></a>
+      <a class="dashboard-shortcut" href="{{ url_for('planned_meets') }}"><strong>Meets</strong><span>Plan dates, entries, and result follow-up.</span><b>Open meets →</b></a>
       {% endif %}
       {% if can_view %}
       <a class="dashboard-shortcut" href="{{ url_for('results_page') }}"><strong>Team Results</strong><span>Browse swimmers, group times, and relay lineups.</span><b>View results →</b></a>

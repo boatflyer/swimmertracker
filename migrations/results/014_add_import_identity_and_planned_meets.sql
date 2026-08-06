@@ -65,24 +65,6 @@ CREATE TABLE IF NOT EXISTS planned_meets (
     updated_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS planned_meet_groups (
-    planned_meet_id INTEGER NOT NULL,
-    group_id INTEGER NOT NULL,
-    member_snapshot_at TEXT NOT NULL,
-    PRIMARY KEY (planned_meet_id, group_id)
-);
-
-CREATE TABLE IF NOT EXISTS planned_meet_attendance (
-    planned_meet_id INTEGER NOT NULL,
-    swimmer_id INTEGER NOT NULL,
-    attendance_status TEXT NOT NULL DEFAULT 'undecided',
-    source_group_id INTEGER,
-    added_manually INTEGER NOT NULL DEFAULT 0,
-    updated_at TEXT NOT NULL,
-    updated_by TEXT NOT NULL,
-    PRIMARY KEY (planned_meet_id, swimmer_id)
-);
-
 CREATE TABLE IF NOT EXISTS planned_meet_result_links (
     planned_meet_id INTEGER NOT NULL,
     imported_meet_id INTEGER NOT NULL,
@@ -97,6 +79,3 @@ ON import_runs (created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_planned_meets_dates
 ON planned_meets (start_date, status);
-
-CREATE INDEX IF NOT EXISTS idx_planned_meet_attendance_status
-ON planned_meet_attendance (planned_meet_id, attendance_status);

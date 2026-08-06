@@ -125,64 +125,6 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         pk_columns=("swimmer_id", "meet_id", "event_id", "round_name", "time_text", "result_url"),
     ),
     TableSpec(
-        base_name="swimmer_groups",
-        columns=(
-            "group_id",
-            "name",
-            "description",
-            "created_at",
-            "created_by",
-            "updated_at",
-        ),
-        create_sql=(
-            """
-            CREATE TABLE IF NOT EXISTS {table} (
-                group_id INTEGER PRIMARY KEY AUTOINCREMENT,
-                name TEXT NOT NULL,
-                description TEXT,
-                created_at TEXT NOT NULL,
-                created_by TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE (name)
-            )
-            """
-        ),
-        pk_columns=("group_id",),
-        insert_columns=(
-            "name",
-            "description",
-            "created_at",
-            "created_by",
-            "updated_at",
-        ),
-        insert_expressions=(
-            'NEW."name"',
-            'NEW."description"',
-            'NEW."created_at"',
-            'NEW."created_by"',
-            'NEW."updated_at"',
-        ),
-    ),
-    TableSpec(
-        base_name="swimmer_group_members",
-        columns=(
-            "group_id",
-            "swimmer_id",
-            "added_at",
-        ),
-        create_sql=(
-            """
-            CREATE TABLE IF NOT EXISTS {table} (
-                group_id INTEGER NOT NULL,
-                swimmer_id INTEGER NOT NULL,
-                added_at TEXT NOT NULL,
-                PRIMARY KEY (group_id, swimmer_id)
-            )
-            """
-        ),
-        pk_columns=("group_id", "swimmer_id"),
-    ),
-    TableSpec(
         base_name="swimmer_identity_profiles",
         columns=("swimmer_id", "first_name", "last_name", "preferred_name", "birth_date", "updated_at"),
         create_sql=(
@@ -310,43 +252,6 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             "name", "start_date", "end_date", "venue", "course", "entry_deadline", "notes", "status",
             "season_id", "created_at", "created_by", "updated_at",
         )),
-    ),
-    TableSpec(
-        base_name="planned_meet_groups",
-        columns=("planned_meet_id", "group_id", "member_snapshot_at"),
-        create_sql=(
-            """
-            CREATE TABLE IF NOT EXISTS {table} (
-                planned_meet_id INTEGER NOT NULL,
-                group_id INTEGER NOT NULL,
-                member_snapshot_at TEXT NOT NULL,
-                PRIMARY KEY (planned_meet_id, group_id)
-            )
-            """
-        ),
-        pk_columns=("planned_meet_id", "group_id"),
-    ),
-    TableSpec(
-        base_name="planned_meet_attendance",
-        columns=(
-            "planned_meet_id", "swimmer_id", "attendance_status", "source_group_id", "added_manually",
-            "updated_at", "updated_by",
-        ),
-        create_sql=(
-            """
-            CREATE TABLE IF NOT EXISTS {table} (
-                planned_meet_id INTEGER NOT NULL,
-                swimmer_id INTEGER NOT NULL,
-                attendance_status TEXT NOT NULL DEFAULT 'not_attending',
-                source_group_id INTEGER,
-                added_manually INTEGER NOT NULL DEFAULT 0,
-                updated_at TEXT NOT NULL,
-                updated_by TEXT NOT NULL,
-                PRIMARY KEY (planned_meet_id, swimmer_id)
-            )
-            """
-        ),
-        pk_columns=("planned_meet_id", "swimmer_id"),
     ),
     TableSpec(
         base_name="planned_meet_events",
@@ -710,6 +615,16 @@ def install_club_namespace(
 
     connection.execute("BEGIN IMMEDIATE")
     try:
+        if include_results_tables:
+            for obsolete_table in (
+                "swimmer_groups",
+                "swimmer_group_members",
+                "planned_meet_groups",
+                "planned_meet_attendance",
+            ):
+                connection.execute(
+                    f"DROP TABLE IF EXISTS {_quote_identifier(_club_table_name(normalized_slug, obsolete_table))}"
+                )
         for spec in specs:
             club_table_name = _club_table_name(normalized_slug, spec.base_name)
             table_already_existed = _table_exists(connection, club_table_name)
@@ -722,18 +637,7 @@ def install_club_namespace(
             swimmers_table = _quote_identifier(_club_table_name(normalized_slug, "swimmers"))
             results_table = _quote_identifier(_club_table_name(normalized_slug, "results"))
             share_table = _quote_identifier(_club_table_name(normalized_slug, "share_links"))
-            group_members_table = _quote_identifier(_club_table_name(normalized_slug, "swimmer_group_members"))
-            attendance_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meet_attendance"))
             entries_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meet_entries"))
-            connection.execute(
-                f"DELETE FROM {attendance_table} WHERE attendance_status IN ('undecided', 'not_attending')"
-            )
-            connection.execute(
-                (
-                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'swimmer_group_members_swimmer'))} "
-                    f"ON {group_members_table} (swimmer_id)"
-                )
-            )
             connection.execute(
                 (
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'planned_meet_entries_swimmer'))} "

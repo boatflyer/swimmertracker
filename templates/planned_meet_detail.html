@@ -3,27 +3,27 @@
 {% block nav_meets %}active{% endblock %}
 
 {% block content %}
-<div class="content-page meets-page meet-workspace-page" x-data="meetRoster" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
-  <script id="meet-roster-swimmers" type="application/json">{{ attendance | tojson }}</script>
+<div class="content-page meets-page meet-workspace-page" x-data="meetDetailPage" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
   <header class="hero meet-workspace-hero">
     <div>
-      <a class="text-link" href="{{ url_for('planned_meets') }}" data-dynamic-page-link>← Meets</a>
       <h1>{{ meet.name }}</h1>
-      <p class="lede">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}{% if meet.venue %} · {{ meet.venue }}{% endif %}{% if meet.course %} · {{ {'Y': 'SCY', 'M': 'SCM', 'L': 'LCM'}.get(meet.course, meet.course) }}{% endif %}</p>
+      <p class="lede">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</p>
     </div>
     <div class="meet-workspace-actions">
-      {% if meet.imported_meet_count %}<a class="button-primary" href="{{ url_for('results_page') }}">Use results</a>
-      {% elif meet.start_date <= today %}<a class="button-primary" href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add results</a>
-      {% elif meet.attending_count %}<a class="button-primary" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Edit entries</a>
-      {% endif %}
-      <button class="icon-menu-button" type="button" data-dialog-open="meet-action-dialog" aria-label="More actions for {{ meet.name }}">•••</button>
+      <details class="split-menu">
+        <summary class="button-primary">Add or edit entries <span aria-hidden="true">▾</span></summary>
+        <div class="split-menu-panel">
+          <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}"><strong>Manual entry grid</strong><span>Mark events directly in Group Times.</span></a>
+          <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}"><strong>HY3 file</strong><span>Use entries or results from a meet file.</span></a>
+        </div>
+      </details>
+      {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ url_for('results_page') }}">Open results</a>{% endif %}
+      <button class="icon-menu-button" type="button" data-dialog-open="meet-action-dialog" aria-label="Edit {{ meet.name }}">•••</button>
       <dialog id="meet-action-dialog" class="app-dialog action-dialog">
         <div class="app-dialog-card">
-          <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+          <div class="panel-head"><div><h2>{{ meet.name }}</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
           <div class="action-dialog-list">
           <button type="button" data-dialog-close data-dialog-open="edit-meet-dialog">Edit meet</button>
-          <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Edit entries</a>
-          <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add or correct results</a>
           <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? Imported results will remain.">Delete meet</button>
@@ -36,11 +36,18 @@
 
   {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
 
-  <section class="meet-summary-strip" aria-label="Meet summary">
-    <div><span>Status</span><strong>{{ meet.status | replace('_', ' ') | title }}</strong></div>
-    <div><span>Attending</span><strong x-text="attendingCount">{{ meet.attending_count }}</strong></div>
-    <div><span>Not attending</span><strong x-text="notAttendingCount">{{ meet.not_attending_count }}</strong></div>
-    <div><span>Results</span><strong>{{ 'Added' if meet.imported_meet_count else 'Not added' }}</strong></div>
+  <section class="panel detail meet-information-panel">
+    <div class="panel-head"><div><h2>Meet information</h2></div></div>
+    <dl class="meet-information-grid">
+      <div><dt>Dates</dt><dd>{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</dd></div>
+      <div><dt>Location</dt><dd>{{ meet.venue or 'Not added' }}</dd></div>
+      <div><dt>Course</dt><dd>{{ {'Y': 'SCY', 'M': 'SCM', 'L': 'LCM'}.get(meet.course, meet.course or 'Not added') }}</dd></div>
+      <div><dt>Entry deadline</dt><dd>{{ meet.entry_deadline or 'Not added' }}</dd></div>
+      <div><dt>Status</dt><dd>{{ meet.status | replace('_', ' ') | title }}</dd></div>
+      <div><dt>Entries</dt><dd>{{ meet.entry_count }} across {{ meet.entered_swimmer_count }} swimmers</dd></div>
+      <div><dt>Results</dt><dd>{{ 'Added' if meet.imported_meet_count else 'Not added' }}</dd></div>
+      {% if meet.notes %}<div class="meet-information-notes"><dt>Notes</dt><dd>{{ meet.notes }}</dd></div>{% endif %}
+    </dl>
   </section>
 
   <dialog id="edit-meet-dialog" class="app-dialog" x-ref="editDialog">
@@ -61,36 +68,5 @@
     </div>
   </dialog>
 
-  <section id="attendance" class="panel detail meet-attendance-panel">
-    <div class="panel-head"><div><h2>Attendance</h2><p class="muted">Everyone defaults to No. Mark only the swimmers who are going.</p></div><strong x-text="`${attendingCount} attending`"></strong></div>
-    <div class="meet-roster-filters">
-      <label><span>Search</span><input type="search" x-model.debounce.120ms="search" placeholder="Swimmer name"></label>
-      <label><span>Gender</span><select x-model="gender"><option value="">All</option><option value="F">Female</option><option value="M">Male</option></select></label>
-      <fieldset class="multi-filter age-multi-filter"><legend>Age</legend><div><template x-for="age in ageGroups" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected"><span x-text="age"></span></label></template></div></fieldset>
-      <label><span>Group</span><select x-model="group"><option value="">All</option><template x-for="name in groups" :key="name"><option :value="name" x-text="name"></option></template></select></label>
-      <label><span>Attendance</span><select x-model="attendanceFilter"><option value="">All</option><option value="attending">Yes</option><option value="not_attending">No</option></select></label>
-    </div>
-    <div class="meet-attendance-bulk">
-      <span class="muted" x-text="`${filteredSwimmers.length} swimmers shown`"></span>
-      <button class="text-button" type="button" @click="markFiltered('attending')">Mark shown Yes</button>
-      <button class="text-button" type="button" @click="markFiltered('not_attending')">Mark shown No</button>
-    </div>
-
-    <form method="post" action="{{ url_for('planned_meet_attendance_update', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-      <div class="meet-attendance-list">
-        <template x-for="swimmer in swimmers" :key="swimmer.swimmer_id">
-          <article class="meet-attendance-row" x-show="matches(swimmer)" x-cloak>
-            <div><strong x-text="swimmer.name"></strong><p class="muted" x-text="meta(swimmer)"></p></div>
-            <div class="attendance-choice" role="group" :aria-label="`Attendance for ${swimmer.name}`">
-              <label><input type="radio" :name="`attendance_${swimmer.swimmer_id}`" value="attending" :checked="swimmer.attendance_status === 'attending'" @change="setAttendance(swimmer, 'attending', $event)"><span>Yes</span></label>
-              <label><input type="radio" :name="`attendance_${swimmer.swimmer_id}`" value="not_attending" :checked="swimmer.attendance_status === 'not_attending'" @change="setAttendance(swimmer, 'not_attending', $event)"><span>No</span></label>
-            </div>
-          </article>
-        </template>
-      </div>
-      <div class="meet-attendance-save"><span x-text="`${attendingCount} Yes · ${notAttendingCount} No`"></span><button class="button-primary" type="submit">Save attendance</button></div>
-    </form>
-  </section>
 </div>
 {% endblock %}

@@ -18,12 +18,7 @@ def _prepare_meets(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     prepared: list[dict[str, Any]] = []
     for raw_meet in rows:
         meet = dict(raw_meet)
-        swimmer_count = int(meet.get("swimmer_count") or 0)
-        undecided_count = int(meet.get("undecided_count") or 0)
-        decided_count = max(0, swimmer_count - undecided_count)
         meet["date_label"] = _date_label(str(meet.get("start_date") or ""))
-        meet["readiness_percent"] = round((decided_count / swimmer_count) * 100) if swimmer_count else 0
-        meet["decided_count"] = decided_count
         prepared.append(meet)
     return prepared
 

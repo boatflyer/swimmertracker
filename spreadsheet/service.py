@@ -5,16 +5,10 @@ import sqlite3
 import time
 
 from shared.constants import (
-    FMC_TEAM_MEET_MIN_SWIMMERS,
     SPREADSHEET_COURSE,
     SPREADSHEET_COURSE_ALIASES,
     SPREADSHEET_COURSE_CODE,
     SPREADSHEET_COURSE_LABELS,
-)
-from shared.meet_filters import (
-    include_manual_spreadsheet_meet,
-    likely_fmc_team_meet,
-    manual_spreadsheet_meet_filters,
 )
 from shared.time_utils import (
     age_group_for_age,
@@ -31,7 +25,12 @@ from standards.service import (
 )
 
 from .builder import build_athletes_payload, build_top_cut_rows
-from .repository import fetch_spreadsheet_rows
+from .repository import (
+    fetch_spreadsheet_planned_entries,
+    fetch_spreadsheet_planned_meets,
+    fetch_spreadsheet_roster_rows,
+    fetch_spreadsheet_rows,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -104,55 +103,28 @@ def build_spreadsheet_payload(
         gender=gender,
         age_groups=selected_age_groups,
     )
-    if not rows:
-        return payload
-
-    manual_filters = (
-        manual_spreadsheet_meet_filters(season_id=season_id_value, age_group=selected_age_groups[0])
-        if len(selected_age_groups) == 1 else ()
+    filtered_rows = [row for row in rows if row.get("event_course") in course_aliases]
+    roster_rows = fetch_spreadsheet_roster_rows(
+        connection,
+        gender=gender,
+        age_groups=selected_age_groups,
     )
-    filtered_rows: list[dict] = []
-    meet_swimmer_ids: dict[int, set[int]] = {}
-    meet_meta: dict[int, dict] = {}
-
-    for row in rows:
-        if row.get("event_course") not in course_aliases:
-            continue
-        if manual_filters and not include_manual_spreadsheet_meet(
-            filters=manual_filters,
-            meet_name=row.get("meet_name"),
-            meet_date=row.get("meet_date"),
-        ):
-            continue
-
-        filtered_rows.append(row)
-        meet_id = row["meet_id"]
-        meet_swimmer_ids.setdefault(meet_id, set()).add(row["swimmer_id"])
-        meet_meta.setdefault(
-            meet_id,
-            {
-                "meet_name": row.get("meet_name"),
-                "meet_date": row.get("meet_date"),
-            },
-        )
-
-    if not filtered_rows:
-        return payload
-
-    if manual_filters:
-        allowed_meet_ids = set(meet_swimmer_ids.keys())
-    else:
-        allowed_meet_ids = {
-            meet_id
-            for meet_id, swimmer_ids in meet_swimmer_ids.items()
-            if len(swimmer_ids) >= FMC_TEAM_MEET_MIN_SWIMMERS or likely_fmc_team_meet(meet_meta[meet_id].get("meet_name"))
-        }
-        if not allowed_meet_ids:
-            allowed_meet_ids = set(meet_swimmer_ids.keys())
+    planned_meets = fetch_spreadsheet_planned_meets(
+        connection,
+        season_id=season_id_value,
+        course_aliases=("Y",) if course_code == "Y" else ("L",),
+    )
+    planned_meet_ids = tuple(int(row["planned_meet_id"]) for row in planned_meets)
+    planned_entries = fetch_spreadsheet_planned_entries(
+        connection,
+        planned_meet_ids=planned_meet_ids,
+    )
 
     payload["athletes"] = build_athletes_payload(
         filtered_rows=filtered_rows,
-        allowed_meet_ids=allowed_meet_ids,
+        roster_rows=roster_rows,
+        planned_meets=planned_meets,
+        planned_entries=planned_entries,
         columns=columns,
         gender=gender,
         age_group_for_age_fn=age_group_for_age,

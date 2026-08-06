@@ -16,6 +16,19 @@ document.addEventListener("click", async (event) => {
     return;
   }
 
+  window.setTimeout(() => {
+    for (const details of document.querySelectorAll("details[open]")) {
+      if (!details.contains(event.target)) {
+        details.removeAttribute("open");
+      }
+    }
+  }, 0);
+
+  if (event.target instanceof HTMLDialogElement && event.target.open) {
+    event.target.close();
+    return;
+  }
+
   const dialogTrigger = event.target.closest("[data-dialog-open]");
   if (dialogTrigger) {
     const dialogId = dialogTrigger.getAttribute("data-dialog-open") || "";
@@ -56,6 +69,37 @@ document.addEventListener("click", async (event) => {
     }
   }
 });
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") {
+    return;
+  }
+  for (const details of document.querySelectorAll("details[open]")) {
+    details.removeAttribute("open");
+  }
+});
+
+function hydrateNativeTooltips(root = document) {
+  const nodes = root instanceof Element && root.matches("[aria-label]")
+    ? [root, ...root.querySelectorAll("[aria-label]")]
+    : [...root.querySelectorAll("[aria-label]")];
+  for (const node of nodes) {
+    if (!node.getAttribute("title")) {
+      node.setAttribute("title", node.getAttribute("aria-label") || "");
+    }
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => hydrateNativeTooltips());
+new MutationObserver((mutations) => {
+  for (const mutation of mutations) {
+    for (const node of mutation.addedNodes) {
+      if (node instanceof Element) {
+        hydrateNativeTooltips(node);
+      }
+    }
+  }
+}).observe(document.documentElement, { childList: true, subtree: true });
 
 document.addEventListener("submit", (event) => {
   const submitter = event.submitter;

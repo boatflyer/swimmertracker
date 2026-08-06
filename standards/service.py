@@ -19,12 +19,16 @@ from .loader import load_illinois_standards, load_national_standards
 
 logger = logging.getLogger(__name__)
 
-SENIOR_MEET_LEVELS = (
-    ("winter_senior_regional", "Winter Regionals", "cutoff-regional"),
-    ("winter_senior_champs", "Winter Championships", "cutoff-age-group"),
-    ("summer_senior_regional", "Summer Regionals", "cutoff-regional"),
-    ("summer_senior_champs", "Summer Championships", "cutoff-age-group"),
-)
+SENIOR_MEET_LEVELS_BY_COURSE = {
+    "SCY": (
+        ("winter_senior_regional", "Regionals", "cutoff-regional", "Winter"),
+        ("winter_senior_champs", "Championships", "cutoff-age-group", "Winter"),
+    ),
+    "LCM": (
+        ("summer_senior_regional", "Regionals", "cutoff-regional", "Summer"),
+        ("summer_senior_champs", "Championships", "cutoff-age-group", "Summer"),
+    ),
+}
 
 
 def _empty_illinois_qualifiers(age_label: str | None = None) -> dict[str, Any]:
@@ -74,7 +78,7 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
     numeric_time = float(time_seconds)
     if age_label == "15-18":
         senior_cuts: list[dict[str, Any]] = []
-        for meet_level, label, style in SENIOR_MEET_LEVELS:
+        for meet_level, label, style, season in SENIOR_MEET_LEVELS_BY_COURSE.get(course, ()):
             cut = lookup.get((age_label, standards_gender_value, event_name, course, meet_level))
             if cut is None:
                 continue
@@ -83,6 +87,7 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
                     "meet_level": meet_level,
                     "label": label,
                     "style": style,
+                    "season": season,
                     "time": cut["time"],
                     "seconds": cut["seconds"],
                     "qualified": numeric_time <= cut["seconds"],
@@ -112,11 +117,11 @@ def spreadsheet_cut_rows(age: int | None, gender: str, columns: list[str], *, co
 
     lookup = load_illinois_standards()
     rows: list[dict[str, Any]] = []
-    meet_levels = SENIOR_MEET_LEVELS if age_label == "15-18" else (
-        ("regional", "Regionals", "cutoff-regional"),
-        ("age_group_champs", "Age Groups", "cutoff-age-group"),
+    meet_levels = SENIOR_MEET_LEVELS_BY_COURSE.get(course, ()) if age_label == "15-18" else (
+        ("regional", "Regionals", "cutoff-regional", ""),
+        ("age_group_champs", "Age Groups", "cutoff-age-group", ""),
     )
-    for meet_level, label, style in meet_levels:
+    for meet_level, label, style, season in meet_levels:
         cells: dict[str, str | None] = {}
         has_value = False
         for event in columns:
@@ -125,7 +130,7 @@ def spreadsheet_cut_rows(age: int | None, gender: str, columns: list[str], *, co
             cells[event] = value
             has_value = has_value or value is not None
         if has_value:
-            rows.append({"label": label, "style": style, "cells": cells})
+            rows.append({"label": label, "style": style, "season": season, "cells": cells})
     return rows
 
 

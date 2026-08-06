@@ -260,7 +260,6 @@ def _cell_time(cell: dict[str, object] | None) -> str:
 def render_current_view_xlsx(payload: dict[str, object]) -> bytes:
     workbook = Workbook()
     worksheet = workbook.active
-    worksheet.title = "Current View"
     filters = dict(payload.get("filters") or {})
     columns = list(payload.get("columns") or [])
     age_label = ", ".join(str(value) for value in list(filters.get("age_groups") or []) if value) or filters.get("age_group")
@@ -274,33 +273,101 @@ def render_current_view_xlsx(payload: dict[str, object]) -> bytes:
         )
         if value
     )
-    worksheet.append([_safe_text(title), "View", *[_safe_text(event) for event in columns]])
-    for cell in worksheet[1]:
-        cell.font = Font(bold=True)
-    for row in list(payload.get("standard_rows") or []) + list(payload.get("top_cut_rows") or []):
-        worksheet.append(["", _safe_text(row.get("label")), *[_safe_text((row.get("cells") or {}).get(event) or "") for event in columns]])
-    worksheet.append(["Swimmer", "Meet", *columns])
-    header_row = worksheet.max_row
-    for cell in worksheet[header_row]:
+    worksheet.title = _safe_filename(title)[:31]
+    standard_rows = list(payload.get("standard_rows") or [])
+    cut_rows = list(payload.get("top_cut_rows") or [])
+    standards_end = max(1, 1 + len(standard_rows) + len(cut_rows))
+    worksheet.merge_cells(start_row=1, start_column=1, end_row=standards_end, end_column=1)
+    title_cell = worksheet.cell(1, 1, _safe_text(title))
+    title_cell.font = Font(bold=True, size=18)
+    title_cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    worksheet.cell(1, 2, "Standards").font = Font(bold=True)
+    for index, event in enumerate(columns, start=3):
+        worksheet.cell(1, index, _safe_text(event)).font = Font(bold=True)
+
+    row_index = 2
+    for row in standard_rows:
+        label = str(row.get("label") or "")
+        base_label = label.split(" · ", 1)[0]
+        worksheet.cell(row_index, 2, _safe_text(label))
+        fill = PatternFill("solid", fgColor=_STANDARD_COLORS.get(base_label, "FFFFFF"))
+        for index, event in enumerate(columns, start=3):
+            worksheet.cell(row_index, index, _safe_text((row.get("cells") or {}).get(event) or ""))
+        for cell in worksheet[row_index][1:]:
+            cell.fill = fill
+        row_index += 1
+
+    for row in cut_rows:
+        label = str(row.get("label") or "")
+        championship = label.startswith("Age Groups") or label.startswith("Championships")
+        regional = label.startswith("Regionals")
+        worksheet.cell(row_index, 2, _safe_text(label)).font = Font(bold=championship, italic=regional)
+        for index, event in enumerate(columns, start=3):
+            value = (row.get("cells") or {}).get(event) or ""
+            cell = worksheet.cell(row_index, index, _safe_text(value))
+            cell.font = Font(bold=championship, italic=regional)
+            if championship and value:
+                cell.fill = PatternFill("solid", fgColor="FFF200")
+        row_index += 1
+
+    header_row = row_index
+    for index, value in enumerate(["Athlete", "Meet", *columns], start=1):
+        cell = worksheet.cell(header_row, index, _safe_text(value))
         cell.fill = PatternFill("solid", fgColor="000000")
         cell.font = Font(color="FFFFFF", bold=True)
+    row_index += 1
+
+    gray_fill = PatternFill("solid", fgColor="D9D9D9")
+    athlete_rows: list[int] = []
     for athlete in list(payload.get("athletes") or []):
-        worksheet.append([
-            _safe_text(athlete.get("name")),
-            "Season Best",
-            *[_safe_text(_cell_time((athlete.get("season_best") or {}).get(event))) for event in columns],
-        ])
+        athlete_rows.append(row_index)
+        worksheet.cell(row_index, 1, _safe_text(athlete.get("name"))).font = Font(bold=True)
+        worksheet.cell(row_index, 2, "Season Best")
+        for index, event in enumerate(columns, start=3):
+            cell_payload = (athlete.get("season_best") or {}).get(event)
+            cell = worksheet.cell(row_index, index, _safe_text(_cell_time(cell_payload)))
+            _apply_data_cell_style(cell, cell_payload)
+        row_index += 1
         for meet in list(athlete.get("meets") or []):
-            worksheet.append([
-                "",
-                _safe_text(meet.get("meet_name") or "Meet"),
-                *[_safe_text(_cell_time((meet.get("cells") or {}).get(event))) for event in columns],
-            ])
+            worksheet.cell(row_index, 2, _safe_text(meet.get("meet_name") or "Meet"))
+            for index, event in enumerate(columns, start=3):
+                cell_payload = (meet.get("cells") or {}).get(event)
+                cell = worksheet.cell(row_index, index, _safe_text(_cell_time(cell_payload)))
+                _apply_data_cell_style(cell, cell_payload)
+            if not meet.get("participated"):
+                for cell in worksheet[row_index][1:]:
+                    cell.fill = gray_fill
+            row_index += 1
+
+    for row in worksheet.iter_rows(min_row=1, max_row=worksheet.max_row, min_col=1, max_col=len(columns) + 2):
+        for cell in row:
+            cell.border = _THIN_BORDER
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            if cell.column == 2:
+                cell.border = Border(
+                    left=cell.border.left,
+                    right=_MEDIUM_SIDE,
+                    top=cell.border.top,
+                    bottom=cell.border.bottom,
+                )
+    for athlete_row in athlete_rows:
+        for cell in worksheet[athlete_row]:
+            cell.border = Border(
+                left=cell.border.left,
+                right=_MEDIUM_SIDE if cell.column == 2 else cell.border.right,
+                top=_DOUBLE_SIDE,
+                bottom=_DOUBLE_SIDE,
+            )
+        worksheet.row_dimensions[athlete_row].height = 22
     worksheet.freeze_panes = f"C{header_row + 1}"
     worksheet.column_dimensions["A"].width = 24
-    worksheet.column_dimensions["B"].width = 28
+    worksheet.column_dimensions["B"].width = 32
     for index in range(3, 3 + len(columns)):
         worksheet.column_dimensions[get_column_letter(index)].width = 12
+    worksheet.sheet_view.showGridLines = False
+    worksheet.page_setup.orientation = "landscape"
+    worksheet.page_setup.fitToWidth = 1
+    worksheet.sheet_properties.pageSetUpPr.fitToPage = True
     output = BytesIO()
     workbook.save(output)
     return output.getvalue()
@@ -351,17 +418,17 @@ def render_meet_entries_xlsx(payload: dict[str, object]) -> bytes:
         cell.font = Font(color="FFFFFF", bold=True)
     gray_fill = PatternFill("solid", fgColor="D9D9D9")
     for swimmer in list(payload.get("swimmers") or []):
-        attending = swimmer.get("attendance_status") == "attending"
+        participated = bool(swimmer.get("participated"))
         swimmer_id = int(swimmer["swimmer_id"])
         worksheet.append([
             _safe_text(swimmer.get("name")),
-            "Yes" if attending else "No",
+            _safe_text(swimmer.get("age_group") or ""),
             *[
-                "X" if attending and (swimmer_id, str(event["event_key"])) in entered else ""
+                "X" if (swimmer_id, str(event["event_key"])) in entered else ""
                 for event in events
             ],
         ])
-        if not attending:
+        if not participated:
             for cell in worksheet[worksheet.max_row][2:]:
                 cell.fill = gray_fill
     worksheet.freeze_panes = "C2"
@@ -384,15 +451,14 @@ def render_meet_entries_csv(payload: dict[str, object]) -> bytes:
         for row in list(payload.get("entries") or [])
     }
     writer.writerow([meet.get("name"), meet.get("start_date"), *[event.get("label") for event in events]])
-    writer.writerow(["Swimmer", "Attendance", *[event.get("label") for event in events]])
+    writer.writerow(["Swimmer", "Age group", *[event.get("label") for event in events]])
     for swimmer in list(payload.get("swimmers") or []):
-        attending = swimmer.get("attendance_status") == "attending"
         swimmer_id = int(swimmer["swimmer_id"])
         writer.writerow([
             _safe_text(swimmer.get("name")),
-            "Yes" if attending else "No",
+            _safe_text(swimmer.get("age_group") or ""),
             *[
-                "X" if attending and (swimmer_id, str(event["event_key"])) in entered else "Not attending" if not attending else ""
+                "X" if (swimmer_id, str(event["event_key"])) in entered else ""
                 for event in events
             ],
         ])

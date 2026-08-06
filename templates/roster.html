@@ -9,7 +9,7 @@
   <header class="hero roster-hero">
     <div>
       <h1>Roster</h1>
-      <p class="lede">Keep swimmer identity in one place. Results and roster files can attach missing IDs later.</p>
+      <p class="lede">Add, open, edit, or remove a swimmer.</p>
     </div>
     {% if coach_can_manage_meets %}
     <div class="roster-header-actions">
@@ -93,7 +93,6 @@
             <span class="roster-row-tags">
               <span class="status-pill" :class="swimmer.identity_status === 'Complete' ? 'standard-a' : 'standard-none'" x-text="swimmer.identity_status"></span>
               <span class="status-pill" x-text="swimmer.source"></span>
-              <template x-for="group in swimmer.groups" :key="group"><span class="status-pill" x-text="group"></span></template>
             </span>
           </a>
           <button class="icon-menu-button" type="button" @click.stop="openActions(swimmer)" :aria-label="`More actions for ${swimmer.name}`">•••</button>
@@ -110,7 +109,6 @@
         <div><dt>Gender and age</dt><dd x-text="selectedSwimmer ? meta(selectedSwimmer) : ''"></dd></div>
         <div><dt>Identity status</dt><dd x-text="selectedSwimmer?.identity_status || '—'"></dd></div>
         <div><dt>USA Swimming ID</dt><dd x-text="selectedSwimmer?.usaswimming_id || 'Not added'"></dd></div>
-        <div><dt>Groups</dt><dd x-text="(selectedSwimmer?.groups || []).join(', ') || 'None'"></dd></div>
       </dl>
       <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Close</button><a class="button-primary" :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">Open individual times</a></div>
     </div>
@@ -123,6 +121,7 @@
         <button type="button" @click="$refs.actionDialog.close(); openProfile(selectedSwimmer)">View profile</button>
         <a :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">View individual times</a>
         {% if coach_can_manage_meets %}<button type="button" @click="$refs.actionDialog.close(); startEdit(selectedSwimmer)">Edit swimmer</button>{% endif %}
+        {% if coach_can_manage_meets %}<form method="post" :action="deleteAction"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger-action" type="submit" data-confirm="Delete this swimmer and all of their club results? This cannot be undone.">Delete swimmer</button></form>{% endif %}
       </div>
     </div>
   </dialog>

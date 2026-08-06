@@ -75,16 +75,13 @@ from clubs.service import coach_email_domain_map, tenant_registry_from_rows
 from dashboard.repository import fetch_dashboard_snapshot
 from dashboard.service import build_dashboard_summary
 from dashboard.web import register_dashboard_routes
-from exports.web import register_export_routes
 from hy3.service import hy3_display_name, hy3_summary_counts, save_uploaded_hy3_files
 from hy3.web import register_hy3_routes
 from meets.repository import (
     create_planned_meet,
     delete_planned_meet,
     fetch_planned_meet,
-    list_meet_attendance,
     list_planned_meets,
-    replace_attendance_statuses,
     update_planned_meet,
 )
 from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
@@ -122,7 +119,7 @@ from relays.web import register_relays_routes
 from spreadsheet.web import register_spreadsheet_routes
 from swimmers.web import register_swimmer_routes
 from swimmers.roster_import import import_roster_profiles
-from swimmers.service import create_manual_swimmer, roster_swimmers, update_roster_swimmer
+from swimmers.service import create_manual_swimmer, delete_roster_swimmer, roster_swimmers, update_roster_swimmer
 
 from .compat import available_seasons, build_spreadsheet_payload, fetch_swimmer_detail, fetch_swimmer_summaries
 from .tenants import Tenant, TenantRegistry
@@ -519,6 +516,7 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         roster_swimmers_fn=roster_swimmers,
         create_manual_swimmer_fn=create_manual_swimmer,
         update_roster_swimmer_fn=update_roster_swimmer,
+        delete_roster_swimmer_fn=delete_roster_swimmer,
         import_roster_profiles_fn=import_roster_profiles,
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
@@ -573,20 +571,12 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         create_planned_meet_fn=create_planned_meet,
         update_planned_meet_fn=update_planned_meet,
         delete_planned_meet_fn=delete_planned_meet,
-        list_meet_attendance_fn=list_meet_attendance,
-        replace_attendance_statuses_fn=replace_attendance_statuses,
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
     register_relays_routes(
         app,
         build_relay_payload_fn=build_relay_payload,
-    )
-
-    register_export_routes(
-        app,
-        available_seasons_fn=available_seasons,
-        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
     register_adminpanel_routes(

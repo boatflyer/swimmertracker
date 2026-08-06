@@ -1,6 +1,3 @@
-DELETE FROM planned_meet_attendance
-WHERE attendance_status IN ('undecided', 'not_attending');
-
 CREATE TABLE IF NOT EXISTS planned_meet_events (
     planned_meet_id INTEGER NOT NULL,
     event_key TEXT NOT NULL,

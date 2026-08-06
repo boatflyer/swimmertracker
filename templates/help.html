@@ -73,7 +73,7 @@
   {% endif %}
 
   <nav class="quick-tour-controls" aria-label="Tour controls">
-    <button class="button-secondary" type="button" @click="previous()" :disabled="step === 0">Back</button>
+    <button class="button-secondary" type="button" @click="previous()" :disabled="step === 0">Previous</button>
     <span x-text="`${step + 1} of ${stepCount}`"></span>
     <button class="button-primary" type="button" @click="next()" x-text="step === stepCount - 1 ? 'Start over' : 'Next'"></button>
   </nav>

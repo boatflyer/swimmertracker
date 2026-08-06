@@ -24,7 +24,6 @@
 <div class="content-page import-page" x-data="importCenter" data-dynamic-page-root="imports" data-dynamic-page-history="stay">
   <header class="hero import-hero">
     <div>
-      {% if selected_planned_meet %}<a class="text-link" href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) }}">← {{ selected_planned_meet.name }}</a>{% endif %}
       <h1>{% if selected_planned_meet %}Add results to {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
       <p class="lede">Choose the meet result file (HY3). Club swimmers are matched automatically; unresolved club-file identities are the only rows that need a decision.</p>
     </div>
@@ -63,7 +62,7 @@
         <input x-ref="fileInput" type="file" name="hy3_files" accept=".hy3,.HY3,.zip,.ZIP" multiple required @change="updateFiles($event.target.files)">
       </label>
       <template x-if="fileNames.length"><div class="import-file-list"><strong x-text="`${fileNames.length} file${fileNames.length === 1 ? '' : 's'} selected`"></strong><span x-text="fileNames.join(', ')"></span></div></template>
-      <div class="test-actions"><button type="submit" class="button-primary" data-pending-label="Reading meet file…">Continue</button>{% if not selected_planned_meet %}<a class="button-secondary" href="{{ url_for('planned_meets') }}">Back to meets</a>{% endif %}</div>
+      <div class="test-actions"><button type="submit" class="button-primary" data-pending-label="Reading meet file…">Continue</button></div>
     </form>
   </section>
   {% endif %}

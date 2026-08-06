@@ -1,1 +1,1 @@
-"""Planned meet and attendance management."""
+"""Planned meet and entry management."""

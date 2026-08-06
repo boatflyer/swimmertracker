@@ -25,13 +25,13 @@
       <a class="button-secondary" href="{{ url_for('hy3_upload') }}">Upload HY3</a>
       <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
     {% elif parent_can_spreadsheet %}
-      <a class="button-primary" href="{{ url_for('spreadsheet') }}">Back to Group Sheet</a>
+      <a class="button-primary" href="{{ url_for('spreadsheet') }}">Open Group Sheet</a>
       <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
     {% elif parent_can_results %}
-      <a class="button-primary" href="{{ url_for('index') }}">Back to Swimmer Results</a>
+      <a class="button-primary" href="{{ url_for('index') }}">Open Swimmer Results</a>
       <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
     {% else %}
-      <a class="button-primary" href="/">Back to Club Selection</a>
+      <a class="button-primary" href="/">Club Selection</a>
     {% endif %}
   </div>
 </section>

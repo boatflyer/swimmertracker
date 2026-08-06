@@ -1005,3 +1005,26 @@ Release gate:
 | Roster swimmer click does not open a profile | Phase 3 deep-linked roster profile modal |
 | Create/edit functions should be popups | Phase 2 shared modal conversion |
 | Tests were not dynamic enough | Phases 1 and 7 Playwright interaction and screenshot gates |
+
+## Overall feedback
+- Important buttons should be larger
+- Clicking out of a fold out box should ALWAYS close it
+- Remove the export in manage, and all the back buttons
+- Stupid grey alt text is just an eyesore that means nothing to the user sometimes, clean it up.
+- Add hover tooltips
+## Meets
+- More intuitive to have three dots as edit sign
+- Move edit sign to the right of the name
+- It’s not clear where the save attendance is. Keep the whole screen fixed, and keep the save button at the bottom.
+- Add or edit entries should give two options: manual and hy3
+## Roster
+- Can’t delete swimmers???
+## Team Results
+- Winter=scy, Summer=lcm. Only apply each to their own standards. Is it not clear on the pdf?
+- All of the season’s meets, whether current, past, or future, should show up in the spreadsheet. Meets that a swimmer did not attend are greyed out and uneditable. The edit entries button shouldn’t require two edit buttons, either click that box or do enter to mark entry. Then save should be save and exit, no repeated edit entries.
+- meet events should default to all. 
+- The sidebar should push out export and edit meet entries
+- Why did you remove the format in export???? I have put a sample xlsx in my docs to show you the format.
+- You added back groups, don’t do that? I thought we removed that? Remove all the data and infrastructure regarding groups
+- Remove the attendance marking features, grey out is determined through their entries and hy3. But make the entries always editable, meaning you don’t have to attend to edit.
+- In the space of attendance in meets just show the meet data, like all the dates and stuff

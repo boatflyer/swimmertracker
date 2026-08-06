@@ -17,7 +17,9 @@ from .repository import (
     fetch_swimmer_detail_results,
     fetch_swimmer_detail_swimmer_row,
     fetch_swimmer_summary_rows,
+    clear_hy3_swimmer_links,
     create_manual_swimmer_row,
+    delete_roster_swimmer_row,
     list_roster_rows,
     update_roster_swimmer_row,
 )
@@ -33,7 +35,6 @@ def roster_swimmers(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         if calculated_age is not None:
             row["swimmer_age"] = calculated_age
         row["age_group"] = coach_age_band_for_age(row.get("swimmer_age")) or "Unknown age"
-        row["groups"] = sorted(filter(None, str(row.get("groups") or "").split(",")))
         source_url = str(row.get("swimmer_url") or "")
         if source_url.startswith("manual://"):
             row["source"] = "Manual"
@@ -105,6 +106,16 @@ def update_roster_swimmer(connection: sqlite3.Connection, swimmer_id: int, form:
     values = _validated_roster_form(form)
     _ensure_unique_identity(connection, values, exclude_swimmer_id=swimmer_id)
     return update_roster_swimmer_row(connection, swimmer_id, **values, timestamp=timestamp)
+
+
+def delete_roster_swimmer(
+    connection: sqlite3.Connection,
+    swimmer_id: int,
+    *,
+    hy3_connection: sqlite3.Connection,
+) -> bool:
+    clear_hy3_swimmer_links(hy3_connection, swimmer_id)
+    return delete_roster_swimmer_row(connection, swimmer_id)
 
 
 def available_seasons(

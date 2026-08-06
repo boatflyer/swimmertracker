@@ -16,10 +16,10 @@ _ACTIVE_STANDARDS_DB_PATH = DEFAULT_STANDARDS_DB_PATH
 ILLINOIS_MEET_LABELS = {
     "regional": "Regionals",
     "age_group_champs": "Age Groups",
-    "winter_senior_regional": "Winter Regionals",
-    "winter_senior_champs": "Winter Championships",
-    "summer_senior_regional": "Summer Regionals",
-    "summer_senior_champs": "Summer Championships",
+    "winter_senior_regional": "Regionals",
+    "winter_senior_champs": "Championships",
+    "summer_senior_regional": "Regionals",
+    "summer_senior_champs": "Championships",
 }
 
 

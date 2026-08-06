@@ -10,14 +10,10 @@ def list_planned_meets(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         SELECT
             m.*,
             (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL) AS swimmer_count,
-            COUNT(DISTINCT a.swimmer_id) AS attending_count,
-            (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL) - COUNT(DISTINCT a.swimmer_id) AS not_attending_count,
-            0 AS undecided_count,
-            COUNT(DISTINCT l.imported_meet_id) AS imported_meet_count
+            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entered_swimmer_count,
+            (SELECT COUNT(*) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entry_count,
+            (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
-        LEFT JOIN planned_meet_attendance a ON a.planned_meet_id = m.planned_meet_id
-        LEFT JOIN planned_meet_result_links l ON l.planned_meet_id = m.planned_meet_id
-        GROUP BY m.planned_meet_id
         ORDER BY m.start_date ASC, m.name COLLATE NOCASE
         """
     ).fetchall()
@@ -30,15 +26,11 @@ def fetch_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) -> 
         SELECT
             m.*,
             (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL) AS swimmer_count,
-            COUNT(DISTINCT a.swimmer_id) AS attending_count,
-            (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL) - COUNT(DISTINCT a.swimmer_id) AS not_attending_count,
-            0 AS undecided_count,
-            COUNT(DISTINCT l.imported_meet_id) AS imported_meet_count
+            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entered_swimmer_count,
+            (SELECT COUNT(*) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entry_count,
+            (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
-        LEFT JOIN planned_meet_attendance a ON a.planned_meet_id = m.planned_meet_id
-        LEFT JOIN planned_meet_result_links l ON l.planned_meet_id = m.planned_meet_id
         WHERE m.planned_meet_id = ?
-        GROUP BY m.planned_meet_id
         """,
         (planned_meet_id,),
     ).fetchone()
@@ -102,8 +94,6 @@ def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) ->
             "planned_meet_entries",
             "planned_meet_events",
             "planned_meet_result_links",
-            "planned_meet_attendance",
-            "planned_meet_groups",
         ):
             connection.execute(f"DELETE FROM {table} WHERE planned_meet_id = ?", (planned_meet_id,))
         connection.execute("DELETE FROM planned_meets WHERE planned_meet_id = ?", (planned_meet_id,))
@@ -113,20 +103,16 @@ def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) ->
         raise
 
 
-def list_meet_attendance(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
+def list_meet_entry_swimmers(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
         SELECT
             ? AS planned_meet_id,
             s.swimmer_id,
-            CASE WHEN a.swimmer_id IS NULL THEN 'not_attending' ELSE 'attending' END AS attendance_status,
-            a.updated_at,
-            a.updated_by,
             s.name,
             s.gender,
             s.swimmer_age,
             p.birth_date,
-            GROUP_CONCAT(DISTINCT g.name) AS group_names,
             EXISTS (
                 SELECT 1
                 FROM planned_meet_entries entry
@@ -144,67 +130,13 @@ def list_meet_attendance(connection: sqlite3.Connection, planned_meet_id: int) -
                   AND result.swimmer_id = s.swimmer_id
             ) AS has_individual_result
         FROM swimmers s
-        LEFT JOIN planned_meet_attendance a
-          ON a.planned_meet_id = ?
-         AND a.swimmer_id = s.swimmer_id
-        LEFT JOIN swimmer_group_members gm ON gm.swimmer_id = s.swimmer_id
-        LEFT JOIN swimmer_groups g ON g.group_id = gm.group_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE s.last_error IS NULL
-        GROUP BY
-            s.swimmer_id, a.swimmer_id, a.updated_at, a.updated_by,
-            s.name, s.gender, s.swimmer_age, p.birth_date
         ORDER BY s.name COLLATE NOCASE
         """,
-        (planned_meet_id, planned_meet_id, planned_meet_id, planned_meet_id),
+        (planned_meet_id, planned_meet_id, planned_meet_id),
     ).fetchall()
     return [dict(row) for row in rows]
-
-
-def replace_attendance_statuses(
-    connection: sqlite3.Connection,
-    planned_meet_id: int,
-    statuses: dict[int, str],
-    *,
-    updated_at: str,
-    actor: str,
-) -> None:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
-        attending_ids = sorted(
-            swimmer_id for swimmer_id, status in statuses.items() if status == "attending"
-        )
-        connection.execute(
-            "DELETE FROM planned_meet_attendance WHERE planned_meet_id = ?",
-            (planned_meet_id,),
-        )
-        if attending_ids:
-            placeholders = ", ".join("?" for _ in attending_ids)
-            connection.execute(
-                f"DELETE FROM planned_meet_entries WHERE planned_meet_id = ? AND swimmer_id NOT IN ({placeholders})",
-                (planned_meet_id, *attending_ids),
-            )
-        else:
-            connection.execute(
-                "DELETE FROM planned_meet_entries WHERE planned_meet_id = ?",
-                (planned_meet_id,),
-            )
-        connection.executemany(
-            """
-            INSERT INTO planned_meet_attendance (
-                planned_meet_id, swimmer_id, attendance_status, source_group_id,
-                added_manually, updated_at, updated_by
-            )
-            SELECT ?, swimmer_id, 'attending', NULL, 1, ?, ?
-            FROM swimmers
-            WHERE swimmer_id = ? AND last_error IS NULL
-            """,
-            [(planned_meet_id, updated_at, actor, swimmer_id) for swimmer_id in attending_ids],
-        )
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
 
 
 def link_imported_meet(

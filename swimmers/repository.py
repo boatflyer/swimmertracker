@@ -172,13 +172,10 @@ def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             p.last_name,
             p.preferred_name,
             p.birth_date,
-            COUNT(DISTINCT r.event_id) AS result_count,
-            GROUP_CONCAT(DISTINCT g.name) AS groups
+            COUNT(DISTINCT r.event_id) AS result_count
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
-        LEFT JOIN swimmer_group_members gm ON gm.swimmer_id = s.swimmer_id
-        LEFT JOIN swimmer_groups g ON g.group_id = gm.group_id
         WHERE s.last_error IS NULL
         GROUP BY
             s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
@@ -188,6 +185,40 @@ def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         """
     ).fetchall()
     return [dict(row) for row in rows]
+
+
+def delete_roster_swimmer_row(connection: sqlite3.Connection, swimmer_id: int) -> bool:
+    exists = connection.execute(
+        "SELECT 1 FROM swimmers WHERE swimmer_id = ? AND last_error IS NULL",
+        (swimmer_id,),
+    ).fetchone()
+    if exists is None:
+        return False
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute("DELETE FROM planned_meet_entries WHERE swimmer_id = ?", (swimmer_id,))
+        connection.execute("DELETE FROM swimmer_identity_aliases WHERE swimmer_id = ?", (swimmer_id,))
+        connection.execute("DELETE FROM swimmer_identity_profiles WHERE swimmer_id = ?", (swimmer_id,))
+        connection.execute("DELETE FROM results WHERE swimmer_id = ?", (swimmer_id,))
+        connection.execute("DELETE FROM swimmer_meets WHERE swimmer_id = ?", (swimmer_id,))
+        connection.execute("DELETE FROM swimmers WHERE swimmer_id = ?", (swimmer_id,))
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    return True
+
+
+def clear_hy3_swimmer_links(connection: sqlite3.Connection, swimmer_id: int) -> None:
+    connection.execute(
+        "UPDATE hy3_members SET fmc_swimmer_id = NULL, fmc_name = NULL WHERE fmc_swimmer_id = ?",
+        (swimmer_id,),
+    )
+    connection.execute(
+        "UPDATE hy3_swimmer_records SET fmc_swimmer_id = NULL WHERE fmc_swimmer_id = ?",
+        (swimmer_id,),
+    )
+    connection.commit()
 
 
 def create_manual_swimmer_row(

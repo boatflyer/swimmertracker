@@ -16,7 +16,7 @@ A quick reference for using Swim Results. For a short, interactive introduction 
 
 ## The main things you'll use
 
-After signing in, **Home** shows one recommended next task, recent meets, and three direct shortcuts. Most work starts from a meet: plan it, record attendance, add results, then use those results with swimmers, groups, relays, or families.
+After signing in, **Home** shows one recommended next task, recent meets, and three direct shortcuts. Most work starts from a meet: plan it, add entries, import results, then use those results with swimmers, relays, or families.
 
 ### 1. Team Results — individual and group times
 
@@ -38,7 +38,7 @@ Switch to **Group Times** for the spreadsheet view:
 - A double rule separates each swimmer, matching the printed/exported workbook layout.
 - **Bold time** = qualifies for Illinois Age Group Championships.
 - **Italic time** = qualifies for Illinois Regionals.
-- For ages 15–18, the standards band and inspector show the official **Winter Championships**, **Winter Regionals**, **Summer Championships**, and **Summer Regionals** cuts.
+- For ages 15–18, SCY shows the matching **Winter Regionals** and **Winter Championships** cuts; LCM shows the matching **Summer Regionals** and **Summer Championships** cuts.
 - **Click any cell** to open the inspector on the right — shows the meet, the exact time, how close to the next standard, and a mini-history.
 - **"Show standards"** button above the grid opens a reference row with the exact qualifying times per event.
 - **Arrow keys** navigate cells once the grid is focused.
@@ -50,7 +50,7 @@ Open **More → Relay Builder · Experimental** for lineup suggestions:
 - Pick Season + Gender + Age Group + Course + Relay Type (200/400/800 Free or 200/400 Medley).
 - The app solves for the fastest possible lineup using each swimmer's best times.
 - For medley: it picks the best assignment of swimmers to Back / Breast / Fly / Free.
-- **Alternates** below the main card show other available combinations when attendance or coaching plans change.
+- **Alternates** below the main card show other available combinations when the roster or coaching plan changes.
 - Projected lead-off times use the recorded flat start; the other three legs use the relay-start adjustment.
 - Relay Builder restores the last season, gender, age group, course, and relay event used for that club.
 
@@ -69,11 +69,12 @@ Open **More → Relay Builder · Experimental** for lineup suggestions:
 Open **Meets** before entries are due:
 
 1. Open the **Create meet** menu and choose either **Plan manually** or **From HY3 results**. Manual create and edit forms open in focused popup dialogs.
-2. Open the meet. Every active roster swimmer is listed and defaults to **No**; mark only attending swimmers **Yes**. Search and filter by gender, multiple coaching age bands, group, or attendance. The swimmer rows scroll inside the attendance panel while the controls and Save action remain reachable.
-3. Open **Team Results → Group Times** and choose **Edit meet entries** at the top. Select the meet, configure its event program in the popup, choose **Edit entries**, then mark entered events with an **X**. Non-attending rows stay gray and disabled.
-4. After the meet, return to that workspace and choose **Add results**.
-5. Drop in the `.hy3` file or a `.zip` containing HY3 files, then choose **Continue**. A batch may contain up to 20 extracted HY3 files in total.
-6. For club-only files, review only unresolved club swimmers. For external or multi-team files, existing club swimmers are matched automatically and other-team swimmers are ignored without a review table. Then choose **Add results**.
+2. Open the meet to review its dates, location, course, entry deadline, entry count, results status, and notes. Use the three-dot action beside the meet name to edit those details.
+3. Choose **Add or edit entries → Manual entry grid**, select the gender and age groups, then click a meet cell or press Space/Enter to toggle an **X**. Every meet event is available by default; swimmers without entries or results remain gray when you are not editing.
+4. Choose **Save and exit** once the entry grid is correct. You can also choose **Add or edit entries → HY3 file** to load entries or results from a Hy-Tek file.
+5. After the meet, return to the meet and choose the HY3 option to add results.
+6. Drop in the `.hy3` file or a `.zip` containing HY3 files, then choose **Continue**. A batch may contain up to 20 extracted HY3 files in total.
+7. For club-only files, review only unresolved club swimmers. For external or multi-team files, existing club swimmers are matched automatically and other-team swimmers are ignored without a review table. Then choose **Add results**.
 
 Starting from the meet carries its context into the upload, so there is no separate “connect results to” choice. To create an unplanned meet from a result file, open **Meets**, choose **Create meet → From HY3 results**, and upload the file. An exact same-name/date meet is reused instead of duplicated.
 
@@ -93,7 +94,7 @@ Opening an earlier file immediately shows an **Opening review…** state so repe
 
 ## Maintaining the roster
 
-Open **Roster** to search all swimmers, filter across multiple age groups, add a swimmer manually, or edit identity details. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action. USA Swimming ID is optional; a later roster or HY3 import can attach the ID to the same swimmer.
+Open **Roster** to search all swimmers, filter across multiple age groups, add a swimmer manually, edit identity details, or delete an obsolete swimmer. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action. Deleting a swimmer also removes that swimmer's stored results, meet entries, and identity matches, so the action requires confirmation. USA Swimming ID is optional; a later roster or HY3 import can attach the ID to the same swimmer.
 
 Admins and owners can choose **Import roster** on this page and upload a `.csv` or `.xlsx` file. A roster can contain up to 10,000 data rows. XLSX workbooks must be unencrypted and are rejected if their expanded archive is larger than 32 MB or has an unsafe archive structure/compression ratio.
 
@@ -101,7 +102,7 @@ The Import button shows **Importing…** and prevents an accidental second submi
 
 Rows without a USA Swimming ID create provisional swimmer profiles instead of disappearing. If a later roster row contains the ID and matches the same swimmer, the importer attaches it to that profile.
 
-Meet planning is a separate coach permission. A club administrator can grant it without granting upload or sharing access. Creating a meet, saving attendance, and reviewing a result file update within the current screen; the browser does not need to reload the complete website for each step.
+Meet planning is a separate coach permission. A club administrator can grant it without granting upload or sharing access. Creating a meet, editing entries, and reviewing a result file update within the current screen; the browser does not need to reload the complete website for each step.
 
 ---
 
@@ -109,19 +110,11 @@ Meet planning is a separate coach permission. A club administrator can grant it 
 
 In **Group Times**, use the single **Export** menu and choose **Excel workbook** or **CSV file**. The download matches the current authorized season, course, gender, selected age bands, event columns, and standards rows.
 
-In meet-entry mode, the same **Export** menu exports the meet's event order. XLSX uses **X** for entries and gray event cells for non-attending swimmers; CSV writes **Not attending** explicitly.
-
-Admins and owners can still create a separate full-club export:
-
-1. Open **Manage** and find **Full club export**.
-2. Choose the season and course.
-3. Select **Download XLSX** for a workbook with one tab per gender and exact age, or **Download CSV ZIP** for one CSV file per equivalent tab.
+In meet-entry mode, the same **Export** menu exports the meet's event order. XLSX and CSV use **X** for saved entries; swimmers without entries remain unmarked and are gray in the workbook.
 
 The selected download button changes to **Preparing…** and duplicate submissions are blocked while the export is generated.
 
-Each athlete starts with a **Previous Best** row followed by the selected season's meet rows. Previous Best is the athlete's fastest event time from the latest earlier season that contains results in the selected course. For example, a short-course export skips a newer long-course-only season when finding the comparison season.
-
-Exports contain club-wide swimmer data and are available only to club admins and owners.
+Each athlete starts with a **Season Best** row followed by every meet in the selected season, including planned past, current, and future meets. Saved entries appear as **X** marks, recorded times retain their qualifying emphasis, and swimmers without participation in a meet appear gray.
 
 ---
 
@@ -131,7 +124,7 @@ Only global owners can open **Admin → Diagnostics** to review runtime/database
 
 Navigation and normal form actions throughout the coach and owner areas update the current screen instead of reloading the whole website. This includes Admin, Diagnostics filters, club setup, Manage, Family Access, Meets, and Import. Browser Back and Forward continue to work. File exports still download normally, and logging out intentionally ends the current page session.
 
-Club admins use **Manage** for accounts, rosters, and exports in their own club. Owners can also create clubs or edit a club's name, short web address, HY3 team codes, and allowed coach email domains. Changing the web address keeps the club's existing swimmer/results/HY3 data, but old bookmarks and shared links using the previous address stop working.
+Club admins use **Manage** for accounts and roster access in their own club. Owners can also create clubs or edit a club's name, short web address, HY3 team codes, and allowed coach email domains. Changing the web address keeps the club's existing swimmer/results/HY3 data, but old bookmarks and shared links using the previous address stop working.
 
 Owners may delete a non-primary club after typing the full club name. Deletion removes the club from the website and deletes its coach accounts; meet results, HY3 data, and uploaded source data are retained for operator recovery. The primary club cannot be deleted.
 
@@ -158,7 +151,7 @@ Owners may delete a non-primary club after typing the full club name. Deletion r
 
 ## Tips
 
-- **On mobile**, the Results detail replaces the roster — use the **Back to roster** button.
+- **On mobile**, the Results detail replaces the roster — use the **Swimmer list** button.
 - At tablet widths up to 1040px, navigation moves into the menu drawer so links do not clip.
 - The spreadsheet goes into **immersive mode** when you scroll — the top filters hide so more grid is visible. Tap "Exit Immersive" (bottom-right) to get them back.
 - Session times out after the share link expires; you'll be bumped to login. Just log in again.

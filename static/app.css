@@ -1546,8 +1546,8 @@ body.admin-shell-body { overflow: auto; }
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border: 1px solid var(--rule);
   border-radius: 50%;
@@ -1637,6 +1637,7 @@ body.admin-shell-body { overflow: auto; }
   display: grid;
   gap: 3px;
   width: 100%;
+  min-height: 44px;
   padding: 11px 12px;
   border: 0;
   border-radius: 7px;
@@ -1711,9 +1712,7 @@ body.admin-shell-body { overflow: auto; }
 .multi-filter input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 .meet-card { padding-right: 66px; }
-.meet-card-menu { position: absolute; z-index: 4; top: 12px; right: 12px; width: 36px; height: 36px; }
-.meet-attendance-panel form { display: flex; flex-direction: column; min-height: 0; }
-.meet-attendance-list { max-height: min(54vh, 570px); overflow-y: auto; overscroll-behavior: contain; }
+.meet-card-menu { z-index: 4; }
 .meet-roster-filters { grid-template-columns: minmax(190px, 1.5fr) minmax(110px, .7fr) minmax(270px, 1.5fr) minmax(140px, 1fr) minmax(120px, .8fr); }
 .meet-roster-filters .age-multi-filter { align-self: end; }
 
@@ -1755,9 +1754,6 @@ body.admin-shell-body { overflow: auto; }
   .meet-roster-filters > label:first-child,
   .meet-roster-filters .age-multi-filter,
   .roster-filters .age-multi-filter { grid-column: auto; }
-  .meet-attendance-bulk { align-items: flex-start; flex-wrap: wrap; }
-  .meet-attendance-bulk .muted { flex-basis: 100%; }
-  .meet-attendance-list { max-height: 48vh; }
   .profile-details { grid-template-columns: 1fr; }
 }
 
@@ -1779,7 +1775,7 @@ body.admin-shell-body { overflow: auto; }
   .meet-roster-filters .age-multi-filter { grid-column: auto; }
 }
 
-.meet-create-actions, .meet-workspace-actions, .meet-attendance-bulk, .meet-attendance-save { display: flex; align-items: center; gap: 10px; }
+.meet-create-actions, .meet-workspace-actions { display: flex; align-items: center; gap: 10px; }
 .meet-card-shell { position: relative; }
 .meet-card-shell .meet-card { height: 100%; }
 .meet-card-menu { position: absolute; right: 12px; top: 12px; z-index: 4; }
@@ -1787,26 +1783,12 @@ body.admin-shell-body { overflow: auto; }
 .meet-summary-strip > div { display: grid; gap: 4px; padding: 12px 16px; }
 .meet-summary-strip > div + div { border-left: 1px solid var(--line); }
 .meet-summary-strip span { color: var(--muted); font-size: .8rem; }
-.meet-attendance-panel { margin-top: 16px; }
-.meet-attendance-bulk { justify-content: flex-end; margin: 12px 0; }
-.meet-attendance-bulk .muted { margin-right: auto; }
-.meet-attendance-list { border: 1px solid var(--line); display: grid; }
-.meet-attendance-row { align-items: center; display: flex; justify-content: space-between; min-height: 64px; padding: 10px 14px; }
-.meet-attendance-row + .meet-attendance-row { border-top: 1px solid var(--line); }
-.meet-attendance-row p { margin: 3px 0 0; }
-.attendance-choice { background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; display: flex; overflow: hidden; }
-.attendance-choice label { cursor: pointer; margin: 0; }
-.attendance-choice input { position: absolute; opacity: 0; pointer-events: none; }
-.attendance-choice span { display: block; min-width: 58px; padding: 8px 12px; text-align: center; }
-.attendance-choice input:checked + span { background: var(--ink); color: var(--paper); font-weight: 700; }
-.meet-attendance-save { background: var(--paper); bottom: 0; border-top: 1px solid var(--line); justify-content: flex-end; margin-top: 12px; padding: 12px 0 0; position: sticky; }
 
 @media (max-width: 760px) {
   .meet-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .meet-summary-strip > div + div { border-left: 0; }
   .meet-summary-strip > div:nth-child(even) { border-left: 1px solid var(--line); }
   .meet-summary-strip > div:nth-child(n+3) { border-top: 1px solid var(--line); }
-  .meet-attendance-row { align-items: flex-start; gap: 12px; }
 }
 
 .import-dropzone {
@@ -2241,11 +2223,11 @@ a.is-pending[aria-busy="true"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 30px;
-  padding: 5px 10px;
+  min-height: 44px;
+  padding: 10px 16px;
   border-radius: var(--radius-sm);
   font: inherit;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
   text-decoration: none;
@@ -2803,8 +2785,13 @@ a.is-pending[aria-busy="true"] {
 }
 
 .meet-card h3 {
-  margin: 6px 0;
+  margin: 0;
 }
+.meet-card h3 a { color: inherit; text-decoration: none; }
+.meet-card h3 a:hover { color: var(--accent); }
+.meet-card-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.meet-card-body { display: block; margin-top: 10px; color: inherit; text-decoration: none; }
+.meet-card-body p { margin: 8px 0 0; }
 
 .meet-card-date {
   color: var(--accent);
@@ -2821,6 +2808,15 @@ a.is-pending[aria-busy="true"] {
 
 .meet-card-stats { align-items: center; justify-content: space-between; }
 .meet-card-stats strong { font-size: 12px; }
+.meet-information-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.meet-information-grid > div { padding: 14px; border: 1px solid var(--rule); background: var(--paper-2); }
+.meet-information-grid dt { color: var(--ink-3); font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.meet-information-grid dd { margin: 6px 0 0; font-size: 15px; }
+.meet-information-grid .meet-information-notes { grid-column: 1 / -1; }
+@media (max-width: 760px) {
+  .meet-information-grid { grid-template-columns: 1fr; }
+  .meet-information-grid .meet-information-notes { grid-column: auto; }
+}
 .meet-settings { padding: 0 20px 20px; }
 
 .meet-settings > summary,
@@ -2960,8 +2956,6 @@ a.is-pending[aria-busy="true"] {
   .meet-roster-search-results { grid-template-columns: 1fr; }
   .meet-roster-search-row:nth-child(odd) { border-right: 0; }
   .meet-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .meet-workspace-page #attendance > .panel-head { align-items: flex-start; flex-direction: column; }
-  .meet-workspace-page #attendance > .panel-head .muted { white-space: normal; }
   .relay-view-bar { align-items: stretch; flex-direction: column; }
   .relay-view-bar .team-results-tabs { width: 100%; }
   .relay-view-bar .context-share { align-self: flex-end; }

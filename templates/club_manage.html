@@ -8,44 +8,8 @@
 <header class="hero">
   <div>
     <h1>Manage {{ current_club_short_name }}</h1>
-    <div class="top-gap admin-action-row">
-      <a class="button-secondary" href="{{ url_for('admin_dashboard') }}">Back to Admin Console</a>
-      <a class="button-secondary" href="{{ url_for('index') }}">Back to Dashboard</a>
-      <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Back to Club Spreadsheet</a>
-    </div>
   </div>
 </header>
-
-<section class="panel detail">
-  <h2>Full club export</h2>
-  <p class="muted">This administrative export covers the full selected season. For only the swimmers and columns currently on screen, export from Group Times.</p>
-  <form class="admin-form top-gap" method="post" action="{{ url_for('club_manage_export') }}" data-pending-form data-pending-timeout="15000">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>
-      <span>Season</span>
-      <select name="season_id" required>
-        <option value="">Select season</option>
-        {% for season in export_seasons %}
-        <option value="{{ season.id }}">{{ season.label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <label>
-      <span>Course</span>
-      <select name="course" required>
-        <option value="">Select course</option>
-        {% for course in export_courses %}
-        <option value="{{ course.value }}">{{ course.label }}</option>
-        {% endfor %}
-      </select>
-    </label>
-    <div class="admin-export-actions">
-      <button class="button-primary" type="submit" name="format" value="xlsx" data-pending-label="Preparing XLSX…">Download XLSX</button>
-      <button class="button-secondary" type="submit" name="format" value="csv" data-pending-label="Preparing CSV…">Download CSV ZIP</button>
-    </div>
-  </form>
-  <p class="muted">CSV does not support workbook tabs, so the CSV download is a ZIP containing one CSV file per sheet.</p>
-</section>
 
 <section class="panel detail">
   <h2>Coach Accounts</h2>
@@ -131,7 +95,7 @@
 
               <label class="checkbox-label">
                 <input type="checkbox" name="scope_can_manage_meets" {% if account.scope_can_manage_meets %}checked{% endif %}>
-                <span>Plan meets and attendance</span>
+                <span>Plan meets and entries</span>
               </label>
 
               <button class="button-secondary" type="submit">Save Scope</button>

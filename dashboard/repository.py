@@ -44,15 +44,11 @@ def fetch_dashboard_snapshot(
             m.course,
             m.entry_deadline,
             m.status,
-            COUNT(DISTINCT a.swimmer_id) AS swimmer_count,
-            COUNT(DISTINCT CASE WHEN a.attendance_status = 'attending' THEN a.swimmer_id END) AS attending_count,
-            COUNT(DISTINCT CASE WHEN a.attendance_status = 'undecided' THEN a.swimmer_id END) AS undecided_count,
-            COUNT(DISTINCT l.imported_meet_id) AS imported_meet_count
+            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entered_swimmer_count,
+            (SELECT COUNT(*) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entry_count,
+            (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
-        LEFT JOIN planned_meet_attendance a ON a.planned_meet_id = m.planned_meet_id
-        LEFT JOIN planned_meet_result_links l ON l.planned_meet_id = m.planned_meet_id
         WHERE m.start_date >= ? AND m.status != 'cancelled'
-        GROUP BY m.planned_meet_id
         ORDER BY m.start_date ASC, m.name COLLATE NOCASE
         LIMIT 3
         """,
@@ -69,14 +65,11 @@ def fetch_dashboard_snapshot(
             m.venue,
             m.course,
             m.status,
-            COUNT(DISTINCT a.swimmer_id) AS swimmer_count,
-            COUNT(DISTINCT CASE WHEN a.attendance_status = 'attending' THEN a.swimmer_id END) AS attending_count,
-            COUNT(DISTINCT l.imported_meet_id) AS imported_meet_count
+            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entered_swimmer_count,
+            (SELECT COUNT(*) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entry_count,
+            (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
-        LEFT JOIN planned_meet_attendance a ON a.planned_meet_id = m.planned_meet_id
-        LEFT JOIN planned_meet_result_links l ON l.planned_meet_id = m.planned_meet_id
         WHERE m.start_date < ? AND m.status != 'cancelled'
-        GROUP BY m.planned_meet_id
         ORDER BY m.start_date DESC, m.name COLLATE NOCASE
         LIMIT 3
         """,

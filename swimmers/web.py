@@ -9,7 +9,7 @@ from flask import Flask, Response, g, jsonify, redirect, render_template, reques
 from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
-from infra.request_db import get_results_db
+from infra.request_db import get_hy3_db, get_results_db
 from intake.roster_file import parse_roster_file
 from shared.web_security import is_valid_csrf_request
 from shared.time_utils import age_matches_group, age_on_date
@@ -23,6 +23,7 @@ def register_swimmer_routes(
     roster_swimmers_fn: Callable[..., list[dict[str, Any]]],
     create_manual_swimmer_fn: Callable[..., int],
     update_roster_swimmer_fn: Callable[..., bool],
+    delete_roster_swimmer_fn: Callable[..., bool],
     import_roster_profiles_fn: Callable[..., Any],
     csrf_enabled: bool = True,
 ) -> None:
@@ -139,6 +140,32 @@ def register_swimmer_routes(
             metadata={"swimmer_id": swimmer_id},
         )
         return redirect(url_for("roster_page", message="Swimmer updated."))
+
+    @app.post("/roster/swimmers/<int:swimmer_id>/delete")
+    def roster_swimmer_delete(swimmer_id: int) -> Response:
+        if (response := invalid_csrf()) is not None:
+            return response
+        existing = next(
+            (row for row in roster_swimmers_fn(get_results_db()) if int(row["swimmer_id"]) == swimmer_id),
+            None,
+        )
+        if existing is None:
+            return Response("Swimmer not found.", status=404)
+        if not scope_allows_form(existing, fallback_age=existing.get("swimmer_age")):
+            return Response("That swimmer is outside your assigned roster scope.", status=403)
+        if not delete_roster_swimmer_fn(
+            get_results_db(),
+            swimmer_id,
+            hy3_connection=get_hy3_db(),
+        ):
+            return Response("Swimmer not found.", status=404)
+        record_audit_event(
+            "member.deleted",
+            "Deleted a swimmer and their club result history.",
+            category="membership",
+            metadata={"swimmer_id": swimmer_id, "swimmer_name": existing.get("name")},
+        )
+        return redirect(url_for("roster_page", message="Swimmer deleted."))
 
     @app.post("/roster/import")
     def roster_import() -> Response:
