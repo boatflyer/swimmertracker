@@ -62,12 +62,32 @@ function formatTimeCell(cell) {
   return String(cell.time_text || "");
 }
 
+function roundLabel(value) {
+  const normalized = String(value || "").trim().toUpperCase();
+  return {
+    P: "Prelims",
+    PRE: "Prelims",
+    PRELIMS: "Prelims",
+    PRELIMINARY: "Prelims",
+    F: "Finals",
+    FIN: "Finals",
+    FINAL: "Finals",
+    FINALS: "Finals",
+    S: "Swim-off",
+    SO: "Swim-off",
+    "SWIM-OFF": "Swim-off",
+    SWIMOFF: "Swim-off",
+  }[normalized] || String(value || "").trim();
+}
+
 function formatMeetLabel(meet) {
   if (!meet.meet_date) {
     return meet.meet_name || "Meet";
   }
   return `${meet.meet_name || "Meet"} ${SwimLib.formatDate(meet.meet_date)}`;
 }
+
+const cellClassificationCache = new WeakMap();
 
 document.addEventListener("alpine:init", () => {
   Alpine.data("spreadsheetApp", () => ({
@@ -82,18 +102,25 @@ document.addEventListener("alpine:init", () => {
     error: null,
 
     immersive: false,
-    fixedPaneCollapsed: false,
     selectedCell: { row: 0, col: 0 },
     wrapListenersBound: false,
     pendingRequestId: 0,
-    fixedPaneStorageKey: "swimresults.sheetFixedPaneCollapsed",
+    resultsAbortController: null,
+    entryAbortController: null,
     keyboardHintStorageKey: "swimresults.sheetKeyboardHintDismissed",
     showKeyboardHint: false,
     standardsBandCollapsed: true,
     inspectorOpen: false,
     inspectorData: null,
     rowMetadata: [],
+    resultRows: [],
+    virtualResultsEnabled: false,
+    virtualResultStart: -1,
+    virtualResultEnd: -1,
+    virtualResultRowHeight: 34,
+    virtualResultFrame: null,
     inspectorTouchStartY: null,
+    inspectorTouchAllowed: false,
     standardsWarning: "",
     plannedMeets: [],
     selectedPlannedMeetId: "",
@@ -103,6 +130,8 @@ document.addEventListener("alpine:init", () => {
     entrySaving: false,
     entryError: "",
     entryEditMode: false,
+    entryGender: "",
+    entryAgeGroupsSelected: [],
     meetEntries: {},
     originalMeetEntries: {},
 
@@ -132,6 +161,30 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
+    entryFilterStorageKey() {
+      return `swimresults.entryFilters:${window.SwimContext?.clubPrefix || "default"}`;
+    },
+
+    savedEntryFilters() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(this.entryFilterStorageKey()) || "{}");
+        return saved && typeof saved === "object" ? saved : {};
+      } catch (error) {
+        return {};
+      }
+    },
+
+    persistEntryFilters() {
+      try {
+        window.localStorage.setItem(this.entryFilterStorageKey(), JSON.stringify({
+          gender: this.entryGender,
+          ageGroups: this.entryAgeGroupsSelected,
+        }));
+      } catch (error) {
+        return;
+      }
+    },
+
     async init() {
       const initialParams = new URLSearchParams(window.location.search);
       const plannedMeetsNode = document.getElementById("planned-meets-data");
@@ -144,25 +197,20 @@ document.addEventListener("alpine:init", () => {
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("keydown", this.onKeydown);
 
-      try {
-        const optionsPayload = await SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options"));
-        this.options = optionsPayload;
-      } catch (err) {
+      const [optionsResult, standardsResult] = await Promise.allSettled([
+        SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options")),
+        SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards")),
+      ]);
+      if (optionsResult.status === "fulfilled") {
+        this.options = optionsResult.value;
+      } else {
         this.error = "We couldn't load the available sheet choices. Refresh the page and try again.";
       }
-
-      try {
-        const standardsPayload = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));
-        SwimLib.loadStandards(standardsPayload.standards);
-      } catch (err) {
+      if (standardsResult.status === "fulfilled") {
+        SwimLib.loadStandards(standardsResult.value.standards);
+      } else {
         this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
-        console.error(err);
-      }
-
-      try {
-        this.fixedPaneCollapsed = window.localStorage.getItem(this.fixedPaneStorageKey) === "1";
-      } catch (error) {
-        this.fixedPaneCollapsed = false;
+        console.error(standardsResult.reason);
       }
 
       try {
@@ -183,27 +231,33 @@ document.addEventListener("alpine:init", () => {
       const savedAgeGroups = (Array.isArray(saved.ageGroups) ? saved.ageGroups : [saved.ageGroup])
         .map(String)
         .filter((group) => validAgeGroups.has(group));
-      const savedCourse = validCourses.has(String(saved.course || "")) ? String(saved.course) : "";
+      const savedCourseValue = String(saved.course || "").toUpperCase();
+      const savedCourseNormalized = savedCourseValue === "M" ? "L" : savedCourseValue;
+      const savedCourse = validCourses.has(savedCourseNormalized) ? savedCourseNormalized : "";
 
       const requestedSeason = initialParams.get("season_id") || "";
       const requestedGender = initialParams.get("gender") || "";
       const requestedAgeGroups = initialParams.getAll("age_group").filter((group) => validAgeGroups.has(group));
       const requestedCourse = (initialParams.get("course") || "").toUpperCase();
-      const courseAliases = { SCY: "Y", LCM: "M", L: "M" };
+      const courseAliases = { SCY: "Y", SCM: "S", S: "S", LCM: "L", L: "L", M: "L" };
       const normalizedCourse = courseAliases[requestedCourse] || requestedCourse;
 
       this.season = validSeasons.has(requestedSeason) ? requestedSeason : savedSeason;
       this.gender = validGenders.has(requestedGender) ? requestedGender : savedGender;
       this.ageGroupsSelected = requestedAgeGroups.length ? [...new Set(requestedAgeGroups)] : [...new Set(savedAgeGroups)];
       this.courseFilter = validCourses.has(normalizedCourse) ? normalizedCourse : savedCourse;
+      const savedEntryFilters = this.savedEntryFilters();
+      this.entryGender = validGenders.has(String(savedEntryFilters.gender || "")) ? String(savedEntryFilters.gender) : "";
+      this.entryAgeGroupsSelected = (Array.isArray(savedEntryFilters.ageGroups) ? savedEntryFilters.ageGroups : [])
+        .map(String)
+        .filter((group) => validAgeGroups.has(group));
 
       this.updateShareContext();
-      if (this.hasFilters) {
-        await this.generate();
-      }
       const initialPlannedMeetId = String(this.$root.dataset.plannedMeetId || "");
       if (initialPlannedMeetId) {
         await this.openMeetEntries(initialPlannedMeetId, { updateHistory: false });
+      } else if (this.hasFilters) {
+        await this.generate();
       }
     },
 
@@ -214,6 +268,12 @@ document.addEventListener("alpine:init", () => {
       if (swimmerId) params.set("swimmer_id", swimmerId);
       const query = params.toString();
       return SwimLib.clubUrl(`/team-results/swimmers${query ? `?${query}` : ""}`);
+    },
+
+    async handleFilterChange() {
+      this.persistSelections();
+      this.updateShareContext();
+      await this.generate();
     },
 
     openMeetPicker() {
@@ -231,30 +291,32 @@ document.addEventListener("alpine:init", () => {
       const meet = this.plannedMeets.find((row) => String(row.planned_meet_id) === String(plannedMeetId));
       if (meet) {
         this.season = String(meet.season_id || this.season || "");
-        this.courseFilter = String(meet.course || "") === "Y" ? "Y" : "M";
+        const meetCourse = String(meet.course || "").toUpperCase();
+        this.courseFilter = meetCourse === "Y" ? "Y" : ["M", "S"].includes(meetCourse) ? "S" : meetCourse === "L" ? "L" : "";
       }
       this.entryPlannedMeetId = String(plannedMeetId || "");
       this.selectedPlannedMeetId = this.entryPlannedMeetId;
-      if (!this.gender || !this.ageGroupsSelected.length) {
-        this.entryError = "Choose a gender and one or more age groups, then select Edit entries again.";
-        return;
-      }
-      if (!this.hasFilters) {
-        this.entryError = "Choose the season, gender, age groups, and course before editing entries.";
-        return;
-      }
       this.setImmersiveMode(false);
       this.closeInspector();
       this.entryLoading = true;
       this.entryError = "";
       this.entryEditMode = false;
+      this.resultsAbortController?.abort();
+      this.entryAbortController?.abort();
+      this.entryAbortController = new AbortController();
       try {
-        await this.generate();
-        this.entrySheet = await SwimLib.fetchJson(SwimLib.clubUrl(`/api/spreadsheet/meets/${this.entryPlannedMeetId}`));
+        this.entrySheet = await SwimLib.fetchJson(
+          SwimLib.clubUrl(`/api/spreadsheet/meets/${this.entryPlannedMeetId}`),
+          { signal: this.entryAbortController.signal },
+        );
+        if (!this.entrySheet.can_edit) {
+          throw new Error(this.entrySheet.edit_error || "Meet entries cannot be edited.");
+        }
         this.meetEntries = this.meetEntryObject(this.entrySheet.entries || []);
         this.originalMeetEntries = { ...this.meetEntries };
         this.entryEditMode = true;
-        this.$nextTick(() => this.renderTable());
+        this.closeInspector();
+        this.$nextTick(() => this.renderEntryTable());
         if (updateHistory) {
           const url = new URL(window.location.href);
           url.searchParams.set("planned_meet_id", this.entryPlannedMeetId);
@@ -262,7 +324,9 @@ document.addEventListener("alpine:init", () => {
         }
       } catch (error) {
         this.entrySheet = null;
-        this.entryError = error.message || "The meet entry grid could not be loaded.";
+        if (error.name !== "AbortError") {
+          this.entryError = error.message || "The meet entry grid could not be loaded.";
+        }
       } finally {
         this.entryLoading = false;
       }
@@ -292,14 +356,28 @@ document.addEventListener("alpine:init", () => {
     },
 
     toggleMeetEntry(swimmerId, eventKey) {
+      if (!this.entrySheet?.can_edit) {
+        return;
+      }
       const key = this.meetEntryKey(swimmerId, eventKey);
       this.meetEntries[key] = !this.meetEntries[key];
-      this.$nextTick(() => this.renderTable());
+      const cell = this.$refs.entryBody?.querySelector(
+        `td[data-entry-swimmer-id="${CSS.escape(String(swimmerId))}"][data-entry-event="${CSS.escape(String(eventKey))}"]`,
+      );
+      if (cell) {
+        const entered = this.meetEntries[key];
+        cell.textContent = entered ? "X" : "";
+        cell.classList.toggle("is-entered", entered);
+        cell.setAttribute("aria-label", `${cell.dataset.entrySwimmerName}, ${eventKey}, ${entered ? "entered" : "not entered"}`);
+      }
     },
 
-    cancelEntryEditing() {
+    async cancelEntryEditing() {
       this.meetEntries = { ...this.originalMeetEntries };
       this.exitEntryEditing();
+      if (this.hasFilters) {
+        await this.generate();
+      }
     },
 
     async saveMeetJson(path, body) {
@@ -323,7 +401,14 @@ document.addEventListener("alpine:init", () => {
           return { swimmer_id: Number(key.slice(0, separator)), event_key: key.slice(separator + 1) };
         });
       try {
-        await this.saveMeetJson(`/api/spreadsheet/meets/${this.entryPlannedMeetId}/entries`, { entries });
+        if (!this.entrySheet?.can_edit) {
+          throw new Error(this.entrySheet?.edit_error || "Meet entries cannot be edited.");
+        }
+        await this.saveMeetJson(`/api/spreadsheet/meets/${this.entryPlannedMeetId}/entries`, {
+          entries,
+          gender: "",
+          age_groups: [],
+        });
         this.originalMeetEntries = { ...this.meetEntries };
         this.exitEntryEditing();
         await this.generate();
@@ -338,11 +423,27 @@ document.addEventListener("alpine:init", () => {
       return SwimLib.clubUrl(`/spreadsheet/export/meet/${this.entryPlannedMeetId}/${format}`);
     },
 
+    handleEntryFilterChange() {
+      this.persistEntryFilters();
+      this.renderEntryTable();
+    },
+
+    clearEntryFilters() {
+      this.entryGender = "";
+      this.entryAgeGroupsSelected = [];
+      this.handleEntryFilterChange();
+    },
+
     destroy() {
       if (this.onKeydown) {
         window.removeEventListener("keydown", this.onKeydown);
       }
       this.setImmersiveMode(false);
+      this.resultsAbortController?.abort();
+      this.entryAbortController?.abort();
+      if (this.virtualResultFrame !== null) {
+        cancelAnimationFrame(this.virtualResultFrame);
+      }
     },
 
     get hasFilters() {
@@ -382,11 +483,34 @@ document.addEventListener("alpine:init", () => {
       return this.sheet.columns.length;
     },
 
+    get entryVisibleSwimmers() {
+      const swimmers = Array.isArray(this.entrySheet?.swimmers) ? this.entrySheet.swimmers : [];
+      return swimmers.filter((swimmer) => (
+        (!this.entryGender || swimmer.gender === this.entryGender)
+        && (!this.entryAgeGroupsSelected.length || this.entryAgeGroupsSelected.includes(String(swimmer.age_group || "")))
+      ));
+    },
+
+    get entryVisibleSwimmerCount() {
+      return this.entryVisibleSwimmers.length;
+    },
+
+    get entryCountLabel() {
+      if (!this.entrySheet) {
+        return "Editing entries";
+      }
+      const total = this.entrySheet.swimmers?.length || 0;
+      const visible = this.entryVisibleSwimmerCount;
+      const swimmerCount = visible === total ? String(visible) : `${visible} of ${total}`;
+      return `${swimmerCount} swimmers · ${this.entrySheet.events?.length || 0} events`;
+    },
+
     get course() {
       return this.sheet?.filters?.course || "SCY";
     },
 
     get standardsSeason() {
+      if (this.course === "SCM") return "Winter + Summer";
       return this.course === "LCM" ? "Summer" : "Winter";
     },
 
@@ -399,6 +523,8 @@ document.addEventListener("alpine:init", () => {
         filters: {
           season_id: filters.season_id ?? null,
           season_label: String(filters.season_label || ""),
+          previous_season_id: filters.previous_season_id ?? null,
+          previous_season_label: String(filters.previous_season_label || ""),
           gender: String(filters.gender || ""),
           age_group: String(filters.age_group || ""),
           age_groups: Array.isArray(filters.age_groups) ? filters.age_groups.map(String) : [],
@@ -413,6 +539,12 @@ document.addEventListener("alpine:init", () => {
     },
 
     classifyCell(cell, event, gender, ageGroup) {
+      if (cell && typeof cell === "object") {
+        const cached = cellClassificationCache.get(cell);
+        if (cached) {
+          return cached;
+        }
+      }
       const emphasisClasses = [];
       if (cell?.regional_qualified) {
         emphasisClasses.push("cell-regional");
@@ -420,41 +552,57 @@ document.addEventListener("alpine:init", () => {
       if (cell?.age_group_qualified) {
         emphasisClasses.push("cell-age-group");
       }
-      if ((cell?.senior_cuts || []).some((cut) => cut.qualified)) {
+      if ((cell?.senior_cuts || []).some((cut) => cut.qualified && cut.style === "cutoff-regional")) {
+        emphasisClasses.push("cell-regional");
+      }
+      if ((cell?.senior_cuts || []).some((cut) => cut.qualified && cut.style === "cutoff-age-group")) {
         emphasisClasses.push("cell-age-group");
       }
       const emphasisClass = emphasisClasses.join(" ");
 
-      // Prefer the server-provided classification so the inspector and the
-      // grid cell always agree, even if the JS standardsMap lookup is
-      // off (e.g., column name vs. standards-event-name skew).
       if (cell && (cell.standard_label || cell.standard_class)) {
         const label = cell.standard_label || null;
-        return {
+        const classification = {
           label,
           className: cell.standard_class || `standard-${String(label || "none").toLowerCase()}`,
           emphasisClass,
         };
+        cellClassificationCache.set(cell, classification);
+        return classification;
       }
 
       const timeSeconds = parseCellSeconds(cell);
       const genderLabel = gender === "M" ? "Male" : gender === "F" ? "Female" : null;
       if (!ageGroup || !genderLabel || !event || timeSeconds === null) {
-        return { label: null, className: "standard-none", emphasisClass };
+        const classification = { label: null, className: "standard-none", emphasisClass };
+        if (cell && typeof cell === "object") {
+          cellClassificationCache.set(cell, classification);
+        }
+        return classification;
       }
       const key = [ageGroup, genderLabel, event, this.course].join("|");
       const candidates = SwimLib.standardsMap.get(key) || [];
       const match = candidates.find((candidate) => timeSeconds <= Number(candidate.seconds));
       const label = match ? match.label : null;
-      return {
+      const classification = {
         label,
         className: `standard-${String(label || "none").toLowerCase()}`,
         emphasisClass,
       };
+      if (cell && typeof cell === "object") {
+        cellClassificationCache.set(cell, classification);
+      }
+      return classification;
     },
 
     async generate() {
       this.persistSelections();
+      this.pendingRequestId += 1;
+      this.resultsAbortController?.abort();
+      this.resultsAbortController = null;
+      if (this.entryEditMode) {
+        return;
+      }
       if (!this.hasFilters) {
         this.sheet = null;
         this.error = null;
@@ -470,7 +618,8 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
-      const requestId = ++this.pendingRequestId;
+      const requestId = this.pendingRequestId;
+      this.resultsAbortController = new AbortController();
       this.loading = true;
       this.error = null;
       this.updateShareContext();
@@ -478,7 +627,10 @@ document.addEventListener("alpine:init", () => {
       try {
         const params = new URLSearchParams({ season_id: this.season, gender: this.gender, course: this.courseFilter });
         for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-        const payload = await SwimLib.fetchJson(SwimLib.clubUrl(`/api/spreadsheet?${params.toString()}`));
+        const payload = await SwimLib.fetchJson(
+          SwimLib.clubUrl(`/api/spreadsheet?${params.toString()}`),
+          { signal: this.resultsAbortController.signal },
+        );
         if (requestId !== this.pendingRequestId) {
           return;
         }
@@ -491,7 +643,7 @@ document.addEventListener("alpine:init", () => {
           this.renderTable();
         });
       } catch (err) {
-        if (requestId !== this.pendingRequestId) {
+        if (requestId !== this.pendingRequestId || err.name === "AbortError") {
           return;
         }
         this.sheet = null;
@@ -577,6 +729,8 @@ document.addEventListener("alpine:init", () => {
         tableHead.innerHTML = "";
         tableBody.innerHTML = "";
         this.rowMetadata = [];
+        this.resultRows = [];
+        this.virtualResultsEnabled = false;
         return;
       }
 
@@ -585,6 +739,7 @@ document.addEventListener("alpine:init", () => {
       const columns = Array.isArray(sheet.columns) ? sheet.columns : [];
       const athletes = Array.isArray(sheet.athletes) ? sheet.athletes : [];
       this.rowMetadata = [];
+      this.resultRows = [];
 
       tableHead.innerHTML = `
         <tr>
@@ -594,74 +749,172 @@ document.addEventListener("alpine:init", () => {
         </tr>
       `;
 
-      const bodyRows = [];
       let rowIndex = 0;
 
-      const cellMarkup = (cell, className = "sheet-time", attributes = "") => {
-        const markup = `<td data-row-index="${rowIndex}" data-col-index="${cellMarkup.columnIndex}" class="${esc(className)}" ${attributes}>${esc(formatTimeCell(cell))}</td>`;
-        cellMarkup.columnIndex += 1;
-        return markup;
-      };
-
       for (const [athleteIndex, athlete] of athletes.entries()) {
-        this.rowMetadata.push({ type: "season_best", athleteIndex, meetIndex: null });
-        cellMarkup.columnIndex = 0;
-        const athleteName = athlete?.name || "Unknown athlete";
-        const athleteAgeGroup = athlete?.age_group || "";
-        const seasonBest = athlete && typeof athlete.season_best === "object" && athlete.season_best ? athlete.season_best : {};
+        this.rowMetadata.push({ type: "previous_best", athleteIndex, meetIndex: null });
+        this.resultRows.push({ type: "previous_best", athleteIndex, meetIndex: null, rowIndex });
         const meets = Array.isArray(athlete?.meets) ? athlete.meets : [];
-        bodyRows.push(`
-          <tr class="sheet-athlete-row">
-            <th class="sticky-col-1 sheet-athlete-name">${esc(athleteName)}</th>
-            <th class="sticky-col-2 sheet-best-label">Season Best</th>
-            ${columns
-              .map((event) => {
-                const cell = seasonBest[event] || null;
-                const classification = this.classifyCell(cell, event, sheet.filters.gender, athleteAgeGroup);
-                return cellMarkup(cell, `sheet-time ${esc(`${classification.className} ${classification.emphasisClass}`.trim())}`);
-              })
-              .join("")}
-          </tr>
-        `);
         rowIndex += 1;
 
         for (const [meetIndex, meet] of meets.entries()) {
           this.rowMetadata.push({ type: "meet", athleteIndex, meetIndex });
-          cellMarkup.columnIndex = 0;
-          const meetCells = meet && typeof meet.cells === "object" && meet.cells ? meet.cells : {};
-          const editingMeet = this.entryEditMode
-            && String(meet?.planned_meet_id || "") === String(this.entryPlannedMeetId || "");
-          const rowClasses = ["sheet-meet-row"];
-          if (!meet.participated) rowClasses.push("sheet-meet-row-inactive");
-          if (editingMeet) rowClasses.push("sheet-meet-row-editing");
-          bodyRows.push(`
-            <tr class="${rowClasses.join(" ")}">
-              <th class="sticky-col-1"></th>
-              <th class="sticky-col-2 sheet-meet-label">${esc(formatMeetLabel(meet))}</th>
-              ${columns
-                .map((event) => {
-                  const cell = meetCells[event] || null;
-                  if (editingMeet) {
-                    const entered = this.hasMeetEntry(athlete.swimmer_id, event);
-                    const displayCell = entered ? { entry_status: "entered" } : (cell?.entry_status === "entered" ? null : cell);
-                    const stateClass = entered ? " is-entered" : "";
-                    const attributes = `data-entry-swimmer-id="${esc(athlete.swimmer_id)}" data-entry-event="${esc(event)}" role="button" tabindex="-1" aria-label="${esc(`${athleteName}, ${event}, ${entered ? "entered" : "not entered"}`)}"`;
-                    return cellMarkup(displayCell, `sheet-entry-cell${stateClass}`, attributes);
-                  }
-                  const classification = this.classifyCell(cell, event, sheet.filters.gender, athleteAgeGroup);
-                  return cellMarkup(
-                    cell,
-                    cell ? `sheet-time ${esc(`${classification.className} ${classification.emphasisClass}`.trim())}` : "sheet-empty-cell",
-                  );
-                })
-                .join("")}
-            </tr>
-          `);
+          this.resultRows.push({ type: "meet", athleteIndex, meetIndex, rowIndex });
           rowIndex += 1;
         }
       }
 
-      tableBody.innerHTML = bodyRows.join("");
+      this.virtualResultsEnabled = this.resultRows.length > 500;
+      this.virtualResultStart = -1;
+      this.virtualResultEnd = -1;
+      this.renderResultsWindow({ force: true });
+      this.bindSpreadsheetInteractions();
+    },
+
+    resultRowMarkup(row) {
+      const esc = SwimLib.escapeHtml;
+      const sheet = this.sheet;
+      const columns = Array.isArray(sheet?.columns) ? sheet.columns : [];
+      const athlete = sheet?.athletes?.[row.athleteIndex] || {};
+      const athleteAgeGroup = athlete.age_group || "";
+      const currentGroups = Array.isArray(athlete.current_groups) ? athlete.current_groups : [];
+      const groupLabel = currentGroups.join(", ") || athleteAgeGroup;
+      const groupBasis = athlete.group_basis_date
+        ? `Age at ${SwimLib.formatDate(athlete.group_basis_date)}`
+        : athlete.group_basis_kind === "imported_age" ? "Imported age" : "";
+      let columnIndex = 0;
+      const cellContent = (cell) => {
+        return esc(formatTimeCell(cell));
+      };
+      const cellMarkup = (cell, className) => {
+        const markup = `<td data-row-index="${row.rowIndex}" data-col-index="${columnIndex}" class="${esc(className)}">${cellContent(cell)}</td>`;
+        columnIndex += 1;
+        return markup;
+      };
+
+      if (row.type === "previous_best") {
+        const previousBest = athlete && typeof athlete.previous_best === "object" && athlete.previous_best ? athlete.previous_best : {};
+        return `
+          <tr class="sheet-athlete-row" data-result-row="${row.rowIndex}">
+            <th class="sticky-col-1 sheet-athlete-name">${esc(athlete.name || "Unknown athlete")}<small>${esc([groupLabel, groupBasis].filter(Boolean).join(" · "))}</small></th>
+            <th class="sticky-col-2 sheet-best-label">Previous Best</th>
+            ${columns.map((event) => {
+              const cell = previousBest[event] || null;
+              const classification = this.classifyCell(cell, event, sheet.filters.gender, athleteAgeGroup);
+              return cellMarkup(cell, `sheet-time ${`${classification.className} ${classification.emphasisClass}`.trim()}`);
+            }).join("")}
+          </tr>
+        `;
+      }
+
+      const meet = athlete.meets?.[row.meetIndex] || {};
+      const meetCells = meet && typeof meet.cells === "object" && meet.cells ? meet.cells : {};
+      const rowClasses = ["sheet-meet-row"];
+      if (!meet.participated) rowClasses.push("sheet-meet-row-inactive");
+      return `
+        <tr class="${rowClasses.join(" ")}" data-result-row="${row.rowIndex}">
+          <th class="sticky-col-1"></th>
+          <th class="sticky-col-2 sheet-meet-label">${esc(formatMeetLabel(meet))}</th>
+          ${columns.map((event) => {
+            const cell = meetCells[event] || null;
+            const classification = this.classifyCell(cell, event, sheet.filters.gender, athleteAgeGroup);
+            return cellMarkup(cell, cell ? `sheet-time ${`${classification.className} ${classification.emphasisClass}`.trim()}` : "sheet-empty-cell");
+          }).join("")}
+        </tr>
+      `;
+    },
+
+    renderResultsWindow({ force = false } = {}) {
+      const tableBody = this.$refs.sheetBody;
+      const wrap = this.$refs.sheetWrap;
+      if (!tableBody || !wrap || !this.sheet) {
+        return;
+      }
+      const totalRows = this.resultRows.length;
+      let start = 0;
+      let end = totalRows;
+      if (this.virtualResultsEnabled) {
+        const buffer = 18;
+        start = Math.max(0, Math.floor(wrap.scrollTop / this.virtualResultRowHeight) - buffer);
+        end = Math.min(totalRows, Math.ceil((wrap.scrollTop + wrap.clientHeight) / this.virtualResultRowHeight) + buffer);
+      }
+      if (!force && start === this.virtualResultStart && end === this.virtualResultEnd) {
+        return;
+      }
+      this.virtualResultStart = start;
+      this.virtualResultEnd = end;
+      const columnCount = (this.sheet.columns?.length || 0) + 2;
+      const rows = [];
+      if (start > 0) {
+        rows.push(`<tr class="sheet-virtual-spacer" aria-hidden="true"><td colspan="${columnCount}" style="height:${start * this.virtualResultRowHeight}px"></td></tr>`);
+      }
+      for (const row of this.resultRows.slice(start, end)) {
+        rows.push(this.resultRowMarkup(row));
+      }
+      if (end < totalRows) {
+        rows.push(`<tr class="sheet-virtual-spacer" aria-hidden="true"><td colspan="${columnCount}" style="height:${(totalRows - end) * this.virtualResultRowHeight}px"></td></tr>`);
+      }
+      tableBody.innerHTML = rows.join("");
+      this.bindSpreadsheetInteractions();
+    },
+
+    scheduleResultsWindowRender() {
+      if (!this.virtualResultsEnabled || this.virtualResultFrame !== null) {
+        return;
+      }
+      this.virtualResultFrame = requestAnimationFrame(() => {
+        this.virtualResultFrame = null;
+        this.renderResultsWindow();
+      });
+    },
+
+    ensureResultRowVisible(rowIndex) {
+      if (!this.virtualResultsEnabled || this.spreadsheetCell(rowIndex, this.selectedCell.col)) {
+        return;
+      }
+      const wrap = this.$refs.sheetWrap;
+      if (!wrap) {
+        return;
+      }
+      const rowTop = rowIndex * this.virtualResultRowHeight;
+      const rowBottom = rowTop + this.virtualResultRowHeight;
+      if (rowTop < wrap.scrollTop) {
+        wrap.scrollTop = rowTop;
+      } else if (rowBottom > wrap.scrollTop + wrap.clientHeight) {
+        wrap.scrollTop = Math.max(0, rowBottom - wrap.clientHeight);
+      }
+      this.renderResultsWindow({ force: true });
+    },
+
+    renderEntryTable() {
+      const tableHead = this.$refs.entryHead;
+      const tableBody = this.$refs.entryBody;
+      if (!tableHead || !tableBody || !this.entrySheet) {
+        return;
+      }
+      const esc = SwimLib.escapeHtml;
+      const events = Array.isArray(this.entrySheet.events) ? this.entrySheet.events : [];
+      const swimmers = this.entryVisibleSwimmers;
+      tableHead.innerHTML = `
+        <tr>
+          <th class="sticky-col-1">Swimmer</th>
+          ${events.map((event) => `<th>${esc(event.label || event.event_key)}</th>`).join("")}
+        </tr>
+      `;
+      tableBody.innerHTML = swimmers.map((swimmer, rowIndex) => {
+        const swimmerName = swimmer.name || "Unknown swimmer";
+        return `
+          <tr class="sheet-entry-row">
+            <th class="sticky-col-1 sheet-athlete-name">${esc(swimmerName)}<small>${esc(swimmer.age_group || "")}</small></th>
+            ${events.map((event, colIndex) => {
+              const eventKey = String(event.event_key || "");
+              const entered = this.hasMeetEntry(swimmer.swimmer_id, eventKey);
+              return `<td data-row-index="${rowIndex}" data-col-index="${colIndex}" data-entry-swimmer-id="${esc(swimmer.swimmer_id)}" data-entry-swimmer-name="${esc(swimmerName)}" data-entry-event="${esc(eventKey)}" class="sheet-entry-cell${entered ? " is-entered" : ""}" role="button" tabindex="-1" aria-label="${esc(`${swimmerName}, ${eventKey}, ${entered ? "entered" : "not entered"}`)}">${entered ? "X" : ""}</td>`;
+            }).join("")}
+          </tr>
+        `;
+      }).join("");
+      this.selectedCell = { row: 0, col: 0 };
       this.bindSpreadsheetInteractions();
     },
 
@@ -672,15 +925,6 @@ document.addEventListener("alpine:init", () => {
       }
       this.immersive = nextValue;
       document.body.classList.toggle("sheet-immersive", nextValue);
-    },
-
-    toggleFixedPane() {
-      this.fixedPaneCollapsed = !this.fixedPaneCollapsed;
-      try {
-        window.localStorage.setItem(this.fixedPaneStorageKey, this.fixedPaneCollapsed ? "1" : "0");
-      } catch (error) {
-        /* Ignore localStorage failures. */
-      }
     },
 
     toggleStandardsBand() {
@@ -719,14 +963,19 @@ document.addEventListener("alpine:init", () => {
 
     startInspectorTouch(event) {
       const firstTouch = event.touches && event.touches[0];
-      this.inspectorTouchStartY = firstTouch ? firstTouch.clientY : null;
+      const fromHandle = event.target instanceof Element && Boolean(event.target.closest(".cell-inspector-handle"));
+      const atTop = Number(event.currentTarget?.scrollTop || 0) <= 0;
+      this.inspectorTouchAllowed = fromHandle || atTop;
+      this.inspectorTouchStartY = this.inspectorTouchAllowed && firstTouch ? firstTouch.clientY : null;
     },
 
     endInspectorTouch(event) {
       const startY = this.inspectorTouchStartY;
       const touch = event.changedTouches && event.changedTouches[0];
       this.inspectorTouchStartY = null;
-      if (startY === null || !touch) {
+      const allowed = this.inspectorTouchAllowed;
+      this.inspectorTouchAllowed = false;
+      if (!allowed || startY === null || !touch) {
         return;
       }
       if ((touch.clientY - startY) > 50) {
@@ -735,11 +984,19 @@ document.addEventListener("alpine:init", () => {
     },
 
     spreadsheetCells() {
-      return Array.from(this.$refs.sheetBody?.querySelectorAll("td[data-row-index][data-col-index]") || []);
+      return Array.from(this.currentGridBody()?.querySelectorAll("td[data-row-index][data-col-index]") || []);
     },
 
     spreadsheetCell(row, col) {
-      return this.$refs.sheetBody?.querySelector(`td[data-row-index="${row}"][data-col-index="${col}"]`) || null;
+      return this.currentGridBody()?.querySelector(`td[data-row-index="${row}"][data-col-index="${col}"]`) || null;
+    },
+
+    currentGridBody() {
+      return this.entryEditMode ? this.$refs.entryBody : this.$refs.sheetBody;
+    },
+
+    currentGridWrap() {
+      return this.entryEditMode ? this.$refs.entryWrap : this.$refs.sheetWrap;
     },
 
     clearSelectedCell() {
@@ -755,7 +1012,7 @@ document.addEventListener("alpine:init", () => {
       this.clearSelectedCell();
       cell.classList.add("sheet-selected-cell");
       if (focusWrap) {
-        this.$refs.sheetWrap?.focus();
+        this.currentGridWrap()?.focus();
       }
       if (scroll) {
         cell.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -786,14 +1043,14 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
-      const seasonBest = athlete.season_best || {};
+      const previousBest = athlete.previous_best || {};
       const meets = Array.isArray(athlete.meets) ? athlete.meets : [];
 
       let selectedCell = null;
       let sourceMeet = null;
-      if (rowMeta.type === "season_best") {
-        selectedCell = seasonBest[event] || null;
-        sourceMeet = this.findBestMeetForEvent(athlete, event);
+      if (rowMeta.type === "previous_best") {
+        selectedCell = previousBest[event] || null;
+        sourceMeet = selectedCell ? { meet_name: selectedCell.meet_name, meet_date: selectedCell.meet_date } : null;
       } else {
         const meet = meets[rowMeta.meetIndex] || null;
         selectedCell = meet?.cells?.[event] || null;
@@ -814,16 +1071,20 @@ document.addEventListener("alpine:init", () => {
           : `${cut.label}: ${(selectedSeconds - Number(cut.seconds)).toFixed(2)}s away`,
       }));
 
-      const seasonBestMeet = this.findBestMeetForEvent(athlete, event);
-      const bestSeconds = seasonBestMeet?.bestSeconds || null;
+      const previousBestCell = previousBest[event] || null;
+      const previousBestSeconds = parseCellSeconds(previousBestCell);
       const sourceLabel = sourceMeet
         ? `${sourceMeet.meet_name || "Meet"} · ${SwimLib.formatDate(sourceMeet.meet_date)}`
         : "No meet context available";
 
-      let bestText = "Season Best ✓";
-      if (selectedSeconds !== null && bestSeconds !== null && Math.abs(selectedSeconds - bestSeconds) > 0.01) {
-        const delta = selectedSeconds - bestSeconds;
-        bestText = `${delta.toFixed(2)}s off season best (${_formatDeltaTarget(bestSeconds)} at ${seasonBestMeet?.meet_name || "Meet"})`;
+      let bestText = previousBestSeconds === null ? "No previous-season time" : "Previous Best ✓";
+      if (rowMeta.type !== "previous_best" && selectedSeconds !== null && previousBestSeconds !== null) {
+        const delta = selectedSeconds - previousBestSeconds;
+        bestText = Math.abs(delta) <= 0.01
+          ? "Matches previous best"
+          : delta < 0
+            ? `${Math.abs(delta).toFixed(2)}s faster than previous best (${_formatDeltaTarget(previousBestSeconds)})`
+            : `${delta.toFixed(2)}s off previous best (${_formatDeltaTarget(previousBestSeconds)})`;
       }
 
       const regionalQualified = !!selectedCell?.regional_qualified;
@@ -852,37 +1113,11 @@ document.addEventListener("alpine:init", () => {
           time: item.timeDisplay,
           meet: item.meet_name || "Meet",
           date: SwimLib.formatDate(item.meet_date),
-          rounds: (item.rounds || []).length > 1
-            ? item.rounds.map((r) => ({ round: r.round_name || "—", time: r.time_text }))
-            : [],
+          rounds: (item.rounds || []).map((r) => ({ round: roundLabel(r.round_name) || "—", time: r.time_text })),
         })),
         improvementText: this.historyImprovementText(history),
       };
       this.inspectorOpen = true;
-    },
-
-    findBestMeetForEvent(athlete, event) {
-      const meets = Array.isArray(athlete?.meets) ? athlete.meets : [];
-      let bestMeet = null;
-      let bestSeconds = null;
-      for (const meet of meets) {
-        const cell = meet?.cells?.[event] || null;
-        const seconds = parseCellSeconds(cell);
-        if (seconds === null) {
-          continue;
-        }
-        if (bestSeconds === null || seconds < bestSeconds) {
-          bestMeet = meet;
-          bestSeconds = seconds;
-        }
-      }
-      if (!bestMeet) {
-        return null;
-      }
-      return {
-        ...bestMeet,
-        bestSeconds,
-      };
     },
 
     eventHistory(athlete, event) {
@@ -896,9 +1131,10 @@ document.addEventListener("alpine:init", () => {
         }
         const rounds = Array.isArray(cell?.rounds) ? cell.rounds : [];
         const roundOrder = (name) => {
-          if (name === "Prelims") return 0;
-          if (name === "Swim-off") return 1;
-          if (name === "Finals") return 2;
+          const label = roundLabel(name);
+          if (label === "Prelims") return 0;
+          if (label === "Swim-off") return 1;
+          if (label === "Finals") return 2;
           return 3;
         };
         const sortedRounds = rounds
@@ -981,7 +1217,7 @@ document.addEventListener("alpine:init", () => {
       if (selectedSeconds !== null && directCut !== null) {
         return `${label}: ${(selectedSeconds - directCut).toFixed(2)}s away`;
       }
-      const ageLabel = selectedCell?.illinois_age_label || illinoisAgeLabel(athlete?.swimmer_age);
+      const ageLabel = selectedCell?.illinois_age_label || illinoisAgeLabel(athlete?.group_age);
       const targetLabel = ageLabel ? `${label} ${ageLabel}` : label;
       const row = (this.sheet.top_cut_rows || []).find((item) => item.label === targetLabel);
       const cutSeconds = parseDisplayTimeToSeconds(row?.cells?.[event]);
@@ -1007,12 +1243,12 @@ document.addEventListener("alpine:init", () => {
     },
 
     bindSpreadsheetInteractions() {
-      const wrap = this.$refs.sheetWrap;
+      const wrap = this.currentGridWrap();
       if (!wrap) {
         return;
       }
 
-      const tbody = this.$refs.sheetBody;
+      const tbody = this.currentGridBody();
       if (tbody && !tbody._delegated) {
         tbody.addEventListener("click", (event) => {
           const cell = event.target.closest("td[data-row-index][data-col-index]");
@@ -1029,7 +1265,10 @@ document.addEventListener("alpine:init", () => {
       }
 
       const cells = this.spreadsheetCells();
-      if (!this.spreadsheetCell(this.selectedCell.row, this.selectedCell.col) && cells.length) {
+      const selectedRowIsValid = this.entryEditMode
+        ? this.selectedCell.row >= 0 && this.selectedCell.row < this.entryVisibleSwimmerCount
+        : this.selectedCell.row >= 0 && this.selectedCell.row < this.resultRows.length;
+      if (!selectedRowIsValid && cells.length) {
         this.selectedCell = {
           row: Number(cells[0].dataset.rowIndex),
           col: Number(cells[0].dataset.colIndex),
@@ -1037,8 +1276,11 @@ document.addEventListener("alpine:init", () => {
       }
       this.selectCell(this.selectedCell.row, this.selectedCell.col, { scroll: false, openInspector: false });
 
-      if (!this.wrapListenersBound) {
-        wrap.addEventListener("scroll", () => this.syncImmersiveModeFromScroll(), { passive: true });
+      if (!this.entryEditMode && !this.wrapListenersBound) {
+        wrap.addEventListener("scroll", () => {
+          this.syncImmersiveModeFromScroll();
+          this.scheduleResultsWindowRender();
+        }, { passive: true });
         wrap.addEventListener(
           "wheel",
           (event) => {
@@ -1055,7 +1297,9 @@ document.addEventListener("alpine:init", () => {
         this.wrapListenersBound = true;
       }
 
-      this.syncImmersiveModeFromScroll();
+      if (!this.entryEditMode) {
+        this.syncImmersiveModeFromScroll();
+      }
     },
 
     handleKeydown(event) {
@@ -1065,7 +1309,8 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
-      if (!this.sheet || !this.$refs.sheetWrap || this.$refs.sheetWrap.offsetParent === null) {
+      const gridWrap = this.currentGridWrap();
+      if ((!this.entryEditMode && !this.sheet) || !gridWrap || gridWrap.offsetParent === null) {
         return;
       }
 
@@ -1097,13 +1342,20 @@ document.addEventListener("alpine:init", () => {
       const [rowDelta, colDelta] = movement;
       const nextRow = this.selectedCell.row + rowDelta;
       const nextCol = this.selectedCell.col + colDelta;
-      const maxRow = this.$refs.sheetBody ? this.$refs.sheetBody.querySelectorAll("tr").length - 1 : -1;
-      const maxCol = (this.sheet?.columns?.length || 0) - 1;
+      const maxRow = this.entryEditMode
+        ? this.entryVisibleSwimmerCount - 1
+        : this.resultRows.length - 1;
+      const maxCol = this.entryEditMode
+        ? (this.entrySheet?.events?.length || 0) - 1
+        : (this.sheet?.columns?.length || 0) - 1;
 
       if (nextRow < 0 || nextCol < 0 || nextRow > maxRow || nextCol > maxCol) {
         return;
       }
 
+      if (!this.entryEditMode) {
+        this.ensureResultRowVisible(nextRow);
+      }
       const candidate = this.spreadsheetCell(nextRow, nextCol);
       if (candidate) {
         event.preventDefault();

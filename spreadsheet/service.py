@@ -4,6 +4,7 @@ import logging
 import sqlite3
 import time
 
+from shared.championship_calendar import age_for_context, contexts_for_age_groups, group_metadata
 from shared.constants import (
     SPREADSHEET_COURSE,
     SPREADSHEET_COURSE_ALIASES,
@@ -28,6 +29,7 @@ from .builder import build_athletes_payload, build_top_cut_rows
 from .repository import (
     fetch_spreadsheet_planned_entries,
     fetch_spreadsheet_planned_meets,
+    fetch_previous_best_rows,
     fetch_spreadsheet_roster_rows,
     fetch_spreadsheet_rows,
 )
@@ -48,19 +50,19 @@ def build_spreadsheet_payload(
     started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
     requested_course = str(course or SPREADSHEET_COURSE_CODE).strip().upper()
-    course_code = next(
-        (
-            code
-            for code, label in SPREADSHEET_COURSE_LABELS.items()
-            if requested_course in {code, label}
-        ),
-        None,
-    )
+    requested_course = {"M": "S"}.get(requested_course, requested_course)
+    course_code = next((code for code, label in SPREADSHEET_COURSE_LABELS.items() if requested_course in {code, label}), None)
     if course_code is None:
         raise ValueError("Choose a valid course.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
     selected_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
+    cycle_year = 1996 + season_id_value + 1 if season_id_value is not None else None
+    age_contexts = contexts_for_age_groups(
+        selected_age_groups,
+        course=course_code,
+        cycle_year=cycle_year,
+    )
     standards_age_groups = tuple(
         dict.fromkeys(
             group
@@ -83,6 +85,8 @@ def build_spreadsheet_payload(
         "filters": {
             "season_id": season_id_value,
             "season_label": season_label(season_id_value),
+            "previous_season_id": season_id_value - 1 if season_id_value is not None else None,
+            "previous_season_label": season_label(season_id_value - 1) if season_id_value is not None else "",
             "gender": gender,
             "age_group": selected_age_groups[0] if len(selected_age_groups) == 1 else "",
             "age_groups": list(selected_age_groups),
@@ -102,17 +106,45 @@ def build_spreadsheet_payload(
         season_id=season_id_value,
         gender=gender,
         age_groups=selected_age_groups,
+        course_aliases=course_aliases,
+        age_contexts=age_contexts,
     )
-    filtered_rows = [row for row in rows if row.get("event_course") in course_aliases]
+    previous_best_rows = fetch_previous_best_rows(
+        connection,
+        season_id=season_id_value,
+        gender=gender,
+        age_groups=selected_age_groups,
+        course_aliases=course_aliases,
+        age_contexts=age_contexts,
+    )
     roster_rows = fetch_spreadsheet_roster_rows(
         connection,
         gender=gender,
         age_groups=selected_age_groups,
+        age_contexts=age_contexts,
     )
+
+    for row in (*rows, *previous_best_rows, *roster_rows):
+        metadata = group_metadata(row.get("_birth_date"), row.get("current_swimmer_age"), age_contexts)
+        row.update(metadata)
+        current_groups = list(metadata.get("current_groups") or [])
+        effective_age = metadata.get("group_age")
+        if effective_age is None and current_groups:
+            for context in age_contexts:
+                if context.age_group in current_groups:
+                    effective_age = age_for_context(
+                        row.get("_birth_date"),
+                        row.get("current_swimmer_age"),
+                        context,
+                    )[0]
+                    break
+        if effective_age is not None:
+            row["current_swimmer_age"] = effective_age
+        row.pop("_birth_date", None)
     planned_meets = fetch_spreadsheet_planned_meets(
         connection,
         season_id=season_id_value,
-        course_aliases=("Y",) if course_code == "Y" else ("L",),
+        course_aliases=course_aliases,
     )
     planned_meet_ids = tuple(int(row["planned_meet_id"]) for row in planned_meets)
     planned_entries = fetch_spreadsheet_planned_entries(
@@ -121,7 +153,8 @@ def build_spreadsheet_payload(
     )
 
     payload["athletes"] = build_athletes_payload(
-        filtered_rows=filtered_rows,
+        result_rows=rows,
+        previous_best_rows=previous_best_rows,
         roster_rows=roster_rows,
         planned_meets=planned_meets,
         planned_entries=planned_entries,
@@ -130,7 +163,6 @@ def build_spreadsheet_payload(
         age_group_for_age_fn=age_group_for_age,
         standards_event_name_fn=standards_event_name,
         spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
-        spreadsheet_course_codes=course_aliases,
     )
 
     payload["top_cut_rows"] = build_top_cut_rows(

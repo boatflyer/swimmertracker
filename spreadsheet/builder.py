@@ -5,7 +5,8 @@ from typing import Any, Callable
 
 def build_athletes_payload(
     *,
-    filtered_rows: list[dict[str, Any]],
+    result_rows: list[dict[str, Any]],
+    previous_best_rows: list[dict[str, Any]],
     roster_rows: list[dict[str, Any]],
     planned_meets: list[dict[str, Any]],
     planned_entries: list[dict[str, Any]],
@@ -14,7 +15,6 @@ def build_athletes_payload(
     age_group_for_age_fn: Callable[[int | None], str | None],
     standards_event_name_fn: Callable[[dict[str, Any]], str | None],
     spreadsheet_cell_payload_fn: Callable[[dict[str, Any], str], dict[str, Any]],
-    spreadsheet_course_codes: tuple[str, ...],
 ) -> list[dict[str, Any]]:
     athletes: dict[int, dict[str, Any]] = {}
     season_meets: dict[str, dict[str, Any]] = {}
@@ -30,7 +30,12 @@ def build_athletes_payload(
                 "current_swimmer_age": current_age,
                 "illinois_ages": set(),
                 "age_group": age_group_for_age_fn(current_age),
-                "season_best": {},
+                "current_groups": list(row.get("current_groups") or []),
+                "group_age": row.get("group_age"),
+                "group_basis_date": row.get("group_basis_date"),
+                "group_basis_kind": row.get("group_basis_kind"),
+                "group_basis_source": row.get("group_basis_source"),
+                "previous_best": {},
                 "meets": {},
                 "participated_meet_keys": set(),
             }
@@ -46,7 +51,32 @@ def build_athletes_payload(
             "is_planned": True,
         }
 
-    for row in filtered_rows:
+    for row in previous_best_rows:
+        current_age_group = age_group_for_age_fn(row.get("current_swimmer_age"))
+        athlete = athletes.setdefault(
+            int(row["swimmer_id"]),
+            {
+                "swimmer_id": int(row["swimmer_id"]),
+                "name": row["name"],
+                "swimmer_age": row.get("current_swimmer_age") or row.get("swimmer_age"),
+                "current_swimmer_age": row.get("current_swimmer_age"),
+                "illinois_ages": set(),
+                "age_group": current_age_group,
+                "current_groups": list(row.get("current_groups") or []),
+                "group_age": row.get("group_age"),
+                "group_basis_date": row.get("group_basis_date"),
+                "group_basis_kind": row.get("group_basis_kind"),
+                "group_basis_source": row.get("group_basis_source"),
+                "previous_best": {},
+                "meets": {},
+                "participated_meet_keys": set(),
+            },
+        )
+        event = standards_event_name_fn(row)
+        if event in column_set:
+            athlete["previous_best"][event] = spreadsheet_cell_payload_fn(row, gender)
+
+    for row in result_rows:
         current_age_group = age_group_for_age_fn(row.get("current_swimmer_age"))
 
         athlete = athletes.setdefault(
@@ -58,13 +88,25 @@ def build_athletes_payload(
                 "current_swimmer_age": row.get("current_swimmer_age"),
                 "illinois_ages": set(),
                 "age_group": current_age_group,
-                "season_best": {},
+                "current_groups": list(row.get("current_groups") or []),
+                "group_age": row.get("group_age"),
+                "group_basis_date": row.get("group_basis_date"),
+                "group_basis_kind": row.get("group_basis_kind"),
+                "group_basis_source": row.get("group_basis_source"),
+                "previous_best": {},
                 "meets": {},
                 "participated_meet_keys": set(),
             },
         )
         if athlete["swimmer_age"] is None:
             athlete["swimmer_age"] = row.get("current_swimmer_age") or row.get("swimmer_age")
+        if not athlete.get("current_groups"):
+            athlete["current_groups"] = list(row.get("current_groups") or [])
+        if athlete.get("group_age") is None:
+            athlete["group_age"] = row.get("group_age")
+        for key in ("group_basis_date", "group_basis_kind", "group_basis_source"):
+            if athlete.get(key) is None:
+                athlete[key] = row.get(key)
         if row.get("swimmer_age") is not None:
             athlete["illinois_ages"].add(row["swimmer_age"])
         planned_meet_id = row.get("planned_meet_id")
@@ -79,19 +121,9 @@ def build_athletes_payload(
             "is_planned": planned_meet_id is not None,
         })
 
-        if row.get("event_course") not in spreadsheet_course_codes:
-            continue
         event = standards_event_name_fn(row)
         if event not in column_set:
             continue
-
-        existing_best = athlete["season_best"].get(event)
-        if existing_best is None or (
-            row["time_seconds"] is not None
-            and existing_best["time_seconds"] is not None
-            and row["time_seconds"] < existing_best["time_seconds"]
-        ):
-            athlete["season_best"][event] = spreadsheet_cell_payload_fn(row, gender)
 
         meet = athlete["meets"].setdefault(
             meet_key,
@@ -119,11 +151,9 @@ def build_athletes_payload(
         else:
             existing_rounds = list(existing_meet_value.get("rounds") or [])
             existing_rounds.append(round_entry)
-            if (
-                row["time_seconds"] is not None
-                and existing_meet_value["time_seconds"] is not None
-                and row["time_seconds"] < existing_meet_value["time_seconds"]
-            ):
+            new_seconds = row.get("time_seconds")
+            existing_seconds = existing_meet_value.get("time_seconds")
+            if new_seconds is not None and (existing_seconds is None or new_seconds < existing_seconds):
                 new_payload["rounds"] = existing_rounds
                 meet["cells"][event] = new_payload
             else:
@@ -170,7 +200,7 @@ def build_athletes_payload(
             )
             athlete_meet["participated"] = meet["meet_key"] in athlete["participated_meet_keys"]
             athlete_meets.append(athlete_meet)
-        if athlete["season_best"] or athlete_meets:
+        if athlete["previous_best"] or athlete_meets:
             athlete_rows.append(
                 {
                     "swimmer_id": athlete["swimmer_id"],
@@ -179,7 +209,12 @@ def build_athletes_payload(
                     "current_swimmer_age": athlete["current_swimmer_age"],
                     "illinois_ages": sorted(athlete["illinois_ages"]),
                     "age_group": athlete["age_group"],
-                    "season_best": athlete["season_best"],
+                    "current_groups": athlete["current_groups"],
+                    "group_age": athlete["group_age"],
+                    "group_basis_date": athlete["group_basis_date"],
+                    "group_basis_kind": athlete["group_basis_kind"],
+                    "group_basis_source": athlete["group_basis_source"],
+                    "previous_best": athlete["previous_best"],
                     "meets": athlete_meets,
                 }
             )
@@ -197,22 +232,31 @@ def build_top_cut_rows(
 ) -> list[dict[str, Any]]:
     distinct_ages: set[int] = set()
     for athlete in athletes:
-        current_age = athlete.get("current_swimmer_age")
-        age = current_age if current_age is not None else athlete.get("swimmer_age")
+        age = athlete.get("group_age")
+        if age is None:
+            current_age = athlete.get("current_swimmer_age")
+            age = current_age if current_age is not None else athlete.get("swimmer_age")
         if age is not None and illinois_age_label_fn(age) is not None:
             distinct_ages.add(age)
 
     top_cut_rows: list[dict[str, Any]] = []
+    seen_cut_rows: set[tuple[str, str]] = set()
     for age in sorted(distinct_ages):
         age_label = illinois_age_label_fn(age)
         if age_label is None:
             continue
         for row in spreadsheet_cut_rows_fn(age, gender, columns):
+            cut_level = str(row.get("meet_level") or row.get("label") or row.get("style") or "")
+            dedupe_key = (age_label, cut_level)
+            if dedupe_key in seen_cut_rows:
+                continue
+            seen_cut_rows.add(dedupe_key)
             top_cut_rows.append(
                 {
                     "label": f"{row['label']} {age_label}",
                     "style": row["style"],
                     "season": row.get("season", ""),
+                    "meet_level": row.get("meet_level", ""),
                     "cells": row["cells"],
                 }
             )

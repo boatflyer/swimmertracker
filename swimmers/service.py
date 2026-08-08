@@ -5,8 +5,13 @@ import sqlite3
 from typing import Any, Callable
 from uuid import uuid4
 
+from shared.championship_calendar import (
+    AgeGroupContext,
+    contexts_for_age_groups,
+    group_metadata,
+)
 from shared.constants import AGE_GROUPS
-from shared.time_utils import age_matches_any_group, age_on_date, coach_age_band_for_age
+from shared.time_utils import age_on_date, coach_age_band_for_age
 
 from imports.service import normalized_name
 
@@ -30,11 +35,19 @@ logger = logging.getLogger(__name__)
 
 def roster_swimmers(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = list_roster_rows(connection)
+    display_contexts = contexts_for_age_groups(AGE_GROUPS)
     for row in rows:
+        imported_age = row.get("swimmer_age")
         calculated_age = age_on_date(row.get("birth_date"))
         if calculated_age is not None:
             row["swimmer_age"] = calculated_age
-        row["age_group"] = coach_age_band_for_age(row.get("swimmer_age")) or "Unknown age"
+        metadata = group_metadata(row.get("birth_date"), imported_age, display_contexts)
+        row.update(metadata)
+        row["age_group"] = (
+            metadata["current_groups"][0]
+            if metadata["current_groups"]
+            else coach_age_band_for_age(row.get("swimmer_age")) or "Unknown age"
+        )
         source_url = str(row.get("swimmer_url") or "")
         if source_url.startswith("manual://"):
             row["source"] = "Manual"
@@ -136,19 +149,35 @@ def fetch_swimmer_summaries(
     age_groups: tuple[str, ...] = (),
     compute_status_fn: Callable[..., str],
     age_group_for_age_fn: Callable[[int | None], str | None],
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, Any]]:
-    rows = fetch_swimmer_summary_rows(connection, search=search, gender=gender)
-
     selected_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
+    selected_contexts = age_contexts or contexts_for_age_groups(selected_age_groups)
+    display_contexts = selected_contexts or contexts_for_age_groups(AGE_GROUPS)
+    rows = fetch_swimmer_summary_rows(
+        connection,
+        search=search,
+        gender=gender,
+        age_contexts=selected_contexts,
+    )
     summaries: list[dict[str, Any]] = []
     for summary in rows:
         summary["courses"] = sorted(filter(None, (summary.get("courses") or "").split(",")))
         summary["status"] = compute_status_fn(result_count=summary["result_count"], last_error=summary["last_error"])
         if summary["status"] == "error":
             continue
-        summary["age_group"] = age_group_for_age_fn(summary.get("swimmer_age"))
-        if selected_age_groups and not age_matches_any_group(summary.get("swimmer_age"), selected_age_groups):
+        metadata = group_metadata(summary.get("_birth_date"), summary.get("swimmer_age"), display_contexts)
+        current_groups = list(metadata["current_groups"])
+        if selected_age_groups and not set(selected_age_groups).intersection(current_groups):
             continue
+        summary["age_group"] = (
+            current_groups[0]
+            if current_groups
+            else age_group_for_age_fn(summary.get("swimmer_age"))
+        )
+        if selected_age_groups:
+            summary.update(metadata)
+        summary.pop("_birth_date", None)
         summaries.append(summary)
     logger.info(
         "fetched swimmer summaries search=%r gender=%s age_groups=%s count=%s",
@@ -172,12 +201,14 @@ def fetch_swimmer_detail(
     age_group_for_age_fn: Callable[[int | None], str | None],
     classify_standard_fn: Callable[[dict[str, Any], str], dict[str, Any]],
     classify_illinois_qualifiers_fn: Callable[[dict[str, Any], str], dict[str, Any]],
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> dict[str, Any] | None:
     swimmer = fetch_swimmer_detail_swimmer_row(connection, swimmer_id)
     if swimmer is None:
         logger.info("swimmer detail not found swimmer_id=%s", swimmer_id)
         return None
 
+    selected_contexts = age_contexts or contexts_for_age_groups(AGE_GROUPS)
     results = fetch_swimmer_detail_results(
         connection,
         swimmer_id,
@@ -190,14 +221,39 @@ def fetch_swimmer_detail(
     available_seasons = fetch_swimmer_available_seasons(connection, swimmer_id)
 
     swimmer["status"] = compute_status_fn(result_count=swimmer["result_count"], last_error=swimmer["last_error"])
-    swimmer["age_group"] = age_group_for_age_fn(swimmer.get("swimmer_age"))
+    metadata = group_metadata(swimmer.get("_birth_date"), swimmer.get("swimmer_age"), selected_contexts)
+    current_groups = list(metadata["current_groups"])
+    selected_age = metadata.get("group_age")
+    if selected_age is None:
+        selected_age = swimmer.get("swimmer_age")
+    swimmer["age_group"] = (
+        current_groups[0]
+        if current_groups
+        else age_group_for_age_fn(selected_age)
+    )
     if swimmer["status"] == "error":
         logger.info("swimmer detail unavailable swimmer_id=%s status=%s", swimmer_id, swimmer["status"])
         return None
 
     for result in results:
+        result_metadata = group_metadata(
+            result.get("_birth_date") or swimmer.get("_birth_date"),
+            swimmer.get("swimmer_age"),
+            selected_contexts,
+        )
+        result_age = result_metadata.get("group_age")
+        if result_age is None:
+            result_age = result.get("current_swimmer_age")
+        result["current_swimmer_age"] = result_age
         result.update(classify_standard_fn(result, swimmer["gender"]))
         result.update(classify_illinois_qualifiers_fn(result, swimmer["gender"]))
+        if age_contexts:
+            result.update(result_metadata)
+        result.pop("_birth_date", None)
+
+    if age_contexts:
+        swimmer.update(metadata)
+    swimmer.pop("_birth_date", None)
 
     return {
         "swimmer": swimmer,

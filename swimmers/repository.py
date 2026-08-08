@@ -4,6 +4,7 @@ import sqlite3
 from typing import Any
 
 from imports.repository import upsert_identity_profile
+from shared.championship_calendar import AgeGroupContext, age_filter_sql
 
 
 def fetch_swimmer_summary_rows(
@@ -11,7 +12,9 @@ def fetch_swimmer_summary_rows(
     *,
     search: str = "",
     gender: str = "",
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, Any]]:
+    params: list[object] = []
     query = """
         WITH swimmer_summary AS (
             SELECT
@@ -19,6 +22,7 @@ def fetch_swimmer_summary_rows(
                 s.name,
                 s.gender,
                 s.swimmer_age,
+                p.birth_date AS _birth_date,
                 s.last_synced_at,
                 s.last_error,
                 COUNT(r.event_id) AS result_count,
@@ -27,6 +31,7 @@ def fetch_swimmer_summary_rows(
                 MAX(m.meet_date) AS latest_meet_date,
                 GROUP_CONCAT(DISTINCT r.event_course) AS courses
             FROM swimmers s
+            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
             LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
             LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE (? = '' OR s.name LIKE ?)
@@ -36,6 +41,7 @@ def fetch_swimmer_summary_rows(
                 s.name,
                 s.gender,
                 s.swimmer_age,
+                p.birth_date,
                 s.last_synced_at,
                 s.last_error
         )
@@ -50,7 +56,12 @@ def fetch_swimmer_summary_rows(
             name ASC
     """
     like_search = f"%{search.strip()}%"
-    rows = connection.execute(query, (search.strip(), like_search, gender, gender)).fetchall()
+    params.extend((search.strip(), like_search, gender, gender))
+    if age_contexts:
+        age_sql, age_params = age_filter_sql(age_contexts)
+        query = query.replace("            GROUP BY", f"            AND {age_sql}\n            GROUP BY")
+        params.extend(age_params)
+    rows = connection.execute(query, tuple(params)).fetchall()
     return [dict(row) for row in rows]
 
 
@@ -62,15 +73,17 @@ def fetch_swimmer_detail_swimmer_row(connection: sqlite3.Connection, swimmer_id:
             s.name,
             s.gender,
             s.swimmer_age,
+            p.birth_date AS _birth_date,
             s.last_synced_at,
             s.last_error,
             COUNT(r.event_id) AS result_count,
             COUNT(DISTINCT r.event_id) AS event_count,
             COUNT(DISTINCT r.meet_id) AS meet_count
         FROM swimmers s
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
         WHERE s.swimmer_id = ?
-        GROUP BY s.swimmer_id, s.name, s.gender, s.swimmer_age, s.last_synced_at, s.last_error
+        GROUP BY s.swimmer_id, s.name, s.gender, s.swimmer_age, p.birth_date, s.last_synced_at, s.last_error
         """,
         (swimmer_id,),
     ).fetchone()
@@ -92,6 +105,7 @@ def fetch_swimmer_detail_results(
             r.season_id,
             r.swimmer_age,
             s.swimmer_age AS current_swimmer_age,
+            p.birth_date AS _birth_date,
             r.event_age,
             r.event_id,
             r.event_name,
@@ -111,6 +125,7 @@ def fetch_swimmer_detail_results(
             m.meet_date
         FROM results r
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         WHERE r.swimmer_id = ?
           AND (? = '' OR r.event_name LIKE ?)

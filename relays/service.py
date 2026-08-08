@@ -4,9 +4,14 @@ import itertools
 import sqlite3
 from typing import Any
 
+from shared.championship_calendar import (
+    AgeGroupContext,
+    age_filter_sql,
+    contexts_for_age_groups,
+    group_metadata,
+)
 from .models import RelayLeg, RelayLineup, RelayResult, RelayType
 from shared.constants import SPREADSHEET_COURSE_ALIASES, SPREADSHEET_COURSE_LABELS
-from shared.time_utils import age_group_bounds as _age_group_bounds
 from shared.time_utils import season_label
 
 
@@ -87,15 +92,21 @@ def _fetch_relay_rows(
     age_group: str,
     distance: int,
     course_aliases: tuple[str, ...],
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, Any]]:
-    age_min, age_max = _age_group_bounds(age_group)
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[Any] = [season_id, gender, *course_aliases, distance]
+    has_profiles = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'swimmer_identity_profiles'"
+    ).fetchone() is not None
+    identity_join = "LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id" if has_profiles else ""
+    birth_column = "p.birth_date" if has_profiles else "NULL"
     query = f"""
         SELECT
             s.swimmer_id,
             s.name,
             s.swimmer_age,
+            {birth_column} AS _birth_date,
             r.event_stroke,
             r.time_seconds,
             r.time_text,
@@ -103,26 +114,25 @@ def _fetch_relay_rows(
             m.meet_date
         FROM swimmers s
         JOIN results r ON r.swimmer_id = s.swimmer_id
+        {identity_join}
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         WHERE r.season_id = ?
           AND s.gender = ?
           AND s.last_error IS NULL
-          AND s.swimmer_age IS NOT NULL
           AND r.event_course IN ({course_placeholders})
           AND COALESCE(r.num_legs, 1) = 1
           AND r.event_stroke IN ('1', '2', '3', '4')
           AND CAST(r.event_distance AS INTEGER) = ?
           AND r.time_seconds IS NOT NULL
     """
-    if age_min is not None and age_max is not None:
-        query += " AND s.swimmer_age BETWEEN ? AND ?"
-        params.extend([age_min, age_max])
-    elif age_min is not None:
-        query += " AND s.swimmer_age >= ?"
-        params.append(age_min)
-    elif age_max is not None:
-        query += " AND s.swimmer_age <= ?"
-        params.append(age_max)
+    if age_contexts:
+        age_sql, age_params = age_filter_sql(
+            age_contexts,
+            birth_date_column=birth_column,
+            imported_age_column="s.swimmer_age",
+        )
+        query += f" AND {age_sql}"
+        params.extend(age_params)
 
     query += """
         ORDER BY
@@ -145,6 +155,11 @@ def _build_swimmer_entries(rows: list[dict[str, Any]]) -> dict[int, dict[str, An
                 "swimmer_id": swimmer_id,
                 "name": row.get("name") or "Unknown",
                 "times": {},
+                "current_groups": list(row.get("current_groups") or []),
+                "group_age": row.get("group_age"),
+                "group_basis_date": row.get("group_basis_date"),
+                "group_basis_kind": row.get("group_basis_kind"),
+                "group_basis_source": row.get("group_basis_source"),
             },
         )
         stroke_name = stroke_lookup.get(str(row.get("event_stroke") or ""))
@@ -173,6 +188,11 @@ def _available_swimmers(swimmers: dict[int, dict[str, Any]]) -> list[dict[str, f
                 "breast": times.get("Breast", {}).get("time_seconds"),
                 "fly": times.get("Fly", {}).get("time_seconds"),
                 "free": times.get("Free", {}).get("time_seconds"),
+                "current_groups": list(swimmer.get("current_groups") or []),
+                "group_age": swimmer.get("group_age"),
+                "group_basis_date": swimmer.get("group_basis_date"),
+                "group_basis_kind": swimmer.get("group_basis_kind"),
+                "group_basis_source": swimmer.get("group_basis_source"),
             }
         )
     return rows
@@ -358,6 +378,12 @@ def build_relay_payload(
     )
     if course_code is None:
         raise ValueError("Choose a valid course.")
+    cycle_year = 1996 + int(season_id) + 1
+    age_contexts = contexts_for_age_groups(
+        (age_group,),
+        course=course_code,
+        cycle_year=cycle_year,
+    )
     relay_key: RelayType = relay_type
     relay_definition = RELAY_DEFINITIONS[relay_key]
 
@@ -368,7 +394,11 @@ def build_relay_payload(
         age_group=age_group,
         distance=int(relay_definition["distance"]),
         course_aliases=SPREADSHEET_COURSE_ALIASES[course_code],
+        age_contexts=age_contexts,
     )
+    for row in rows:
+        row.update(group_metadata(row.get("_birth_date"), row.get("swimmer_age"), age_contexts))
+        row.pop("_birth_date", None)
     swimmers = _build_swimmer_entries(rows)
 
     if relay_definition["kind"] == "free":

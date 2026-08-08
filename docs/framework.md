@@ -190,16 +190,6 @@ window.SwimLib = {
     return `${String(start).slice(-2)}-${String(start + 1).slice(-2)}`;
   },
 
-  ageGroupForAge(age) {
-    const n = Number(age);
-    if (Number.isNaN(n)) return null;
-    if (n <= 10) return "10 & under";
-    if (n <= 12) return "11-12";
-    if (n <= 14) return "13-14";
-    if (n <= 16) return "15-16";
-    return "17-18";
-  },
-
   // Standards classification map — loaded once, shared across pages
   standardsMap: new Map(),
 
@@ -219,10 +209,7 @@ window.SwimLib = {
         cssClass: result.standard_class || "standard-none",
       };
     }
-    const ageGroup =
-      this.ageGroupForAge(result.swimmer_age) ||
-      this.ageGroupForAge(result.current_swimmer_age) ||
-      swimmer.age_group;
+    const ageGroup = result.age_group || swimmer.age_group || null;
     const genderMap = { M: "Male", F: "Female" };
     const gender = genderMap[swimmer.gender] || null;
     const strokeMap = { 1:"FR", 2:"BK", 3:"BR", 4:"FL", 5:"IM", 6:"FR-R", 7:"MED-R" };
@@ -262,20 +249,9 @@ This replaces the inline `<script>` block in `base.html`.
 document.addEventListener("alpine:init", () => {
   Alpine.data("appNav", () => ({
     mobileOpen: false,
-    collapsed: false,
-    storageKey: "swimresults.navCollapsed",
-
-    init() {
-      // Restore collapsed state on desktop
-      if (!this.isMobile()) {
-        try {
-          this.collapsed = localStorage.getItem(this.storageKey) === "1";
-        } catch (e) { /* ignore */ }
-      }
-    },
 
     isMobile() {
-      return window.matchMedia("(max-width: 768px)").matches;
+      return window.matchMedia("(max-width: 1040px)").matches;
     },
 
     openMobile() {
@@ -288,14 +264,6 @@ document.addEventListener("alpine:init", () => {
       this.mobileOpen = false;
       document.body.style.overflow = "";
     },
-
-    toggleCollapse() {
-      if (this.isMobile()) return;
-      this.collapsed = !this.collapsed;
-      try {
-        localStorage.setItem(this.storageKey, this.collapsed ? "1" : "0");
-      } catch (e) { /* ignore */ }
-    },
   }));
 });
 ```
@@ -304,7 +272,7 @@ document.addEventListener("alpine:init", () => {
 
 ```html
 <div class="app-shell {% block shell_class %}{% endblock %}{% if show_nav %} with-nav{% endif %}"
-     {% if show_nav %}x-data="appNav" :class="{ 'nav-collapsed': collapsed }"{% endif %}>
+     {% if show_nav %}x-data="appNav"{% endif %}>
 
   {% if show_nav %}
   <!-- Mobile hamburger header -->
@@ -328,10 +296,6 @@ document.addEventListener("alpine:init", () => {
        :class="{ 'nav-open': mobileOpen }">
     <div class="nav-header">
       <span class="nav-header-title">FMC Swim</span>
-      <button class="nav-collapse-toggle"
-              @click="toggleCollapse()"
-              :aria-pressed="collapsed"
-              x-text="collapsed ? '›' : '‹'"></button>
       <button class="nav-close" @click="closeMobile()">&times;</button>
     </div>
     <!-- Links unchanged — they are server-rendered by Jinja -->

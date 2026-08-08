@@ -23,7 +23,13 @@ document.addEventListener("alpine:init", () => {
 
     get ageGroups() {
       const order = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18", "Unknown age"];
-      const found = new Set(this.swimmers.map((swimmer) => swimmer.age_group));
+      const found = new Set(
+        this.swimmers.flatMap((swimmer) => (
+          Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
+            ? swimmer.current_groups
+            : [swimmer.age_group]
+        )),
+      );
       return order.filter((group) => found.has(group));
     },
 
@@ -31,9 +37,12 @@ document.addEventListener("alpine:init", () => {
       const query = this.search.trim().toLocaleLowerCase();
       return this.swimmers.filter((swimmer) => {
         const identity = `${swimmer.name || ""} ${swimmer.usaswimming_id || ""}`.toLocaleLowerCase();
+        const groups = Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
+          ? swimmer.current_groups
+          : [swimmer.age_group];
         return (!query || identity.includes(query))
           && (!this.gender || swimmer.gender === this.gender)
-          && (!this.ageGroupsSelected.length || this.ageGroupsSelected.includes(swimmer.age_group))
+          && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)))
           && (!this.status || swimmer.identity_status === this.status);
       });
     },
@@ -58,7 +67,10 @@ document.addEventListener("alpine:init", () => {
 
     meta(swimmer) {
       const gender = swimmer.gender === "F" ? "Female" : swimmer.gender === "M" ? "Male" : "Gender not set";
-      const parts = [gender, swimmer.age_group];
+      const groups = Array.isArray(swimmer.current_groups) ? swimmer.current_groups : [];
+      const parts = [gender, groups.join(", ") || swimmer.age_group];
+      if (swimmer.group_basis_date) parts.push(`Age at ${SwimLib.formatDate(swimmer.group_basis_date)}`);
+      else if (swimmer.group_basis_kind === "imported_age") parts.push("Imported age");
       if (swimmer.birth_date) parts.push(`Born ${swimmer.birth_date}`);
       if (swimmer.usaswimming_id) parts.push(swimmer.usaswimming_id);
       return parts.filter(Boolean).join(" · ");

@@ -3,6 +3,7 @@ document.addEventListener("alpine:init", () => {
     open: false,
     swimmerId: null,
     swimmerName: "",
+    ageGroups: [],
     loading: false,
     error: "",
     payload: null,
@@ -14,7 +15,7 @@ document.addEventListener("alpine:init", () => {
     init() {
       window.addEventListener("swimresults:open-analysis", (event) => {
         const detail = event.detail || {};
-        this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course);
+        this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course, detail.ageGroups);
       });
     },
 
@@ -27,9 +28,10 @@ document.addEventListener("alpine:init", () => {
       return `${entry.event_name} · ${entry.course_label} (${entry.swim_count})`;
     },
 
-    async openFor(swimmerId, swimmerName, eventName = "", course = "") {
+    async openFor(swimmerId, swimmerName, eventName = "", course = "", ageGroups = []) {
       this.swimmerId = swimmerId;
       this.swimmerName = swimmerName || "";
+      this.ageGroups = Array.isArray(ageGroups) ? [...new Set(ageGroups.map(String))] : [];
       this.error = "";
       this.payload = null;
       this.goalText = "";
@@ -51,6 +53,7 @@ document.addEventListener("alpine:init", () => {
         const params = new URLSearchParams();
         if (eventName) params.set("event_name", eventName);
         if (course) params.set("course", course);
+        for (const ageGroup of this.ageGroups) params.append("age_group", ageGroup);
         const path = `/api/swimmers/${this.swimmerId}/analysis${params.toString() ? "?" + params : ""}`;
         const data = await SwimLib.fetchJson(SwimLib.clubUrl(path));
         this.payload = data;

@@ -32,7 +32,7 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **14**. The migration files document each step:
+Current head: **17**. The migration files document each step:
 
 | Version | Adds |
 | --- | --- |
@@ -51,6 +51,8 @@ Current head: **14**. The migration files document each step:
 | 013 | One-time, expiring coach password-reset tokens |
 | 014 | Import identity profiles/aliases/history, planned meets/attendance/result links, and the coach meet-planning permission |
 | 015 | Default-No attendance cleanup plus planned meet event programs and swimmer entries |
+| 016 | Removes obsolete swimmer groups and planned-meet attendance tables |
+| 017 | Adds the season/course/status/date planned-meet index used by Group Times |
 
 ## Global administration tables
 
@@ -216,7 +218,7 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
 
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. Migration 016 removes the obsolete attendance and swimmer-group tables from both bare and tenant-prefixed schemas.
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. Migration 016 removes the obsolete attendance and swimmer-group tables from both bare and tenant-prefixed schemas. Migration 017 adds `(season_id, course, status, start_date)` indexes to the bare and tenant-prefixed planned-meet tables.
 
 ### `coach_email_verifications`
 

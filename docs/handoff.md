@@ -165,15 +165,15 @@ The frontend uses **Alpine.js 3.14.8** (pinned CDN version). No build step. Each
 ### Phase 3 — Alpine.js Migration
 - Converted all interactive pages from vanilla JS to Alpine.js components
 - Created shared `lib.js` (SwimLib namespace) for cross-page utilities
-- Navigation sidebar: `nav.js` (mobile slide-out, desktop collapse with localStorage persistence)
+- Navigation sidebar: `nav.js` (mobile slide-out drawer; desktop navigation remains full-width)
 - Results page: `results.js` (reactive swimmer list, detail panel, sparklines, time improvement indicators)
-- Spreadsheet page: `sheet.js` (grid rendering, cell inspector, keyboard nav, immersive mode)
+- Spreadsheet page: `sheet.js` (results grid, dedicated entry matrix, cell inspector, keyboard nav, immersive mode)
 - Removed legacy `app.js`
 
 ### Phase 4 — Feature Development
 - **Relay Manager**: `/relays` page with SCY/LCM lineup solver for free and medley relays (brute-force permutation for small rosters), 5 relay types, alternate lineups, edit modal, and flat-start handling for the lead-off leg
 - **Contextual Share**: Quick-share modal (`share.js`, `_context_share.html`) available on Results, Spreadsheet, and Relays pages — uses SVG share icon
-- **Spreadsheet Enhancements**: Standards reference band (dropdown overlay), cell inspector panel with drag handle for mobile, fixed-column collapse toggle, keyboard hints (hidden on touch), immersive exit button, print stylesheet
+- **Spreadsheet Enhancements**: SCY/SCM/LCM results grid, preceding-season Previous Best rows, best-time-only headline cells with full rounds in the inspector, standards reference band, pushed desktop inspector/mobile bottom sheet, dedicated meet-entry matrix with remembered roster filters, keyboard hints (hidden on touch), immersive exit button, print stylesheet
 - **Results Enhancements**: Time improvement indicators, inline sparklines per event, standards explainer tooltips, detail-loading overlay with spinner
 - **Quick Tour**: Interactive `/help` route accessible by both coaches and parents, with short role-appropriate steps instead of a documentation wall
 - **Club lifecycle**: owners can rename a club's public web address or delete a non-primary club configuration; deletion removes coach credentials but retains tenant meet/HY3 data for recovery
@@ -184,8 +184,9 @@ The frontend uses **Alpine.js 3.14.8** (pinned CDN version). No build step. Each
 - Standards error resilience: standards failures now show a warning banner instead of silently degrading or blocking the page
 - Detail-loading overlay on Results page: shows spinner when switching swimmers (prevents stale-data confusion)
 - Deduplicated `_age_group_bounds()`: consolidated from 3 copies (factory.py, relays/service.py, spreadsheet/repository.py) into `shared/time_utils:age_group_bounds()`
-- HTTP Cache-Control: `/api/national-standards` (24hr), `/api/spreadsheet/options` (1hr)
+- HTTP Cache-Control: `/api/national-standards` (24hr public), `/api/spreadsheet/options` (1hr private because options depend on tenant/session scope)
 - Event delegation: spreadsheet cell click handlers delegated on `<tbody>` instead of per-cell listeners
+- Large Group Times grids use dependency-free row virtualization above 500 result rows; keyboard navigation scrolls and materializes off-screen rows on demand
 - Mobile: keyboard hint hidden on touch devices, drag handle bar on inspector
 - Navigation switches to the accessible mobile drawer at 1040px to avoid tablet-width clipping
 - Export, roster-import, and HY3-upload forms expose pending labels and prevent duplicate submission

@@ -638,10 +638,17 @@ def install_club_namespace(
             results_table = _quote_identifier(_club_table_name(normalized_slug, "results"))
             share_table = _quote_identifier(_club_table_name(normalized_slug, "share_links"))
             entries_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meet_entries"))
+            planned_meets_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meets"))
             connection.execute(
                 (
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'planned_meet_entries_swimmer'))} "
                     f"ON {entries_table} (planned_meet_id, swimmer_id)"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'planned_meets_season_course'))} "
+                    f"ON {planned_meets_table} (season_id, course, status, start_date)"
                 )
             )
             connection.execute(

@@ -1,12 +1,9 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("appNav", () => ({
     mobileOpen: false,
-    collapsed: false,
     mobileTrigger: null,
-    storageKey: "swimresults.navCollapsed",
 
     init() {
-      this.restoreCollapsedState();
       this.onResize = this.handleResize.bind(this);
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("resize", this.onResize);
@@ -40,19 +37,6 @@ document.addEventListener("alpine:init", () => {
     handleResize() {
       if (!this.isMobile()) {
         this.closeMobile();
-        this.restoreCollapsedState();
-      }
-    },
-
-    restoreCollapsedState() {
-      if (this.isMobile()) {
-        this.collapsed = false;
-        return;
-      }
-      try {
-        this.collapsed = window.localStorage.getItem(this.storageKey) === "1";
-      } catch (error) {
-        this.collapsed = false;
       }
     },
 
@@ -93,18 +77,6 @@ document.addEventListener("alpine:init", () => {
       } else if (!event.shiftKey && document.activeElement === last) {
         event.preventDefault();
         first.focus();
-      }
-    },
-
-    toggleCollapse() {
-      if (this.isMobile()) {
-        return;
-      }
-      this.collapsed = !this.collapsed;
-      try {
-        window.localStorage.setItem(this.storageKey, this.collapsed ? "1" : "0");
-      } catch (error) {
-        /* Ignore localStorage access issues. */
       }
     },
   }));

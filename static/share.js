@@ -78,7 +78,7 @@ document.addEventListener("alpine:init", () => {
       if (routePath.startsWith("/spreadsheet")) {
         if (sheetContext.hasFilters && sheetContext.seasonId && sheetContext.gender && sheetContext.ageGroup) {
           const genderLabel = sheetContext.gender === "M" ? "Boys" : "Girls";
-          const courseLabel = sheetContext.course === "M" ? "Long course" : "Short course";
+          const courseLabel = { Y: "SCY", S: "SCM", L: "LCM" }[sheetContext.course] || "Course";
           this.shareScope = "spreadsheet_group";
           this.scopeLabel = `Spreadsheet · ${sheetContext.ageGroup} ${genderLabel} ${courseLabel} ${sheetContext.seasonLabel || ""}`.trim();
           this.allowedSeasonId = String(sheetContext.seasonId || "");

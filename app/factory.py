@@ -109,8 +109,9 @@ from shared.constants import (
     SHARE_LINK_DEFAULT_HOURS,
     SHARE_LINK_DEFAULT_LABEL,
 )
+from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.web_security import request_client_ip, safe_request_path, trust_proxy_headers_enabled
-from shared.time_utils import age_group_bounds, season_label
+from shared.time_utils import season_label
 from standards.loader import ensure_standards_db, set_active_standards_db_path
 from standards.service import national_standards_payload
 from standards.web import register_standards_routes
@@ -300,30 +301,35 @@ def parent_group_swimmer_names(
     gender: str,
     age_group: str,
 ) -> list[str]:
-    age_min, age_max = age_group_bounds(age_group)
-    params: list[Any] = [season_id, gender]
-    query = """
-        SELECT DISTINCT s.name
+    cycle_year = 1996 + int(season_id) + 1
+    contexts = tuple(
+        context
+        for course in ("SCY", "LCM")
+        for context in contexts_for_age_groups(
+            (age_group,),
+            course=course,
+            cycle_year=cycle_year,
+        )
+    )
+    rows = connection.execute(
+        """
+        SELECT DISTINCT s.name, s.swimmer_age, p.birth_date AS _birth_date
         FROM swimmers s
         JOIN results r ON r.swimmer_id = s.swimmer_id
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE r.season_id = ?
           AND s.gender = ?
           AND s.last_error IS NULL
-          AND s.swimmer_age IS NOT NULL
-    """
-    if age_min is not None and age_max is not None:
-        query += " AND s.swimmer_age BETWEEN ? AND ?"
-        params.extend([age_min, age_max])
-    elif age_min is not None:
-        query += " AND s.swimmer_age >= ?"
-        params.append(age_min)
-    elif age_max is not None:
-        query += " AND s.swimmer_age <= ?"
-        params.append(age_max)
-
-    query += " ORDER BY s.name"
-    rows = connection.execute(query, tuple(params)).fetchall()
-    return [str(row["name"]) for row in rows if row["name"]]
+        ORDER BY s.name
+        """,
+        (season_id, gender),
+    ).fetchall()
+    names: list[str] = []
+    for row in rows:
+        metadata = group_metadata(row["_birth_date"], row["swimmer_age"], contexts)
+        if age_group in metadata["current_groups"] and row["name"]:
+            names.append(str(row["name"]))
+    return names
 
 
 _CSP_DIRECTIVES = (

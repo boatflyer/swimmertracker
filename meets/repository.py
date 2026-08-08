@@ -238,10 +238,16 @@ def replace_planned_meet_entries(
     *,
     updated_at: str,
     actor: str,
+    visible_swimmer_ids: set[int],
 ) -> None:
     connection.execute("BEGIN IMMEDIATE")
     try:
-        connection.execute("DELETE FROM planned_meet_entries WHERE planned_meet_id = ?", (planned_meet_id,))
+        if visible_swimmer_ids:
+            placeholders = ", ".join("?" for _ in visible_swimmer_ids)
+            connection.execute(
+                f"DELETE FROM planned_meet_entries WHERE planned_meet_id = ? AND swimmer_id IN ({placeholders})",
+                (planned_meet_id, *sorted(visible_swimmer_ids)),
+            )
         connection.executemany(
             """
             INSERT INTO planned_meet_entries (

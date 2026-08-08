@@ -21,6 +21,12 @@ import logging
 import sqlite3
 from typing import Any, Callable
 
+from shared.championship_calendar import (
+    AgeGroupContext,
+    contexts_for_age_groups,
+    group_metadata,
+)
+from shared.constants import AGE_GROUPS
 from shared.time_utils import (
     age_group_for_age,
     illinois_age_label,
@@ -33,8 +39,8 @@ logger = logging.getLogger(__name__)
 
 
 # event_course (DB) → canonical course code used everywhere else.
-_COURSE_CANONICAL = {"Y": "Y", "M": "M", "L": "M", "S": "S"}
-_COURSE_LABELS = {"Y": "SCY", "M": "LCM", "S": "SCM"}
+_COURSE_CANONICAL = {"Y": "Y", "M": "S", "S": "S", "L": "L"}
+_COURSE_LABELS = {"Y": "SCY", "M": "SCM", "S": "SCM", "L": "LCM"}
 
 
 def _canonical_course(raw: str | None) -> str | None:
@@ -56,9 +62,11 @@ def _format_time_text(seconds: float) -> str:
 def _fetch_swimmer(connection: sqlite3.Connection, swimmer_id: int) -> dict[str, Any] | None:
     row = connection.execute(
         """
-        SELECT swimmer_id, name, gender, swimmer_age
-        FROM swimmers
-        WHERE swimmer_id = ?
+        SELECT s.swimmer_id, s.name, s.gender, s.swimmer_age,
+               p.birth_date AS _birth_date
+        FROM swimmers s
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+        WHERE s.swimmer_id = ?
         """,
         (swimmer_id,),
     ).fetchone()
@@ -258,20 +266,30 @@ def build_swimmer_analysis(
     event_name: str = "",
     course: str = "",
     age_group_for_age_fn: Callable[[int | None], str | None] = age_group_for_age,
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> dict[str, Any] | None:
     swimmer = _fetch_swimmer(connection, swimmer_id)
     if swimmer is None:
         return None
 
+    display_contexts = age_contexts or contexts_for_age_groups(AGE_GROUPS)
+    swimmer_metadata = group_metadata(
+        swimmer.get("_birth_date"),
+        swimmer.get("swimmer_age"),
+        display_contexts,
+    )
+    current_age = swimmer_metadata.get("group_age")
+    if current_age is None:
+        current_age = swimmer.get("swimmer_age")
     catalog = _fetch_event_catalog(connection, swimmer_id)
     if not catalog:
-        return {
+        payload = {
             "swimmer": {
                 "swimmer_id": swimmer["swimmer_id"],
                 "name": swimmer["name"],
                 "gender": swimmer["gender"],
                 "swimmer_age": swimmer.get("swimmer_age"),
-                "age_group": age_group_for_age_fn(swimmer.get("swimmer_age")),
+                "age_group": age_group_for_age_fn(current_age),
             },
             "available_events": [],
             "selection": None,
@@ -280,6 +298,9 @@ def build_swimmer_analysis(
             "illinois_cuts": {"illinois_age_label": None, "regional": None, "age_group": None, "senior": []},
             "age_up_markers": [],
         }
+        if age_contexts:
+            payload["swimmer"].update(swimmer_metadata)
+        return payload
 
     # Pick the requested event (or default to the first one with the most swims).
     requested_course = _canonical_course(course)
@@ -295,9 +316,7 @@ def build_swimmer_analysis(
         # Fall back to the entry with the most swims; tie-break alphabetically.
         selected = max(catalog, key=lambda e: (e["swim_count"], -ord(e["event_name"][:1] or "Z")))
 
-    course_aliases = (
-        ("M", "L") if selected["course"] == "M" else (selected["course"],)
-    )
+    course_aliases = ("M", "S") if selected["course"] == "S" else (selected["course"],)
     swims = _fetch_event_swims(
         connection,
         swimmer_id,
@@ -308,6 +327,21 @@ def build_swimmer_analysis(
     formatted_swims: list[dict[str, Any]] = []
     for swim in swims:
         seconds = swim.get("time_seconds")
+        swim_course = _canonical_course(str(swim.get("event_course") or selected["course"]))
+        swim_year = 1996 + int(swim["season_id"]) + 1 if swim.get("season_id") is not None else None
+        swim_contexts = contexts_for_age_groups(
+            AGE_GROUPS,
+            course=swim_course,
+            cycle_year=swim_year,
+        ) if swim_year is not None else display_contexts
+        swim_metadata = group_metadata(
+            swimmer.get("_birth_date"),
+            swim.get("at_swim_age"),
+            swim_contexts,
+        )
+        swim_age = swim_metadata.get("group_age")
+        if swim_age is None:
+            swim_age = swim.get("at_swim_age")
         formatted_swims.append(
             {
                 "meet_id": int(swim["meet_id"]),
@@ -320,14 +354,14 @@ def build_swimmer_analysis(
                 "time_seconds": float(seconds) if seconds is not None else None,
                 "time_text": swim.get("time_text") or _format_time_text(float(seconds)),
                 "swimmer_age": swim.get("at_swim_age"),
-                "age_group": age_group_for_age_fn(swim.get("at_swim_age")),
+                "age_group": age_group_for_age_fn(swim_age),
             }
         )
 
     _annotate_pbs(formatted_swims)
     age_up = _age_up_markers(formatted_swims)
 
-    current_age_group = age_group_for_age_fn(swimmer.get("swimmer_age"))
+    current_age_group = age_group_for_age_fn(current_age)
     course_label = _COURSE_LABELS.get(selected["course"], selected["course"])
     standards = _national_standards_for(
         current_age_group,
@@ -336,13 +370,13 @@ def build_swimmer_analysis(
         course_label,
     )
     illinois = _illinois_cuts_for(
-        swimmer.get("swimmer_age"),
+        current_age,
         str(swimmer["gender"]),
         selected["event_name"],
         course_label,
     )
 
-    return {
+    payload = {
         "swimmer": {
             "swimmer_id": swimmer["swimmer_id"],
             "name": swimmer["name"],
@@ -361,3 +395,6 @@ def build_swimmer_analysis(
         "illinois_cuts": illinois,
         "age_up_markers": age_up,
     }
+    if age_contexts:
+        payload["swimmer"].update(swimmer_metadata)
+    return payload

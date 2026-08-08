@@ -21,6 +21,8 @@ from urllib.request import Request, urlopen
 
 from bs4 import BeautifulSoup
 
+from shared.time_utils import normalize_round_name
+
 BASE_URL = "https://www.swimcloud.com"
 DEFAULT_TEAM_ID = 8756
 DEFAULT_SEASON_ID = 29
@@ -381,7 +383,7 @@ def parse_meet_results(
         round_name = None
         round_tag = event_cell.find("span")
         if round_tag is not None:
-            round_name = normalize_text(round_tag.get_text(" ", strip=True))
+            round_name = normalize_round_name(normalize_text(round_tag.get_text(" ", strip=True)))
 
         time_link = cells[1].find("a")
         time_text = normalize_text(time_link.get_text(" ", strip=True) if time_link else cells[1].get_text(" ", strip=True))
@@ -443,7 +445,7 @@ def parse_api_results(
         time_text = normalize_text(str(row.get("eventtime") or ""))
         if not time_text:
             continue
-        round_name = normalize_text(str(row.get("eventround") or ""))
+        round_name = normalize_round_name(normalize_text(str(row.get("eventround") or "")))
         place_text = normalize_text(str(row.get("place") or ""))
         flags_payload = row.get("flags") or []
         flag_labels = [

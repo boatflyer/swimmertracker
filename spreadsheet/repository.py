@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from shared.time_utils import age_group_bounds as _age_group_bounds
+from shared.championship_calendar import AgeGroupContext, age_filter_sql, contexts_for_age_groups
 
 
 
@@ -12,14 +12,19 @@ def fetch_spreadsheet_rows(
     season_id: int,
     gender: str,
     age_groups: tuple[str, ...],
+    course_aliases: tuple[str, ...],
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
-    params: list[object] = [season_id, gender]
+    course_placeholders = ", ".join("?" for _ in course_aliases)
+    params: list[object] = [season_id, gender, *course_aliases]
+    selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
 
-    query = """
+    query = f"""
         SELECT
             s.name,
             s.gender,
             s.swimmer_age AS current_swimmer_age,
+            p.birth_date AS _birth_date,
             s.last_error,
             r.swimmer_id,
             r.season_id,
@@ -38,6 +43,7 @@ def fetch_spreadsheet_rows(
             l.planned_meet_id
         FROM results r
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         LEFT JOIN planned_meet_result_links l
           ON l.imported_meet_id = r.meet_id
@@ -45,23 +51,12 @@ def fetch_spreadsheet_rows(
         WHERE r.season_id = ?
           AND s.gender = ?
           AND s.last_error IS NULL
-          AND s.swimmer_age IS NOT NULL
+          AND r.event_course IN ({course_placeholders})
     """
-
-    age_clauses: list[str] = []
-    for age_group in age_groups:
-        age_min, age_max = _age_group_bounds(age_group)
-        if age_min is not None and age_max is not None:
-            age_clauses.append("s.swimmer_age BETWEEN ? AND ?")
-            params.extend([age_min, age_max])
-        elif age_min is not None:
-            age_clauses.append("s.swimmer_age >= ?")
-            params.append(age_min)
-        elif age_max is not None:
-            age_clauses.append("s.swimmer_age <= ?")
-            params.append(age_max)
-    if age_clauses:
-        query += f" AND ({' OR '.join(age_clauses)})"
+    if selected_contexts:
+        age_sql, age_params = age_filter_sql(selected_contexts)
+        query += f" AND {age_sql}"
+        params.extend(age_params)
 
     query += """
         ORDER BY
@@ -77,35 +72,98 @@ def fetch_spreadsheet_rows(
     ]
 
 
+def fetch_previous_best_rows(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int,
+    gender: str,
+    age_groups: tuple[str, ...],
+    course_aliases: tuple[str, ...],
+    age_contexts: tuple[AgeGroupContext, ...] = (),
+) -> list[dict[str, object]]:
+    course_placeholders = ", ".join("?" for _ in course_aliases)
+    params: list[object] = [season_id - 1, gender, *course_aliases]
+    selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
+    age_sql = ""
+    age_params: list[object] = []
+    if selected_contexts:
+        age_sql, age_params = age_filter_sql(selected_contexts)
+        age_sql = f" AND {age_sql}"
+    rows = connection.execute(
+        f"""
+        WITH ranked AS (
+            SELECT
+                s.name,
+                s.gender,
+                s.swimmer_age AS current_swimmer_age,
+                p.birth_date AS _birth_date,
+                s.last_error,
+                r.swimmer_id,
+                r.season_id,
+                r.swimmer_age,
+                r.event_age,
+                r.time_text,
+                r.time_seconds,
+                r.event_distance,
+                r.event_stroke,
+                r.event_course,
+                r.event_name,
+                r.round_name,
+                r.meet_id,
+                m.meet_name,
+                m.meet_date,
+                ROW_NUMBER() OVER (
+                    PARTITION BY r.swimmer_id, r.event_distance, r.event_stroke
+                    ORDER BY r.time_seconds ASC, r.meet_id ASC, r.round_name ASC
+                ) AS result_rank
+            FROM results r
+            JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
+            LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            WHERE r.season_id = ?
+              AND s.gender = ?
+              AND s.last_error IS NULL
+              AND r.event_course IN ({course_placeholders})
+              AND r.time_seconds IS NOT NULL
+              AND r.time_seconds > 0
+              {age_sql}
+        )
+        SELECT * FROM ranked
+        WHERE result_rank = 1
+        ORDER BY swimmer_id, event_distance, event_stroke
+        """,
+        tuple((*params, *age_params)),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def fetch_spreadsheet_roster_rows(
     connection: sqlite3.Connection,
     *,
     gender: str,
     age_groups: tuple[str, ...],
+    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
     params: list[object] = [gender]
+    selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
     query = """
-        SELECT swimmer_id, name, gender, swimmer_age AS current_swimmer_age
+        SELECT swimmers.swimmer_id, swimmers.name, swimmers.gender,
+               swimmers.swimmer_age AS current_swimmer_age,
+               p.birth_date AS _birth_date
         FROM swimmers
-        WHERE gender = ?
-          AND last_error IS NULL
-          AND swimmer_age IS NOT NULL
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = swimmers.swimmer_id
+        WHERE swimmers.gender = ?
+          AND swimmers.last_error IS NULL
     """
-    age_clauses: list[str] = []
-    for age_group in age_groups:
-        age_min, age_max = _age_group_bounds(age_group)
-        if age_min is not None and age_max is not None:
-            age_clauses.append("swimmer_age BETWEEN ? AND ?")
-            params.extend([age_min, age_max])
-        elif age_min is not None:
-            age_clauses.append("swimmer_age >= ?")
-            params.append(age_min)
-        elif age_max is not None:
-            age_clauses.append("swimmer_age <= ?")
-            params.append(age_max)
-    if age_clauses:
-        query += f" AND ({' OR '.join(age_clauses)})"
-    query += " ORDER BY name COLLATE NOCASE"
+    if selected_contexts:
+        age_sql, age_params = age_filter_sql(
+            selected_contexts,
+            birth_date_column="p.birth_date",
+            imported_age_column="swimmers.swimmer_age",
+        )
+        query += f" AND {age_sql}"
+        params.extend(age_params)
+    query += " ORDER BY swimmers.name COLLATE NOCASE"
     return [dict(row) for row in connection.execute(query, tuple(params)).fetchall()]
 
 

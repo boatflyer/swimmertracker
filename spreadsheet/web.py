@@ -8,13 +8,15 @@ from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
 from exports.service import (
+    build_export_sheets,
     render_current_view_csv,
-    render_current_view_xlsx,
     render_meet_entries_csv,
     render_meet_entries_xlsx,
+    render_xlsx_export,
 )
 from infra.request_db import get_results_db
-from shared.constants import SPREADSHEET_COURSE_OPTIONS
+from shared.constants import NATIONAL_AGE_GROUPS, SPREADSHEET_COURSE_OPTIONS
+from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.time_utils import age_matches_group, coach_age_band_for_age
 from shared.web_security import is_valid_csrf_request, request_json_object
 
@@ -27,20 +29,24 @@ def available_age_groups_for_results(
 ) -> list[str]:
     params: list[Any] = []
     query = """
-        SELECT DISTINCT s.swimmer_age
+        SELECT s.swimmer_age, p.birth_date AS _birth_date
         FROM swimmers s
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE s.last_error IS NULL
-          AND s.swimmer_age IS NOT NULL
     """
     if gender in {"M", "F"}:
         query += " AND s.gender = ?"
         params.append(gender)
 
-    found = {
-        coach_age_band_for_age(int(row["swimmer_age"]))
-        for row in connection.execute(query, tuple(params)).fetchall()
-        if row["swimmer_age"] is not None
-    }
+    contexts = contexts_for_age_groups(age_groups)
+    found: set[str] = set()
+    for row in connection.execute(query, tuple(params)).fetchall():
+        metadata = group_metadata(row["_birth_date"], row["swimmer_age"], contexts)
+        found.update(str(group) for group in metadata["current_groups"])
+        if not metadata["current_groups"] and row["swimmer_age"] is not None:
+            fallback = coach_age_band_for_age(int(row["swimmer_age"]))
+            if fallback:
+                found.add(fallback)
     ordered = [group for group in age_groups if group in found]
     return ordered or list(age_groups)
 
@@ -68,7 +74,18 @@ def register_spreadsheet_routes(
             return True
         return not scope.get("allowed_gender") and not scope.get("allowed_age_group")
 
-    def scoped_meet_payload(planned_meet_id: int) -> dict[str, Any] | None:
+    def meet_entry_edit_allowed() -> bool:
+        if session.get("auth_role") not in {"coach", "admin", "owner"}:
+            return False
+        scope = getattr(g, "coach_scope", None)
+        return not scope or bool(scope.get("can_manage_meets"))
+
+    def scoped_meet_payload(
+        planned_meet_id: int,
+        *,
+        gender: str = "",
+        age_groups: tuple[str, ...] = (),
+    ) -> dict[str, Any] | None:
         payload = build_meet_entry_sheet_fn(get_results_db(), planned_meet_id)
         if payload is None:
             return None
@@ -76,15 +93,29 @@ def register_spreadsheet_routes(
         if scope:
             allowed_gender = str(scope.get("allowed_gender") or "")
             allowed_age_group = str(scope.get("allowed_age_group") or "")
-            payload["swimmers"] = [
-                swimmer
-                for swimmer in payload["swimmers"]
-                if (not allowed_gender or swimmer.get("gender") == allowed_gender)
-                and (not allowed_age_group or age_matches_group(swimmer.get("swimmer_age"), allowed_age_group))
-            ]
-            allowed_ids = {int(swimmer["swimmer_id"]) for swimmer in payload["swimmers"]}
-            payload["entries"] = [entry for entry in payload["entries"] if int(entry["swimmer_id"]) in allowed_ids]
+            gender = allowed_gender or gender
+            if allowed_age_group:
+                age_groups = (allowed_age_group,)
+        normalized_gender = gender if gender in {"M", "F"} else ""
+        normalized_age_groups = tuple(dict.fromkeys(group for group in age_groups if group in age_groups_available))
+        payload["swimmers"] = [
+            swimmer
+            for swimmer in payload["swimmers"]
+            if (not normalized_gender or swimmer.get("gender") == normalized_gender)
+            and (
+                not normalized_age_groups
+                or any(age_matches_group(swimmer.get("swimmer_age"), group) for group in normalized_age_groups)
+            )
+        ]
+        allowed_ids = {int(swimmer["swimmer_id"]) for swimmer in payload["swimmers"]}
+        payload["entries"] = [entry for entry in payload["entries"] if int(entry["swimmer_id"]) in allowed_ids]
+        payload["filters"] = {"gender": normalized_gender, "age_groups": list(normalized_age_groups)}
+        payload["can_edit"] = meet_entry_edit_allowed() and bool(payload.get("course"))
+        if not meet_entry_edit_allowed():
+            payload["edit_error"] = "Your account does not have permission to edit meet entries."
         return payload
+
+    age_groups_available = {*age_groups, *NATIONAL_AGE_GROUPS}
 
     def download_response(data: bytes, *, filename: str, mimetype: str) -> Response:
         response = Response(data, mimetype=mimetype)
@@ -96,8 +127,9 @@ def register_spreadsheet_routes(
     def spreadsheet() -> str:
         return render_template(
             "spreadsheet.html",
-            planned_meets=list_planned_meets_fn(get_results_db()) if session.get("auth_role") != "parent" else [],
+            planned_meets=list_planned_meets_fn(get_results_db()) if meet_entry_edit_allowed() else [],
             planned_meet_id=request.args.get("planned_meet_id", type=int),
+            can_edit_entries=meet_entry_edit_allowed(),
         )
 
     @app.get("/api/spreadsheet/options")
@@ -157,7 +189,7 @@ def register_spreadsheet_routes(
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
                 }
             )
-        response.cache_control.public = True
+        response.cache_control.private = True
         response.cache_control.max_age = 3600
         return response
 
@@ -192,12 +224,13 @@ def register_spreadsheet_routes(
 
     @app.get("/api/spreadsheet/meets/<int:planned_meet_id>")
     def spreadsheet_meet_data(planned_meet_id: int) -> Any:
-        payload = scoped_meet_payload(planned_meet_id)
+        payload = scoped_meet_payload(
+            planned_meet_id,
+            gender=request.args.get("gender", ""),
+            age_groups=tuple(dict.fromkeys(request.args.getlist("age_group"))),
+        )
         if payload is None:
             return jsonify({"error": "That planned meet could not be found."}), 404
-        payload["can_edit"] = unrestricted_meet_edit_allowed() and bool(
-            (getattr(g, "coach_scope", None) or {}).get("can_manage_meets", True)
-        )
         return jsonify(payload)
 
     @app.post("/api/spreadsheet/meets/<int:planned_meet_id>/events")
@@ -246,12 +279,38 @@ def register_spreadsheet_routes(
             )
         except ValueError as exc:
             return Response(str(exc), status=400)
-        age_label = "_".join(selected_age_groups)
-        label = "-".join(filter(None, (str(payload["filters"].get("season_label") or ""), gender, age_label, course))) or "spreadsheet"
+        effective_filters = payload["filters"]
+        age_label = "_".join(effective_filters.get("age_groups") or ())
+        label = "-".join(filter(None, (
+            str(effective_filters.get("season_label") or ""),
+            str(effective_filters.get("gender") or ""),
+            age_label,
+            str(effective_filters.get("course_code") or ""),
+        ))) or "spreadsheet"
         if format_name == "xlsx":
+            export_sheets = build_export_sheets(
+                get_results_db(),
+                season_id=int(effective_filters["season_id"]),
+                course_code=str(effective_filters["course_code"]),
+            )
+            if scope:
+                allowed_gender = str(scope.get("allowed_gender") or "")
+                allowed_age_group = str(scope.get("allowed_age_group") or "")
+                export_sheets = [
+                    sheet
+                    for sheet in export_sheets
+                    if (not allowed_gender or sheet["gender"] == allowed_gender)
+                    and (not allowed_age_group or age_matches_group(sheet["swimmer_age"], allowed_age_group))
+                ]
+            if not export_sheets:
+                return Response("No results are available for this season and course.", status=400)
+            workbook_label = "-".join(filter(None, (
+                str(effective_filters.get("season_label") or ""),
+                str(effective_filters.get("course_code") or ""),
+            ))) or "spreadsheet"
             return download_response(
-                render_current_view_xlsx(payload),
-                filename=f"{label}.xlsx",
+                render_xlsx_export(export_sheets),
+                filename=f"{workbook_label}.xlsx",
                 mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             )
         if format_name == "csv":
@@ -262,7 +321,11 @@ def register_spreadsheet_routes(
     def spreadsheet_meet_export(planned_meet_id: int, format_name: str) -> Response:
         if not is_valid_csrf_request(enabled=csrf_enabled):
             return Response("Invalid request token.", status=400)
-        payload = scoped_meet_payload(planned_meet_id)
+        payload = scoped_meet_payload(
+            planned_meet_id,
+            gender=request.form.get("gender", ""),
+            age_groups=tuple(dict.fromkeys(request.form.getlist("age_group"))),
+        )
         if payload is None:
             return Response("That planned meet could not be found.", status=404)
         filename = str(payload["meet"].get("name") or "meet-entries")
@@ -284,12 +347,24 @@ def register_spreadsheet_routes(
     def spreadsheet_meet_entries_update(planned_meet_id: int) -> Any:
         if not is_valid_csrf_request(enabled=csrf_enabled):
             return jsonify({"error": "Invalid request token."}), 400
-        if not unrestricted_meet_edit_allowed():
-            return jsonify({"error": "Scoped coaches cannot replace meet-wide entries."}), 403
         payload = request_json_object()
         entries = payload.get("entries") if payload else None
         if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
             return jsonify({"error": "entries must be a list."}), 400
+        requested_gender = str(payload.get("gender") or "") if payload else ""
+        requested_age_groups = (payload.get("age_groups") or []) if payload else []
+        if not isinstance(requested_age_groups, list) or any(not isinstance(group, str) for group in requested_age_groups):
+            return jsonify({"error": "age_groups must be a list."}), 400
+        scoped_payload = scoped_meet_payload(
+            planned_meet_id,
+            gender=requested_gender,
+            age_groups=tuple(requested_age_groups),
+        )
+        if scoped_payload is None:
+            return jsonify({"error": "That planned meet could not be found."}), 404
+        if not scoped_payload.get("can_edit"):
+            return jsonify({"error": scoped_payload.get("edit_error") or "Meet entries cannot be edited."}), 403
+        visible_swimmer_ids = {int(swimmer["swimmer_id"]) for swimmer in scoped_payload["swimmers"]}
         try:
             count = save_meet_entries_fn(
                 get_results_db(),
@@ -297,6 +372,7 @@ def register_spreadsheet_routes(
                 entries,
                 updated_at=datetime.now(UTC).isoformat(),
                 actor=actor_email(),
+                visible_swimmer_ids=visible_swimmer_ids,
             )
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400

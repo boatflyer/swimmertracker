@@ -27,19 +27,21 @@ After signing in, **Home** shows one recommended next task, recent meets, and th
   - *Course* — SCY, LCM, SCM.
   - *Season* — limit to a given swim season.
   - *Personal Bests* — check to show only best-ever times per event.
+- Age groups use championship eligibility on the applicable meet's first day. Results uses the current or next championship cycle; Group Times, Relay Builder, exports, and family links use the selected season and course. A swimmer may appear in more than one staggered championship group. If no date of birth is available, the imported age is used and labeled as such; the date of birth itself is never returned by the swimmer APIs.
 - **Colored pills** on each time = USA Swimming standard tier (B, BB, A, AA, AAA, AAAA).
 - **↓ 2.3s** next to a time = how much they dropped from the previous swim in that event.
 
 Switch to **Group Times** for the spreadsheet view:
 
 - Pick **Season + Gender + one or more Age Groups + Course**; age selections are combined, so choosing 11 and 12 shows both groups.
-- *Course* toggles between Short course (Y) and Long course (M). Columns, standards reference, and Illinois cuts all switch with the course.
-- Each swimmer starts with a *Season Best* row (their fastest time in each event during the selected season) plus one row per meet.
+- *Course* supports SCY, SCM, and LCM. Columns, standards reference, Illinois cuts, and exports all use the selected course.
+- Each swimmer starts with a *Previous Best* row: their fastest result in each event from the immediately preceding season in the same course. If they did not swim that event in the preceding season, the cell stays blank rather than falling back farther.
+- Meet rows show only the fastest result from that meet. The inspector history keeps every round and its full name.
 - A double rule separates each swimmer, matching the printed/exported workbook layout.
 - **Bold time** = qualifies for Illinois Age Group Championships.
 - **Italic time** = qualifies for Illinois Regionals.
-- For ages 15–18, SCY shows the matching **Winter Regionals** and **Winter Championships** cuts; LCM shows the matching **Summer Regionals** and **Summer Championships** cuts.
-- **Click any cell** to open the inspector on the right — shows the meet, the exact time, how close to the next standard, and a mini-history.
+- For ages 15–18, SCY shows the matching winter cuts, LCM shows the matching summer cuts, and SCM shows both winter and summer Regionals/Championships with season labels.
+- **Click any result cell** to open the inspector — it pushes the full Group Times workspace left on desktop and opens as a bottom sheet on mobile. It shows the meet, exact time, next standard, and full round history.
 - **"Show standards"** button above the grid opens a reference row with the exact qualifying times per event.
 - **Arrow keys** navigate cells once the grid is focused.
 - Switching between **Swimmers** and **Group Times** does not reload the page. Your selected swimmer, filters, generated sheet, inspector, and scroll position remain where you left them.
@@ -70,13 +72,15 @@ Open **Meets** before entries are due:
 
 1. Open the **Create meet** menu and choose either **Plan manually** or **From HY3 results**. Manual create and edit forms open in focused popup dialogs.
 2. Open the meet to review its dates, location, course, entry deadline, entry count, results status, and notes. Use the three-dot action beside the meet name to edit those details.
-3. Choose **Add or edit entries → Manual entry grid**, select the gender and age groups, then click a meet cell or press Space/Enter to toggle an **X**. Every meet event is available by default; swimmers without entries or results remain gray when you are not editing.
+3. Choose **Add or edit entries → Manual entry grid**, then click an event cell or press Space/Enter to toggle an **X**. Entry mode initially shows the full permitted roster; its optional gender and age-group filters are remembered for the next visit. The columns follow exactly the meet's stored event program in order; when no custom program exists, the grid uses the full individual-event catalog.
 4. Choose **Save and exit** once the entry grid is correct. You can also choose **Add or edit entries → HY3 file** to load entries or results from a Hy-Tek file.
 5. After the meet, return to the meet and choose the HY3 option to add results.
 6. Drop in the `.hy3` file or a `.zip` containing HY3 files, then choose **Continue**. A batch may contain up to 20 extracted HY3 files in total.
 7. For club-only files, review only unresolved club swimmers. For external or multi-team files, existing club swimmers are matched automatically and other-team swimmers are ignored without a review table. Then choose **Add results**.
 
 Starting from the meet carries its context into the upload, so there is no separate “connect results to” choice. To create an unplanned meet from a result file, open **Meets**, choose **Create meet → From HY3 results**, and upload the file. An exact same-name/date meet is reused instead of duplicated.
+
+A planned meet may be saved without a course while it is still a draft, but a course must be selected before manual entries can be edited. Saving a filtered entry matrix changes only the visible swimmers; existing entries for swimmers outside those gender/age filters are preserved.
 
 The same file can be re-uploaded safely — existing rows for that meet are replaced cleanly.
 
@@ -108,13 +112,13 @@ Meet planning is a separate coach permission. A club administrator can grant it 
 
 ## Exporting results and entries
 
-In **Group Times**, use the single **Export** menu and choose **Excel workbook** or **CSV file**. The download matches the current authorized season, course, gender, selected age bands, event columns, and standards rows.
+In **Group Times**, use the single **Export** menu and choose **Excel workbook** or **CSV file**. The Excel workbook uses one worksheet per exact age and gender, ordered Boys then Girls within each age (Boys 9, Girls 9, Boys 10, Girls 10, and so on); each worksheet contains only that group's standards and cuts. CSV remains the current authorized filtered view.
 
-In meet-entry mode, the same **Export** menu exports the meet's event order. XLSX and CSV use **X** for saved entries; swimmers without entries remain unmarked and are gray in the workbook.
+In meet-entry mode, the same **Export** menu exports the authoritative meet event order for the visible gender/age filters. XLSX and CSV use **X** for saved entries.
 
 The selected download button changes to **Preparing…** and duplicate submissions are blocked while the export is generated.
 
-Each athlete starts with a **Season Best** row followed by every meet in the selected season, including planned past, current, and future meets. Saved entries appear as **X** marks, recorded times retain their qualifying emphasis, and swimmers without participation in a meet appear gray.
+Each athlete starts with a **Previous Best** row followed by every meet in the selected season, including planned past, current, and future meets. Saved entries appear as **X** marks, result cells contain only the meet's fastest time, and inactive planned-meet CSV cells say **Not attending**.
 
 ---
 

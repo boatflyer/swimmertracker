@@ -87,7 +87,30 @@ def standards_gender(gender: str) -> str | None:
 
 
 def standards_course(course: str | None) -> str | None:
-    return {"Y": "SCY", "L": "LCM", "M": "LCM", "S": "SCM"}.get(course or "")
+    return {"Y": "SCY", "M": "SCM", "S": "SCM", "L": "LCM"}.get((course or "").upper())
+
+
+def normalize_round_name(round_name: str | None) -> str | None:
+    normalized = " ".join(str(round_name or "").strip().replace("_", " ").replace("-", " ").split()).upper()
+    if not normalized:
+        return None
+    aliases = {
+        "P": "Prelims",
+        "PRE": "Prelims",
+        "PRELIM": "Prelims",
+        "PRELIMS": "Prelims",
+        "PRELIMINARY": "Prelims",
+        "PRELIMINARIES": "Prelims",
+        "F": "Finals",
+        "FIN": "Finals",
+        "FINAL": "Finals",
+        "FINALS": "Finals",
+        "S": "Swim-off",
+        "SO": "Swim-off",
+        "SWIM OFF": "Swim-off",
+        "SWIMOFF": "Swim-off",
+    }
+    return aliases.get(normalized, str(round_name).strip())
 
 
 def standards_event_name(result: dict[str, Any]) -> str | None:

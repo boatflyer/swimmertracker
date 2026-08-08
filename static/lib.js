@@ -185,8 +185,8 @@ window.SwimLib = {
       .replaceAll("'", "&#39;");
   },
 
-  async fetchJson(url) {
-    const response = await fetch(url);
+  async fetchJson(url, options = {}) {
+    const response = await fetch(url, options);
     let payload = null;
     try {
       payload = await response.json();
@@ -264,29 +264,6 @@ window.SwimLib = {
     return `${String(startYear).slice(-2)}-${String(endYear).slice(-2)}`;
   },
 
-  ageGroupForAge(age) {
-    if (age === null || age === undefined || age === "") {
-      return null;
-    }
-    const numericAge = Number(age);
-    if (Number.isNaN(numericAge)) {
-      return null;
-    }
-    if (numericAge <= 10) {
-      return "10 & under";
-    }
-    if (numericAge <= 12) {
-      return "11-12";
-    }
-    if (numericAge <= 14) {
-      return "13-14";
-    }
-    if (numericAge <= 16) {
-      return "15-16";
-    }
-    return "17-18";
-  },
-
   coachAgeBandForAge(age) {
     if (age === null || age === undefined || age === "") {
       return null;
@@ -320,11 +297,7 @@ window.SwimLib = {
       };
     }
 
-    const ageGroup =
-      this.ageGroupForAge(result?.current_swimmer_age) ||
-      this.ageGroupForAge(result?.swimmer_age) ||
-      swimmer?.age_group ||
-      null;
+    const ageGroup = result?.age_group || swimmer?.age_group || null;
 
     const genderMap = { M: "Male", F: "Female" };
     const gender = genderMap[swimmer?.gender] || null;
@@ -342,7 +315,7 @@ window.SwimLib = {
     const distance = result?.event_distance;
     const event = stroke && distance !== null && distance !== undefined && distance !== "" ? `${distance} ${stroke}` : null;
 
-    const courseMap = { Y: "SCY", L: "LCM", M: "LCM", S: "SCM" };
+    const courseMap = { Y: "SCY", M: "SCM", S: "SCM", L: "LCM" };
     const course = courseMap[result?.event_course] || null;
 
     const time = Number(result?.time_seconds);

@@ -9,6 +9,7 @@ from shared.time_utils import (
     age_group_for_age,
     event_sort_key,
     illinois_age_label,
+    normalize_round_name,
     standards_course,
     standards_event_name,
     standards_gender,
@@ -27,6 +28,12 @@ SENIOR_MEET_LEVELS_BY_COURSE = {
     "LCM": (
         ("summer_senior_regional", "Regionals", "cutoff-regional", "Summer"),
         ("summer_senior_champs", "Championships", "cutoff-age-group", "Summer"),
+    ),
+    "SCM": (
+        ("winter_senior_regional", "Winter Regionals", "cutoff-regional", "Winter"),
+        ("winter_senior_champs", "Winter Championships", "cutoff-age-group", "Winter"),
+        ("summer_senior_regional", "Summer Regionals", "cutoff-regional", "Summer"),
+        ("summer_senior_champs", "Summer Championships", "cutoff-age-group", "Summer"),
     ),
 }
 
@@ -130,7 +137,7 @@ def spreadsheet_cut_rows(age: int | None, gender: str, columns: list[str], *, co
             cells[event] = value
             has_value = has_value or value is not None
         if has_value:
-            rows.append({"label": label, "style": style, "season": season, "cells": cells})
+            rows.append({"label": label, "style": style, "season": season, "meet_level": meet_level, "cells": cells})
     return rows
 
 
@@ -140,7 +147,9 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
     return {
         "time_text": row["time_text"],
         "time_seconds": row["time_seconds"],
-        "round_name": row.get("round_name"),
+        "round_name": normalize_round_name(row.get("round_name")),
+        "meet_name": row.get("meet_name"),
+        "meet_date": row.get("meet_date"),
         "illinois_age_label": qualifiers["illinois_age_label"],
         "regional_cut": qualifiers["regional_cut"],
         "regional_qualified": qualifiers["regional_qualified"],
