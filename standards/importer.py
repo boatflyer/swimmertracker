@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import re
 import sqlite3
 from dataclasses import dataclass
@@ -617,21 +616,6 @@ def write_standards_sqlite(db_path: Path, national_rows: Iterable[dict[str, str]
     finally:
         connection.close()
     return db_path
-
-
-def _read_csv_rows(path: Path) -> list[dict[str, str]]:
-    with path.open(newline="", encoding="utf-8") as handle:
-        return [dict(row) for row in csv.DictReader(handle)]
-
-
-def import_legacy_csv_to_sqlite(
-    db_path: Path,
-    national_csv_path: Path,
-    illinois_csv_path: Path,
-) -> Path:
-    national_rows = _read_csv_rows(national_csv_path)
-    illinois_rows = _read_csv_rows(illinois_csv_path)
-    return write_standards_sqlite(db_path, national_rows, illinois_rows)
 
 
 def export_standards(output_dir: Path) -> Path:

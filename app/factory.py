@@ -1,18 +1,12 @@
 from __future__ import annotations
 
-import argparse
 import logging
 import os
-import socket
-import sqlite3
-import threading
 import time
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.error import URLError
-from urllib.request import urlopen
 
 from flask import Flask, Response, g, render_template, request
 from werkzeug.exceptions import HTTPException
@@ -22,148 +16,32 @@ try:
 except ImportError:  # pragma: no cover - dependency is expected in deployed environments
     Limiter = None
 
-from auth.admin_login import (
-    admin_login_file_emails,
-    admin_login_password_hash,
-    verify_admin_credentials,
-)
-from analysis.service import build_swimmer_analysis
 from analysis.web import register_analysis_routes
 from adminpanel.web import register_adminpanel_routes
-from auth.repository import (
-    consume_email_verification_token,
-    create_coach_account,
-    create_email_verification_token,
-    create_password_reset_token,
-    create_share_link,
-    delete_coach_account,
-    fetch_coach_account_by_email,
-    fetch_coach_account_by_id,
-    fetch_password_reset_token,
-    fetch_share_link_by_id,
-    fetch_share_link_by_token_hash,
-    increment_share_link_usage,
-    init_auth_db,
-    list_coach_accounts,
-    list_coach_accounts_by_club,
-    list_share_links,
-    mark_coach_email_verified,
-    reset_password_with_token,
-    revoke_share_link,
-    set_coach_account_active,
-    set_coach_account_role,
-    set_coach_account_scope,
-    upsert_owner_account,
-)
-from notifications.email import send_password_reset_email, send_verification_email
-from auth.service import (
-    build_parent_permissions,
-    can_activate_share_link,
-    hash_share_token,
-    is_expired,
-    is_safe_next_path,
-    is_share_link_active,
-    normalize_parent_share_scope,
-    parent_share_scope_label,
-    share_link_landing_path,
-    verify_coach_password_hash,
-)
 from auth.web import register_auth_routes
 from auditlog.service import configure_audit_defaults, record_audit_event
 from clubs.repository import list_clubs as list_persisted_clubs, seed_clubs
 from clubs.service import coach_email_domain_map, tenant_registry_from_rows
-from dashboard.repository import fetch_dashboard_snapshot
-from dashboard.service import build_dashboard_summary
 from dashboard.web import register_dashboard_routes
-from hy3.service import hy3_display_name, hy3_summary_counts, save_uploaded_hy3_files
 from hy3.web import register_hy3_routes
-from meets.repository import (
-    create_planned_meet,
-    delete_planned_meet,
-    fetch_planned_meet,
-    list_planned_meets,
-    update_planned_meet,
-)
-from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
 from meets.web import register_meet_routes
 from infra.bootstrap import configure_runtime_app, load_env_file
-from infra.club_routing import ClubPathPrefixMiddleware
-from infra.database import connect_hy3_db as infra_connect_hy3_db
-from infra.database import connect_results_db as infra_connect_results_db
-from infra.database import migrate_hy3_tables
+from infra.club_routing import TenantRoutes, register_tenant_routing
+from infra.database import connect_results_db
 from infra.health import register_health_routes
 from infra.request_db import register_db_teardown
-from intake.fmc import init_db as init_results_db
-from intake.hy3tosqlite import (
-    fetch_import_rows,
-    fetch_member_records,
-    fetch_member_summaries,
-    import_hy3_paths,
-    init_db as init_hy3_db,
-)
-from shared.constants import (
-    AGE_GROUPS,
-    PARENT_SHARE_SCOPE_RESULTS_PAGE,
-    PARENT_SHARE_SCOPE_SPREADSHEET,
-    PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
-    SHARE_LINK_DEFAULT_HOURS,
-    SHARE_LINK_DEFAULT_LABEL,
-)
-from shared.championship_calendar import contexts_for_age_groups, group_metadata
-from shared.web_security import request_client_ip, safe_request_path, trust_proxy_headers_enabled
-from shared.time_utils import season_label
+from shared.web_security import request_client_ip, safe_request_path
 from standards.loader import ensure_standards_db, set_active_standards_db_path
-from standards.service import national_standards_payload
 from standards.web import register_standards_routes
-from relays.service import build_relay_payload
 from relays.web import register_relays_routes
 from spreadsheet.web import register_spreadsheet_routes
 from swimmers.web import register_swimmer_routes
-from swimmers.roster_import import import_roster_profiles
-from swimmers.service import create_manual_swimmer, delete_roster_swimmer, roster_swimmers, update_roster_swimmer
-
-from .compat import available_seasons, build_spreadsheet_payload, fetch_swimmer_detail, fetch_swimmer_summaries
 from .tenants import Tenant, TenantRegistry
 
 
 DEFAULT_DB_PATH = Path("results/swimresults.sqlite")
-DEFAULT_HY3_DB_PATH = Path("results/swimresults.sqlite")
 DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-
-
-
-def connect_results_db(
-    db_path: Path,
-    *,
-    club_slug: str | None = None,
-    bootstrap_from_legacy: bool = True,
-) -> sqlite3.Connection:
-    return infra_connect_results_db(
-        db_path,
-        init_results_db_fn=init_results_db,
-        init_auth_db_fn=init_auth_db,
-        init_hy3_db_fn=init_hy3_db,
-        run_hy3_migrations=False,
-        club_slug=club_slug,
-        bootstrap_from_legacy=bootstrap_from_legacy,
-    )
-
-
-def connect_hy3_db(
-    db_path: Path,
-    *,
-    club_slug: str | None = None,
-    bootstrap_from_legacy: bool = True,
-) -> sqlite3.Connection:
-    return infra_connect_hy3_db(
-        db_path,
-        init_hy3_db_fn=init_hy3_db,
-        run_hy3_migrations=True,
-        club_slug=club_slug,
-        bootstrap_from_legacy=bootstrap_from_legacy,
-    )
-
 
 def _normalize_tenant_slug(value: str) -> str:
     cleaned = "".join(ch if (ch.isalnum() or ch in {"_", "-"}) else "_" for ch in value.strip().lower())
@@ -174,7 +52,6 @@ def _normalize_tenant_slug(value: str) -> str:
 def _build_tenant_registry(
     *,
     db_path: Path,
-    hy3_db_path: Path,
     standards_db_path: Path,
 ) -> TenantRegistry:
     def team_codes_for_slug(slug: str) -> frozenset[str]:
@@ -192,7 +69,6 @@ def _build_tenant_registry(
         slug=default_slug,
         display_name=default_label,
         results_db_path=db_path,
-        hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
         team_codes=team_codes_for_slug(default_slug),
         namespace_slug=default_slug,
@@ -205,7 +81,6 @@ def _build_tenant_registry(
             slug="rise",
             display_name="Rise Aquatic Club",
             results_db_path=db_path,
-            hy3_db_path=hy3_db_path,
             standards_db_path=standards_db_path,
             team_codes=team_codes_for_slug("rise"),
             namespace_slug="rise",
@@ -232,7 +107,6 @@ def _build_tenant_registry(
             slug=slug,
             display_name=label,
             results_db_path=db_path,
-            hy3_db_path=hy3_db_path,
             standards_db_path=standards_db_path,
             team_codes=team_codes_for_slug(slug),
             namespace_slug=slug,
@@ -294,44 +168,6 @@ def _configured_email_domain_map() -> dict[str, str]:
 
 
 
-def parent_group_swimmer_names(
-    connection: sqlite3.Connection,
-    *,
-    season_id: int,
-    gender: str,
-    age_group: str,
-) -> list[str]:
-    cycle_year = 1996 + int(season_id) + 1
-    contexts = tuple(
-        context
-        for course in ("SCY", "LCM")
-        for context in contexts_for_age_groups(
-            (age_group,),
-            course=course,
-            cycle_year=cycle_year,
-        )
-    )
-    rows = connection.execute(
-        """
-        SELECT DISTINCT s.name, s.swimmer_age, p.birth_date AS _birth_date
-        FROM swimmers s
-        JOIN results r ON r.swimmer_id = s.swimmer_id
-        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        WHERE r.season_id = ?
-          AND s.gender = ?
-          AND s.last_error IS NULL
-        ORDER BY s.name
-        """,
-        (season_id, gender),
-    ).fetchall()
-    names: list[str] = []
-    for row in rows:
-        metadata = group_metadata(row["_birth_date"], row["swimmer_age"], contexts)
-        if age_group in metadata["current_groups"] and row["name"]:
-            names.append(str(row["name"]))
-    return names
-
-
 _CSP_DIRECTIVES = (
     "default-src 'self'; "
     # Alpine.js is loaded from jsdelivr; inline styles/handlers exist in templates.
@@ -384,7 +220,7 @@ def _register_error_handlers(app: Flask) -> None:
     def request_too_large(_error: Any) -> Any:
         path = request.path or ""
         max_upload_mb = int(app.config.get("MAX_CONTENT_LENGTH", 0)) // (1024 * 1024)
-        if path.startswith("/api/") or "/api/" in path:
+        if request.environ.get("swimresults.club_slug") and "/api/" in path:
             from flask import jsonify
 
             return jsonify({"error": "Upload is too large", "max_upload_mb": max_upload_mb}), 413
@@ -397,9 +233,10 @@ def _register_error_handlers(app: Flask) -> None:
 
     @app.errorhandler(404)
     def page_not_found(_error: Any) -> tuple[str, int]:
-        # JSON 404s for API callers; HTML for everyone else.
         path = request.path or ""
-        if path.startswith("/api/") or "/api/" in path:
+        if not request.environ.get("swimresults.club_slug"):
+            return "Not found", 404
+        if request.environ.get("swimresults.club_slug") and "/api/" in path:
             from flask import jsonify
 
             return jsonify({"error": "Not found", "path": path}), 404
@@ -419,7 +256,7 @@ def _register_error_handlers(app: Flask) -> None:
             exception=error,
         )
         path = request.path or ""
-        if path.startswith("/api/") or "/api/" in path:
+        if request.environ.get("swimresults.club_slug") and "/api/" in path:
             from flask import jsonify
 
             return jsonify({"error": "Internal server error", "request_id": getattr(g, "request_id", "")}), 500
@@ -451,116 +288,24 @@ def _register_request_logging(app: Flask) -> None:
 
 
 def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
-    register_auth_routes(
-        app,
-        age_groups=AGE_GROUPS,
-        parent_share_scope_results_page=PARENT_SHARE_SCOPE_RESULTS_PAGE,
-        parent_share_scope_spreadsheet=PARENT_SHARE_SCOPE_SPREADSHEET,
-        parent_share_scope_spreadsheet_group=PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
-        share_link_default_hours=SHARE_LINK_DEFAULT_HOURS,
-        share_link_default_label=SHARE_LINK_DEFAULT_LABEL,
-        fetch_share_link_by_id_fn=fetch_share_link_by_id,
-        fetch_share_link_by_token_hash_fn=fetch_share_link_by_token_hash,
-        is_share_link_active_fn=is_share_link_active,
-        can_activate_share_link_fn=can_activate_share_link,
-        build_parent_permissions_fn=build_parent_permissions,
-        verify_coach_password_hash_fn=verify_coach_password_hash,
-        verify_admin_credentials_fn=verify_admin_credentials,
-        fetch_coach_account_by_email_fn=fetch_coach_account_by_email,
-        fetch_coach_account_by_id_fn=fetch_coach_account_by_id,
-        list_coach_accounts_fn=list_coach_accounts,
-        list_coach_accounts_by_club_fn=list_coach_accounts_by_club,
-        set_coach_account_active_fn=set_coach_account_active,
-        set_coach_account_role_fn=set_coach_account_role,
-        set_coach_account_scope_fn=set_coach_account_scope,
-        delete_coach_account_fn=delete_coach_account,
-        upsert_owner_account_fn=upsert_owner_account,
-        admin_login_file_emails_fn=admin_login_file_emails,
-        admin_login_password_hash_fn=admin_login_password_hash,
-        create_coach_account_fn=create_coach_account,
-        create_email_verification_token_fn=create_email_verification_token,
-        consume_email_verification_token_fn=consume_email_verification_token,
-        mark_coach_email_verified_fn=mark_coach_email_verified,
-        create_password_reset_token_fn=create_password_reset_token,
-        fetch_password_reset_token_fn=fetch_password_reset_token,
-        reset_password_with_token_fn=reset_password_with_token,
-        send_verification_email_fn=send_verification_email,
-        send_password_reset_email_fn=send_password_reset_email,
-        coach_email_domain_map=dict(app.config.get("COACH_EMAIL_DOMAIN_MAP") or {}),
-        is_safe_next_path_fn=is_safe_next_path,
-        hash_share_token_fn=hash_share_token,
-        share_link_landing_path_fn=share_link_landing_path,
-        normalize_parent_share_scope_fn=normalize_parent_share_scope,
-        parent_share_scope_label_fn=parent_share_scope_label,
-        is_expired_fn=is_expired,
-        available_seasons_fn=available_seasons,
-        parent_group_swimmer_names_fn=parent_group_swimmer_names,
-        increment_share_link_usage_fn=increment_share_link_usage,
-        create_share_link_fn=create_share_link,
-        list_share_links_fn=list_share_links,
-        revoke_share_link_fn=revoke_share_link,
-        limiter=limiter,
-        login_rate_limit=str(app.config.get("LOGIN_RATE_LIMIT", "10/minute")),
-        signup_rate_limit=str(app.config.get("SIGNUP_RATE_LIMIT", "5/hour")),
-        email_verification_rate_limit=str(app.config.get("EMAIL_VERIFICATION_RATE_LIMIT", "30/hour")),
-        password_reset_rate_limit=str(app.config.get("PASSWORD_RESET_RATE_LIMIT", "5/hour")),
-        password_reset_token_rate_limit=str(app.config.get("PASSWORD_RESET_TOKEN_RATE_LIMIT", "20/hour")),
-        share_access_rate_limit=str(app.config.get("SHARE_ACCESS_RATE_LIMIT", "20/minute")),
-        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
-    )
+    tenant_routes = TenantRoutes(app)
+    auth_routes = TenantRoutes(app, global_paths=("/admin",), dual_paths=("/logout",))
+    dashboard_routes = TenantRoutes(app, dual_paths=("/",))
 
-    register_dashboard_routes(
-        app,
-        build_dashboard_summary_fn=build_dashboard_summary,
-        fetch_dashboard_snapshot_fn=fetch_dashboard_snapshot,
-    )
+    register_auth_routes(auth_routes, limiter=limiter)
+    register_dashboard_routes(dashboard_routes)
 
-    register_swimmer_routes(
-        app,
-        fetch_swimmer_summaries_fn=fetch_swimmer_summaries,
-        fetch_swimmer_detail_fn=fetch_swimmer_detail,
-        roster_swimmers_fn=roster_swimmers,
-        create_manual_swimmer_fn=create_manual_swimmer,
-        update_roster_swimmer_fn=update_roster_swimmer,
-        delete_roster_swimmer_fn=delete_roster_swimmer,
-        import_roster_profiles_fn=import_roster_profiles,
-        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
-    )
+    register_swimmer_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
-    register_analysis_routes(
-        app,
-        build_swimmer_analysis_fn=build_swimmer_analysis,
-    )
+    register_analysis_routes(tenant_routes)
 
-    register_spreadsheet_routes(
-        app,
-        age_groups=AGE_GROUPS,
-        parent_share_scope_spreadsheet_group=PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
-        season_label_fn=season_label,
-        available_seasons_fn=available_seasons,
-        build_spreadsheet_payload_fn=build_spreadsheet_payload,
-        list_planned_meets_fn=list_planned_meets,
-        build_meet_entry_sheet_fn=build_meet_entry_sheet,
-        save_meet_events_fn=save_meet_events,
-        save_meet_entries_fn=save_meet_entries,
-        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
-    )
+    register_spreadsheet_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
-    register_standards_routes(
-        app,
-        national_standards_payload_fn=national_standards_payload,
-    )
+    register_standards_routes(tenant_routes)
 
     register_hy3_routes(
-        app,
+        tenant_routes,
         hy3_upload_dir=Path(app.config["HY3_UPLOAD_DIR"]),
-        fetch_import_rows_fn=fetch_import_rows,
-        fetch_member_summaries_fn=fetch_member_summaries,
-        fetch_member_records_fn=fetch_member_records,
-        hy3_display_name_fn=hy3_display_name,
-        hy3_summary_counts_fn=hy3_summary_counts,
-        save_uploaded_hy3_files_fn=save_uploaded_hy3_files,
-        import_hy3_paths_fn=import_hy3_paths,
         max_hy3_files=int(app.config["MAX_HY3_FILES"]),
         hy3_stored_file_limit=int(app.config["HY3_STORED_FILE_LIMIT"]),
         hy3_storage_limit_bytes=int(app.config["HY3_STORAGE_LIMIT_BYTES"]),
@@ -570,20 +315,9 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
 
-    register_meet_routes(
-        app,
-        list_planned_meets_fn=list_planned_meets,
-        fetch_planned_meet_fn=fetch_planned_meet,
-        create_planned_meet_fn=create_planned_meet,
-        update_planned_meet_fn=update_planned_meet,
-        delete_planned_meet_fn=delete_planned_meet,
-        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
-    )
+    register_meet_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
-    register_relays_routes(
-        app,
-        build_relay_payload_fn=build_relay_payload,
-    )
+    register_relays_routes(tenant_routes)
 
     register_adminpanel_routes(
         app,
@@ -601,7 +335,6 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
 
 def create_app(
     db_path: Path = DEFAULT_DB_PATH,
-    hy3_db_path: Path = DEFAULT_HY3_DB_PATH,
     standards_db_path: Path = DEFAULT_STANDARDS_DB_PATH,
 ) -> Flask:
     load_env_file()
@@ -610,34 +343,19 @@ def create_app(
         template_folder=str(PROJECT_ROOT / "templates"),
         static_folder=str(PROJECT_ROOT / "static"),
     )
-    app.wsgi_app = ClubPathPrefixMiddleware(app.wsgi_app)
+    register_tenant_routing(app)
     app.config["HY3_UPLOAD_DIR"] = str(
         Path(os.getenv("SWIMRESULTS_HY3_UPLOAD_DIR") or db_path.parent / "hy3_uploads")
     )
-    raw_single_db_mode = os.getenv("SWIMRESULTS_SINGLE_DB")
-    if raw_single_db_mode is None:
-        single_db_mode = hy3_db_path == db_path
-    else:
-        single_db_mode = raw_single_db_mode.strip().lower() not in {"0", "false", "no"}
-    if single_db_mode:
-        hy3_db_path = db_path
-
     configure_runtime_app(
         app,
         db_path=db_path,
-        hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
         set_active_standards_db_path_fn=set_active_standards_db_path,
         ensure_standards_db_fn=ensure_standards_db,
-        migrate_hy3_tables_fn=lambda *, results_db_path, hy3_db_path: migrate_hy3_tables(
-            results_db_path=results_db_path,
-            hy3_db_path=hy3_db_path,
-            connect_hy3_db_fn=connect_hy3_db,
-        ),
     )
     bootstrap_registry = _build_tenant_registry(
         db_path=db_path,
-        hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
     )
     bootstrap_domains = _build_coach_email_domain_map(bootstrap_registry)
@@ -666,12 +384,10 @@ def create_app(
     app.config["TENANT_REGISTRY"] = tenant_registry_from_rows(
         persistent_clubs,
         results_db_path=db_path,
-        hy3_db_path=hy3_db_path,
         standards_db_path=standards_db_path,
     )
     app.config["COACH_EMAIL_DOMAIN_MAP"] = coach_email_domain_map(app.config["TENANT_REGISTRY"])
     app.config["CONNECT_RESULTS_DB"] = connect_results_db
-    app.config["CONNECT_HY3_DB"] = connect_hy3_db
     app.config["APP_STARTED_AT"] = datetime.now(UTC)
     app.config.setdefault("CSRF_ENABLED", True)
     app.config.setdefault("LOGIN_RATE_LIMIT", "10/minute")
@@ -703,133 +419,3 @@ def create_app(
 
     register_app_routes(app, limiter=limiter)
     return app
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Serve a local FMC results web app.")
-    parser.add_argument("--db", default=str(DEFAULT_DB_PATH))
-    parser.add_argument("--hy3-db", default=str(DEFAULT_HY3_DB_PATH))
-    parser.add_argument("--standards-db", default=str(DEFAULT_STANDARDS_DB_PATH))
-    parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=80)
-    parser.add_argument("--debug", action="store_true")
-    parser.add_argument(
-        "--threads",
-        type=int,
-        default=int(os.getenv("SWIMRESULTS_THREADS", "8")),
-        help="Waitress worker thread count (production mode only).",
-    )
-    return parser
-
-
-def _send_sd_notify(message: str) -> None:
-    address = os.environ.get("NOTIFY_SOCKET")
-    if not address:
-        return
-    if address.startswith("@"):
-        address = "\0" + address[1:]
-    try:
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
-        try:
-            sock.connect(address)
-            sock.sendall(message.encode("utf-8"))
-        finally:
-            sock.close()
-    except OSError:
-        pass
-
-
-def _start_watchdog_heartbeat(host: str, port: int, logger: logging.Logger) -> None:
-    raw = os.environ.get("WATCHDOG_USEC")
-    if not raw:
-        return
-    try:
-        interval = max(int(raw) // 2_000_000, 1)
-    except ValueError:
-        return
-
-    probe_host = "127.0.0.1" if host in {"0.0.0.0", ""} else host
-    health_url = f"http://{probe_host}:{port}/health"
-
-    def pulse() -> None:
-        time.sleep(1)
-        consecutive_failures = 0
-        while True:
-            try:
-                with urlopen(health_url, timeout=interval) as response:
-                    if 200 <= response.status < 500:
-                        _send_sd_notify("WATCHDOG=1")
-                        consecutive_failures = 0
-                    else:
-                        consecutive_failures += 1
-                        logger.warning("watchdog health check returned %s", response.status)
-            except (URLError, OSError) as exc:
-                consecutive_failures += 1
-                if consecutive_failures >= 2:
-                    logger.warning("watchdog health check failed: %s", exc)
-            time.sleep(interval)
-
-    threading.Thread(target=pulse, name="systemd-watchdog", daemon=True).start()
-
-
-def _waitress_server_options(app: Flask, *, host: str, port: int, threads: int) -> dict[str, Any]:
-    options: dict[str, Any] = {
-        "host": host,
-        "port": port,
-        "threads": threads,
-        "ident": "swimresults",
-        "max_request_body_size": int(app.config["MAX_CONTENT_LENGTH"]),
-        "max_request_header_size": 64 * 1024,
-    }
-    if trust_proxy_headers_enabled(app.config):
-        if host not in {"127.0.0.1", "::1"}:
-            raise ValueError("Trusted proxy headers require a loopback Waitress bind address.")
-        options.update(
-            trusted_proxy=host,
-            trusted_proxy_count=1,
-            trusted_proxy_headers="x-forwarded-for x-forwarded-host x-forwarded-proto",
-            clear_untrusted_proxy_headers=True,
-        )
-    return options
-
-
-def main() -> int:
-    parser = build_parser()
-    args = parser.parse_args()
-    # Coach login is now strictly DB-backed and admin login reads `mylogin.txt`,
-    # so there's no env credential to enforce here. The secret-key + cookie
-    # secure checks fire inside `configure_runtime_app`.
-    app = create_app(Path(args.db), Path(args.hy3_db), Path(args.standards_db))
-    if args.debug:
-        app.run(host=args.host, port=args.port, debug=True)
-        return 0
-
-    from waitress.server import create_server
-
-    try:
-        server = create_server(
-            app,
-            **_waitress_server_options(
-                app,
-                host=args.host,
-                port=args.port,
-                threads=args.threads,
-            ),
-        )
-    except OSError as exc:
-        app.logger.error("waitress failed to bind %s:%s — %s", args.host, args.port, exc)
-        return 1
-
-    app.logger.info(
-        "serving via waitress host=%s port=%s threads=%s", args.host, args.port, args.threads
-    )
-    _send_sd_notify("READY=1")
-    _start_watchdog_heartbeat(args.host, args.port, app.logger)
-    try:
-        server.run()
-    except KeyboardInterrupt:
-        app.logger.info("waitress received KeyboardInterrupt, stopping")
-    except Exception:
-        app.logger.exception("waitress crashed while serving")
-        return 1
-    return 0

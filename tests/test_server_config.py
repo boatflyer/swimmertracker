@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from flask import Flask
+
+from app.server import waitress_server_options
+
+
+def test_waitress_rejects_bodies_at_the_flask_upload_limit() -> None:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+
+    options = waitress_server_options(app, host="127.0.0.1", port=5000, threads=8)
+
+    assert options["max_request_body_size"] == 25 * 1024 * 1024
+    assert options["max_request_header_size"] == 64 * 1024
+
+
+def test_waitress_preserves_proxy_headers_only_from_loopback_caddy() -> None:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+    app.config["TRUST_PROXY_HEADERS"] = "1"
+
+    options = waitress_server_options(app, host="127.0.0.1", port=5000, threads=8)
+
+    assert options["trusted_proxy"] == "127.0.0.1"
+    assert options["trusted_proxy_count"] == 1
+    assert options["trusted_proxy_headers"] == "x-forwarded-for x-forwarded-host x-forwarded-proto"
+    assert options["clear_untrusted_proxy_headers"] is True
+
+
+def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+    app.config["TRUST_PROXY_HEADERS"] = "1"
+
+    with pytest.raises(ValueError, match="loopback"):
+        waitress_server_options(app, host="0.0.0.0", port=5000, threads=8)
+
+
+def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
+    script = (Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh").read_text(
+        encoding="utf-8"
+    )
+
+    assert "--exclude=/results/*.sqlite" in script
+    assert "--exclude=/results/*.sqlite-*" in script
+    assert "--exclude=/results/hy3_uploads/" in script
+    assert "sync --frozen --no-dev --reinstall-package swimresults" in script

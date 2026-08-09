@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import dataclass
+from typing import Iterable
+
+from infra.club_namespace import install_club_namespace
+from infra.database import configure_sqlite_runtime
+from infra.schema import migrate_database
+
+
+@dataclass(frozen=True)
+class Swimmer:
+    swimmer_id: int
+    name: str
+    gender: str
+    hometown: str | None
+    roster_page: int
+    roster_url: str
+    swimmer_url: str
+
+
+@dataclass(frozen=True)
+class MeetReference:
+    swimmer_id: int
+    meet_id: int
+    meet_name: str
+    meet_date: str | None
+    meet_url: str
+    source_url: str
+
+
+@dataclass(frozen=True)
+class SwimResult:
+    swimmer_id: int
+    meet_id: int
+    meet_name: str
+    meet_date: str | None
+    season_id: int | None
+    swimmer_age: int | None
+    event_age: str | None
+    event_id: str
+    event_name: str
+    event_course: str | None
+    event_distance: int | None
+    event_stroke: str | None
+    num_legs: int | None
+    round_name: str | None
+    time_text: str
+    time_seconds: float | None
+    place_text: str | None
+    improvement_text: str | None
+    flags: str | None
+    result_url: str | None
+    source_url: str
+
+
+def init_db(connection: sqlite3.Connection, *, club_slug: str = "fmc") -> None:
+    configure_sqlite_runtime(connection)
+    migrate_database(connection)
+    install_club_namespace(
+        connection,
+        club_slug,
+        include_results_tables=True,
+        include_hy3_tables=True,
+    )
+
+
+def connect_test_db(path: str | bytes | sqlite3.Connection | object, *, club_slug: str = "fmc") -> sqlite3.Connection:
+    connection = sqlite3.connect(path)  # type: ignore[arg-type]
+    init_db(connection, club_slug=club_slug)
+    return connection
+
+
+def upsert_swimmers(connection: sqlite3.Connection, swimmers: Iterable[Swimmer], *, synced_at: str) -> None:
+    for swimmer in swimmers:
+        exists = connection.execute(
+            "SELECT 1 FROM swimmers WHERE swimmer_id = ?",
+            (swimmer.swimmer_id,),
+        ).fetchone()
+        if exists:
+            connection.execute(
+                """
+                UPDATE swimmers
+                SET name = ?, gender = ?, hometown = ?, roster_page = ?,
+                    roster_url = ?, swimmer_url = ?, last_seen_at = ?
+                WHERE swimmer_id = ?
+                """,
+                (
+                    swimmer.name,
+                    swimmer.gender,
+                    swimmer.hometown,
+                    swimmer.roster_page,
+                    swimmer.roster_url,
+                    swimmer.swimmer_url,
+                    synced_at,
+                    swimmer.swimmer_id,
+                ),
+            )
+        else:
+            connection.execute(
+                """
+                INSERT INTO swimmers (
+                    swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                    roster_url, swimmer_url, last_seen_at, last_synced_at, last_error
+                ) VALUES (?, ?, ?, ?, NULL, ?, ?, ?, ?, NULL, NULL)
+                """,
+                (
+                    swimmer.swimmer_id,
+                    swimmer.name,
+                    swimmer.gender,
+                    swimmer.hometown,
+                    swimmer.roster_page,
+                    swimmer.roster_url,
+                    swimmer.swimmer_url,
+                    synced_at,
+                ),
+            )
+    connection.commit()
+
+
+def replace_swimmer_results(
+    connection: sqlite3.Connection,
+    *,
+    swimmer_id: int,
+    swimmer_age: int | None,
+    meets: Iterable[MeetReference],
+    results: Iterable[SwimResult],
+    synced_at: str,
+    error: str | None = None,
+) -> None:
+    connection.execute("DELETE FROM swimmer_meets WHERE swimmer_id = ?", (swimmer_id,))
+    connection.execute("DELETE FROM results WHERE swimmer_id = ?", (swimmer_id,))
+    connection.executemany(
+        """
+        INSERT INTO swimmer_meets (swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url)
+        VALUES (?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (meet.swimmer_id, meet.meet_id, meet.meet_name, meet.meet_date, meet.meet_url, meet.source_url)
+            for meet in meets
+        ],
+    )
+    connection.executemany(
+        """
+        INSERT INTO results (
+            swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+            event_name, event_course, event_distance, event_stroke, num_legs,
+            round_name, time_text, time_seconds, place_text, improvement_text,
+            flags, result_url, source_url
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                result.swimmer_id,
+                result.meet_id,
+                result.season_id,
+                result.swimmer_age,
+                result.event_age,
+                result.event_id,
+                result.event_name,
+                result.event_course,
+                result.event_distance,
+                result.event_stroke,
+                result.num_legs,
+                result.round_name,
+                result.time_text,
+                result.time_seconds,
+                result.place_text,
+                result.improvement_text,
+                result.flags,
+                result.result_url,
+                result.source_url,
+            )
+            for result in results
+        ],
+    )
+    connection.execute(
+        "UPDATE swimmers SET swimmer_age = COALESCE(?, swimmer_age), last_synced_at = ?, last_error = ? WHERE swimmer_id = ?",
+        (swimmer_age, synced_at, error, swimmer_id),
+    )
+    connection.commit()

@@ -16,7 +16,7 @@ TRUST_PROXY_HEADERS=0
 
 is_project_root() {
   local dir="$1"
-  [[ -d "$dir" && -f "$dir/webapp.py" && -f "$dir/pyproject.toml" ]]
+  [[ -d "$dir" && -f "$dir/app/factory.py" && -f "$dir/pyproject.toml" ]]
 }
 
 usage() {
@@ -106,7 +106,7 @@ fi
 if ! is_project_root "$PROJECT_DIR"; then
   if [[ $PROJECT_DIR_EXPLICIT -eq 1 ]]; then
     echo "Invalid project directory: $PROJECT_DIR" >&2
-    echo "Expected files: webapp.py and pyproject.toml" >&2
+    echo "Expected files: app/factory.py and pyproject.toml" >&2
     exit 1
   fi
 
@@ -136,9 +136,9 @@ if [[ -z "$UV_BIN" ]]; then
   exit 1
 fi
 
-VENV_PYTHON="$PROJECT_DIR/.venv/bin/python"
-if [[ ! -x "$VENV_PYTHON" ]]; then
-  echo "Project venv not found at $VENV_PYTHON" >&2
+SERVER_BIN="$PROJECT_DIR/.venv/bin/serve-swimresults-web"
+if [[ ! -x "$SERVER_BIN" ]]; then
+  echo "Server entrypoint not found at $SERVER_BIN" >&2
   echo "Run 'uv sync' in $PROJECT_DIR before installing the service." >&2
   exit 1
 fi
@@ -184,7 +184,7 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=SWIMRESULTS_TRUST_PROXY_HEADERS=$TRUST_PROXY_HEADERS
 EnvironmentFile=-%h/.config/swimresults.env
-ExecStart=$VENV_PYTHON -m webapp --host $HOST --port $PORT
+ExecStart=$SERVER_BIN --host $HOST --port $PORT
 Restart=always
 RestartSec=3
 TimeoutStartSec=60

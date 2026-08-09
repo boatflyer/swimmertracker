@@ -64,7 +64,6 @@ def tenant_registry_from_rows(
     rows: list[dict[str, Any]],
     *,
     results_db_path: Path,
-    hy3_db_path: Path,
     standards_db_path: Path,
 ) -> TenantRegistry:
     tenants: list[Tenant] = []
@@ -85,7 +84,6 @@ def tenant_registry_from_rows(
                 slug=str(row["slug"]),
                 display_name=str(row["display_name"]),
                 results_db_path=results_db_path,
-                hy3_db_path=hy3_db_path,
                 standards_db_path=standards_db_path,
                 team_codes=team_codes or frozenset({str(row["slug"]).upper()}),
                 namespace_slug=str(row.get("namespace_slug") or row["slug"]),

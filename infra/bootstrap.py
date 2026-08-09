@@ -95,11 +95,9 @@ def configure_runtime_app(
     app: Flask,
     *,
     db_path: Path,
-    hy3_db_path: Path,
     standards_db_path: Path,
     set_active_standards_db_path_fn: Callable[[Path], None],
     ensure_standards_db_fn: Callable[[Path], None],
-    migrate_hy3_tables_fn: Callable[..., None],
 ) -> None:
     load_env_file()
     secret_key = os.getenv("SWIMRESULTS_SECRET_KEY", "").strip()
@@ -126,7 +124,6 @@ def configure_runtime_app(
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
     app.config["DB_PATH"] = str(db_path)
     app.config["RESULTS_DB_PATH"] = str(db_path)
-    app.config["HY3_DB_PATH"] = str(hy3_db_path)
     app.config["STANDARDS_DB_PATH"] = str(standards_db_path)
     try:
         max_upload_mb = max(1, int(os.getenv("SWIMRESULTS_MAX_UPLOAD_MB", "25")))
@@ -151,7 +148,3 @@ def configure_runtime_app(
 
     set_active_standards_db_path_fn(Path(app.config["STANDARDS_DB_PATH"]))
     ensure_standards_db_fn(Path(app.config["STANDARDS_DB_PATH"]))
-    migrate_hy3_tables_fn(
-        results_db_path=Path(app.config["RESULTS_DB_PATH"]),
-        hy3_db_path=Path(app.config["HY3_DB_PATH"]),
-    )

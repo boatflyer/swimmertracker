@@ -32,7 +32,7 @@ club_rise__share_links
 
 `infra/club_namespace.py` installs temporary views and triggers so domain repositories can use the base table names while the active request is routed to the correct tenant tables.
 
-Only the configured primary club may bootstrap old unprefixed data. A newly created non-primary club always starts with empty tenant tables.
+New clubs always start with empty tenant tables. Persistent unprefixed tenant tables were removed by migration 018.
 
 Global control tables are not prefixed:
 

@@ -1,29 +1,26 @@
 # Database Schema
 
-The app stores everything in **two SQLite files** that share most of their schema:
+The website uses one writable SQLite database plus one read-mostly standards database:
 
 | File | Purpose |
 | --- | --- |
-| `results/swimresults.sqlite` | Roster, results, share links, coach/admin accounts, and (in single-DB mode) HY3 import data |
-| `results/<club>_hy3.sqlite` | HY3 import data only — used when `SWIMRESULTS_SINGLE_DB=0` separates HY3 from results |
-
-In FMC's default deployment, both DBs point at the same file (`SWIMRESULTS_SINGLE_DB=1`).
+| `results/swimresults.sqlite` | All club, roster, result, HY3, import, meet, access-link, account, club, and audit data |
+| `standards/standards.sqlite` | National and Illinois time standards |
 
 ## Multi-tenant tables
 
-Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below exists in three forms:
+Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below has two runtime forms:
 
-1. The legacy unprefixed table (e.g. `swimmers`) — shared bootstrap copy, kept around for compatibility.
-2. A **per-tenant table** named `club_<slug>__<base_name>` (e.g. `club_fmc__swimmers`, `club_rise__results`) that stores that club's actual data.
-3. A `temp.<base_name>` view + `INSTEAD OF` triggers (created in `infra/club_namespace.py`) that aliases the legacy name back to the tenant table for the current request, so application code can keep writing `INSERT INTO swimmers ...` and have it land in `club_fmc__swimmers`.
+1. A **per-tenant table** named `club_<namespace>__<base_name>` (for example `club_fmc__swimmers` or `club_rise__results`) that stores the club's actual data.
+2. A connection-local `temp.<base_name>` view plus `INSTEAD OF` triggers, installed by `infra/club_namespace.py`, that maps repository SQL to the selected tenant table.
 
-Schemas for the per-tenant tables are 1:1 identical to the legacy versions — the namespace layer copies the column list verbatim. Only the documented schema is shown below.
+There are no persistent bare tenant tables after migration 018.
 
 The `coach_accounts`, account-token tables, `clubs`, and `audit_logs` tables are **global** (not per-tenant). Club rows keep an editable public slug separate from the stable namespace used by tenant-prefixed data tables.
 
 ## Schema version
 
-Migrations live in `migrations/results/NNN_*.sql` and are applied on every connect by `infra/migrations.run_migrations`.
+Migrations live in `migrations/results/NNN_*.sql` and are applied only by the offline `swimresults-migrate` command. Application connections require the current version and never change schema.
 
 ```sql
 CREATE TABLE schema_version (
@@ -32,27 +29,12 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **17**. The migration files document each step:
+Current head: **18**. Fresh databases are initialized directly at the production version-17 shape and then migration 018 is applied. Existing version-17 production databases are the only supported upgrade source.
 
-| Version | Adds |
+| Version | Change |
 | --- | --- |
-| 001 | `swimmer_age` and `event_age` columns on `results`, `swimmer_age` on `swimmers` |
-| 002 | `share_scope`, `allowed_season_id`, `allowed_gender`, `allowed_age_group` on `share_links` |
-| 003 | `idx_results_season_swimmer_course` and `idx_swimmers_gender_age` |
-| 004 | `usaswimming_id` on `swimmers` (+ partial unique index) |
-| 005 | Drops the deprecated `use_count` / `max_uses` columns from `share_links` |
-| 006 | `token_plaintext` on `share_links` (nullable; new rows persist the plaintext token so the URL remains retrievable — see security note below) |
-| 007 | `is_admin` on `coach_accounts` (later subsumed by `role`) |
-| 008 | `is_owner` on `coach_accounts` (later subsumed by `role`) |
-| 009 | Replaces `is_admin` + `is_owner` flags with a single `role TEXT` column (`'coach'` / `'admin'` / `'owner'`) |
-| 010 | Per-coach view/share/upload, gender, and age-group scope columns |
-| 011 | Tenant-scoped swimmer groups and group membership tables |
-| 012 | Persistent `clubs` configuration and structured `audit_logs` / crash diagnostics |
-| 013 | One-time, expiring coach password-reset tokens |
-| 014 | Import identity profiles/aliases/history, planned meets/attendance/result links, and the coach meet-planning permission |
-| 015 | Default-No attendance cleanup plus planned meet event programs and swimmer entries |
-| 016 | Removes obsolete swimmer groups and planned-meet attendance tables |
-| 017 | Adds the season/course/status/date planned-meet index used by Group Times |
+| 017 | Current-schema baseline for fresh databases; schema definitions are centralized in `infra/schema.py` and `infra/club_namespace.py` |
+| 018 | Verifies obsolete bare tenant tables are empty, then drops them while preserving all tenant-prefixed and global data |
 
 ## Global administration tables
 
@@ -218,7 +200,7 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
 
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. Migration 016 removes the obsolete attendance and swimmer-group tables from both bare and tenant-prefixed schemas. Migration 017 adds `(season_id, course, status, start_date)` indexes to the bare and tenant-prefixed planned-meet tables.
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import.
 
 ### `coach_email_verifications`
 

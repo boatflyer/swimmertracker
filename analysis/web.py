@@ -1,18 +1,15 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 from flask import Flask, g, jsonify, request
 
 from infra.request_db import get_results_db
 from shared.championship_calendar import contexts_for_age_groups
+from .service import build_swimmer_analysis
 
 
-def register_analysis_routes(
-    app: Flask,
-    *,
-    build_swimmer_analysis_fn: Callable[..., dict[str, Any] | None],
-) -> None:
+def register_analysis_routes(app: Flask) -> None:
     @app.get("/api/swimmers/<int:swimmer_id>/analysis")
     def swimmer_analysis(swimmer_id: int) -> Any:
         requested_course = request.args.get("course", "").strip()
@@ -31,7 +28,7 @@ def register_analysis_routes(
             allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
             if allowed_age_group:
                 age_contexts = contexts_for_age_groups((allowed_age_group,), course=requested_course or None)
-        payload = build_swimmer_analysis_fn(
+        payload = build_swimmer_analysis(
             get_results_db(),
             swimmer_id,
             event_name=request.args.get("event_name", "").strip(),

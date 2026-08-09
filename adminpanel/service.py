@@ -19,7 +19,6 @@ def refresh_tenant_configuration(app: Any, connection: sqlite3.Connection) -> Te
     registry = tenant_registry_from_rows(
         list_clubs(connection),
         results_db_path=Path(app.config["RESULTS_DB_PATH"]),
-        hy3_db_path=Path(app.config["HY3_DB_PATH"]),
         standards_db_path=Path(app.config["STANDARDS_DB_PATH"]),
     )
     app.config["TENANT_REGISTRY"] = registry
@@ -54,7 +53,6 @@ def build_diagnostics(
     *,
     registry: TenantRegistry,
     results_db_path: Path,
-    hy3_db_path: Path,
     standards_db_path: Path,
     started_at: datetime,
     level: str = "",
@@ -114,8 +112,7 @@ def build_diagnostics(
         "sqlite_version": sqlite3.sqlite_version,
         "schema_version": get_schema_version(connection),
         "database_files": [
-            {"label": "Results", **file_info(results_db_path)},
-            {"label": "HY3", **file_info(hy3_db_path)},
+            {"label": "Application", **file_info(results_db_path)},
             {"label": "Standards", **file_info(standards_db_path)},
         ],
         "audit_summary": audit_summary(connection, since=(now - timedelta(hours=24)).isoformat()),

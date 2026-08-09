@@ -7,10 +7,16 @@ from typing import Any, Callable
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 
 from auditlog.service import record_audit_event
-from infra.request_db import current_tenant, get_hy3_db, get_results_db
+from infra.request_db import current_tenant, get_results_db
 from imports.repository import create_import_run, find_import_by_hash, list_import_runs, list_import_runs_by_ids
 from imports.service import preview_hy3, resolve_hy3_swimmer
-from intake.hy3tosqlite import UNAFFILIATED_TEAM_CODE, build_meet_id, build_member_key
+from hy3.importer import (
+    UNAFFILIATED_TEAM_CODE,
+    build_meet_id,
+    build_member_key,
+    import_hy3_paths,
+)
+from hy3.service import save_uploaded_hy3_files
 from meets.repository import create_planned_meet, fetch_planned_meet, link_imported_meet, list_planned_meets
 from meets.service import validate_meet_form
 from shared.time_utils import normalize_match_text
@@ -21,13 +27,6 @@ def register_hy3_routes(
     app: Flask,
     *,
     hy3_upload_dir: Path,
-    fetch_import_rows_fn: Callable[[Any], Any],
-    fetch_member_summaries_fn: Callable[..., Any],
-    fetch_member_records_fn: Callable[[Any, str], Any],
-    hy3_display_name_fn: Callable[[dict[str, Any]], str],
-    hy3_summary_counts_fn: Callable[[Any], dict[str, int]],
-    save_uploaded_hy3_files_fn: Callable[[Path, list[Any]], list[Path]],
-    import_hy3_paths_fn: Callable[..., list[dict[str, Any]]],
     max_hy3_files: int = 20,
     hy3_stored_file_limit: int = 2_000,
     hy3_storage_limit_bytes: int = 512 * 1024 * 1024,
@@ -144,7 +143,7 @@ def register_hy3_routes(
     @app.route("/upload/", methods=["GET", "POST"])
     @limit(upload_rate_limit, methods=["POST"])
     def hy3_upload() -> str | tuple[str, int]:
-        get_hy3_db()
+        get_results_db()
         if request.method == "GET":
             return render_template("hy3_upload.html", **upload_context())
         if not is_valid_csrf_request(enabled=csrf_enabled):
@@ -154,7 +153,7 @@ def register_hy3_routes(
             ), 400
         uploaded_files = [item for item in request.files.getlist("hy3_files") if item is not None]
         try:
-            paths = save_uploaded_hy3_files_fn(
+            paths = save_uploaded_hy3_files(
                 tenant_upload_dir(), uploaded_files, max_files=max_hy3_files,
                 stored_file_limit=hy3_stored_file_limit, storage_limit_bytes=hy3_storage_limit_bytes,
             )
@@ -267,8 +266,8 @@ def register_hy3_routes(
                 return resolution.swimmer_id, resolution.status
 
             try:
-                imported = import_hy3_paths_fn(
-                    get_hy3_db(), [path], roster_connection=results_connection,
+                imported = import_hy3_paths(
+                    results_connection, [path], roster_connection=results_connection,
                     allowed_team_codes=selected_codes, include_all_teams=mode == "external",
                     identity_resolver_fn=resolver,
                 )[0]
@@ -382,9 +381,9 @@ def register_hy3_routes(
                 return jsonify({"error": f"Input file not found: {filename.name}"}), 404
             input_paths.append(candidate)
 
-        connection = get_hy3_db()
+        connection = get_results_db()
         try:
-            imports = import_hy3_paths_fn(
+            imports = import_hy3_paths(
                 connection,
                 input_paths,
                 roster_connection=get_results_db(),

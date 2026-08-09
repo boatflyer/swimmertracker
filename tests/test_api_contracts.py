@@ -1,0 +1,504 @@
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from tests._test_data import MeetReference, SwimResult, Swimmer, connect_test_db, init_db, replace_swimmer_results, upsert_swimmers
+from werkzeug.security import generate_password_hash
+
+os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
+
+from tests._test_auth_helpers import insert_coach_account
+from app.factory import create_app
+
+_TEST_COACH_PASSWORD = "1234"
+_TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
+
+
+class ApiContractTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmpdir = TemporaryDirectory()
+        self.db_path = Path(self.tmpdir.name) / "contracts.sqlite"
+        self.hy3_db_path = self.db_path
+
+        connection = connect_test_db(self.db_path)
+        init_db(connection)
+        upsert_swimmers(
+            connection,
+            [
+                Swimmer(
+                    swimmer_id=1,
+                    name="Alice Example",
+                    gender="F",
+                    hometown="Downers Grove, IL",
+                    roster_page=1,
+                    roster_url="https://example.com/roster",
+                    swimmer_url="https://example.com/swimmer/1",
+                )
+            ],
+            synced_at="2026-03-28T12:00:00+00:00",
+        )
+        replace_swimmer_results(
+            connection,
+            swimmer_id=1,
+            swimmer_age=15,
+            meets=[
+                MeetReference(
+                    swimmer_id=1,
+                    meet_id=10,
+                    meet_name="Spring Invite",
+                    meet_date="2026-03-18",
+                    meet_url="https://example.com/results/10",
+                    source_url="https://example.com/api",
+                )
+            ],
+            results=[
+                SwimResult(
+                    swimmer_id=1,
+                    meet_id=10,
+                    meet_name="Spring Invite",
+                    meet_date="2026-03-18",
+                    season_id=29,
+                    swimmer_age=15,
+                    event_age="15-16",
+                    event_id="1|100|Y|1",
+                    event_name="100 Y Free",
+                    event_course="Y",
+                    event_distance=100,
+                    event_stroke="1",
+                    num_legs=1,
+                    round_name="PRE",
+                    time_text="52.10",
+                    time_seconds=52.10,
+                    place_text="5",
+                    improvement_text=None,
+                    flags="PB",
+                    result_url="https://example.com/results/10/time/1",
+                    source_url="https://example.com/api",
+                )
+            ],
+            synced_at="2026-03-28T12:00:00+00:00",
+        )
+        connection.close()
+
+        self.app = create_app(self.db_path)
+        self.client = self.app.test_client()
+        insert_coach_account(
+            self.db_path,
+            email="example@example.com",
+            password_hash=_TEST_COACH_PASSWORD_HASH,
+            club_slug="fmc",
+            is_active=1,
+        )
+
+    def tearDown(self) -> None:
+        self.tmpdir.cleanup()
+
+    def _csrf_token(self, path: str) -> str:
+        response = self.client.get(path)
+        self.assertEqual(response.status_code, 200)
+        html = response.data.decode("utf-8")
+        marker = 'name="csrf_token" value="'
+        self.assertIn(marker, html)
+        return html.split(marker, 1)[1].split('"', 1)[0]
+
+    def _coach_login(self) -> None:
+        csrf_token = self._csrf_token("/club/fmc/login")
+        response = self.client.post(
+            "/club/fmc/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            follow_redirects=False,
+        )
+        self.assertEqual(response.status_code, 302)
+
+    def test_swimmers_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/swimmers")
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.get_json()
+        self.assertEqual(set(payload.keys()), {"swimmers"})
+        self.assertIsInstance(payload["swimmers"], list)
+        self.assertGreaterEqual(len(payload["swimmers"]), 1)
+
+        swimmer = payload["swimmers"][0]
+        self.assertEqual(
+            set(swimmer.keys()),
+            {
+                "swimmer_id",
+                "name",
+                "gender",
+                "swimmer_age",
+                "last_synced_at",
+                "last_error",
+                "result_count",
+                "event_count",
+                "meet_count",
+                "latest_meet_date",
+                "courses",
+                "status",
+                "age_group",
+            },
+        )
+        self.assertIsInstance(swimmer["swimmer_id"], int)
+        self.assertIsInstance(swimmer["name"], str)
+        self.assertIsInstance(swimmer["gender"], str)
+        self.assertTrue(swimmer["swimmer_age"] is None or isinstance(swimmer["swimmer_age"], int))
+        self.assertTrue(swimmer["last_synced_at"] is None or isinstance(swimmer["last_synced_at"], str))
+        self.assertTrue(swimmer["last_error"] is None or isinstance(swimmer["last_error"], str))
+        self.assertIsInstance(swimmer["result_count"], int)
+        self.assertIsInstance(swimmer["event_count"], int)
+        self.assertIsInstance(swimmer["meet_count"], int)
+        self.assertTrue(swimmer["latest_meet_date"] is None or isinstance(swimmer["latest_meet_date"], str))
+        self.assertIsInstance(swimmer["courses"], list)
+        self.assertTrue(all(isinstance(item, str) for item in swimmer["courses"]))
+        self.assertIsInstance(swimmer["status"], str)
+        self.assertTrue(swimmer["age_group"] is None or isinstance(swimmer["age_group"], str))
+
+    def test_swimmer_detail_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/swimmers/1")
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.get_json()
+        self.assertEqual(
+            set(payload.keys()),
+            {"swimmer", "results", "available_courses", "available_seasons", "available_age_groups"},
+        )
+
+        swimmer = payload["swimmer"]
+        self.assertEqual(
+            set(swimmer.keys()),
+            {
+                "swimmer_id",
+                "name",
+                "gender",
+                "swimmer_age",
+                "last_synced_at",
+                "last_error",
+                "result_count",
+                "event_count",
+                "meet_count",
+                "status",
+                "age_group",
+            },
+        )
+        self.assertIsInstance(payload["results"], list)
+        self.assertGreaterEqual(len(payload["results"]), 1)
+        result = payload["results"][0]
+        self.assertEqual(
+            set(result.keys()),
+            {
+                "meet_id",
+                "season_id",
+                "swimmer_age",
+                "current_swimmer_age",
+                "event_age",
+                "event_id",
+                "event_name",
+                "event_course",
+                "event_distance",
+                "event_stroke",
+                "num_legs",
+                "round_name",
+                "time_text",
+                "time_seconds",
+                "place_text",
+                "improvement_text",
+                "flags",
+                "result_url",
+                "source_url",
+                "meet_name",
+                "meet_date",
+                "standard_label",
+                "standard_class",
+                "age_group",
+                "standard_profile",
+                "illinois_age_label",
+                "regional_cut",
+                "regional_qualified",
+                "age_group_cut",
+                "age_group_qualified",
+                "senior_cuts",
+            },
+        )
+        self.assertIsInstance(result["senior_cuts"], list)
+
+        self.assertIsInstance(payload["available_courses"], list)
+        self.assertTrue(all(isinstance(item, str) for item in payload["available_courses"]))
+        self.assertIsInstance(payload["available_seasons"], list)
+        self.assertTrue(all(isinstance(item, int) for item in payload["available_seasons"]))
+        self.assertIsInstance(payload["available_age_groups"], list)
+        self.assertTrue(all(isinstance(item, str) for item in payload["available_age_groups"]))
+
+    def test_swimmer_analysis_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/swimmers/1/analysis")
+        self.assertEqual(response.status_code, 200)
+        payload = response.get_json()
+        self.assertEqual(
+            set(payload.keys()),
+            {
+                "swimmer",
+                "available_events",
+                "selection",
+                "swims",
+                "national_standards",
+                "illinois_cuts",
+                "age_up_markers",
+            },
+        )
+        self.assertEqual(
+            set(payload["swimmer"].keys()),
+            {"swimmer_id", "name", "gender", "swimmer_age", "age_group"},
+        )
+        self.assertEqual(
+            set(payload["selection"].keys()),
+            {"event_name", "course", "course_label"},
+        )
+        self.assertIsInstance(payload["available_events"], list)
+        if payload["available_events"]:
+            self.assertEqual(
+                set(payload["available_events"][0].keys()),
+                {"event_name", "course", "course_label", "swim_count", "pb_seconds"},
+            )
+        self.assertIsInstance(payload["swims"], list)
+        if payload["swims"]:
+            self.assertEqual(
+                set(payload["swims"][0].keys()),
+                {
+                    "meet_id",
+                    "meet_name",
+                    "meet_date",
+                    "season_id",
+                    "round_name",
+                    "place_text",
+                    "flags",
+                    "time_seconds",
+                    "time_text",
+                    "swimmer_age",
+                    "age_group",
+                    "is_pb",
+                },
+            )
+            # The first swim is always a PB (nothing to beat yet).
+            self.assertTrue(payload["swims"][0]["is_pb"])
+        self.assertIsInstance(payload["national_standards"], list)
+        if payload["national_standards"]:
+            self.assertEqual(
+                set(payload["national_standards"][0].keys()),
+                {"label", "seconds", "time"},
+            )
+        self.assertEqual(
+            set(payload["illinois_cuts"].keys()),
+            {"illinois_age_label", "regional", "age_group", "senior"},
+        )
+        self.assertIsInstance(payload["illinois_cuts"]["senior"], list)
+
+    def test_swimmer_analysis_404_for_unknown_swimmer(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/swimmers/999999/analysis")
+        self.assertEqual(response.status_code, 404)
+
+    def test_spreadsheet_options_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/spreadsheet/options")
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.get_json()
+        self.assertEqual(set(payload.keys()), {"seasons", "genders", "age_groups", "courses"})
+        self.assertIsInstance(payload["seasons"], list)
+        self.assertIsInstance(payload["genders"], list)
+        self.assertIsInstance(payload["age_groups"], list)
+        self.assertIsInstance(payload["courses"], list)
+        if payload["seasons"]:
+            self.assertEqual(set(payload["seasons"][0].keys()), {"id", "label"})
+            self.assertIsInstance(payload["seasons"][0]["id"], int)
+            self.assertIsInstance(payload["seasons"][0]["label"], str)
+        if payload["genders"]:
+            self.assertEqual(set(payload["genders"][0].keys()), {"value", "label"})
+            self.assertIsInstance(payload["genders"][0]["value"], str)
+            self.assertIsInstance(payload["genders"][0]["label"], str)
+        if payload["courses"]:
+            self.assertEqual(set(payload["courses"][0].keys()), {"value", "label"})
+            self.assertIsInstance(payload["courses"][0]["value"], str)
+            self.assertIsInstance(payload["courses"][0]["label"], str)
+        self.assertTrue(all(isinstance(item, str) for item in payload["age_groups"]))
+
+    def test_spreadsheet_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.get_json()
+        self.assertEqual(set(payload.keys()), {"filters", "columns", "standard_rows", "top_cut_rows", "athletes"})
+
+        filters = payload["filters"]
+        self.assertEqual(set(filters.keys()), {"season_id", "season_label", "previous_season_id", "previous_season_label", "gender", "age_group", "age_groups", "course", "course_code"})
+        self.assertEqual(filters["age_groups"], ["15-16"])
+        self.assertTrue(filters["season_id"] is None or isinstance(filters["season_id"], int))
+        self.assertIsInstance(filters["season_label"], str)
+        self.assertIsInstance(filters["gender"], str)
+        self.assertIsInstance(filters["age_group"], str)
+        self.assertIsInstance(filters["course"], str)
+        self.assertIsInstance(filters["course_code"], str)
+
+        self.assertIsInstance(payload["columns"], list)
+        self.assertTrue(all(isinstance(item, str) for item in payload["columns"]))
+
+        self.assertIsInstance(payload["standard_rows"], list)
+        if payload["standard_rows"]:
+            self.assertEqual(set(payload["standard_rows"][0].keys()), {"label", "cells"})
+            self.assertIsInstance(payload["standard_rows"][0]["label"], str)
+            self.assertIsInstance(payload["standard_rows"][0]["cells"], dict)
+
+        self.assertIsInstance(payload["top_cut_rows"], list)
+        if payload["top_cut_rows"]:
+            self.assertEqual(set(payload["top_cut_rows"][0].keys()), {"label", "season", "style", "meet_level", "cells"})
+            self.assertIsInstance(payload["top_cut_rows"][0]["label"], str)
+            self.assertIsInstance(payload["top_cut_rows"][0]["style"], str)
+            self.assertIsInstance(payload["top_cut_rows"][0]["cells"], dict)
+
+        self.assertIsInstance(payload["athletes"], list)
+        self.assertGreaterEqual(len(payload["athletes"]), 1)
+        athlete = payload["athletes"][0]
+        self.assertEqual(
+            set(athlete.keys()),
+            {
+                "swimmer_id",
+                "name",
+                "swimmer_age",
+                "current_swimmer_age",
+                "illinois_ages",
+                "age_group",
+                "current_groups",
+                "group_age",
+                "group_basis_date",
+                "group_basis_kind",
+                "group_basis_source",
+                "previous_best",
+                "meets",
+            },
+        )
+        self.assertEqual(athlete["current_groups"], ["15-16"])
+        self.assertEqual(athlete["group_age"], 15)
+        self.assertIsNone(athlete["group_basis_date"])
+        self.assertEqual(athlete["group_basis_kind"], "imported_age")
+        self.assertIsNone(athlete["group_basis_source"])
+        self.assertIsInstance(athlete["previous_best"], dict)
+        for value in athlete["previous_best"].values():
+            self.assertEqual(
+                set(value.keys()),
+                {
+                    "time_text",
+                    "time_seconds",
+                    "round_name",
+                    "meet_name",
+                    "meet_date",
+                    "illinois_age_label",
+                    "regional_cut",
+                    "regional_qualified",
+                    "age_group_cut",
+                    "age_group_qualified",
+                    "senior_cuts",
+                    "standard_label",
+                    "standard_class",
+                },
+            )
+            self.assertIsInstance(value["senior_cuts"], list)
+
+        self.assertIsInstance(athlete["meets"], list)
+        if athlete["meets"]:
+            meet = athlete["meets"][0]
+            self.assertEqual(
+                set(meet.keys()),
+                {
+                    "meet_key",
+                    "meet_id",
+                    "planned_meet_id",
+                    "meet_name",
+                    "meet_date",
+                    "cells",
+                    "participated",
+                    "is_planned",
+                },
+            )
+            self.assertIsInstance(meet["cells"], dict)
+            self.assertIsInstance(meet["participated"], bool)
+            for value in meet["cells"].values():
+                self.assertEqual(
+                    set(value.keys()),
+                    {
+                        "time_text",
+                        "time_seconds",
+                        "round_name",
+                        "rounds",
+                        "meet_name",
+                        "meet_date",
+                        "illinois_age_label",
+                        "regional_cut",
+                        "regional_qualified",
+                        "age_group_cut",
+                        "age_group_qualified",
+                        "senior_cuts",
+                        "standard_label",
+                        "standard_class",
+                    },
+                )
+                self.assertIsInstance(value["senior_cuts"], list)
+
+    def test_national_standards_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/national-standards")
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.get_json()
+        self.assertEqual(set(payload.keys()), {"standards"})
+        self.assertIsInstance(payload["standards"], list)
+        self.assertGreaterEqual(len(payload["standards"]), 1)
+        first = payload["standards"][0]
+        self.assertEqual(set(first.keys()), {"age_group", "gender", "event", "course", "standards"})
+        self.assertIsInstance(first["age_group"], str)
+        self.assertIsInstance(first["gender"], str)
+        self.assertIsInstance(first["event"], str)
+        self.assertIsInstance(first["course"], str)
+        self.assertIsInstance(first["standards"], list)
+        self.assertGreaterEqual(len(first["standards"]), 1)
+        first_cut = first["standards"][0]
+        self.assertEqual(set(first_cut.keys()), {"label", "time", "seconds"})
+        self.assertIsInstance(first_cut["label"], str)
+        self.assertIsInstance(first_cut["time"], str)
+        self.assertIsInstance(first_cut["seconds"], float)
+
+    def test_relays_contract(self) -> None:
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/relays?season_id=29&gender=F&age_group=15-16&relay_type=400_free")
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.get_json()
+        self.assertEqual(
+            set(payload.keys()),
+            {"relay_type", "filters", "warning", "optimal", "alternates", "available_swimmers"},
+        )
+        self.assertIsInstance(payload["relay_type"], str)
+        self.assertIsInstance(payload["filters"], dict)
+        self.assertTrue(payload["warning"] is None or isinstance(payload["warning"], str))
+
+        optimal = payload["optimal"]
+        self.assertEqual(set(optimal.keys()), {"total_seconds", "total_display", "legs"})
+        self.assertTrue(optimal["total_seconds"] is None or isinstance(optimal["total_seconds"], (int, float)))
+        self.assertTrue(optimal["total_display"] is None or isinstance(optimal["total_display"], str))
+        self.assertIsInstance(optimal["legs"], list)
+        if optimal["legs"]:
+            leg = optimal["legs"][0]
+            self.assertEqual(
+                set(leg.keys()),
+                {"stroke", "swimmer_id", "swimmer", "time_seconds", "time_display", "meet_name"},
+            )
+
+        self.assertIsInstance(payload["alternates"], list)
+        self.assertIsInstance(payload["available_swimmers"], list)
+
+
+if __name__ == "__main__":
+    unittest.main()

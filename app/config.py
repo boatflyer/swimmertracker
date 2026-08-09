@@ -2,25 +2,12 @@ from __future__ import annotations
 
 import argparse
 import getpass
-import os
-from dataclasses import dataclass, field
-from pathlib import Path
 
 from werkzeug.security import generate_password_hash
 
 
-@dataclass
-class AppConfig:
-    results_db_path: Path = Path("results/fmc_swimcloud.sqlite")
-    hy3_db_path: Path = Path("results/hy3_swimmers.sqlite")
-    standards_db_path: Path = Path("standards/standards.sqlite")
-    secret_key: str = field(default_factory=lambda: os.getenv("SWIMRESULTS_SECRET_KEY", "").strip())
-    session_lifetime_hours: int = 24 * 7
-    hy3_upload_dir: Path = Path("results/hy3_uploads")
-
-
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Utility commands for swimresults application config.")
+    parser = argparse.ArgumentParser(description="Swimresults website credential utilities.")
     parser.add_argument(
         "--generate-hash",
         action="store_true",

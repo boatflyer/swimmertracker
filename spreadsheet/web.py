@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Callable
+from typing import Any
 
 from flask import Flask, Response, g, jsonify, render_template, request, session
 from werkzeug.utils import secure_filename
@@ -15,10 +15,19 @@ from exports.service import (
     render_xlsx_export,
 )
 from infra.request_db import get_results_db
-from shared.constants import NATIONAL_AGE_GROUPS, SPREADSHEET_COURSE_OPTIONS
+from shared.constants import (
+    AGE_GROUPS,
+    NATIONAL_AGE_GROUPS,
+    PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
+    SPREADSHEET_COURSE_OPTIONS,
+)
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
-from shared.time_utils import age_matches_group, coach_age_band_for_age
+from shared.time_utils import age_matches_group, coach_age_band_for_age, season_label
 from shared.web_security import is_valid_csrf_request, request_json_object
+from meets.repository import list_planned_meets
+from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
+from swimmers.service import available_seasons
+from .service import build_spreadsheet_payload
 
 
 def available_age_groups_for_results(
@@ -54,17 +63,10 @@ def available_age_groups_for_results(
 def register_spreadsheet_routes(
     app: Flask,
     *,
-    age_groups: tuple[str, ...],
-    parent_share_scope_spreadsheet_group: str,
-    season_label_fn: Callable[[int | str | None], str],
-    available_seasons_fn: Callable[[Any], list[dict[str, Any]]],
-    build_spreadsheet_payload_fn: Callable[..., dict[str, Any]],
-    list_planned_meets_fn: Callable[..., list[dict[str, Any]]],
-    build_meet_entry_sheet_fn: Callable[..., dict[str, Any] | None],
-    save_meet_events_fn: Callable[..., int],
-    save_meet_entries_fn: Callable[..., int],
     csrf_enabled: bool = True,
 ) -> None:
+    age_groups = AGE_GROUPS
+    parent_share_scope_spreadsheet_group = PARENT_SHARE_SCOPE_SPREADSHEET_GROUP
     def actor_email() -> str:
         return str(session.get("coach_email") or session.get("admin_email") or "unknown")
 
@@ -86,7 +88,7 @@ def register_spreadsheet_routes(
         gender: str = "",
         age_groups: tuple[str, ...] = (),
     ) -> dict[str, Any] | None:
-        payload = build_meet_entry_sheet_fn(get_results_db(), planned_meet_id)
+        payload = build_meet_entry_sheet(get_results_db(), planned_meet_id)
         if payload is None:
             return None
         scope = getattr(g, "coach_scope", None)
@@ -127,7 +129,7 @@ def register_spreadsheet_routes(
     def spreadsheet() -> str:
         return render_template(
             "spreadsheet.html",
-            planned_meets=list_planned_meets_fn(get_results_db()) if meet_entry_edit_allowed() else [],
+            planned_meets=list_planned_meets(get_results_db()) if meet_entry_edit_allowed() else [],
             planned_meet_id=request.args.get("planned_meet_id", type=int),
             can_edit_entries=meet_entry_edit_allowed(),
         )
@@ -143,7 +145,7 @@ def register_spreadsheet_routes(
                     "seasons": [
                         {
                             "id": parent_permissions["allowed_season_id"],
-                            "label": season_label_fn(parent_permissions["allowed_season_id"]),
+                            "label": season_label(parent_permissions["allowed_season_id"]),
                         }
                     ],
                     "genders": [
@@ -174,7 +176,7 @@ def register_spreadsheet_routes(
             )
             response = jsonify(
                 {
-                    "seasons": available_seasons_fn(connection),
+                    "seasons": available_seasons(connection),
                     "genders": genders,
                     "age_groups": groups,
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
@@ -183,7 +185,7 @@ def register_spreadsheet_routes(
         else:
             response = jsonify(
                 {
-                    "seasons": available_seasons_fn(connection),
+                    "seasons": available_seasons(connection),
                     "genders": [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}],
                     "age_groups": available_age_groups_for_results(connection, age_groups=age_groups),
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
@@ -211,7 +213,7 @@ def register_spreadsheet_routes(
             if allowed_age_group:
                 selected_age_groups = (allowed_age_group,)
         try:
-            payload = build_spreadsheet_payload_fn(
+            payload = build_spreadsheet_payload(
                 get_results_db(),
                 season_id=season_id,
                 gender=gender,
@@ -244,7 +246,7 @@ def register_spreadsheet_routes(
         if not isinstance(event_keys, list) or any(not isinstance(key, str) for key in event_keys):
             return jsonify({"error": "event_keys must be a list of event names."}), 400
         try:
-            count = save_meet_events_fn(get_results_db(), planned_meet_id, event_keys)
+            count = save_meet_events(get_results_db(), planned_meet_id, event_keys)
         except ValueError as exc:
             return jsonify({"error": str(exc)}), 400
         record_audit_event(
@@ -270,7 +272,7 @@ def register_spreadsheet_routes(
             if allowed_age_group:
                 selected_age_groups = (allowed_age_group,)
         try:
-            payload = build_spreadsheet_payload_fn(
+            payload = build_spreadsheet_payload(
                 get_results_db(),
                 season_id=season_id,
                 gender=gender,
@@ -366,7 +368,7 @@ def register_spreadsheet_routes(
             return jsonify({"error": scoped_payload.get("edit_error") or "Meet entries cannot be edited."}), 403
         visible_swimmer_ids = {int(swimmer["swimmer_id"]) for swimmer in scoped_payload["swimmers"]}
         try:
-            count = save_meet_entries_fn(
+            count = save_meet_entries(
                 get_results_db(),
                 planned_meet_id,
                 entries,

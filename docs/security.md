@@ -64,8 +64,8 @@ Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` 
 - [x] Audit logs are retained for 90 days by default (`SWIMRESULTS_AUDIT_RETENTION_DAYS`) and diagnostics are owner-only.
 - [x] Tenant APIs require an explicit `/club/<slug>/...` URL; frontend requests use the club prefix rendered into the current tab, preventing cross-tab tenant drift.
 - [x] A coach visiting GET routes under another club is treated as unauthenticated/forbidden for that tenant without losing the valid session for the original club.
-- [x] Only the configured default tenant may bootstrap tenant-prefixed results, share-link, or HY3 tables from legacy bare tables. Fresh non-default tenants always start empty.
-- [x] HY3 API imports require CSRF and can only resolve `.hy3` filenames inside the current club's stable upload namespace; client-selected output paths are rejected. HY3 tables remain tenant-prefixed even in a separate HY3 database.
+- [x] Persistent tenant data exists only in `club_<namespace>__*` tables; migration 018 refuses to drop any populated bare tenant table.
+- [x] HY3 API imports require CSRF and can only resolve `.hy3` filenames inside the current club's stable upload namespace; client-selected output paths are rejected. HY3 tables share the single application database and remain tenant-prefixed.
 - [x] HY3 upload/import batches default to at most 20 files (API filenames must be unique); upload POSTs are limited to 30/hour and API re-imports to 60/hour per resolved client IP.
 - [x] Each club's retained HY3 source files default to 2,000 files and 512 MB total. Tenant/root upload directories are mode `0700`, files are mode `0600`, symlinks are ignored/rejected, and partial file-save batches are rolled back.
 - [x] HY3 ZIP uploads are inspected before expansion and never extracted by archive path. They are limited to 100 entries, 20 HY3 members, 16 MB per member, and 64 MB expanded HY3 data; encrypted entries, symlinks, nested ZIPs, unsupported compression, and suspicious compression ratios are rejected.
@@ -73,7 +73,7 @@ Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` 
 - [x] Import history stores source hashes for duplicate warnings and outcome counts without storing uploaded file contents in audit metadata.
 - [x] Coach and owner sessions are refreshed from the account table on protected requests, so deletion, demotion, and scope changes take effect immediately.
 - [x] Email verification is bound to the club in the URL, performs an unexpired/unconsumed read-only lookup before starting its write transaction, and is limited to 30 GETs/hour per resolved client IP.
-- [x] `/health` opens the results and HY3 databases with SQLite `mode=ro` plus `PRAGMA query_only=ON`, and exposes no sizes, schema versions, or roster counts. A separate HY3 database is initialized during startup rather than by the probe.
+- [x] `/health` opens the application database with SQLite `mode=ro` plus `PRAGMA query_only=ON` and exposes no sizes, schema versions, or roster counts.
 - [x] Request bodies default to 25 MB and oversized requests receive a controlled 413 response. Waitress enforces the same Flask body cap before application dispatch and limits request headers to 64 KB. Roster parsing also caps CSV/XLSX data at 10,000 rows; XLSX archives at 1,000 entries and 32 MB expanded data; and rejects encryption or unsafe compression ratios.
 - [x] The systemd service uses `UMask=0077`; installation repairs sensitive config/login files, result databases, and the default upload tree to private owner-only permissions before restart.
 

@@ -13,7 +13,6 @@ class TableSpec:
     columns: tuple[str, ...]
     create_sql: str
     pk_columns: tuple[str, ...]
-    bootstrap_from_legacy: bool = True
     insert_columns: tuple[str, ...] | None = None
     insert_expressions: tuple[str, ...] | None = None
 
@@ -488,19 +487,6 @@ def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
 
 
-def _table_exists(connection: sqlite3.Connection, table_name: str) -> bool:
-    row = connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?",
-        (table_name,),
-    ).fetchone()
-    return row is not None
-
-
-def _table_has_rows(connection: sqlite3.Connection, table_name: str) -> bool:
-    query = f"SELECT 1 FROM {_quote_identifier(table_name)} LIMIT 1"
-    return connection.execute(query).fetchone() is not None
-
-
 def normalize_club_slug(club_slug: str) -> str:
     lowered = (club_slug or "").strip().lower().replace("-", "_")
     sanitized = _SLUG_RE.sub("_", lowered).strip("_")
@@ -513,23 +499,6 @@ def _club_table_name(club_slug: str, base_name: str) -> str:
 
 def _index_name(club_slug: str, suffix: str) -> str:
     return f"idx_{club_slug}_{suffix}"
-
-
-def _copy_legacy_rows(connection: sqlite3.Connection, spec: TableSpec, club_table_name: str) -> None:
-    if not spec.bootstrap_from_legacy:
-        return
-    if not _table_exists(connection, spec.base_name):
-        return
-    if _table_has_rows(connection, club_table_name):
-        return
-
-    col_list = ", ".join(_quote_identifier(column) for column in spec.columns)
-    connection.execute(
-        (
-            f"INSERT INTO {_quote_identifier(club_table_name)} ({col_list}) "
-            f"SELECT {col_list} FROM {_quote_identifier(spec.base_name)}"
-        )
-    )
 
 
 def _drop_temp_alias(connection: sqlite3.Connection, base_name: str) -> None:
@@ -601,7 +570,6 @@ def install_club_namespace(
     *,
     include_results_tables: bool,
     include_hy3_tables: bool,
-    bootstrap_from_legacy: bool = True,
 ) -> str:
     normalized_slug = normalize_club_slug(club_slug)
     specs: list[TableSpec] = []
@@ -615,22 +583,9 @@ def install_club_namespace(
 
     connection.execute("BEGIN IMMEDIATE")
     try:
-        if include_results_tables:
-            for obsolete_table in (
-                "swimmer_groups",
-                "swimmer_group_members",
-                "planned_meet_groups",
-                "planned_meet_attendance",
-            ):
-                connection.execute(
-                    f"DROP TABLE IF EXISTS {_quote_identifier(_club_table_name(normalized_slug, obsolete_table))}"
-                )
         for spec in specs:
             club_table_name = _club_table_name(normalized_slug, spec.base_name)
-            table_already_existed = _table_exists(connection, club_table_name)
             connection.execute(spec.create_sql.format(table=_quote_identifier(club_table_name)))
-            if bootstrap_from_legacy and not table_already_existed:
-                _copy_legacy_rows(connection, spec, club_table_name)
             _create_temp_alias(connection, spec, club_table_name)
 
         if include_results_tables:

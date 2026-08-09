@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-import argparse
 import csv
 import hashlib
 import re
 import sqlite3
-import sys
 import zlib
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -49,7 +47,6 @@ class Hy3Result:
     swimmer_age: int | None
 
 
-DEFAULT_DB_PATH = Path("results/hy3_swimmers.sqlite")
 CSV_HEADERS = [
     "source_file",
     "line_number",
@@ -395,78 +392,6 @@ def parse_hy3_file_full(
     source_file = str(input_path.resolve())
     with input_path.open("r", encoding="latin-1") as handle:
         return _parse_hy3_stream_full(handle, source_file=source_file)
-
-
-def connect_db(db_path: Path) -> sqlite3.Connection:
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(db_path)
-    connection.row_factory = sqlite3.Row
-    return connection
-
-
-def init_db(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS hy3_imports (
-            source_file TEXT PRIMARY KEY,
-            imported_at TEXT NOT NULL,
-            row_count INTEGER NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS hy3_members (
-            member_key TEXT PRIMARY KEY,
-            usaswimming_id TEXT,
-            fmc_swimmer_id INTEGER,
-            fmc_name TEXT,
-            gender TEXT NOT NULL,
-            last_name TEXT NOT NULL,
-            first_name TEXT NOT NULL,
-            preferred_name TEXT NOT NULL,
-            middle_initial TEXT NOT NULL,
-            dob TEXT,
-            latest_age INTEGER,
-            latest_team_code TEXT NOT NULL,
-            last_imported_at TEXT NOT NULL
-        );
-
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_hy3_members_usaswimming_id
-        ON hy3_members (usaswimming_id)
-        WHERE usaswimming_id IS NOT NULL;
-
-        CREATE INDEX IF NOT EXISTS idx_hy3_members_name
-        ON hy3_members (last_name, first_name);
-
-        CREATE TABLE IF NOT EXISTS hy3_swimmer_records (
-            source_file TEXT NOT NULL,
-            line_number INTEGER NOT NULL,
-            member_key TEXT NOT NULL,
-            usaswimming_id TEXT,
-            fmc_swimmer_id INTEGER,
-            hy3_member_number TEXT NOT NULL,
-            gender TEXT NOT NULL,
-            last_name TEXT NOT NULL,
-            first_name TEXT NOT NULL,
-            preferred_name TEXT NOT NULL,
-            middle_initial TEXT NOT NULL,
-            age INTEGER,
-            dob TEXT,
-            team_code TEXT NOT NULL,
-            raw_record TEXT NOT NULL,
-            imported_at TEXT NOT NULL,
-            PRIMARY KEY (source_file, line_number)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_hy3_swimmer_records_member_key
-        ON hy3_swimmer_records (member_key);
-
-        CREATE INDEX IF NOT EXISTS idx_hy3_swimmer_records_usaswimming_id
-        ON hy3_swimmer_records (usaswimming_id);
-
-        CREATE INDEX IF NOT EXISTS idx_hy3_swimmer_records_name
-        ON hy3_swimmer_records (last_name, first_name);
-        """
-    )
-    connection.commit()
 
 
 def upsert_swimmer_profile(
@@ -1036,7 +961,6 @@ def fetch_member_summaries(
         ),
     ).fetchall()
 
-
 def fetch_member_records(connection: sqlite3.Connection, member_key: str) -> list[sqlite3.Row]:
     return connection.execute(
         """
@@ -1075,58 +999,3 @@ def fetch_import_rows(connection: sqlite3.Connection, *, limit: int = 25) -> lis
         """,
         (limit,),
     ).fetchall()
-
-
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description="Import HY3 swimmer roster rows (D1 records) into SQLite and optionally export CSV."
-    )
-    parser.add_argument("inputs", nargs="+", type=Path, help="Path(s) to input .hy3 file(s)")
-    parser.add_argument(
-        "--db",
-        type=Path,
-        default=DEFAULT_DB_PATH,
-        help=f"SQLite output path (default: {DEFAULT_DB_PATH})",
-    )
-    parser.add_argument(
-        "--csv",
-        type=Path,
-        help="Optional CSV export path for the rows imported in this run",
-    )
-    return parser.parse_args()
-
-
-def main() -> int:
-    args = parse_args()
-
-    try:
-        connection = connect_db(args.db)
-        init_db(connection)
-        imports = import_hy3_paths(connection, args.inputs)
-        imported_sources = [str(item["source_file"]) for item in imports]
-        total_rows = 0
-
-        for item in imports:
-            imported_count = int(item["imported_count"])
-            total_rows += imported_count
-            print(
-                f"Imported {imported_count} FMC swimmer rows from '{item['input_path']}' into '{args.db}' "
-                f"and excluded {int(item['excluded_count'])} non-FMC rows."
-            )
-
-        if args.csv is not None:
-            exported_count = export_csv(connection, args.csv, source_files=imported_sources)
-            print(f"Exported {exported_count} swimmer rows to '{args.csv}'.")
-
-        print(f"Done. Imported {total_rows} swimmer rows across {len(imported_sources)} file(s).")
-        return 0
-    except FileNotFoundError as error:
-        print(f"Error: input file not found: {error.filename}", file=sys.stderr)
-        return 1
-    except OSError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

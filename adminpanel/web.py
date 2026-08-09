@@ -78,16 +78,8 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             tenant_connection = current_app.config["CONNECT_RESULTS_DB"](
                 Path(current_app.config["RESULTS_DB_PATH"]),
                 club_slug=values["slug"],
-                bootstrap_from_legacy=False,
             )
             tenant_connection.close()
-            if Path(current_app.config["HY3_DB_PATH"]) != Path(current_app.config["RESULTS_DB_PATH"]):
-                hy3_connection = current_app.config["CONNECT_HY3_DB"](
-                    Path(current_app.config["HY3_DB_PATH"]),
-                    club_slug=values["slug"],
-                    bootstrap_from_legacy=False,
-                )
-                hy3_connection.close()
             create_club(
                 connection,
                 namespace_slug=values["slug"],
@@ -208,7 +200,6 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             get_results_db(),
             registry=registry,
             results_db_path=Path(current_app.config["RESULTS_DB_PATH"]),
-            hy3_db_path=Path(current_app.config["HY3_DB_PATH"]),
             standards_db_path=Path(current_app.config["STANDARDS_DB_PATH"]),
             started_at=current_app.config["APP_STARTED_AT"],
             level=str(request.args.get("level") or "").lower(),

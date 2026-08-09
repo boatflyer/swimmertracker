@@ -4,13 +4,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from intake.standards import connect_standards_db, import_legacy_csv_to_sqlite, init_standards_db
+from standards.importer import connect_standards_db, init_standards_db
 
 
 DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
-LEGACY_NATIONAL_STANDARDS_PATH = Path("national_standards.csv")
-LEGACY_ILLINOIS_STANDARDS_PATH = Path("illinois_standards.csv")
-
 _ACTIVE_STANDARDS_DB_PATH = DEFAULT_STANDARDS_DB_PATH
 
 ILLINOIS_MEET_LABELS = {
@@ -41,17 +38,7 @@ def ensure_standards_db(db_path: Path) -> None:
             connection.close()
         return
 
-    if LEGACY_NATIONAL_STANDARDS_PATH.exists() and LEGACY_ILLINOIS_STANDARDS_PATH.exists():
-        import_legacy_csv_to_sqlite(
-            db_path,
-            LEGACY_NATIONAL_STANDARDS_PATH,
-            LEGACY_ILLINOIS_STANDARDS_PATH,
-        )
-        return
-
-    raise FileNotFoundError(
-        f"Standards database not found at '{db_path}' and no legacy CSV files were available to bootstrap it."
-    )
+    raise FileNotFoundError(f"Standards database not found at '{db_path}'.")
 
 
 @lru_cache(maxsize=1)

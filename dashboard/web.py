@@ -1,18 +1,13 @@
 from __future__ import annotations
 
-from typing import Any, Callable
-
 from flask import Flask, Response, current_app, redirect, render_template, request, session
 
 from infra.request_db import current_tenant, get_results_db
+from .repository import fetch_dashboard_snapshot
+from .service import build_dashboard_summary
 
 
-def register_dashboard_routes(
-    app: Flask,
-    *,
-    build_dashboard_summary_fn: Callable[..., dict[str, Any]],
-    fetch_dashboard_snapshot_fn: Callable[..., dict[str, Any]],
-) -> None:
+def register_dashboard_routes(app: Flask) -> None:
     def club_selection() -> str:
         registry = current_app.config.get("TENANT_REGISTRY")
         clubs: list[dict[str, str]] = []
@@ -32,10 +27,10 @@ def register_dashboard_routes(
         tenant = current_tenant()
         return render_template(
             "dashboard.html",
-            dashboard=build_dashboard_summary_fn(
+            dashboard=build_dashboard_summary(
                 get_results_db(),
                 club_slug=tenant.slug,
-                fetch_snapshot_fn=fetch_dashboard_snapshot_fn,
+                fetch_snapshot_fn=fetch_dashboard_snapshot,
             ),
         )
 

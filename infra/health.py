@@ -21,10 +21,5 @@ def _probe_database(path: Path) -> None:
 def register_health_routes(app: Flask) -> None:
     @app.get("/health")
     def health() -> Any:
-        database_paths = {
-            Path(current_app.config["RESULTS_DB_PATH"]),
-            Path(current_app.config["HY3_DB_PATH"]),
-        }
-        for path in database_paths:
-            _probe_database(path)
+        _probe_database(Path(current_app.config["RESULTS_DB_PATH"]))
         return jsonify({"status": "ok"})

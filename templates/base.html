@@ -7,7 +7,7 @@
     <meta name="swimresults-csrf-token" content="{{ csrf_token }}">
     <meta name="swimresults-club-name" content="{{ current_club_name }}">
     <meta name="swimresults-club-short-name" content="{{ current_club_short_name }}">
-    <meta name="swimresults-club-prefix" content="{{ request.script_root }}">
+    <meta name="swimresults-club-prefix" content="{{ club_url_prefix }}">
     <meta name="swimresults-is-coach" content="{{ '1' if is_coach else '0' }}">
     <script src="{{ url_for('static', filename='lib.js') }}"></script>
     <script src="{{ url_for('static', filename='nav.js') }}"></script>
@@ -37,7 +37,7 @@
       {% if show_nav %}
       {% set parent_can_results = is_parent and parent_share_scope == 'results_page' %}
       {% set parent_can_spreadsheet = is_parent and parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
-      {% set show_club_coach_nav = is_coach and request.script_root %}
+      {% set show_club_coach_nav = is_coach and club_url_prefix %}
       <header class="app-topnav">
         <button
           class="topnav-burger"
@@ -56,12 +56,12 @@
           {% if coach_can_manage_meets %}<a class="topnav-link {% block nav_meets %}{% endblock %}" href="{{ url_for('planned_meets') }}" aria-current="{{ 'page' if self.nav_meets() | trim else 'false' }}">Meets</a>{% endif %}
           {% if coach_can_view %}<a class="topnav-link {% block nav_roster %}{% endblock %}" href="{{ url_for('roster_page') }}" aria-current="{{ 'page' if self.nav_roster() | trim else 'false' }}">Roster</a>{% endif %}
           {% if coach_can_view %}
-          <a class="topnav-link {% if self.nav_results() | trim or self.nav_spreadsheet() | trim %}active{% endif %}" data-team-results-nav href="{{ request.script_root }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim or self.nav_spreadsheet() | trim else 'false' }}">Team Results</a>
+          <a class="topnav-link {% if self.nav_results() | trim or self.nav_spreadsheet() | trim %}active{% endif %}" data-team-results-nav href="{{ club_url_prefix }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim or self.nav_spreadsheet() | trim else 'false' }}">Team Results</a>
           {% endif %}
           {% elif parent_can_results %}
-          <a class="topnav-link {% block nav_results %}{% endblock %}" href="{{ request.script_root }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim else 'false' }}">Results</a>
+          <a class="topnav-link {% block nav_results %}{% endblock %}" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim else 'false' }}">Results</a>
           {% elif parent_can_spreadsheet %}
-          <a class="topnav-link {% block nav_spreadsheet %}{% endblock %}" href="{{ request.script_root }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}">Spreadsheet</a>
+          <a class="topnav-link {% block nav_spreadsheet %}{% endblock %}" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}">Spreadsheet</a>
           {% endif %}
           {% if show_club_coach_nav %}
           <details class="topnav-more">
@@ -76,7 +76,7 @@
           {% endif %}
           {% if is_admin %}
           <a class="topnav-link {% block nav_admin %}{% endblock %}" href="/admin/" aria-current="{{ 'page' if self.nav_admin() | trim and request.endpoint != 'admin_diagnostics' else 'false' }}">Admin</a>
-          {% if not request.script_root %}
+          {% if not club_url_prefix %}
           <a class="topnav-link {{ 'active' if request.endpoint == 'admin_diagnostics' else '' }}" href="{{ url_for('admin_diagnostics') }}" aria-current="{{ 'page' if request.endpoint == 'admin_diagnostics' else 'false' }}">Diagnostics</a>
           <details class="topnav-more">
             <summary class="topnav-link">Open Club</summary>
@@ -95,7 +95,7 @@
           {% elif is_parent %}
           <span class="topnav-shared">Shared View{% if parent_group_swimmer_names %} · {{ parent_group_swimmer_names | join(", ") }}{% if parent_group_swimmer_more_count %} +{{ parent_group_swimmer_more_count }} more{% endif %}{% endif %}</span>
           {% endif %}
-          <span class="topnav-club">{{ 'All clubs' if is_admin and not request.script_root else current_club_short_name }}</span>
+          <span class="topnav-club">{{ 'All clubs' if is_admin and not club_url_prefix else current_club_short_name }}</span>
           <a class="topnav-logout" href="{{ url_for('logout') }}">{{ "End Session" if is_parent else "Log out" }}</a>
         </div>
       </header>
@@ -114,7 +114,7 @@
         x-cloak
       >
         <div class="drawer-head">
-          <span class="drawer-title">{{ 'Admin Console' if is_admin and not request.script_root else current_club_name }}</span>
+          <span class="drawer-title">{{ 'Admin Console' if is_admin and not club_url_prefix else current_club_name }}</span>
           <button class="drawer-close" type="button" aria-label="Close navigation" @click="closeMobile()">&times;</button>
         </div>
         {% if show_club_coach_nav %}
@@ -122,12 +122,12 @@
         {% if coach_can_manage_meets %}<a class="drawer-link {{ self.nav_meets() }}" href="{{ url_for('planned_meets') }}" aria-current="{{ 'page' if self.nav_meets() | trim else 'false' }}" @click="closeMobile()">Meets</a>{% endif %}
         {% if coach_can_view %}<a class="drawer-link {{ self.nav_roster() }}" href="{{ url_for('roster_page') }}" aria-current="{{ 'page' if self.nav_roster() | trim else 'false' }}" @click="closeMobile()">Roster</a>{% endif %}
         {% if coach_can_view %}
-        <a class="drawer-link {% if self.nav_results() | trim or self.nav_spreadsheet() | trim %}active{% endif %}" data-team-results-nav href="{{ request.script_root }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim or self.nav_spreadsheet() | trim else 'false' }}" @click="closeMobile()">Team Results</a>
+        <a class="drawer-link {% if self.nav_results() | trim or self.nav_spreadsheet() | trim %}active{% endif %}" data-team-results-nav href="{{ club_url_prefix }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim or self.nav_spreadsheet() | trim else 'false' }}" @click="closeMobile()">Team Results</a>
         {% endif %}
         {% elif parent_can_results %}
-        <a class="drawer-link {{ self.nav_results() }}" href="{{ request.script_root }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim else 'false' }}" @click="closeMobile()">Results</a>
+        <a class="drawer-link {{ self.nav_results() }}" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim else 'false' }}" @click="closeMobile()">Results</a>
         {% elif parent_can_spreadsheet %}
-        <a class="drawer-link {{ self.nav_spreadsheet() }}" href="{{ request.script_root }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}" @click="closeMobile()">Spreadsheet</a>
+        <a class="drawer-link {{ self.nav_spreadsheet() }}" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}" @click="closeMobile()">Spreadsheet</a>
         {% endif %}
         {% if show_club_coach_nav %}
         <div class="drawer-section-label">More</div>
@@ -138,7 +138,7 @@
         {% endif %}
         {% if is_admin %}
         <a class="drawer-link {{ self.nav_admin() }}" href="/admin/" aria-current="{{ 'page' if self.nav_admin() | trim else 'false' }}" @click="closeMobile()">Admin Console</a>
-        {% if not request.script_root %}
+        {% if not club_url_prefix %}
         <a class="drawer-link {{ 'active' if request.endpoint == 'admin_diagnostics' else '' }}" href="{{ url_for('admin_diagnostics') }}" @click="closeMobile()">Diagnostics</a>
         <div class="drawer-section-label">Open Club</div>
         {% for club in admin_navigation_clubs %}<a class="drawer-link" href="{{ club.club_url }}" @click="closeMobile()">{{ club.name }}</a>{% endfor %}

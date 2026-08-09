@@ -13,7 +13,7 @@
         <header class="sheet-view-bar">
           <nav class="team-results-tabs" data-active-view="group-sheet" aria-label="Team Results views" x-show="!entryEditMode">
             <a data-team-results-view="swimmers" :href="swimmerResultsUrl()">Individual Times</a>
-            <a class="active" data-team-results-view="group-sheet" href="{{ request.script_root }}/team-results/group-sheet" aria-current="page">Group Times</a>
+            <a class="active" data-team-results-view="group-sheet" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="page">Group Times</a>
           </nav>
           <div x-show="!entryEditMode">{% include "_context_share.html" %}</div>
           <strong class="sheet-entry-title" x-show="entryEditMode" x-text="entrySheet ? `Editing ${entrySheet.meet.name}` : 'Editing entries'" x-cloak></strong>

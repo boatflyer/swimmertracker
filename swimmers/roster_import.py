@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import asdict, dataclass
 
-from intake.roster_file import RosterMember
+from swimmers.roster_file import RosterMember
 from imports.repository import upsert_identity_profile
 from imports.service import normalized_name
 

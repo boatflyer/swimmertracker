@@ -97,7 +97,14 @@ def _fetch_relay_rows(
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[Any] = [season_id, gender, *course_aliases, distance]
     has_profiles = connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'swimmer_identity_profiles'"
+        """
+        SELECT 1 FROM sqlite_temp_master
+        WHERE name = 'swimmer_identity_profiles' AND type IN ('table', 'view')
+        UNION ALL
+        SELECT 1 FROM sqlite_master
+        WHERE name = 'swimmer_identity_profiles' AND type IN ('table', 'view')
+        LIMIT 1
+        """
     ).fetchone() is not None
     identity_join = "LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id" if has_profiles else ""
     birth_column = "p.birth_date" if has_profiles else "NULL"

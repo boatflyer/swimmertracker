@@ -1,17 +1,14 @@
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import Any
 
 from flask import Flask, g, jsonify, render_template, request
 
 from infra.request_db import get_results_db
+from .service import build_relay_payload
 
 
-def register_relays_routes(
-    app: Flask,
-    *,
-    build_relay_payload_fn: Callable[..., dict[str, Any]],
-) -> None:
+def register_relays_routes(app: Flask) -> None:
     @app.get("/relays")
     def relays() -> str:
         return render_template("relays.html")
@@ -37,7 +34,7 @@ def register_relays_routes(
             return jsonify({"error": "season_id must be an integer"}), 400
 
         try:
-            payload = build_relay_payload_fn(
+            payload = build_relay_payload(
                 get_results_db(),
                 season_id=season_id,
                 gender=gender,

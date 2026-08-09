@@ -5,15 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "swimresults"
 version = "0.1.0"
-description = "Utilities for collecting swim standards and swimmer data"
+description = "Multi-tenant swim results website"
 readme = "docs/README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "beautifulsoup4>=4.13.5",
     "flask>=3.1.2",
     "flask-limiter>=4.1.1",
     "openpyxl>=3.1.5",
-    "playwright>=1.53.0",
     "pypdf>=6.1.1",
     "resend>=2.0.0",
     "waitress>=3.0.0",
@@ -21,27 +19,23 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "beautifulsoup4>=4.13.5",
+    "playwright>=1.53.0",
     "pytest",
     "pytest-cov",
-    "flask-wtf",
-    "flask-limiter",
 ]
 
 [project.scripts]
-export-standards = "intake.standards:main"
-sync-fmc-times = "intake.fmc:main"
-serve-fmc-web = "webapp:main"
-sync-gomotion-results = "intake.gomotion:main"
-import-hy3-swimmers = "intake.hy3tosqlite:main"
+export-standards = "standards.importer:main"
+serve-swimresults-web = "app.server:main"
+swimresults-migrate = "app.migrate:main"
 
 [tool.uv]
 package = true
 
 [tool.setuptools]
-py-modules = ["webapp"]
-
 [tool.setuptools.packages.find]
-include = ["adminpanel*", "analysis*", "app*", "auditlog*", "auth*", "clubs*", "dashboard*", "exports*", "hy3*", "imports*", "infra*", "intake*", "meets*", "notifications*", "relays*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
+include = ["adminpanel*", "analysis*", "app*", "auditlog*", "auth*", "clubs*", "dashboard*", "exports*", "hy3*", "imports*", "infra*", "meets*", "notifications*", "relays*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

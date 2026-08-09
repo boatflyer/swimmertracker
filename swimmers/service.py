@@ -12,7 +12,8 @@ from shared.championship_calendar import (
     standards_age_for_contexts,
 )
 from shared.constants import AGE_GROUPS
-from shared.time_utils import age_on_date, coach_age_band_for_age
+from shared.time_utils import age_on_date, coach_age_band_for_age, compute_status, season_label
+from standards.service import classify_illinois_qualifiers, classify_standard
 
 from imports.service import normalized_name
 
@@ -125,17 +126,15 @@ def update_roster_swimmer(connection: sqlite3.Connection, swimmer_id: int, form:
 def delete_roster_swimmer(
     connection: sqlite3.Connection,
     swimmer_id: int,
-    *,
-    hy3_connection: sqlite3.Connection,
 ) -> bool:
-    clear_hy3_swimmer_links(hy3_connection, swimmer_id)
+    clear_hy3_swimmer_links(connection, swimmer_id)
     return delete_roster_swimmer_row(connection, swimmer_id)
 
 
 def available_seasons(
     connection: sqlite3.Connection,
     *,
-    season_label_fn: Callable[[int | str | None], str],
+    season_label_fn: Callable[[int | str | None], str] = season_label,
 ) -> list[dict[str, Any]]:
     season_ids = fetch_available_season_ids(connection)
     return [{"id": season_id, "label": season_label_fn(season_id)} for season_id in season_ids]
@@ -148,8 +147,8 @@ def fetch_swimmer_summaries(
     gender: str = "",
     age_group: str = "",
     age_groups: tuple[str, ...] = (),
-    compute_status_fn: Callable[..., str],
-    age_group_for_age_fn: Callable[[int | None], str | None],
+    compute_status_fn: Callable[..., str] = compute_status,
+    age_group_for_age_fn: Callable[[int | None], str | None] = coach_age_band_for_age,
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, Any]]:
     selected_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
@@ -198,10 +197,10 @@ def fetch_swimmer_detail(
     course: str = "",
     season_id: str = "",
     pb_only: bool = False,
-    compute_status_fn: Callable[..., str],
-    age_group_for_age_fn: Callable[[int | None], str | None],
-    classify_standard_fn: Callable[[dict[str, Any], str], dict[str, Any]],
-    classify_illinois_qualifiers_fn: Callable[[dict[str, Any], str], dict[str, Any]],
+    compute_status_fn: Callable[..., str] = compute_status,
+    age_group_for_age_fn: Callable[[int | None], str | None] = coach_age_band_for_age,
+    classify_standard_fn: Callable[[dict[str, Any], str], dict[str, Any]] = classify_standard,
+    classify_illinois_qualifiers_fn: Callable[[dict[str, Any], str], dict[str, Any]] = classify_illinois_qualifiers,
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> dict[str, Any] | None:
     swimmer = fetch_swimmer_detail_swimmer_row(connection, swimmer_id)

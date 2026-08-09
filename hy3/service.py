@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 import os
-import sqlite3
 import stat
 import threading
 from contextlib import nullcontext
@@ -25,21 +24,6 @@ MAX_HY3_ZIP_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
 MAX_HY3_ZIP_COMPRESSION_RATIO = 250
 _COPY_CHUNK_BYTES = 1024 * 1024
 _UPLOAD_LOCK = threading.Lock()
-
-
-def hy3_display_name(row: dict[str, Any]) -> str:
-    return " ".join(part for part in [row.get("preferred_name") or row.get("first_name"), row.get("last_name")] if part)
-
-
-def hy3_summary_counts(connection: sqlite3.Connection) -> dict[str, int]:
-    member_count = connection.execute("SELECT COUNT(*) FROM hy3_members").fetchone()[0]
-    record_count = connection.execute("SELECT COUNT(*) FROM hy3_swimmer_records").fetchone()[0]
-    source_count = connection.execute("SELECT COUNT(*) FROM hy3_imports").fetchone()[0]
-    return {
-        "member_count": member_count,
-        "record_count": record_count,
-        "source_count": source_count,
-    }
 
 
 def save_uploaded_hy3_files(

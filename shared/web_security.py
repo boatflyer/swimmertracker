@@ -75,6 +75,10 @@ def safe_request_path() -> str:
     if not has_request_context():
         return ""
     if request.url_rule is not None:
-        return f"{request.script_root}{request.url_rule.rule}"[:1000]
+        route = request.url_rule.rule
+        club_slug = request.environ.get("swimresults.club_slug")
+        if club_slug:
+            route = route.replace("<club_slug>", str(club_slug))
+        return f"{request.script_root}{route}"[:1000]
     path = f"{request.script_root}{request.path or ''}"
     return _SENSITIVE_PATH_PATTERN.sub(r"\1<token>", path)[:1000]

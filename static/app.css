@@ -10,6 +10,7 @@
 
   /* Palette — newsprint warm whites + ink */
   --paper: #faf8f4;
+  --paper-raised: #fffdfa;
   --paper-2: #f3efe7;
   --rule: #e3ddd0;
   --rule-strong: #c8c0ad;
@@ -40,15 +41,6 @@
   --radius-sm: 3px;
   --radius:    4px;
 
-  /* Compat shims — sheet.css and a few legacy templates still reference
-     these older token names. New rules should use the canonical tokens
-     above; these only exist so we don't have to rewrite every consumer
-     in lock-step with the design refresh. */
-  --panel: #fffdfa;
-  --panel-hover: var(--paper-2);
-  --line: var(--rule);
-  --muted: var(--ink-3);
-  --thead-bg: var(--paper-2);
   --shadow-sm: 0 1px 2px rgba(22, 20, 15, 0.04);
   --shadow:    0 8px 22px rgba(22, 20, 15, 0.08);
 
@@ -411,9 +403,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   overflow: hidden;
   padding: 0 var(--shell-pad-x);
 }
-
-/* hide the legacy hero block — no per-page titles */
-.results-root .hero { display: none; }
 
 /* tiny callout strip if standards file warning */
 .callout {
@@ -886,7 +875,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   color: var(--ink-3);
 }
 
-/* Legend on hero is hidden with .hero, but keep inline legend usable */
 .legend {
   display: inline-flex;
   flex-wrap: wrap;
@@ -1758,38 +1746,20 @@ body.admin-shell-body { overflow: auto; }
   .profile-details { grid-template-columns: 1fr; }
 }
 
-/* Keep workflow filter geometry after the legacy page rules below. */
-.roster-filters { grid-template-columns: minmax(220px, 1.4fr) minmax(120px, .6fr) minmax(300px, 1.7fr) minmax(150px, .8fr); align-items: end; }
-.meet-roster-filters { grid-template-columns: minmax(190px, 1.5fr) minmax(110px, .7fr) minmax(270px, 1.5fr) minmax(140px, 1fr) minmax(120px, .8fr); }
-@media (max-width: 900px) {
-  .roster-filters,
-  .meet-roster-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .roster-filters .age-multi-filter,
-  .meet-roster-filters > label:first-child,
-  .meet-roster-filters .age-multi-filter { grid-column: 1 / -1; }
-}
-@media (max-width: 640px) {
-  .roster-filters,
-  .meet-roster-filters { grid-template-columns: 1fr; }
-  .roster-filters .age-multi-filter,
-  .meet-roster-filters > label:first-child,
-  .meet-roster-filters .age-multi-filter { grid-column: auto; }
-}
-
 .meet-create-actions, .meet-workspace-actions { display: flex; align-items: center; gap: 10px; }
 .meet-card-shell { position: relative; }
 .meet-card-shell .meet-card { height: 100%; }
 .meet-card-menu { position: absolute; right: 12px; top: 12px; z-index: 4; }
-.meet-summary-strip { background: var(--paper-2); border: 1px solid var(--line); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.meet-summary-strip { background: var(--paper-2); border: 1px solid var(--rule); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
 .meet-summary-strip > div { display: grid; gap: 4px; padding: 12px 16px; }
-.meet-summary-strip > div + div { border-left: 1px solid var(--line); }
-.meet-summary-strip span { color: var(--muted); font-size: .8rem; }
+.meet-summary-strip > div + div { border-left: 1px solid var(--rule); }
+.meet-summary-strip span { color: var(--ink-3); font-size: .8rem; }
 
 @media (max-width: 760px) {
   .meet-summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .meet-summary-strip > div + div { border-left: 0; }
-  .meet-summary-strip > div:nth-child(even) { border-left: 1px solid var(--line); }
-  .meet-summary-strip > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .meet-summary-strip > div:nth-child(even) { border-left: 1px solid var(--rule); }
+  .meet-summary-strip > div:nth-child(n+3) { border-top: 1px solid var(--rule); }
 }
 
 .import-dropzone {
@@ -1893,7 +1863,7 @@ body.admin-shell-body { overflow: auto; }
 }
 
 .import-summary-grid span {
-  color: var(--muted);
+  color: var(--ink-3);
   font-size: 0.8rem;
   margin-bottom: 4px;
 }
@@ -1923,7 +1893,7 @@ body.admin-shell-body { overflow: auto; }
 }
 
 .import-mode-summary > small {
-  color: var(--muted);
+  color: var(--ink-3);
   line-height: 1.4;
 }
 
@@ -2074,7 +2044,7 @@ body.admin-shell-body { overflow: auto; }
 .import-history {
   margin-top: 16px;
   border: 1px solid var(--rule);
-  background: #fffdfa;
+  background: var(--paper-raised);
 }
 
 .import-automatic,
@@ -2154,13 +2124,13 @@ a.is-pending[aria-busy="true"] {
   min-height: 30px;
   padding: 5px 12px;
   border-color: var(--accent);
-  background: #fffdfa;
+  background: var(--paper-raised);
   color: var(--accent);
   font-weight: 600;
 }
 .admin-page .admin-danger-zone button.btn-danger:hover {
   background: var(--accent);
-  color: #fffdfa;
+  color: var(--paper-raised);
 }
 
 .tag {
@@ -2209,13 +2179,7 @@ a.is-pending[aria-busy="true"] {
   min-width: 140px;
 }
 
-/* =========================================================================
-   Restored components — these classes are still referenced by templates
-   that weren't migrated when app.css was refactored. They use the new
-   canonical tokens (--rule, --paper, --ink, …) rather than the old shim
-   tokens; the design follows the new system but keeps each surface
-   recognisable so existing pages don't visually regress.
-   ========================================================================= */
+/* Shared page components */
 
 /* Buttons — primary/secondary pair used by login, signup, upload, share
    modals. Distinct from the smaller .btn / .btn-primary used in admin. */
@@ -2237,7 +2201,7 @@ a.is-pending[aria-busy="true"] {
 .button-primary {
   border: 1px solid var(--accent);
   background: var(--accent);
-  color: #fffdfa;
+  color: var(--paper-raised);
 }
 .button-primary:hover {
   border-color: #8f351c;
@@ -2260,21 +2224,13 @@ a.is-pending[aria-busy="true"] {
   cursor: not-allowed;
 }
 
-/* Hero title row — used on a few pages to put the H1 next to a small
-   action / tag without breaking baseline alignment. */
-.hero-title-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
 /* Detail / table modifiers that go with .time-delta. */
 .time-delta.delta-improved { color: #2d7a3a; }
 
 /* Small layout helpers used inside .panel.detail. */
 .compact-empty { min-height: 180px; }
 .inset-panel {
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   margin-top: 14px;
@@ -2290,7 +2246,7 @@ a.is-pending[aria-busy="true"] {
 /* Authenticated forms (login / signup / admin login). The auth-panel is
    a centered card on its own page. */
 .auth-panel {
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   padding: 24px;
@@ -2395,7 +2351,7 @@ a.is-pending[aria-busy="true"] {
 
 /* 404 page — centered card, mono eyebrow above the headline. */
 .not-found-panel {
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   max-width: 36rem;
@@ -2494,7 +2450,7 @@ a.is-pending[aria-busy="true"] {
   min-height: 330px;
   padding: 34px;
   border: 1px solid var(--rule);
-  background: #fffdfa;
+  background: var(--paper-raised);
   overflow: hidden;
 }
 .quick-tour-card::before {
@@ -2545,7 +2501,7 @@ a.is-pending[aria-busy="true"] {
 .roster-header-actions, .roster-row-tags { gap: 8px; flex-wrap: wrap; }
 .roster-profile-form, .roster-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .roster-profile-form .button-primary { align-self: end; }
-.roster-list { display: grid; gap: 1px; margin-top: 16px; background: var(--line); border: 1px solid var(--line); }
+.roster-list { display: grid; gap: 1px; margin-top: 16px; background: var(--rule); border: 1px solid var(--rule); }
 .roster-row { background: var(--paper); padding: 14px 16px; }
 .roster-row-main { min-width: 0; }
 .roster-row-name { color: var(--ink); font-size: 1.05rem; font-weight: 700; text-decoration: none; }
@@ -2604,7 +2560,7 @@ a.is-pending[aria-busy="true"] {
   min-height: 300px;
   padding: 24px;
   border: 1px solid var(--rule);
-  background: #fffdfa;
+  background: var(--paper-raised);
   overflow: visible;
 }
 
@@ -2614,7 +2570,7 @@ a.is-pending[aria-busy="true"] {
   align-items: flex-start;
   background:
     linear-gradient(115deg, rgba(181, 67, 35, 0.06), transparent 65%),
-    #fffdfa !important;
+    var(--paper-raised) !important;
 }
 
 .dashboard-next-task h2 {
@@ -2714,7 +2670,7 @@ a.is-pending[aria-busy="true"] {
   min-height: 180px;
   padding: 19px;
   border: 1px solid var(--rule);
-  background: #fffdfa;
+  background: var(--paper-raised);
   color: inherit;
   text-decoration: none;
   transition: border-color 140ms ease, transform 140ms ease;
@@ -2859,7 +2815,7 @@ a.is-pending[aria-busy="true"] {
 
 .meet-flow li.is-complete { border-bottom-color: var(--teal); color: var(--teal); }
 .meet-flow li.is-current { border-bottom-color: var(--accent); color: var(--ink); }
-.meet-next-action { background: linear-gradient(115deg, rgba(181, 67, 35, 0.055), transparent 62%), #fffdfa; }
+.meet-next-action { background: linear-gradient(115deg, rgba(181, 67, 35, 0.055), transparent 62%), var(--paper-raised); }
 .meet-next-action h2 { margin: 8px 0 6px; }
 .meet-next-action > p { max-width: 700px; }
 .meet-settings .meet-detail-form { margin-top: 4px; }
@@ -2968,7 +2924,7 @@ a.is-pending[aria-busy="true"] {
   padding-top: 12px;
 }
 .help-section {
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   padding: 18px;
@@ -3084,7 +3040,7 @@ a.is-pending[aria-busy="true"] {
   padding: 14px;
   display: grid;
   gap: 12px;
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   box-shadow: 0 18px 46px rgba(22, 20, 15, 0.16);
@@ -3222,7 +3178,7 @@ a.is-pending[aria-busy="true"] {
   padding-bottom: 16px;
 }
 .relay-card {
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   padding: 0 12px 12px;
@@ -3276,7 +3232,7 @@ a.is-pending[aria-busy="true"] {
   transform: translate(-50%, -50%);
   padding: 0 14px 14px;
   overflow: auto;
-  background: #fffdfa;
+  background: var(--paper-raised);
   border: 1px solid var(--rule);
   border-radius: var(--radius);
   box-shadow: 0 18px 46px rgba(22, 20, 15, 0.16);
@@ -3316,7 +3272,7 @@ html.app-navigating .app-shell {
   margin: 12px;
 }
 
-/* Final workflow overrides live after the legacy page sections. */
+/* Workflow filters */
 .meet-create-actions .split-menu-panel { right: auto; left: 0; }
 .roster-filters { grid-template-columns: minmax(220px, 1.4fr) minmax(120px, .6fr) minmax(300px, 1.7fr) minmax(150px, .8fr); align-items: end; }
 .meet-roster-filters { grid-template-columns: minmax(190px, 1.5fr) minmax(110px, .7fr) minmax(270px, 1.5fr) minmax(140px, 1fr) minmax(120px, .8fr); }

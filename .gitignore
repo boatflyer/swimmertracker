@@ -1,5 +1,4 @@
 .gh-cli/
-tests/
 .vscode/
 .env
 .env*

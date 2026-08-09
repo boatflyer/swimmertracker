@@ -14,15 +14,16 @@ A Flask multi-tenant swim-results app for swim clubs. Coaches upload Hy-Tek `.hy
 - Three coach roles: `coach`, `admin`, `owner`. Bootstrap owner is in `mylogin.txt`.
 - Frontend: Alpine.js 3.14.8 from CDN (no build step). Vanilla CSS in `static/app.css` + `static/sheet.css`. One `Alpine.data()` component per interactive page.
 - Backend: domain modules with `models.py` / `repository.py` / `service.py` / `web.py` per area (`auth/`, `swimmers/`, `spreadsheet/`, `relays/`, `standards/`, `hy3/`, `analysis/`, `groups/`).
-- Wiring: `app/factory.py:create_app()` registers all routes. `webapp.py` is a thin shim.
+- Wiring: `app/factory.py:create_app()` registers all routes. `app/server.py` is the canonical server entrypoint.
 
 ---
 
 ## Run / test commands
 
 ```bash
-uv sync                                        # install deps + entry points
-uv run serve-fmc-web --host 127.0.0.1 --port 5000   # run the app locally
+uv sync --extra dev                            # install deps + entry points
+uv run swimresults-migrate                     # initialize/upgrade the database offline
+uv run serve-swimresults-web --host 127.0.0.1 --port 5000   # run the website locally
 uv run pytest tests/ -q                         # full test suite (~119 tests)
 uv run pytest tests/ -q -k "not real_hy3"       # fast loop (skips end-to-end HY3)
 uv run python -m app.config --generate-hash    # generate a password hash
@@ -38,7 +39,7 @@ uv run python -m app.config --generate-hash    # generate a password hash
 - **Per-domain layers**: keep new SQL in `<domain>/repository.py`, business logic in `service.py`, route registration in `web.py`. `app/factory.py` wires the registrar functions together — register new endpoints there if you add a `web.py`.
 - **Shared utilities** live in `shared/` (constants, time/age-group math). Don't copy these into a domain module — import them.
 - **Connection-per-request**: each handler gets its own connection via `get_results_db()`. Don't cache connections globally.
-- **Migrations**: schema changes go in `migrations/NNN_description.sql` and `infra/migrations.py` runs them at boot. Tenant-prefixed mirrors (`club_<slug>__*`) are kept in sync by `infra/club_namespace.py` — extend its column lists when you add columns to a tenant table.
+- **Migrations**: schema changes go in `migrations/results/NNN_description.sql` and are applied offline with `swimresults-migrate`. Startup validates the current schema without changing it. Tenant-prefixed tables (`club_<slug>__*`) are defined by `infra/club_namespace.py` — extend its column lists when you add columns to a tenant table.
 
 ### Frontend
 - Alpine components register via `document.addEventListener("alpine:init", () => Alpine.data("name", () => ({...})))`. Match this pattern.
@@ -80,7 +81,7 @@ uv run python -m app.config --generate-hash    # generate a password hash
 
 - **CSP error in console**: you almost certainly added inline JS or `onclick=`. Move it to `static/*.js` or use `data-*` attributes.
 - **Alpine reactivity not firing**: check that your block is inside the `x-data` scope and that the component is registered before Alpine boots (load the JS in `{% block extra_head %}`).
-- **HY3 import looks wrong**: `intake/hy3tosqlite.py:_parse_hy3_stream_full` tracks `last_swimmer` so D1 swimmer info propagates to following E2 result rows. Don't read swimmer fields off the E2 line itself — those bytes are place/seed.
+- **HY3 import looks wrong**: `hy3/importer.py:_parse_hy3_stream_full` tracks `last_swimmer` so D1 swimmer info propagates to following E2 result rows. Don't read swimmer fields off the E2 line itself — those bytes are place/seed.
 - **Inspector / spreadsheet shows nothing**: the autoselect filters were removed (5/3 fix). All four dropdowns start empty; the page only renders after the user picks.
 - **Share link URL "URL not stored"**: legacy row from before 2026-05-04 when `token_plaintext` started being persisted. Revoke and recreate.
 

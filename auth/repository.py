@@ -4,89 +4,44 @@ import sqlite3
 from datetime import datetime
 from typing import Any
 
+from infra.schema import initialize_control_schema
+from shared.championship_calendar import contexts_for_age_groups, group_metadata
+
 
 def init_auth_db(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS share_links (
-            share_link_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            token_hash TEXT UNIQUE NOT NULL,
-            token_plaintext TEXT,
-            label TEXT NOT NULL,
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            last_used_at TEXT,
-            share_scope TEXT NOT NULL DEFAULT 'results_page',
-            allowed_season_id INTEGER,
-            allowed_gender TEXT,
-            allowed_age_group TEXT,
-            revoked_at TEXT
-        );
+    initialize_control_schema(connection)
 
-        CREATE INDEX IF NOT EXISTS idx_share_links_expires
-        ON share_links (expires_at);
 
-        CREATE TABLE IF NOT EXISTS coach_accounts (
-            coach_account_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL,
-            club_slug TEXT NOT NULL,
-            password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            approved_at TEXT,
-            is_active INTEGER NOT NULL DEFAULT 0,
-            scope_can_view INTEGER NOT NULL DEFAULT 1,
-            scope_can_share INTEGER NOT NULL DEFAULT 1,
-            scope_can_upload INTEGER NOT NULL DEFAULT 1,
-            scope_can_manage_meets INTEGER NOT NULL DEFAULT 1,
-            scope_gender TEXT NOT NULL DEFAULT '',
-            scope_age_group TEXT NOT NULL DEFAULT '',
-            role TEXT NOT NULL DEFAULT 'coach',
-            UNIQUE(email, club_slug)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_coach_accounts_club_email
-        ON coach_accounts (club_slug, email);
-
-        CREATE TABLE IF NOT EXISTS coach_email_verifications (
-            verification_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            coach_account_id INTEGER NOT NULL,
-            token_hash TEXT UNIQUE NOT NULL,
-            created_at TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            consumed_at TEXT,
-            FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_coach_email_verifications_account
-        ON coach_email_verifications (coach_account_id);
-
-        CREATE TABLE IF NOT EXISTS coach_password_resets (
-            reset_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            coach_account_id INTEGER NOT NULL,
-            token_hash TEXT UNIQUE NOT NULL,
-            created_at TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            consumed_at TEXT,
-            FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_coach_password_resets_account
-        ON coach_password_resets (coach_account_id);
-        """
+def parent_group_swimmer_names(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int,
+    gender: str,
+    age_group: str,
+) -> list[str]:
+    cycle_year = 1996 + int(season_id) + 1
+    contexts = tuple(
+        context
+        for course in ("SCY", "LCM")
+        for context in contexts_for_age_groups((age_group,), course=course, cycle_year=cycle_year)
     )
-    columns = {row[1] for row in connection.execute("PRAGMA table_info(coach_accounts)").fetchall()}
-    if "role" in columns:
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_coach_accounts_role ON coach_accounts (role)"
-        )
-    if "email_verified_at" not in columns:
-        connection.execute("ALTER TABLE coach_accounts ADD COLUMN email_verified_at TEXT")
-    if "scope_can_manage_meets" not in columns:
-        connection.execute(
-            "ALTER TABLE coach_accounts ADD COLUMN scope_can_manage_meets INTEGER NOT NULL DEFAULT 1"
-        )
-    connection.commit()
+    rows = connection.execute(
+        """
+        SELECT DISTINCT s.name, s.swimmer_age, p.birth_date AS _birth_date
+        FROM swimmers s
+        JOIN results r ON r.swimmer_id = s.swimmer_id
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+        WHERE r.season_id = ? AND s.gender = ? AND s.last_error IS NULL
+        ORDER BY s.name
+        """,
+        (season_id, gender),
+    ).fetchall()
+    return [
+        str(row["name"])
+        for row in rows
+        if row["name"]
+        and age_group in group_metadata(row["_birth_date"], row["swimmer_age"], contexts)["current_groups"]
+    ]
 
 
 def fetch_coach_account_by_email(

@@ -8,6 +8,18 @@ from pathlib import Path
 _VERSION_FILE_RE = re.compile(r"^(?P<version>\d+)_.*\.sql$")
 
 
+def read_schema_version(connection: sqlite3.Connection) -> int:
+    exists = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'"
+    ).fetchone()
+    if exists is None:
+        return 0
+    row = connection.execute("SELECT MAX(version) AS version FROM schema_version").fetchone()
+    if not row or row[0] is None:
+        return 0
+    return int(row[0])
+
+
 def get_schema_version(connection: sqlite3.Connection) -> int:
     connection.execute(
         """
@@ -17,10 +29,7 @@ def get_schema_version(connection: sqlite3.Connection) -> int:
         )
         """
     )
-    row = connection.execute("SELECT MAX(version) AS version FROM schema_version").fetchone()
-    if not row or row[0] is None:
-        return 0
-    return int(row[0])
+    return read_schema_version(connection)
 
 
 def set_schema_version(connection: sqlite3.Connection, version: int) -> None:
@@ -60,16 +69,7 @@ def _execute_migration_sql(connection: sqlite3.Connection, sql_text: str) -> Non
     connection.execute("BEGIN IMMEDIATE")
     try:
         for statement in statements:
-            try:
-                connection.execute(statement)
-            except sqlite3.OperationalError as error:
-                # Backfill migrations may attempt to add columns that already exist.
-                lowered = str(error).lower()
-                if "duplicate column name" in lowered:
-                    continue
-                if "no such table" in lowered:
-                    continue
-                raise
+            connection.execute(statement)
         connection.commit()
     except Exception:
         connection.rollback()

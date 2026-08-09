@@ -9,7 +9,37 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import generate_password_hash
 
 from auditlog.service import record_audit_event
-from auth.admin_login import verify_password_with_optional_pepper
+from auth.admin_login import (
+    admin_login_file_emails,
+    admin_login_password_hash,
+    verify_admin_credentials,
+    verify_password_with_optional_pepper,
+)
+from auth.repository import (
+    consume_email_verification_token,
+    create_coach_account,
+    create_email_verification_token,
+    create_password_reset_token,
+    create_share_link,
+    delete_coach_account,
+    fetch_coach_account_by_email,
+    fetch_coach_account_by_id,
+    fetch_password_reset_token,
+    fetch_share_link_by_id,
+    fetch_share_link_by_token_hash,
+    increment_share_link_usage,
+    list_coach_accounts,
+    list_coach_accounts_by_club,
+    list_share_links,
+    mark_coach_email_verified,
+    parent_group_swimmer_names as fetch_parent_group_swimmer_names,
+    reset_password_with_token,
+    revoke_share_link,
+    set_coach_account_active,
+    set_coach_account_role,
+    set_coach_account_scope,
+    upsert_owner_account,
+)
 from auth.session_security import (
     apply_coach_account_to_session,
     apply_database_owner_to_session,
@@ -17,72 +47,53 @@ from auth.session_security import (
 )
 from auth.service import (
     MAX_AUTH_PASSWORD_LENGTH,
+    build_parent_permissions,
+    can_activate_share_link,
+    hash_share_token,
+    is_expired,
     is_bounded_auth_password,
+    is_safe_next_path,
+    is_share_link_active,
     is_valid_auth_email,
+    normalize_parent_share_scope,
+    parent_share_scope_label,
+    share_link_landing_path,
+    verify_coach_password_hash,
 )
 from infra.request_db import current_tenant, get_results_db
-from shared.constants import NATIONAL_AGE_GROUPS
+from notifications.email import send_password_reset_email, send_verification_email
+from shared.constants import (
+    AGE_GROUPS,
+    NATIONAL_AGE_GROUPS,
+    PARENT_SHARE_SCOPE_RESULTS_PAGE,
+    PARENT_SHARE_SCOPE_SPREADSHEET,
+    PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
+    SHARE_LINK_DEFAULT_HOURS,
+    SHARE_LINK_DEFAULT_LABEL,
+)
 from shared.web_security import get_or_create_csrf_token, is_valid_csrf_request, request_json_object
+from swimmers.service import available_seasons
 
 
 def register_auth_routes(
     app: Flask,
     *,
-    age_groups: tuple[str, ...],
-    parent_share_scope_results_page: str,
-    parent_share_scope_spreadsheet: str,
-    parent_share_scope_spreadsheet_group: str,
-    share_link_default_hours: int,
-    share_link_default_label: str,
-    fetch_share_link_by_id_fn: Callable[[Any, int], dict[str, Any] | None],
-    fetch_share_link_by_token_hash_fn: Callable[[Any, str], dict[str, Any] | None],
-    is_share_link_active_fn: Callable[[dict[str, Any]], bool],
-    can_activate_share_link_fn: Callable[[dict[str, Any]], bool],
-    build_parent_permissions_fn: Callable[[dict[str, Any]], dict[str, Any]],
-    verify_coach_password_hash_fn: Callable[[str, str], bool],
-    verify_admin_credentials_fn: Callable[[str, str], bool],
-    fetch_coach_account_by_id_fn: Callable[[Any, int], dict[str, Any] | None],
-    list_coach_accounts_fn: Callable[[Any], list[dict[str, Any]]],
-    list_coach_accounts_by_club_fn: Callable[..., list[dict[str, Any]]],
-    set_coach_account_active_fn: Callable[..., None],
-    set_coach_account_role_fn: Callable[..., None],
-    set_coach_account_scope_fn: Callable[..., None],
-    delete_coach_account_fn: Callable[..., None],
-    upsert_owner_account_fn: Callable[..., int],
-    admin_login_file_emails_fn: Callable[[], list[str]],
-    admin_login_password_hash_fn: Callable[[str], str | None],
-    fetch_coach_account_by_email_fn: Callable[..., dict[str, Any] | None],
-    create_coach_account_fn: Callable[..., int],
-    create_email_verification_token_fn: Callable[..., int],
-    consume_email_verification_token_fn: Callable[..., dict[str, Any] | None],
-    mark_coach_email_verified_fn: Callable[..., None],
-    create_password_reset_token_fn: Callable[..., int],
-    fetch_password_reset_token_fn: Callable[..., dict[str, Any] | None],
-    reset_password_with_token_fn: Callable[..., dict[str, Any] | None],
-    send_verification_email_fn: Callable[..., bool],
-    send_password_reset_email_fn: Callable[..., bool],
-    coach_email_domain_map: dict[str, str],
-    is_safe_next_path_fn: Callable[[str | None], bool],
-    hash_share_token_fn: Callable[[str], str],
-    share_link_landing_path_fn: Callable[[dict[str, Any]], str],
-    normalize_parent_share_scope_fn: Callable[[str | None], str],
-    parent_share_scope_label_fn: Callable[[str | None], str],
-    is_expired_fn: Callable[[str | None], bool],
-    available_seasons_fn: Callable[[Any], list[dict[str, Any]]],
-    parent_group_swimmer_names_fn: Callable[..., list[str]],
-    increment_share_link_usage_fn: Callable[..., None],
-    create_share_link_fn: Callable[..., None],
-    list_share_links_fn: Callable[[Any], list[dict[str, Any]]],
-    revoke_share_link_fn: Callable[..., None],
     limiter: Any | None = None,
-    login_rate_limit: str = "10/minute",
-    signup_rate_limit: str = "5/hour",
-    email_verification_rate_limit: str = "30/hour",
-    password_reset_rate_limit: str = "5/hour",
-    password_reset_token_rate_limit: str = "20/hour",
-    share_access_rate_limit: str = "20/minute",
-    csrf_enabled: bool = True,
 ) -> None:
+    age_groups = AGE_GROUPS
+    parent_share_scope_results_page = PARENT_SHARE_SCOPE_RESULTS_PAGE
+    parent_share_scope_spreadsheet = PARENT_SHARE_SCOPE_SPREADSHEET
+    parent_share_scope_spreadsheet_group = PARENT_SHARE_SCOPE_SPREADSHEET_GROUP
+    share_link_default_hours = SHARE_LINK_DEFAULT_HOURS
+    share_link_default_label = SHARE_LINK_DEFAULT_LABEL
+    coach_email_domain_map = dict(app.config.get("COACH_EMAIL_DOMAIN_MAP") or {})
+    login_rate_limit = str(app.config.get("LOGIN_RATE_LIMIT", "10/minute"))
+    signup_rate_limit = str(app.config.get("SIGNUP_RATE_LIMIT", "5/hour"))
+    email_verification_rate_limit = str(app.config.get("EMAIL_VERIFICATION_RATE_LIMIT", "30/hour"))
+    password_reset_rate_limit = str(app.config.get("PASSWORD_RESET_RATE_LIMIT", "5/hour"))
+    password_reset_token_rate_limit = str(app.config.get("PASSWORD_RESET_TOKEN_RATE_LIMIT", "20/hour"))
+    share_access_rate_limit = str(app.config.get("SHARE_ACCESS_RATE_LIMIT", "20/minute"))
+    csrf_enabled = bool(app.config.get("CSRF_ENABLED", True))
     scope_age_groups = tuple(dict.fromkeys((*age_groups, *NATIONAL_AGE_GROUPS)))
     public_endpoints = {
         "index", "login", "signup", "verify_email", "forgot_password", "reset_password",
@@ -164,13 +175,13 @@ def register_auth_routes(
         return f"{parsed:%H:%M} {parsed:%b} {parsed.day}"
 
     def unauthorized_response() -> Response | tuple[Response, int]:
-        if request.path.startswith("/api/"):
+        if "/api/" in request.path:
             return jsonify({"error": "Authentication required"}), 401
         next_target = request.full_path if request.query_string else request.path
         return redirect(url_for("login", next=next_target))
 
     def forbidden_response() -> Response | tuple[Response, int]:
-        if request.path.startswith("/api/"):
+        if "/api/" in request.path:
             return jsonify({"error": "Your account does not have permission to use this feature."}), 403
         return Response("Your account does not have permission to use this feature. Ask a club administrator if you need access.", status=403)
 
@@ -253,12 +264,12 @@ def register_auth_routes(
         share_link_id = session.get("share_link_id")
         if not isinstance(share_link_id, int):
             return None
-        row = fetch_share_link_by_id_fn(get_results_db(), share_link_id)
+        row = fetch_share_link_by_id(get_results_db(), share_link_id)
         if row is None:
             return None
-        if not is_share_link_active_fn(row):
+        if not is_share_link_active(row):
             return None
-        return build_parent_permissions_fn(row)
+        return build_parent_permissions(row)
 
     @app.context_processor
     def auth_context() -> dict[str, Any]:
@@ -284,6 +295,7 @@ def register_auth_routes(
                 "parent_share_scope": "",
                 "parent_group_swimmer_names": [],
                 "parent_group_swimmer_more_count": 0,
+                "club_url_prefix": "",
             }
 
         raw_role = session.get("auth_role")
@@ -300,7 +312,7 @@ def register_auth_routes(
             allowed_gender = str(session.get("parent_allowed_gender") or "")
             allowed_age_group = str(session.get("parent_allowed_age_group") or "")
             if isinstance(allowed_season_id, int) and allowed_gender in {"M", "F"} and allowed_age_group:
-                names = parent_group_swimmer_names_fn(
+                names = fetch_parent_group_swimmer_names(
                     get_results_db(),
                     season_id=allowed_season_id,
                     gender=allowed_gender,
@@ -346,6 +358,7 @@ def register_auth_routes(
             "parent_group_swimmer_more_count": parent_group_swimmer_more_count,
             "coach_scope": coach_scope,
             "admin_navigation_clubs": admin_navigation_clubs,
+            "club_url_prefix": f"/club/{tenant.slug}" if has_explicit_club_slug() else "",
         }
 
     def club_slug_for_email(email: str) -> str | None:
@@ -379,7 +392,7 @@ def register_auth_routes(
         if registry is None:
             return None
         for tenant in registry.all():
-            candidate = fetch_coach_account_by_email_fn(
+            candidate = fetch_coach_account_by_email(
                 get_results_db(),
                 email=email,
                 club_slug=tenant.slug,
@@ -393,9 +406,9 @@ def register_auth_routes(
         if role == "coach":
             account_id = session.get("coach_account_id")
             if isinstance(account_id, int):
-                account = fetch_coach_account_by_id_fn(get_results_db(), account_id)
+                account = fetch_coach_account_by_id(get_results_db(), account_id)
             else:
-                account = fetch_coach_account_by_email_fn(
+                account = fetch_coach_account_by_email(
                     get_results_db(),
                     email=str(session.get("coach_email") or ""),
                     club_slug=str(session.get("tenant_slug") or ""),
@@ -403,14 +416,14 @@ def register_auth_routes(
             return apply_coach_account_to_session(session, account, age_groups=scope_age_groups)
         if role == "admin":
             source = str(session.get("admin_auth_source") or "")
-            file_emails = admin_login_file_emails_fn()
+            file_emails = admin_login_file_emails()
             normalized_file_emails = {str(item).strip().lower() for item in file_emails}
             admin_email = str(session.get("admin_email") or "").strip().lower()
             if source == "file" or (not source and admin_email in normalized_file_emails):
                 return apply_file_admin_to_session(session, allowed_emails=normalized_file_emails)
             account_id = session.get("coach_account_id")
             if isinstance(account_id, int):
-                account = fetch_coach_account_by_id_fn(get_results_db(), account_id)
+                account = fetch_coach_account_by_id(get_results_db(), account_id)
             else:
                 account = find_admin_account_by_email(admin_email)
             return apply_database_owner_to_session(session, account)
@@ -440,14 +453,14 @@ def register_auth_routes(
         if endpoint in admin_only_endpoints:
             if is_admin_session():
                 return None
-            if request.path.startswith("/api/"):
+            if "/api/" in request.path:
                 return jsonify({"error": "Admin authentication required"}), 401
             return redirect(url_for("admin_login", next=request.full_path if request.query_string else request.path))
         if endpoint in manager_endpoints:
             if is_admin_session() or is_club_admin_session():
                 return None
             if session.get("auth_role") in {"coach", "admin"}:
-                if request.path.startswith("/api/"):
+                if "/api/" in request.path:
                     return jsonify({"error": "Admin privileges required"}), 403
                 return forbidden_response()
             return unauthorized_response()
@@ -510,13 +523,13 @@ def register_auth_routes(
             tenant_slug = current_tenant().slug
             credentials_valid = is_valid_auth_email(email) and is_bounded_auth_password(password)
             account = (
-                fetch_coach_account_by_email_fn(get_results_db(), email=email, club_slug=tenant_slug)
+                fetch_coach_account_by_email(get_results_db(), email=email, club_slug=tenant_slug)
                 if credentials_valid
                 else None
             )
             password_ok = bool(
                 account
-                and verify_coach_password_hash_fn(str(account.get("password_hash") or ""), password)
+                and verify_coach_password_hash(str(account.get("password_hash") or ""), password)
             )
             is_active_account = bool(account and bool(account.get("is_active")))
             is_verified_pending = bool(
@@ -558,7 +571,7 @@ def register_auth_routes(
                     category="authentication",
                     club_slug=tenant_slug,
                 )
-                if is_safe_next_path_fn(next_target):
+                if is_safe_next_path(next_target):
                     return redirect(next_target)
                 return redirect(url_for("index"))
             if password_ok and account and not account.get("email_verified_at"):
@@ -598,7 +611,7 @@ def register_auth_routes(
             if not is_valid_auth_email(email):
                 error = "Enter a valid email address."
             else:
-                account = fetch_coach_account_by_email_fn(
+                account = fetch_coach_account_by_email(
                     get_results_db(),
                     email=email,
                     club_slug=tenant.slug,
@@ -606,14 +619,14 @@ def register_auth_routes(
                 if account and (account.get("is_active") or account.get("email_verified_at")):
                     now = datetime.now(UTC)
                     token = secrets.token_urlsafe(32)
-                    create_password_reset_token_fn(
+                    create_password_reset_token(
                         get_results_db(),
                         coach_account_id=int(account["coach_account_id"]),
-                        token_hash=hash_share_token_fn(token),
+                        token_hash=hash_share_token(token),
                         created_at=now.isoformat(),
                         expires_at=(now + timedelta(hours=1)).isoformat(),
                     )
-                    sent = send_password_reset_email_fn(
+                    sent = send_password_reset_email(
                         to=email,
                         club_name=tenant.display_name,
                         reset_url=external_club_url("reset_password", token=token),
@@ -642,13 +655,13 @@ def register_auth_routes(
     def reset_password(token: str) -> str | Response:
         connection = get_results_db()
         club_slug = str(request.environ.get("swimresults.club_slug") or "")
-        token_hash = hash_share_token_fn(token)
-        candidate = fetch_password_reset_token_fn(
+        token_hash = hash_share_token(token)
+        candidate = fetch_password_reset_token(
             connection,
             token_hash=token_hash,
             club_slug=club_slug,
         )
-        token_valid = bool(candidate and not is_expired_fn(candidate.get("expires_at")))
+        token_valid = bool(candidate and not is_expired(candidate.get("expires_at")))
         error = ""
 
         if request.method == "POST" and token_valid:
@@ -668,7 +681,7 @@ def register_auth_routes(
             elif password != confirm_password:
                 error = "Passwords do not match."
             else:
-                record = reset_password_with_token_fn(
+                record = reset_password_with_token(
                     connection,
                     token_hash=token_hash,
                     club_slug=club_slug,
@@ -736,14 +749,14 @@ def register_auth_routes(
             elif password != confirm_password:
                 error = "Passwords do not match."
             else:
-                existing = fetch_coach_account_by_email_fn(get_results_db(), email=email, club_slug=tenant.slug)
+                existing = fetch_coach_account_by_email(get_results_db(), email=email, club_slug=tenant.slug)
                 if existing is not None:
                     error = "A coach account with this email already exists for this club."
 
             if not error:
                 connection = get_results_db()
                 now = datetime.now(UTC)
-                account_id = create_coach_account_fn(
+                account_id = create_coach_account(
                     connection,
                     email=email,
                     club_slug=tenant.slug,
@@ -751,15 +764,15 @@ def register_auth_routes(
                     created_at=now.isoformat(),
                 )
                 token = secrets.token_urlsafe(32)
-                create_email_verification_token_fn(
+                create_email_verification_token(
                     connection,
                     coach_account_id=account_id,
-                    token_hash=hash_share_token_fn(token),
+                    token_hash=hash_share_token(token),
                     created_at=now.isoformat(),
                     expires_at=(now + timedelta(hours=24)).isoformat(),
                 )
                 verify_url = external_club_url("verify_email", token=token)
-                send_verification_email_fn(
+                send_verification_email(
                     to=email,
                     club_name=tenant.display_name,
                     verify_url=verify_url,
@@ -788,19 +801,19 @@ def register_auth_routes(
     def verify_email(token: str) -> str | Response:
         connection = get_results_db()
         club_slug = str(request.environ.get("swimresults.club_slug") or "")
-        record = consume_email_verification_token_fn(
+        record = consume_email_verification_token(
             connection,
-            token_hash=hash_share_token_fn(token),
+            token_hash=hash_share_token(token),
             consumed_at=datetime.now(UTC).isoformat(),
             club_slug=club_slug,
         )
-        if record is None or is_expired_fn(record.get("expires_at")):
+        if record is None or is_expired(record.get("expires_at")):
             return render_template(
                 "verify_email.html",
                 success=False,
                 club_slug=club_slug,
             ), 403
-        mark_coach_email_verified_fn(
+        mark_coach_email_verified(
             connection,
             int(record["coach_account_id"]),
             verified_at=datetime.now(UTC).isoformat(),
@@ -849,7 +862,7 @@ def register_auth_routes(
             next_target = request.form.get("next", "")
 
             credentials_valid = is_valid_auth_email(email) and is_bounded_auth_password(password)
-            file_ok = credentials_valid and verify_admin_credentials_fn(email, password)
+            file_ok = credentials_valid and verify_admin_credentials(email, password)
             db_ok = False
             promoted_account: dict[str, Any] | None = None
             materialized_account_id: int | None = None
@@ -859,7 +872,7 @@ def register_auth_routes(
                 registry = current_app.config.get("TENANT_REGISTRY")
                 if registry is not None:
                     for tenant in registry.all():
-                        candidate = fetch_coach_account_by_email_fn(
+                        candidate = fetch_coach_account_by_email(
                             get_results_db(), email=email, club_slug=tenant.slug
                         )
                         if candidate and bool(candidate.get("is_active")) and str(candidate.get("role") or "") == "owner":
@@ -879,9 +892,9 @@ def register_auth_routes(
                 registry = current_app.config.get("TENANT_REGISTRY")
                 if registry is not None:
                     default_slug = registry.default.slug
-                    file_hash = admin_login_password_hash_fn(email) or ""
+                    file_hash = admin_login_password_hash(email) or ""
                     if file_hash:
-                        materialized_account_id = upsert_owner_account_fn(
+                        materialized_account_id = upsert_owner_account(
                             get_results_db(),
                             email=email,
                             password_hash=file_hash,
@@ -908,7 +921,7 @@ def register_auth_routes(
                     category="authentication",
                     actor_email=email,
                 )
-                if is_safe_next_path_fn(next_target):
+                if is_safe_next_path(next_target):
                     return redirect(next_target)
                 return redirect(url_for("admin_dashboard"))
             error = "Invalid admin credentials."
@@ -935,14 +948,14 @@ def register_auth_routes(
                 )
         accounts = [
             row
-            for row in list_coach_accounts_fn(get_results_db())
+            for row in list_coach_accounts(get_results_db())
             if row.get("is_active") or row.get("email_verified_at")
         ]
         for row in accounts:
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["approved_at_display"] = format_datetime_label(row.get("approved_at"))
         pending = [row for row in accounts if not row.get("is_active") and row.get("email_verified_at")]
-        admins_in_file = admin_login_file_emails_fn()
+        admins_in_file = admin_login_file_emails()
         return render_template(
             "admin_dashboard.html",
             clubs=clubs,
@@ -992,7 +1005,7 @@ def register_auth_routes(
         connection = get_results_db()
         accounts = [
             row
-            for row in list_coach_accounts_by_club_fn(connection, club_slug=current_tenant().slug)
+            for row in list_coach_accounts_by_club(connection, club_slug=current_tenant().slug)
             if row.get("is_active") or row.get("email_verified_at")
         ]
         for row in accounts:
@@ -1011,14 +1024,14 @@ def register_auth_routes(
         if not is_valid_csrf():
             return Response("Invalid request token.", status=400)
         connection = get_results_db()
-        account = fetch_coach_account_by_id_fn(connection, coach_account_id)
+        account = fetch_coach_account_by_id(connection, coach_account_id)
         if account is None:
             return Response("Coach account not found.", status=404)
         if not _club_write_target_allowed(account):
             return Response("Account is outside this club or protected.", status=403)
         if not account.get("email_verified_at"):
             return Response("Email verification is required before approval.", status=400)
-        set_coach_account_active_fn(
+        set_coach_account_active(
             connection,
             coach_account_id,
             is_active=True,
@@ -1037,14 +1050,14 @@ def register_auth_routes(
         if not is_valid_csrf():
             return Response("Invalid request token.", status=400)
         connection = get_results_db()
-        account = fetch_coach_account_by_id_fn(connection, coach_account_id)
+        account = fetch_coach_account_by_id(connection, coach_account_id)
         if account is None:
             return Response("Coach account not found.", status=404)
         if not _club_write_target_allowed(account):
             return Response("Account is outside this club or protected.", status=403)
         if bool(account.get("is_active")):
             return Response("Only pending signups can be denied.", status=400)
-        delete_coach_account_fn(connection, coach_account_id)
+        delete_coach_account(connection, coach_account_id)
         record_audit_event(
             "member.denied",
             f"Denied pending coach signup {account.get('email')}.",
@@ -1062,7 +1075,7 @@ def register_auth_routes(
             return Response("Unsupported role.", status=400)
 
         connection = get_results_db()
-        account = fetch_coach_account_by_id_fn(connection, coach_account_id)
+        account = fetch_coach_account_by_id(connection, coach_account_id)
         if account is None:
             return Response("Coach account not found.", status=404)
         if not _club_write_target_allowed(account):
@@ -1071,7 +1084,7 @@ def register_auth_routes(
             return Response("You cannot modify your own role.", status=400)
         if str(account.get("role") or "coach") == target_role:
             return redirect(url_for("club_manage"))
-        set_coach_account_role_fn(connection, coach_account_id, role=target_role)
+        set_coach_account_role(connection, coach_account_id, role=target_role)
         record_audit_event(
             "member.role_changed",
             f"Changed {account.get('email')} from {account.get('role')} to {target_role}.",
@@ -1085,14 +1098,14 @@ def register_auth_routes(
         if not is_valid_csrf():
             return Response("Invalid request token.", status=400)
         connection = get_results_db()
-        account = fetch_coach_account_by_id_fn(connection, coach_account_id)
+        account = fetch_coach_account_by_id(connection, coach_account_id)
         if account is None:
             return Response("Coach account not found.", status=404)
         if not _club_write_target_allowed(account):
             return Response("Account is outside this club or protected.", status=403)
         if _club_manage_is_self_target(account):
             return Response("You cannot remove your own account.", status=400)
-        delete_coach_account_fn(connection, coach_account_id)
+        delete_coach_account(connection, coach_account_id)
         record_audit_event(
             "member.removed",
             f"Removed coach account {account.get('email')}.",
@@ -1107,22 +1120,16 @@ def register_auth_routes(
             return Response("Invalid request token.", status=400)
 
         access_mode = str(request.form.get("scope_access") or "").strip().lower()
-        if access_mode:
-            access_modes = {
-                "full": (True, True, True),
-                "view_share": (True, True, False),
-                "view_upload": (True, False, True),
-                "view_only": (True, False, False),
-                "none": (False, False, False),
-            }
-            if access_mode not in access_modes:
-                return Response("Unsupported access scope.", status=400)
-            can_view, can_share, can_upload = access_modes[access_mode]
-        else:
-            # Backward compatibility for older forms using checkboxes.
-            can_view = request.form.get("scope_can_view") == "on"
-            can_share = request.form.get("scope_can_share") == "on"
-            can_upload = request.form.get("scope_can_upload") == "on"
+        access_modes = {
+            "full": (True, True, True),
+            "view_share": (True, True, False),
+            "view_upload": (True, False, True),
+            "view_only": (True, False, False),
+            "none": (False, False, False),
+        }
+        if access_mode not in access_modes:
+            return Response("Unsupported access scope.", status=400)
+        can_view, can_share, can_upload = access_modes[access_mode]
         can_manage_meets = request.form.get("scope_can_manage_meets") == "on"
         allowed_gender = str(request.form.get("scope_gender") or "").strip().upper()
         allowed_age_group = str(request.form.get("scope_age_group") or "").strip()
@@ -1134,7 +1141,7 @@ def register_auth_routes(
             return Response("Share scope requires view scope.", status=400)
 
         connection = get_results_db()
-        account = fetch_coach_account_by_id_fn(connection, coach_account_id)
+        account = fetch_coach_account_by_id(connection, coach_account_id)
         if account is None:
             return Response("Coach account not found.", status=404)
         if not _club_write_target_allowed(account):
@@ -1142,7 +1149,7 @@ def register_auth_routes(
         if str(account.get("role") or "coach") != "coach":
             return Response("Scope edits apply to coach accounts only.", status=400)
 
-        set_coach_account_scope_fn(
+        set_coach_account_scope(
             connection,
             coach_account_id,
             can_view=can_view,
@@ -1173,16 +1180,16 @@ def register_auth_routes(
     @_limit(share_access_rate_limit, methods=["GET"])
     def share_access(token: str) -> str | Response:
         connection = get_results_db()
-        row = fetch_share_link_by_token_hash_fn(connection, hash_share_token_fn(token))
-        if row is None or not can_activate_share_link_fn(row):
+        row = fetch_share_link_by_token_hash(connection, hash_share_token(token))
+        if row is None or not can_activate_share_link(row):
             return Response("This share link is invalid or expired.", status=403)
-        increment_share_link_usage_fn(connection, int(row["share_link_id"]), used_at=datetime.now(UTC).isoformat())
+        increment_share_link_usage(connection, int(row["share_link_id"]), used_at=datetime.now(UTC).isoformat())
         session.clear()
         session.permanent = True
         session["auth_role"] = "parent"
         session["tenant_slug"] = current_tenant().slug
         session["share_link_id"] = row["share_link_id"]
-        permissions = build_parent_permissions_fn(row)
+        permissions = build_parent_permissions(row)
         session["parent_share_scope"] = permissions["scope"]
         session["parent_allowed_season_id"] = permissions["allowed_season_id"]
         session["parent_allowed_gender"] = permissions["allowed_gender"]
@@ -1195,7 +1202,7 @@ def register_auth_routes(
             actor_id=int(row["share_link_id"]),
             metadata={"scope": permissions["scope"]},
         )
-        landing_path = share_link_landing_path_fn(row)
+        landing_path = share_link_landing_path(row)
         if landing_path == "/spreadsheet":
             return redirect(url_for("spreadsheet"))
         return redirect(url_for("index"))
@@ -1212,7 +1219,7 @@ def register_auth_routes(
             return "", "Use a shorter family or purpose label.", None
         expires_option = str(form_data.get("expires_option", "")).strip().lower()
         expires_hours_text = str(form_data.get("expires_hours", "")).strip()
-        share_scope = normalize_parent_share_scope_fn(str(form_data.get("share_scope", "")))
+        share_scope = normalize_parent_share_scope(str(form_data.get("share_scope", "")))
         allowed_season_text = str(form_data.get("allowed_season_id", "")).strip()
         allowed_gender = str(form_data.get("allowed_gender", "")).strip()
         allowed_age_group = str(form_data.get("allowed_age_group", "")).strip()
@@ -1272,9 +1279,9 @@ def register_auth_routes(
 
         token = secrets.token_urlsafe(32)
         now = datetime.now(UTC)
-        share_link_id = create_share_link_fn(
+        share_link_id = create_share_link(
             connection,
-            token_hash=hash_share_token_fn(token),
+            token_hash=hash_share_token(token),
             token_plaintext=token,
             label=label,
             created_by=session.get("coach_email") or session.get("admin_email") or "system",
@@ -1309,7 +1316,7 @@ def register_auth_routes(
         created_link_url = ""
         error = ""
         connection = get_results_db()
-        season_rows = available_seasons_fn(connection)
+        season_rows = available_seasons(connection)
         available_season_ids = {int(row["id"]) for row in season_rows}
         if request.method == "POST":
             if not is_valid_csrf():
@@ -1325,15 +1332,15 @@ def register_auth_routes(
 
         created_link_id = request.args.get("created", type=int)
         if request.method == "GET" and created_link_id is not None:
-            created_row = fetch_share_link_by_id_fn(connection, created_link_id)
+            created_row = fetch_share_link_by_id(connection, created_link_id)
             token_plaintext = str(created_row.get("token_plaintext") or "").strip() if created_row else ""
             if token_plaintext:
                 created_link_url = external_club_url("share_access", token=token_plaintext)
 
-        rows = list_share_links_fn(connection)
+        rows = list_share_links(connection)
         for row in rows:
-            row["is_active"] = bool(not row["revoked_at"] and not is_expired_fn(row["expires_at"]))
-            row["scope_label"] = parent_share_scope_label_fn(row.get("share_scope"))
+            row["is_active"] = bool(not row["revoked_at"] and not is_expired(row["expires_at"]))
+            row["scope_label"] = parent_share_scope_label(row.get("share_scope"))
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["expires_at_display"] = format_datetime_label(row.get("expires_at"))
             row["last_used_at_display"] = format_datetime_label(row.get("last_used_at"))
@@ -1371,7 +1378,7 @@ def register_auth_routes(
             payload = request.form.to_dict()
 
         connection = get_results_db()
-        season_rows = available_seasons_fn(connection)
+        season_rows = available_seasons(connection)
         available_season_ids = {int(row["id"]) for row in season_rows}
         created_link_url, error, _created_link_id = create_share_link_submission(
             connection,
@@ -1389,8 +1396,8 @@ def register_auth_routes(
         if not is_valid_csrf():
             return Response("Invalid request token.", status=400)
         connection = get_results_db()
-        row = fetch_share_link_by_id_fn(connection, share_link_id)
-        revoke_share_link_fn(connection, share_link_id, revoked_at=datetime.now(UTC).isoformat())
+        row = fetch_share_link_by_id(connection, share_link_id)
+        revoke_share_link(connection, share_link_id, revoked_at=datetime.now(UTC).isoformat())
         record_audit_event(
             "share.revoked",
             f"Revoked share link {row.get('label') if row else share_link_id}.",

@@ -5,39 +5,13 @@
 
 {% block content %}
   <div class="results-root" x-data="resultsApp" data-team-results-page="swimmers">
-      <header class="hero">
-        <div>
-          <div class="hero-title-row">
-            <h1>Swimmer Results</h1>
-          </div>
-          <p class="lede">Open one swimmer to review best times, progress, and meet history.</p>
-          {% if is_coach %}
-          <nav class="team-results-tabs" data-active-view="swimmers" aria-label="Team Results views">
-            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Individual Times</a>
-            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
-          </nav>
-          {% endif %}
-        </div>
-        <div class="legend">
-          <span class="status-pill standard-b">B</span>
-          <span class="status-pill standard-bb">BB</span>
-          <span class="status-pill standard-a">A</span>
-          <span class="status-pill standard-aa">AA</span>
-          <span class="status-pill standard-aaa">AAA</span>
-          <span class="status-pill standard-aaaa">AAAA</span>
-          <span class="status-pill cutoff-regional">Regionals</span>
-          <span class="status-pill cutoff-age-group">Age Groups</span>
-          <span class="status-pill standard-none">None</span>
-        </div>
-      </header>
-
       <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
 
       <main class="layout" :class="{ 'detail-active': detailActive }">
         <aside class="panel sidebar">
           {% if is_coach %}
           <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views">
-            <a class="active" data-team-results-view="swimmers" href="{{ request.script_root }}/team-results/swimmers" aria-current="page">Individual Times</a>
+            <a class="active" data-team-results-view="swimmers" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="page">Individual Times</a>
             <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
           </nav>
           {% endif %}

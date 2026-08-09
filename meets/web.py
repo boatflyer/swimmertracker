@@ -1,24 +1,24 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from typing import Any, Callable
-
 from flask import Flask, Response, redirect, render_template, request, session, url_for
 
 from auditlog.service import record_audit_event
 from infra.request_db import get_results_db
 from shared.web_security import is_valid_csrf_request
+from .repository import (
+    create_planned_meet,
+    delete_planned_meet,
+    fetch_planned_meet,
+    list_planned_meets,
+    update_planned_meet,
+)
 from .service import MEET_COURSES, MEET_STATUSES, validate_meet_form
 
 
 def register_meet_routes(
     app: Flask,
     *,
-    list_planned_meets_fn: Callable[..., list[dict[str, Any]]],
-    fetch_planned_meet_fn: Callable[..., dict[str, Any] | None],
-    create_planned_meet_fn: Callable[..., int],
-    update_planned_meet_fn: Callable[..., None],
-    delete_planned_meet_fn: Callable[..., None],
     csrf_enabled: bool = True,
 ) -> None:
     def actor_email() -> str:
@@ -36,7 +36,7 @@ def register_meet_routes(
     def planned_meets() -> str:
         return render_template(
             "planned_meets.html",
-            meets=list_planned_meets_fn(get_results_db()),
+            meets=list_planned_meets(get_results_db()),
             today=date.today().isoformat(),
         )
 
@@ -47,11 +47,11 @@ def register_meet_routes(
         timestamp = now()
         try:
             values = validate_meet_form(request.form, timestamp=timestamp, actor=actor_email())
-            meet_id = create_planned_meet_fn(get_results_db(), values)
+            meet_id = create_planned_meet(get_results_db(), values)
         except ValueError as exc:
             return render_template(
                 "planned_meets.html",
-                meets=list_planned_meets_fn(get_results_db()),
+                meets=list_planned_meets(get_results_db()),
                 today=date.today().isoformat(),
                 error=str(exc),
             ), 400
@@ -66,7 +66,7 @@ def register_meet_routes(
     @app.get("/meets/<int:planned_meet_id>")
     def planned_meet_detail(planned_meet_id: int) -> str | Response:
         connection = get_results_db()
-        meet = fetch_planned_meet_fn(connection, planned_meet_id)
+        meet = fetch_planned_meet(connection, planned_meet_id)
         if meet is None:
             return Response("That planned meet could not be found.", status=404)
         return render_template(
@@ -83,14 +83,14 @@ def register_meet_routes(
         if (response := invalid_csrf()) is not None:
             return response
         connection = get_results_db()
-        existing = fetch_planned_meet_fn(connection, planned_meet_id)
+        existing = fetch_planned_meet(connection, planned_meet_id)
         if existing is None:
             return Response("That planned meet could not be found.", status=404)
         try:
             values = validate_meet_form(request.form, timestamp=now(), actor=actor_email())
         except ValueError as exc:
             return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message=str(exc)))
-        update_planned_meet_fn(connection, planned_meet_id, values)
+        update_planned_meet(connection, planned_meet_id, values)
         record_audit_event(
             "meet.updated",
             f"Updated planned meet {values['name']}.",
@@ -104,10 +104,10 @@ def register_meet_routes(
         if (response := invalid_csrf()) is not None:
             return response
         connection = get_results_db()
-        meet = fetch_planned_meet_fn(connection, planned_meet_id)
+        meet = fetch_planned_meet(connection, planned_meet_id)
         if meet is None:
             return Response("That planned meet could not be found.", status=404)
-        delete_planned_meet_fn(connection, planned_meet_id)
+        delete_planned_meet(connection, planned_meet_id)
         record_audit_event(
             "meet.deleted",
             f"Deleted planned meet {meet['name']}.",

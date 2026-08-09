@@ -9,7 +9,7 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from intake.hy3tosqlite import (
+from hy3.importer import (
     UNAFFILIATED_TEAM_CODE,
     Hy3Swimmer,
     build_member_key,

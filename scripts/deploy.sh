@@ -2,32 +2,29 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-
 REMOTE_HOST="${REMOTE_HOST:-deploy-host}"
 REMOTE_USER="${REMOTE_USER:-}"
 REMOTE_DIR="${REMOTE_DIR:-~/projects/swimresults}"
-SSH_TARGET="${REMOTE_USER:+${REMOTE_USER}@}${REMOTE_HOST}"
-
-RSYNC_DELETE=0
-DEPLOY=0
 SERVICE_NAME="${SERVICE_NAME:-swimresults-web}"
-HEALTH_URL="${HEALTH_URL:-http://127.0.0.1:5000/health}"
-POSITIONAL=()
+LOCAL_HEALTH_URL="${LOCAL_HEALTH_URL:-http://127.0.0.1:5000/health}"
+PUBLIC_HEALTH_URL="${PUBLIC_HEALTH_URL:-https://www.example.invalid/health}"
+SSH_TARGET="${REMOTE_USER:+${REMOTE_USER}@}${REMOTE_HOST}"
+DEPLOY=0
+
+usage() {
+  echo "Usage: $(basename "$0") [--deploy] [remote-dir]"
+  echo "  --deploy  Perform an offline, backed-up deployment and migration."
+  echo "Environment: REMOTE_HOST REMOTE_USER REMOTE_DIR SERVICE_NAME LOCAL_HEALTH_URL PUBLIC_HEALTH_URL"
+}
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --delete)
-      RSYNC_DELETE=1
-      shift
-      ;;
     --deploy)
       DEPLOY=1
       shift
       ;;
     -h|--help)
-      echo "Usage: $(basename "$0") [--delete] [--deploy] [remote-dir]"
-      echo "  --deploy  Sync the locked environment, restart the service, and verify /health."
-      echo "Environment overrides: REMOTE_HOST, REMOTE_USER, REMOTE_DIR, SERVICE_NAME, HEALTH_URL"
+      usage
       exit 0
       ;;
     --*)
@@ -35,112 +32,257 @@ while [[ $# -gt 0 ]]; do
       exit 2
       ;;
     *)
-      POSITIONAL+=("$1")
+      REMOTE_DIR="$1"
       shift
       ;;
   esac
 done
 
-if [[ ${#POSITIONAL[@]} -gt 1 ]]; then
-  echo "Usage: $(basename "$0") [--delete] [--deploy] [remote-dir]" >&2
-  exit 2
-fi
-if [[ ${#POSITIONAL[@]} -eq 1 ]]; then
-  REMOTE_DIR="${POSITIONAL[0]}"
+uncommitted="$(
+  git -C "$ROOT_DIR" status --porcelain --untracked-files=normal \
+    | grep -Ev '^ M results/swimresults\.sqlite(-shm|-wal)?$' \
+    || true
+)"
+if [[ -n "$uncommitted" ]]; then
+  echo "Refusing to deploy uncommitted release files." >&2
+  echo "$uncommitted" >&2
+  exit 1
 fi
 
-RSYNC_ARGS=(
-  -avz
-  --progress
+release_id="$(git -C "$ROOT_DIR" rev-parse --short HEAD)"
+stage_dir="${REMOTE_DIR}.staging-${release_id}"
+rsync_args=(
+  -az
+  --delete
   --exclude=.git/
   --exclude=.venv/
+  --exclude=.env
+  --exclude=mylogin.txt
+  --exclude=.gh-cli/
   --exclude=.python-version
   --exclude=__pycache__/
   --exclude=.pytest_cache/
   --exclude=.mypy_cache/
   --exclude=.ruff_cache/
   --exclude=.cache/
-  --exclude=.idea/
-  --exclude=.vscode/
-  --exclude=.DS_Store
   --exclude=.coverage
-  # Do not sync local databases to remote.
-  --exclude=results/*.sqlite
-  --exclude=results/*.sqlite-*
-  --exclude=results/hy3_uploads/
-  --exclude=tests/
   --exclude=htmlcov/
   --exclude=.tox/
   --exclude=dist/
   --exclude=build/
+  --exclude=/results/*.sqlite
+  --exclude=/results/*.sqlite-*
+  --exclude=/results/hy3_uploads/
+  --exclude=/tests/
   --exclude=*.pyc
   --exclude=*.pyo
   --exclude=*.swp
   --exclude=*~
 )
 
-if [[ $RSYNC_DELETE -eq 1 ]]; then
-  RSYNC_ARGS+=(--delete)
-fi
-
-echo "Syncing ${ROOT_DIR}/ to ${SSH_TARGET}:${REMOTE_DIR}"
-ssh "$SSH_TARGET" bash -s -- "$REMOTE_DIR" <<'REMOTE_MKDIR'
+ssh "$SSH_TARGET" bash -s -- "$stage_dir" <<'REMOTE_PREPARE'
 set -euo pipefail
-remote_dir="$1"
-if [[ "$remote_dir" == "~/"* ]]; then
-  remote_dir="$HOME/${remote_dir:2}"
+stage_dir="$1"
+if [[ "$stage_dir" == "~/"* ]]; then
+  stage_dir="$HOME/${stage_dir:2}"
 fi
-mkdir -p "$remote_dir"
-REMOTE_MKDIR
-rsync "${RSYNC_ARGS[@]}" "${ROOT_DIR}/" "${SSH_TARGET}:${REMOTE_DIR}/"
+mkdir -p "$stage_dir"
+REMOTE_PREPARE
+
+echo "Staging ${release_id} on ${SSH_TARGET}:${stage_dir}"
+rsync "${rsync_args[@]}" "$ROOT_DIR/" "$SSH_TARGET:$stage_dir/"
 
 if [[ $DEPLOY -eq 0 ]]; then
-  echo "Code sync complete. Run with --deploy to synchronize dependencies and restart the service."
+  echo "Staging complete. Re-run with --deploy to promote it."
   exit 0
 fi
 
-ssh "$SSH_TARGET" bash -s -- "$REMOTE_DIR" "$SERVICE_NAME" "$HEALTH_URL" <<'REMOTE_SCRIPT'
+ssh "$SSH_TARGET" bash -s -- \
+  "$REMOTE_DIR" "$stage_dir" "$SERVICE_NAME" "$LOCAL_HEALTH_URL" "$PUBLIC_HEALTH_URL" <<'REMOTE_DEPLOY'
 set -euo pipefail
 
 project_dir="$1"
-service_name="$2"
-health_url="$3"
-if [[ "$project_dir" == "~/"* ]]; then
-  project_dir="$HOME/${project_dir:2}"
-fi
+stage_dir="$2"
+service_name="$3"
+local_health_url="$4"
+public_health_url="$5"
+if [[ "$project_dir" == "~/"* ]]; then project_dir="$HOME/${project_dir:2}"; fi
+if [[ "$stage_dir" == "~/"* ]]; then stage_dir="$HOME/${stage_dir:2}"; fi
 
 uv_bin="$(command -v uv || true)"
-if [[ -z "$uv_bin" && -x "$HOME/.local/bin/uv" ]]; then
-  uv_bin="$HOME/.local/bin/uv"
-fi
+if [[ -z "$uv_bin" && -x "$HOME/.local/bin/uv" ]]; then uv_bin="$HOME/.local/bin/uv"; fi
 if [[ -z "$uv_bin" ]]; then
-  echo "uv was not found on the remote host." >&2
+  echo "uv was not found on deployment host." >&2
   exit 1
 fi
 
-cd "$project_dir"
-"$uv_bin" sync --frozen --reinstall-package swimresults
-systemctl --user reset-failed "${service_name}.service" || true
-systemctl --user restart "${service_name}.service"
+cd "$stage_dir"
+"$uv_bin" sync --frozen --no-dev --reinstall-package swimresults
+"$stage_dir/.venv/bin/serve-swimresults-web" --help >/dev/null
+"$stage_dir/.venv/bin/swimresults-migrate" --help >/dev/null
 
-healthy=0
-for _attempt in {1..30}; do
-  if curl -fsS "$health_url" >/dev/null; then
-    healthy=1
-    break
+timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+backup_dir="$HOME/backups/swimresults/$timestamp"
+unit_path="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/${service_name}.service"
+database_path="$project_dir/results/swimresults.sqlite"
+mkdir -p "$backup_dir/code" "$backup_dir/legacy"
+
+rollback_active=0
+rollback() {
+  status=$?
+  trap - ERR
+  if [[ $rollback_active -eq 1 ]]; then
+    echo "Deployment failed; restoring $backup_dir" >&2
+    systemctl --user stop "${service_name}.service" || true
+    rsync -a --delete \
+      --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
+      "$backup_dir/code/" "$project_dir/"
+    if [[ -f "$backup_dir/swimresults.sqlite" ]]; then
+      python3 - "$backup_dir/swimresults.sqlite" "$database_path" <<'PY'
+import os
+import sqlite3
+import sys
+source = sqlite3.connect(sys.argv[1])
+temporary_path = sys.argv[2] + ".rollback"
+for suffix in ("", "-wal", "-shm"):
+    try:
+        os.remove(temporary_path + suffix)
+    except FileNotFoundError:
+        pass
+target = sqlite3.connect(temporary_path)
+with target:
+    source.backup(target)
+source.close()
+target.close()
+for suffix in ("-wal", "-shm"):
+    try:
+        os.remove(sys.argv[2] + suffix)
+    except FileNotFoundError:
+        pass
+os.replace(temporary_path, sys.argv[2])
+PY
+    fi
+    if [[ -f "$backup_dir/${service_name}.service" ]]; then
+      cp "$backup_dir/${service_name}.service" "$unit_path"
+    fi
+    for old_db in fmc_swimcloud.sqlite hy3_swimmers.sqlite; do
+      if [[ -f "$backup_dir/legacy/$old_db" ]]; then
+        mv "$backup_dir/legacy/$old_db" "$project_dir/results/$old_db"
+      fi
+    done
+    cd "$project_dir"
+    "$uv_bin" sync --frozen --no-dev --reinstall-package swimresults || true
+    systemctl --user daemon-reload || true
+    systemctl --user start "${service_name}.service" || true
   fi
-  sleep 1
+  exit "$status"
+}
+trap rollback ERR
+
+systemctl --user stop "${service_name}.service"
+rsync -a \
+  --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
+  "$project_dir/" "$backup_dir/code/"
+if [[ -f "$unit_path" ]]; then cp "$unit_path" "$backup_dir/${service_name}.service"; fi
+python3 - "$database_path" "$backup_dir/swimresults.sqlite" <<'PY'
+import sqlite3
+import sys
+source = sqlite3.connect(sys.argv[1])
+target = sqlite3.connect(sys.argv[2])
+with target:
+    source.backup(target)
+source.close()
+target.close()
+PY
+rollback_active=1
+
+python3 - "$database_path" "$backup_dir/counts-before.txt" <<'PY'
+import sqlite3
+import sys
+connection = sqlite3.connect(sys.argv[1])
+tables = [row[0] for row in connection.execute(
+    "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'club_fmc__%' OR name LIKE 'club_rise__%' OR name IN ('coach_accounts','clubs','audit_logs')) ORDER BY name"
+)]
+with open(sys.argv[2], "w", encoding="utf-8") as output:
+    for table in tables:
+        count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+        output.write(f"{table}\t{count}\n")
+connection.close()
+PY
+
+"$stage_dir/.venv/bin/swimresults-migrate" --db "$database_path"
+python3 - "$database_path" "$backup_dir/counts-after.txt" <<'PY'
+import sqlite3
+import sys
+connection = sqlite3.connect(sys.argv[1])
+version = connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
+if version != 18:
+    raise SystemExit(f"unexpected schema version: {version}")
+tables = [row[0] for row in connection.execute(
+    "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'club_fmc__%' OR name LIKE 'club_rise__%' OR name IN ('coach_accounts','clubs','audit_logs')) ORDER BY name"
+)]
+with open(sys.argv[2], "w", encoding="utf-8") as output:
+    for table in tables:
+        count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+        output.write(f"{table}\t{count}\n")
+connection.close()
+PY
+cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"
+
+for old_db in fmc_swimcloud.sqlite hy3_swimmers.sqlite; do
+  if [[ -f "$project_dir/results/$old_db" ]]; then
+    mv "$project_dir/results/$old_db" "$backup_dir/legacy/$old_db"
+  fi
 done
 
-if [[ $healthy -ne 1 ]]; then
-  systemctl --user --no-pager --full status "${service_name}.service" || true
-  journalctl --user -u "${service_name}.service" -n 80 --no-pager || true
-  exit 1
-fi
+rsync -a --delete \
+  --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt \
+  --exclude=/results/*.sqlite --exclude=/results/*.sqlite-* --exclude=/results/hy3_uploads/ \
+  "$stage_dir/" "$project_dir/"
+cd "$project_dir"
+"$uv_bin" sync --frozen --no-dev --reinstall-package swimresults
+scripts/install_systemd_service.sh \
+  --project-dir "$project_dir" --host 127.0.0.1 --port 5000 \
+  --trust-proxy-headers --no-start --no-status
+systemctl --user reset-failed "${service_name}.service" || true
+systemctl --user start "${service_name}.service"
 
-curl -fsS "$health_url"
-echo
+for _attempt in {1..30}; do
+  if curl -fsS "$local_health_url" >/dev/null; then break; fi
+  sleep 1
+done
+curl -fsS "$local_health_url"
+curl -fsS "$public_health_url"
+curl -fsS http://127.0.0.1:5000/ >/dev/null
+curl -fsS http://127.0.0.1:5000/club/fmc/login >/dev/null
+curl -fsS http://127.0.0.1:5000/club/rise/login >/dev/null
+
+"$project_dir/.venv/bin/python" - "$project_dir" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from app.factory import create_app
+from auth.admin_login import admin_login_file_emails
+app = create_app(Path(sys.argv[1]) / "results/swimresults.sqlite", Path(sys.argv[1]) / "standards/standards.sqlite")
+app.config["TESTING"] = True
+client = app.test_client()
+owner_emails = admin_login_file_emails()
+if not owner_emails:
+    raise SystemExit("authenticated smoke failed: no bootstrap owner configured")
+with client.session_transaction() as session:
+    session["auth_role"] = "admin"
+    session["admin_email"] = owner_emails[0]
+    session["admin_account_role"] = "owner"
+    session["admin_auth_source"] = "file"
+response = client.get("/admin/")
+if response.status_code != 200:
+    raise SystemExit(f"authenticated smoke failed: {response.status_code}")
+PY
+
 systemctl --user --no-pager --full status "${service_name}.service"
-REMOTE_SCRIPT
-
-echo "Deploy complete."
+journalctl --user -u "${service_name}.service" -n 40 --no-pager
+rollback_active=0
+trap - ERR
+rm -rf "$stage_dir"
+echo "Deployment complete. Backup: $backup_dir"
+REMOTE_DEPLOY

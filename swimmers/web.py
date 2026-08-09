@@ -3,29 +3,31 @@ from __future__ import annotations
 import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
-from infra.request_db import get_hy3_db, get_results_db
-from intake.roster_file import parse_roster_file
+from infra.request_db import get_results_db
+from swimmers.roster_file import parse_roster_file
+from swimmers.roster_import import import_roster_profiles
 from shared.web_security import is_valid_csrf_request
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.time_utils import age_matches_group, age_on_date
+from .service import (
+    create_manual_swimmer,
+    delete_roster_swimmer,
+    fetch_swimmer_detail,
+    fetch_swimmer_summaries,
+    roster_swimmers,
+    update_roster_swimmer,
+)
 
 
 def register_swimmer_routes(
     app: Flask,
     *,
-    fetch_swimmer_summaries_fn: Callable[..., list[dict[str, Any]]],
-    fetch_swimmer_detail_fn: Callable[..., dict[str, Any] | None],
-    roster_swimmers_fn: Callable[..., list[dict[str, Any]]],
-    create_manual_swimmer_fn: Callable[..., int],
-    update_roster_swimmer_fn: Callable[..., bool],
-    delete_roster_swimmer_fn: Callable[..., bool],
-    import_roster_profiles_fn: Callable[..., Any],
     csrf_enabled: bool = True,
 ) -> None:
     def actor_email() -> str:
@@ -70,7 +72,7 @@ def register_swimmer_routes(
 
     @app.get("/roster")
     def roster_page() -> str:
-        roster = roster_swimmers_fn(get_results_db())
+        roster = roster_swimmers(get_results_db())
         coach_scope = getattr(g, "coach_scope", None)
         if coach_scope:
             allowed_gender = str(coach_scope.get("allowed_gender") or "")
@@ -117,7 +119,7 @@ def register_swimmer_routes(
         if not scope_allows_form(request.form):
             return Response("That swimmer is outside your assigned roster scope.", status=403)
         try:
-            swimmer_id = create_manual_swimmer_fn(get_results_db(), request.form, timestamp=now())
+            swimmer_id = create_manual_swimmer(get_results_db(), request.form, timestamp=now())
         except ValueError as exc:
             return redirect(url_for("roster_page", error=str(exc)))
         record_audit_event(
@@ -133,7 +135,7 @@ def register_swimmer_routes(
         if (response := invalid_csrf()) is not None:
             return response
         existing = next(
-            (row for row in roster_swimmers_fn(get_results_db()) if int(row["swimmer_id"]) == swimmer_id),
+            (row for row in roster_swimmers(get_results_db()) if int(row["swimmer_id"]) == swimmer_id),
             None,
         )
         if existing is None:
@@ -143,7 +145,7 @@ def register_swimmer_routes(
         if not scope_allows_form(request.form, fallback_age=existing.get("swimmer_age")):
             return Response("That swimmer is outside your assigned roster scope.", status=403)
         try:
-            updated = update_roster_swimmer_fn(get_results_db(), swimmer_id, request.form, timestamp=now())
+            updated = update_roster_swimmer(get_results_db(), swimmer_id, request.form, timestamp=now())
         except ValueError as exc:
             return redirect(url_for("roster_page", error=str(exc)))
         if not updated:
@@ -161,18 +163,14 @@ def register_swimmer_routes(
         if (response := invalid_csrf()) is not None:
             return response
         existing = next(
-            (row for row in roster_swimmers_fn(get_results_db()) if int(row["swimmer_id"]) == swimmer_id),
+            (row for row in roster_swimmers(get_results_db()) if int(row["swimmer_id"]) == swimmer_id),
             None,
         )
         if existing is None:
             return Response("Swimmer not found.", status=404)
         if not scope_allows_form(existing, fallback_age=existing.get("swimmer_age")):
             return Response("That swimmer is outside your assigned roster scope.", status=403)
-        if not delete_roster_swimmer_fn(
-            get_results_db(),
-            swimmer_id,
-            hy3_connection=get_hy3_db(),
-        ):
+        if not delete_roster_swimmer(get_results_db(), swimmer_id):
             return Response("Swimmer not found.", status=404)
         record_audit_event(
             "member.deleted",
@@ -200,7 +198,7 @@ def register_swimmer_routes(
                 temp_path = Path(handle.name)
                 uploaded.save(handle)
             members = parse_roster_file(temp_path)
-            summary = import_roster_profiles_fn(
+            summary = import_roster_profiles(
                 get_results_db(),
                 members,
                 imported_at=now(),
@@ -236,7 +234,7 @@ def register_swimmer_routes(
             allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
             if allowed_age_group:
                 selected_age_groups = (allowed_age_group,)
-        payload = fetch_swimmer_summaries_fn(
+        payload = fetch_swimmer_summaries(
             get_results_db(),
             search=request.args.get("search", ""),
             gender=gender,
@@ -258,7 +256,7 @@ def register_swimmer_routes(
             allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
             if allowed_age_group:
                 detail_age_groups = (allowed_age_group,)
-        payload = fetch_swimmer_detail_fn(
+        payload = fetch_swimmer_detail(
             get_results_db(),
             swimmer_id,
             event_search=request.args.get("event_search", ""),
