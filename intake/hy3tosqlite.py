@@ -7,7 +7,7 @@ import re
 import sqlite3
 import sys
 import zlib
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable, Iterable, TextIO
@@ -17,6 +17,7 @@ STROKE_LETTER_TO_INT = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
 STROKE_LETTER_TO_CODE = {"A": "FR", "B": "BK", "C": "BR", "D": "FL", "E": "IM"}
 ROUND_LETTER_TO_NAME = {"P": "Prelims", "F": "Finals", "S": "Swim-off"}
 COURSE_LETTER_TO_CODE = {"Y": "Y", "S": "S", "L": "L", "M": "S"}
+UNAFFILIATED_TEAM_CODE = "UN0"
 
 
 @dataclass(frozen=True)
@@ -25,11 +26,13 @@ class Hy3MeetInfo:
     venue: str
     start_date: str
     end_date: str
+    canonical_course: str | None = None
 
 
 @dataclass(frozen=True)
 class Hy3Event:
     member_number: str
+    team_code: str
     distance: int
     stroke_letter: str
 
@@ -37,6 +40,7 @@ class Hy3Event:
 @dataclass(frozen=True)
 class Hy3Result:
     member_number: str
+    team_code: str
     distance: int
     stroke_letter: str
     course: str
@@ -194,7 +198,7 @@ def parse_b1_meet(line: str) -> Hy3MeetInfo | None:
     )
 
 
-def parse_e1_line(line: str) -> Hy3Event | None:
+def parse_e1_line(line: str, *, team_code: str = "") -> Hy3Event | None:
     record = line.rstrip("\r\n")
     if not record.startswith("E1"):
         return None
@@ -215,7 +219,12 @@ def parse_e1_line(line: str) -> Hy3Event | None:
         return None
     if distance <= 0:
         return None
-    return Hy3Event(member_number=member, distance=distance, stroke_letter=stroke)
+    return Hy3Event(
+        member_number=member,
+        team_code=normalize_team_code(team_code),
+        distance=distance,
+        stroke_letter=stroke,
+    )
 
 
 def parse_e2_line(line: str, *, event: Hy3Event, swimmer_age: int | None = None) -> Hy3Result | None:
@@ -238,9 +247,10 @@ def parse_e2_line(line: str, *, event: Hy3Event, swimmer_age: int | None = None)
         return None
     return Hy3Result(
         member_number=event.member_number,
+        team_code=event.team_code,
         distance=event.distance,
         stroke_letter=event.stroke_letter,
-        course=course_letter,
+        course=COURSE_LETTER_TO_CODE[course_letter],
         round_letter=round_letter,
         time_seconds=time_seconds,
         swimmer_age=swimmer_age,
@@ -357,7 +367,7 @@ def _parse_hy3_stream_full(
                 swimmers.append(swimmer)
             continue
         if prefix == "E1":
-            last_event = parse_e1_line(line)
+            last_event = parse_e1_line(line, team_code=current_team_code)
             continue
         if prefix == "E2":
             if last_event is None:
@@ -367,6 +377,9 @@ def _parse_hy3_stream_full(
             if result is not None:
                 results.append(result)
             continue
+    result_courses = {result.course for result in results}
+    if meet is not None and len(result_courses) == 1:
+        meet = replace(meet, canonical_course=next(iter(result_courses)))
     return swimmers, meet, results
 
 
@@ -713,7 +726,7 @@ def write_meet_results(
     *,
     source_file: str,
     meet: Hy3MeetInfo,
-    swimmer_ids_by_member: dict[str, int],
+    swimmer_ids_by_member: dict[tuple[str, str], int],
     hy3_results: Iterable[Hy3Result],
 ) -> int:
     meet_id = build_meet_id(meet)
@@ -732,7 +745,9 @@ def write_meet_results(
     written = 0
     swimmer_meet_seen: set[int] = set()
     for result in hy3_results:
-        swimmer_id = swimmer_ids_by_member.get(result.member_number)
+        swimmer_id = swimmer_ids_by_member.get(
+            (normalize_team_code(result.team_code), result.member_number)
+        )
         if swimmer_id is None:
             continue
         event_id = build_event_id(
@@ -835,7 +850,7 @@ def import_hy3_paths(
         results_written = 0
         if meet is not None and imported_count > 0:
             swimmer_ids_by_member = _fetch_swimmer_ids_by_member_number(
-                roster, source_file=source_file
+                connection, source_file=source_file
             )
             results_written = write_meet_results(
                 roster,
@@ -865,15 +880,18 @@ def import_hy3_paths(
 
 
 def _fetch_swimmer_ids_by_member_number(
-    roster_connection: sqlite3.Connection,
+    connection: sqlite3.Connection,
     *,
     source_file: str,
-) -> dict[str, int]:
+) -> dict[tuple[str, str], int]:
     # hy3_swimmer_records is the canonical mapping from member_number (HY3
     # per-team ID on D1 rows) to the upserted swimmer profile.
-    rows = roster_connection.execute(
+    rows = connection.execute(
         """
-        SELECT r.hy3_member_number AS member_number, m.fmc_swimmer_id AS swimmer_id
+        SELECT
+            r.team_code,
+            r.hy3_member_number AS member_number,
+            m.fmc_swimmer_id AS swimmer_id
         FROM hy3_swimmer_records r
         JOIN hy3_members m ON m.member_key = r.member_key
         WHERE r.source_file = ?
@@ -881,13 +899,13 @@ def _fetch_swimmer_ids_by_member_number(
         """,
         (source_file,),
     ).fetchall()
-    mapping: dict[str, int] = {}
+    mapping: dict[tuple[str, str], int] = {}
     for row in rows:
         member = row["member_number"]
         swimmer_id = row["swimmer_id"]
         if not member or swimmer_id is None:
             continue
-        mapping[str(member)] = int(swimmer_id)
+        mapping[(normalize_team_code(row["team_code"]), str(member))] = int(swimmer_id)
     return mapping
 
 

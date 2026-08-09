@@ -116,6 +116,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   flex-direction: column;
   overflow: hidden;
 }
+.app-main > [data-team-results-page][hidden] { display: none !important; }
 .app-main:focus { outline: none; }
 
 /* -------------------------------------------------------------------------

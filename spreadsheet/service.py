@@ -4,8 +4,9 @@ import logging
 import sqlite3
 import time
 
-from shared.championship_calendar import age_for_context, contexts_for_age_groups, group_metadata
+from shared.championship_calendar import contexts_for_age_groups, group_metadata, standards_age_for_contexts
 from shared.constants import (
+    AGE_GROUPS,
     SPREADSHEET_COURSE,
     SPREADSHEET_COURSE_ALIASES,
     SPREADSHEET_COURSE_CODE,
@@ -56,7 +57,10 @@ def build_spreadsheet_payload(
         raise ValueError("Choose a valid course.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
-    selected_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
+    requested_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
+    selected_age_groups = tuple(group for group in AGE_GROUPS if group in requested_age_groups) + tuple(
+        group for group in requested_age_groups if group not in AGE_GROUPS
+    )
     cycle_year = 1996 + season_id_value + 1 if season_id_value is not None else None
     age_contexts = contexts_for_age_groups(
         selected_age_groups,
@@ -127,17 +131,11 @@ def build_spreadsheet_payload(
     for row in (*rows, *previous_best_rows, *roster_rows):
         metadata = group_metadata(row.get("_birth_date"), row.get("current_swimmer_age"), age_contexts)
         row.update(metadata)
-        current_groups = list(metadata.get("current_groups") or [])
-        effective_age = metadata.get("group_age")
-        if effective_age is None and current_groups:
-            for context in age_contexts:
-                if context.age_group in current_groups:
-                    effective_age = age_for_context(
-                        row.get("_birth_date"),
-                        row.get("current_swimmer_age"),
-                        context,
-                    )[0]
-                    break
+        effective_age = standards_age_for_contexts(
+            row.get("_birth_date"),
+            row.get("current_swimmer_age"),
+            age_contexts,
+        )
         if effective_age is not None:
             row["current_swimmer_age"] = effective_age
         row.pop("_birth_date", None)

@@ -41,7 +41,7 @@
     <dl class="meet-information-grid">
       <div><dt>Dates</dt><dd>{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</dd></div>
       <div><dt>Location</dt><dd>{{ meet.venue or 'Not added' }}</dd></div>
-      <div><dt>Course</dt><dd>{{ {'Y': 'SCY', 'M': 'SCM', 'L': 'LCM'}.get(meet.course, meet.course or 'Not added') }}</dd></div>
+      <div><dt>Course</dt><dd>{{ {'Y': 'SCY', 'M': 'SCM', 'S': 'SCM', 'L': 'LCM'}.get(meet.course, meet.course or 'Not added') }}</dd></div>
       <div><dt>Entry deadline</dt><dd>{{ meet.entry_deadline or 'Not added' }}</dd></div>
       <div><dt>Status</dt><dd>{{ meet.status | replace('_', ' ') | title }}</dd></div>
       <div><dt>Entries</dt><dd>{{ meet.entry_count }} across {{ meet.entered_swimmer_count }} swimmers</dd></div>
@@ -59,7 +59,7 @@
       <label><span>Starts</span><input name="start_date" type="date" value="{{ meet.start_date }}" required></label>
       <label><span>Ends</span><input name="end_date" type="date" value="{{ meet.end_date or '' }}"></label>
       <label><span>Location</span><input name="venue" value="{{ meet.venue or '' }}" maxlength="200"></label>
-      <label><span>Course</span><select name="course"><option value="">Not decided</option><option value="Y" {% if meet.course == 'Y' %}selected{% endif %}>Short Course Yards</option><option value="M" {% if meet.course == 'M' %}selected{% endif %}>Short Course Meters</option><option value="L" {% if meet.course == 'L' %}selected{% endif %}>Long Course Meters</option></select></label>
+      <label><span>Course</span><select name="course"><option value="">Not decided</option><option value="Y" {% if meet.course == 'Y' %}selected{% endif %}>Short Course Yards</option><option value="S" {% if meet.course in ('M', 'S') %}selected{% endif %}>Short Course Meters</option><option value="L" {% if meet.course == 'L' %}selected{% endif %}>Long Course Meters</option></select></label>
       <label><span>Entry deadline</span><input name="entry_deadline" type="date" value="{{ meet.entry_deadline or '' }}"></label>
       <label><span>Status</span><select name="status">{% for status in meet_statuses %}<option value="{{ status }}" {% if meet.status == status %}selected{% endif %}>{{ status | replace('_', ' ') | title }}</option>{% endfor %}</select></label>
       <label class="meet-notes"><span>Notes</span><textarea name="notes" rows="3" maxlength="2000">{{ meet.notes or '' }}</textarea></label>

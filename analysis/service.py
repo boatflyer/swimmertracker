@@ -25,6 +25,7 @@ from shared.championship_calendar import (
     AgeGroupContext,
     contexts_for_age_groups,
     group_metadata,
+    standards_age_for_contexts,
 )
 from shared.constants import AGE_GROUPS
 from shared.time_utils import (
@@ -278,9 +279,11 @@ def build_swimmer_analysis(
         swimmer.get("swimmer_age"),
         display_contexts,
     )
-    current_age = swimmer_metadata.get("group_age")
-    if current_age is None:
-        current_age = swimmer.get("swimmer_age")
+    current_age = standards_age_for_contexts(
+        swimmer.get("_birth_date"),
+        swimmer.get("swimmer_age"),
+        display_contexts,
+    )
     catalog = _fetch_event_catalog(connection, swimmer_id)
     if not catalog:
         payload = {
@@ -339,9 +342,11 @@ def build_swimmer_analysis(
             swim.get("at_swim_age"),
             swim_contexts,
         )
-        swim_age = swim_metadata.get("group_age")
-        if swim_age is None:
-            swim_age = swim.get("at_swim_age")
+        swim_age = standards_age_for_contexts(
+            swimmer.get("_birth_date"),
+            swim.get("at_swim_age"),
+            swim_contexts,
+        )
         formatted_swims.append(
             {
                 "meet_id": int(swim["meet_id"]),

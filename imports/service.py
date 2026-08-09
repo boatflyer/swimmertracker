@@ -9,7 +9,14 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from intake.hy3tosqlite import Hy3Swimmer, build_member_key, parse_hy3_file_full, swimmer_display_name
+from intake.hy3tosqlite import (
+    UNAFFILIATED_TEAM_CODE,
+    Hy3Swimmer,
+    build_member_key,
+    normalize_team_code,
+    parse_hy3_file_full,
+    swimmer_display_name,
+)
 
 from .repository import (
     fetch_identity_alias,
@@ -86,10 +93,10 @@ def candidate_matches(swimmer: Hy3Swimmer, roster: list[dict[str, Any]], *, limi
 
 def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_codes: set[str]) -> dict[str, Any]:
     swimmers, meet, results = parse_hy3_file_full(path)
-    allowed = {code.strip().upper() for code in allowed_team_codes if code.strip()}
+    allowed = {normalize_team_code(code) for code in allowed_team_codes if normalize_team_code(code)}
     team_counts: dict[str, int] = {}
     for swimmer in swimmers:
-        code = swimmer.team_code.strip().upper()
+        code = normalize_team_code(swimmer.team_code)
         team_counts[code] = team_counts.get(code, 0) + 1
     mode = "club" if any(code in allowed for code in team_counts) else "external"
     roster = list_identity_swimmers(connection)
@@ -101,8 +108,18 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
     }
     review_rows: list[dict[str, Any]] = []
     seen: set[str] = set()
-    for swimmer in swimmers:
+    ignored_other_team_keys: set[tuple[str, str]] = set()
+    ordered_swimmers = sorted(
+        swimmers,
+        key=lambda swimmer: normalize_team_code(swimmer.team_code) != UNAFFILIATED_TEAM_CODE,
+    )
+    for swimmer in ordered_swimmers:
         key = build_member_key(swimmer)
+        team_code = normalize_team_code(swimmer.team_code)
+        is_unaffiliated = team_code == UNAFFILIATED_TEAM_CODE
+        if mode == "club" and team_code not in allowed and not is_unaffiliated:
+            ignored_other_team_keys.add((key, team_code))
+            continue
         if key in seen:
             continue
         seen.add(key)
@@ -121,12 +138,17 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
             default_decision = "ignore"
         elif swimmer.usaswimming_id and swimmer.usaswimming_id in roster_by_usas_id:
             matched_swimmer = roster_by_usas_id[swimmer.usaswimming_id]
-            default_decision = f"match:{matched_swimmer['swimmer_id']}"
             match_reason = "USA Swimming ID"
+            if not is_unaffiliated:
+                default_decision = f"match:{matched_swimmer['swimmer_id']}"
         elif len(exact_candidates) == 1:
             matched_swimmer = exact_candidates[0]
-            default_decision = f"match:{matched_swimmer['swimmer_id']}"
             match_reason = "exact roster name"
+            if not is_unaffiliated:
+                default_decision = f"match:{matched_swimmer['swimmer_id']}"
+        if mode == "external" and not is_unaffiliated and not default_decision.startswith("match:"):
+            ignored_other_team_keys.add((key, team_code))
+            continue
         review_rows.append(
             {
                 "source_key": key,
@@ -141,7 +163,11 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
                 "default_decision": default_decision,
                 "matched_swimmer": matched_swimmer,
                 "match_reason": match_reason,
+                "can_create": not (
+                    swimmer.usaswimming_id and swimmer.usaswimming_id in roster_by_usas_id
+                ),
                 "likely": bool(candidates or alias or swimmer.usaswimming_id),
+                "is_unaffiliated": is_unaffiliated,
             }
         )
     review_rows.sort(
@@ -155,6 +181,9 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
     )
     attention_rows = [row for row in review_rows if not row["default_decision"]]
     automatic_rows = [row for row in review_rows if row["default_decision"]]
+    recognized_count = sum(
+        str(row["default_decision"]).startswith("match:") for row in automatic_rows
+    )
     return {
         "path": path,
         "filename": path.name,
@@ -170,9 +199,12 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
         "automatic_rows": automatic_rows,
         "attention_count": len(attention_rows),
         "automatic_count": len(automatic_rows),
-        "matched_count": sum(
-            str(row["default_decision"]).startswith("match:") for row in automatic_rows
-        ),
+        "matched_count": recognized_count,
+        "recognized_count": recognized_count,
+        "club_attention_count": sum(not row["is_unaffiliated"] for row in attention_rows),
+        "unaffiliated_count": sum(row["is_unaffiliated"] for row in review_rows),
+        "unaffiliated_attention_count": sum(row["is_unaffiliated"] for row in attention_rows),
+        "other_team_ignored_count": len(ignored_other_team_keys),
         "remembered_exclusion_count": sum(
             row["default_decision"] == "ignore" for row in automatic_rows
         ),
@@ -191,6 +223,13 @@ def resolve_hy3_swimmer(
     source_key = build_member_key(swimmer)
     display_name = swimmer_display_name(swimmer)
     alias = fetch_identity_alias(connection, "hy3", source_key)
+    if decision == "create" and swimmer.usaswimming_id:
+        existing = connection.execute(
+            "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
+            (swimmer.usaswimming_id,),
+        ).fetchone()
+        if existing is not None:
+            decision = f"match:{int(existing['swimmer_id'])}"
     if decision == "ignore":
         save_identity_alias(
             connection, source_kind="hy3", source_key=source_key, decision="ignore", swimmer_id=None,
@@ -222,7 +261,10 @@ def resolve_hy3_swimmer(
         if alias.get("swimmer_id") is not None:
             return IdentityResolution(int(alias["swimmer_id"]), "matched")
 
-    if swimmer.usaswimming_id:
+    if normalize_team_code(swimmer.team_code) == UNAFFILIATED_TEAM_CODE and not decision:
+        return IdentityResolution(None, "unresolved")
+
+    if not decision and swimmer.usaswimming_id:
         row = connection.execute(
             "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
             (swimmer.usaswimming_id,),
@@ -237,7 +279,7 @@ def resolve_hy3_swimmer(
 
     roster = list_identity_swimmers(connection)
     candidates = candidate_matches(swimmer, roster)
-    if len(candidates) == 1 and candidates[0]["exact"]:
+    if not decision and len(candidates) == 1 and candidates[0]["exact"]:
         swimmer_id = int(candidates[0]["swimmer_id"])
         return IdentityResolution(swimmer_id, "matched")
 

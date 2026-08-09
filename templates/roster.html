@@ -80,7 +80,7 @@
     <div class="roster-filters">
       <label><span>Search</span><input type="search" x-model.debounce.120ms="search" placeholder="Swimmer name or USA ID"></label>
       <label><span>Gender</span><select x-model="gender"><option value="">All</option><option value="F">Female</option><option value="M">Male</option></select></label>
-      <fieldset class="multi-filter age-multi-filter"><legend>Age</legend><div><template x-for="age in ageGroups" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected"><span x-text="age"></span></label></template></div></fieldset>
+      <fieldset class="multi-filter age-multi-filter"><legend>Age group</legend><div><template x-for="age in ageGroups" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected"><span x-text="age"></span></label></template></div></fieldset>
       <label><span>Status</span><select x-model="status"><option value="">All</option><option value="Complete">Complete</option><option value="Needs identity review">Needs identity review</option></select></label>
     </div>
 
@@ -106,7 +106,7 @@
     <div class="app-dialog-card" x-show="selectedSwimmer" x-cloak>
       <div class="panel-head"><div><span class="dashboard-kicker">Swimmer profile</span><h2 x-text="selectedSwimmer?.name"></h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
       <dl class="profile-details">
-        <div><dt>Gender and age</dt><dd x-text="selectedSwimmer ? meta(selectedSwimmer) : ''"></dd></div>
+        <div><dt>Gender and age group</dt><dd x-text="selectedSwimmer ? meta(selectedSwimmer) : ''"></dd></div>
         <div><dt>Identity status</dt><dd x-text="selectedSwimmer?.identity_status || '—'"></dd></div>
         <div><dt>USA Swimming ID</dt><dd x-text="selectedSwimmer?.usaswimming_id || 'Not added'"></dd></div>
       </dl>

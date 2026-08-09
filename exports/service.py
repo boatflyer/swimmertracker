@@ -110,9 +110,6 @@ def build_export_sheets(
                     "gender": str(spec["gender"]),
                     "swimmer_age": int(swimmer_age),
                     "age_group": str(group),
-                    "group_basis_date": context.basis_date,
-                    "group_basis_kind": context.basis_kind,
-                    "group_basis_source": context.basis_source,
                 },
             )
 
@@ -175,9 +172,6 @@ def build_export_sheets(
                 "swimmer_age": swimmer_age,
                 "age_group": standards_age_group,
                 "current_groups": [age_group],
-                "group_basis_date": spec.get("group_basis_date"),
-                "group_basis_kind": spec.get("group_basis_kind"),
-                "group_basis_source": spec.get("group_basis_source"),
                 "columns": columns,
                 "standard_rows": list(payload.get("standard_rows") or []),
                 "cut_rows": _export_cut_rows(swimmer_age, gender, columns, course=course),

@@ -27,13 +27,14 @@ After signing in, **Home** shows one recommended next task, recent meets, and th
   - *Course* — SCY, LCM, SCM.
   - *Season* — limit to a given swim season.
   - *Personal Bests* — check to show only best-ever times per event.
-- Age groups use championship eligibility on the applicable meet's first day. Results uses the current or next championship cycle; Group Times, Relay Builder, exports, and family links use the selected season and course. A swimmer may appear in more than one staggered championship group. If no date of birth is available, the imported age is used and labeled as such; the date of birth itself is never returned by the swimmer APIs.
+- Age groups use championship eligibility on the applicable meet's first day. Results uses the current or next championship cycle; Group Times, Relay Builder, exports, and family links use the selected season and course. A swimmer may appear in more than one staggered championship group. If no date of birth is available, the imported age is used internally; the date of birth itself is never returned by the swimmer APIs.
 - **Colored pills** on each time = USA Swimming standard tier (B, BB, A, AA, AAA, AAAA).
 - **↓ 2.3s** next to a time = how much they dropped from the previous swim in that event.
 
 Switch to **Group Times** for the spreadsheet view:
 
 - Pick **Season + Gender + one or more Age Groups + Course**; age selections are combined, so choosing 11 and 12 shows both groups.
+- If staggered championship dates place a swimmer in two selected groups, their standards color uses the older applicable championship age so the result stays consistent regardless of selection order.
 - *Course* supports SCY, SCM, and LCM. Columns, standards reference, Illinois cuts, and exports all use the selected course.
 - Each swimmer starts with a *Previous Best* row: their fastest result in each event from the immediately preceding season in the same course. If they did not swim that event in the preceding season, the cell stays blank rather than falling back farther.
 - Meet rows show only the fastest result from that meet. The inspector history keeps every round and its full name.
@@ -76,9 +77,9 @@ Open **Meets** before entries are due:
 4. Choose **Save and exit** once the entry grid is correct. You can also choose **Add or edit entries → HY3 file** to load entries or results from a Hy-Tek file.
 5. After the meet, return to the meet and choose the HY3 option to add results.
 6. Drop in the `.hy3` file or a `.zip` containing HY3 files, then choose **Continue**. A batch may contain up to 20 extracted HY3 files in total.
-7. For club-only files, review only unresolved club swimmers. For external or multi-team files, existing club swimmers are matched automatically and other-team swimmers are ignored without a review table. Then choose **Add results**.
+7. Club swimmers are matched automatically when possible. Swimmers marked `UN-0` appear under **Need your decision** the first time, even when the file provides an exact roster suggestion; choose the existing swimmer, create a profile, remember that the swimmer should be ignored, or leave the result out for now. Unrelated teams do not appear in the review. External and school files still recognize exact club matches while hiding unmatched ordinary competitors, but unresolved `UN-0` swimmers remain actionable. Then choose **Add results**.
 
-Starting from the meet carries its context into the upload, so there is no separate “connect results to” choice. To create an unplanned meet from a result file, open **Meets**, choose **Create meet → From HY3 results**, and upload the file. An exact same-name/date meet is reused instead of duplicated.
+Starting from the meet carries its context into the upload, so there is no separate “connect results to” choice. To create an unplanned meet from a result file, open **Meets**, choose **Create meet → From HY3 results**, and upload the file. An exact same-name/date meet is reused instead of duplicated. When every valid result in the file uses the same course, the new meet is created with that SCY, SCM, or LCM course; empty and mixed-course files leave it undecided.
 
 A planned meet may be saved without a course while it is still a draft, but a course must be selected before manual entries can be edited. Saving a filtered entry matrix changes only the visible swimmers; existing entries for swimmers outside those gender/age filters are preserved.
 

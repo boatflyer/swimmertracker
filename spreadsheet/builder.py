@@ -20,6 +20,9 @@ def build_athletes_payload(
     season_meets: dict[str, dict[str, Any]] = {}
     column_set = set(columns)
 
+    def standards_age(row: dict[str, Any]) -> int | None:
+        return row.get("group_age") if row.get("group_age") is not None else row.get("current_swimmer_age")
+
     if planned_meets:
         for row in roster_rows:
             current_age = row.get("current_swimmer_age")
@@ -29,7 +32,7 @@ def build_athletes_payload(
                 "swimmer_age": current_age,
                 "current_swimmer_age": current_age,
                 "illinois_ages": set(),
-                "age_group": age_group_for_age_fn(current_age),
+                "age_group": age_group_for_age_fn(standards_age(row)),
                 "current_groups": list(row.get("current_groups") or []),
                 "group_age": row.get("group_age"),
                 "group_basis_date": row.get("group_basis_date"),
@@ -52,7 +55,7 @@ def build_athletes_payload(
         }
 
     for row in previous_best_rows:
-        current_age_group = age_group_for_age_fn(row.get("current_swimmer_age"))
+        current_age_group = age_group_for_age_fn(standards_age(row))
         athlete = athletes.setdefault(
             int(row["swimmer_id"]),
             {
@@ -77,7 +80,7 @@ def build_athletes_payload(
             athlete["previous_best"][event] = spreadsheet_cell_payload_fn(row, gender)
 
     for row in result_rows:
-        current_age_group = age_group_for_age_fn(row.get("current_swimmer_age"))
+        current_age_group = age_group_for_age_fn(standards_age(row))
 
         athlete = athletes.setdefault(
             row["swimmer_id"],

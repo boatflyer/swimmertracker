@@ -691,7 +691,8 @@ document.addEventListener("alpine:init", () => {
 
       const rows = [];
       for (const standardRow of standardRows) {
-        const standardClass = `standard-${String(standardRow.label || "none").toLowerCase()}`;
+        const standardTier = String(standardRow.label || "none").split(" · ", 1)[0];
+        const standardClass = `standard-${standardTier.toLowerCase()}`;
         rows.push(`
           <tr class="sheet-standard-row">
             <th class="sticky-col-1"></th>
@@ -777,11 +778,6 @@ document.addEventListener("alpine:init", () => {
       const columns = Array.isArray(sheet?.columns) ? sheet.columns : [];
       const athlete = sheet?.athletes?.[row.athleteIndex] || {};
       const athleteAgeGroup = athlete.age_group || "";
-      const currentGroups = Array.isArray(athlete.current_groups) ? athlete.current_groups : [];
-      const groupLabel = currentGroups.join(", ") || athleteAgeGroup;
-      const groupBasis = athlete.group_basis_date
-        ? `Age at ${SwimLib.formatDate(athlete.group_basis_date)}`
-        : athlete.group_basis_kind === "imported_age" ? "Imported age" : "";
       let columnIndex = 0;
       const cellContent = (cell) => {
         return esc(formatTimeCell(cell));
@@ -796,7 +792,7 @@ document.addEventListener("alpine:init", () => {
         const previousBest = athlete && typeof athlete.previous_best === "object" && athlete.previous_best ? athlete.previous_best : {};
         return `
           <tr class="sheet-athlete-row" data-result-row="${row.rowIndex}">
-            <th class="sticky-col-1 sheet-athlete-name">${esc(athlete.name || "Unknown athlete")}<small>${esc([groupLabel, groupBasis].filter(Boolean).join(" · "))}</small></th>
+            <th class="sticky-col-1 sheet-athlete-name">${esc(athlete.name || "Unknown athlete")}</th>
             <th class="sticky-col-2 sheet-best-label">Previous Best</th>
             ${columns.map((event) => {
               const cell = previousBest[event] || null;
@@ -905,7 +901,7 @@ document.addEventListener("alpine:init", () => {
         const swimmerName = swimmer.name || "Unknown swimmer";
         return `
           <tr class="sheet-entry-row">
-            <th class="sticky-col-1 sheet-athlete-name">${esc(swimmerName)}<small>${esc(swimmer.age_group || "")}</small></th>
+            <th class="sticky-col-1 sheet-athlete-name">${esc(swimmerName)}</th>
             ${events.map((event, colIndex) => {
               const eventKey = String(event.event_key || "");
               const entered = this.hasMeetEntry(swimmer.swimmer_id, eventKey);

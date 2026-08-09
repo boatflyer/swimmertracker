@@ -68,9 +68,8 @@ document.addEventListener("alpine:init", () => {
     meta(swimmer) {
       const gender = swimmer.gender === "F" ? "Female" : swimmer.gender === "M" ? "Male" : "Gender not set";
       const groups = Array.isArray(swimmer.current_groups) ? swimmer.current_groups : [];
-      const parts = [gender, groups.join(", ") || swimmer.age_group];
-      if (swimmer.group_basis_date) parts.push(`Age at ${SwimLib.formatDate(swimmer.group_basis_date)}`);
-      else if (swimmer.group_basis_kind === "imported_age") parts.push("Imported age");
+      const groupLabel = groups.join(", ") || swimmer.age_group || "—";
+      const parts = [gender, `Age group ${groupLabel}`];
       if (swimmer.birth_date) parts.push(`Born ${swimmer.birth_date}`);
       if (swimmer.usaswimming_id) parts.push(swimmer.usaswimming_id);
       return parts.filter(Boolean).join(" · ");

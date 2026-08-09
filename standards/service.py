@@ -49,6 +49,18 @@ def _empty_illinois_qualifiers(age_label: str | None = None) -> dict[str, Any]:
     }
 
 
+def _standards_age(result: dict[str, Any]) -> int | None:
+    for key in ("group_age", "current_swimmer_age", "swimmer_age"):
+        value = result.get(key)
+        if value in (None, ""):
+            continue
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
 def national_standards_payload() -> list[dict[str, Any]]:
     payload: list[dict[str, Any]] = []
     for (age_group, gender, event, course), values in load_national_standards().items():
@@ -66,13 +78,11 @@ def national_standards_payload() -> list[dict[str, Any]]:
 
 
 def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[str, Any]:
-    current_age = result.get("current_swimmer_age")
+    current_age = _standards_age(result)
     if current_age is not None and illinois_age_label(current_age) is None:
         return _empty_illinois_qualifiers()
 
     age = current_age
-    if age is None:
-        age = result.get("swimmer_age")
     age_label = illinois_age_label(age)
     event_name = standards_event_name(result)
     course = standards_course(result.get("event_course"))
@@ -164,9 +174,7 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
 def _spreadsheet_national_standard(row: dict[str, Any], gender: str) -> tuple[str | None, str]:
     """National-standard classification matching the JS `classifyCell` logic
     in `static/sheet.js` so the inspector pane and the grid cell agree."""
-    age_group = age_group_for_age(row.get("current_swimmer_age"))
-    if age_group is None:
-        age_group = age_group_for_age(row.get("swimmer_age"))
+    age_group = age_group_for_age(_standards_age(row))
     event_name = standards_event_name(row)
     course = standards_course(row.get("event_course"))
     standards_gender_value = standards_gender(gender)
@@ -185,10 +193,7 @@ def _spreadsheet_national_standard(row: dict[str, Any], gender: str) -> tuple[st
 def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
     rule = resolve_standard_rule(result)
     if rule is not None:
-        current_age = result.get("current_swimmer_age")
-        age = current_age
-        if age is None:
-            age = result.get("swimmer_age")
+        age = _standards_age(result)
         age_label = illinois_age_label(age)
         event_name = standards_event_name(result)
         course = standards_course(result.get("event_course"))
@@ -207,9 +212,7 @@ def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
                     "standard_profile": rule["profile"],
                 }
 
-    age_group = age_group_for_age(result.get("current_swimmer_age"))
-    if age_group is None:
-        age_group = age_group_for_age(result.get("swimmer_age"))
+    age_group = age_group_for_age(_standards_age(result))
     event_name = standards_event_name(result)
     course = standards_course(result.get("event_course"))
     standards_gender_value = standards_gender(gender)

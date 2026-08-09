@@ -339,11 +339,6 @@ document.addEventListener("alpine:init", () => {
     swimmerMeta(swimmer) {
       const groups = Array.isArray(swimmer?.current_groups) ? swimmer.current_groups : [];
       const parts = [swimmer?.gender, groups.join(", ") || swimmer?.age_group].filter(Boolean);
-      if (swimmer?.group_basis_date) {
-        parts.push(`Age at ${SwimLib.formatDate(swimmer.group_basis_date)}`);
-      } else if (swimmer?.group_basis_kind === "imported_age") {
-        parts.push("Imported age");
-      }
       if (swimmer?.last_synced_at) {
         parts.push(SwimLib.formatDateTime(swimmer.last_synced_at));
       }

@@ -18,7 +18,7 @@ from .repository import (
 
 
 MEET_STATUSES = ("draft", "open", "closed", "completed", "cancelled")
-MEET_COURSES = ("Y", "M", "S", "L")
+MEET_COURSES = ("Y", "S", "L")
 MEET_STANDARDS_COURSES = {"Y": "SCY", "M": "SCM", "S": "SCM", "L": "LCM"}
 
 
@@ -57,6 +57,8 @@ def validate_meet_form(form: Mapping[str, Any], *, timestamp: str, actor: str) -
         except ValueError as exc:
             raise ValueError("Choose a valid entry deadline, or leave it blank.") from exc
     course = str(form.get("course") or "").strip().upper()
+    if course == "M":
+        course = "S"
     if course and course not in MEET_COURSES:
         raise ValueError("Choose Short Course Yards, Short Course Meters, or Long Course Meters.")
     status = str(form.get("status") or "draft").strip().lower()

@@ -14,9 +14,10 @@
   <option value="ignore" selected>Not our swimmer · remember</option>
   {% else %}
   <option value="" selected>Leave out for now</option>
+  {% if row.matched_swimmer %}<option value="match:{{ row.matched_swimmer.swimmer_id }}">Use {{ row.matched_swimmer.name }} · suggested by {{ row.match_reason }}</option>{% endif %}
   {% endif %}
   {% for candidate in row.candidates %}{% if not row.matched_swimmer or candidate.swimmer_id != row.matched_swimmer.swimmer_id %}<option value="match:{{ candidate.swimmer_id }}">Use {{ candidate.name }}{% if candidate.exact %} · exact name{% endif %}</option>{% endif %}{% endfor %}
-  <option value="create">Create a new club swimmer</option>
+  {% if row.can_create %}<option value="create">Create a new club swimmer</option>{% endif %}
   {% if row.default_decision != 'ignore' %}<option value="ignore">Not our swimmer · remember</option>{% endif %}
 </select>
 {% endmacro %}
@@ -25,7 +26,7 @@
   <header class="hero import-hero">
     <div>
       <h1>{% if selected_planned_meet %}Add results to {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
-      <p class="lede">Choose the meet result file (HY3). Club swimmers are matched automatically; unresolved club-file identities are the only rows that need a decision.</p>
+      <p class="lede">Choose the meet result file (HY3). Club swimmers are matched automatically, unaffiliated swimmers require a decision the first time, and unrelated teams are left out.</p>
     </div>
   </header>
 
@@ -38,7 +39,7 @@
     <p>{{ success_message }}</p>
     <div class="import-result-list">
       {% for item in imports %}
-      <div><strong>{{ item.results_written }} results</strong><span>{{ item.matched_count }} matched{% if item.created_profiles %} · {{ item.created_profiles }} new swimmer{{ '' if item.created_profiles == 1 else 's' }}{% endif %}{% if item.unresolved_count + item.identity_excluded_count %} · {{ item.unresolved_count + item.identity_excluded_count }} left out{% endif %}</span></div>
+      <div><strong>{{ item.results_written }} results</strong><span>{% if item.recognized_count is defined %}{{ item.recognized_count }} connected to the roster{% if item.unaffiliated_decided_count %} · {{ item.unaffiliated_decided_count }} UN-0 decision{{ '' if item.unaffiliated_decided_count == 1 else 's' }} applied{% endif %}{% if item.unaffiliated_unresolved_count %} · {{ item.unaffiliated_unresolved_count }} UN-0 left unresolved{% endif %}{% if item.other_team_ignored_count %} · {{ item.other_team_ignored_count }} other-team swimmer{{ '' if item.other_team_ignored_count == 1 else 's' }} ignored{% endif %}{% else %}{{ item.matched_count }} matched{% if item.created_profiles %} · {{ item.created_profiles }} new swimmer{{ '' if item.created_profiles == 1 else 's' }}{% endif %}{% if item.unresolved_count + item.identity_excluded_count %} · {{ item.unresolved_count + item.identity_excluded_count }} left out{% endif %}{% endif %}</span></div>
       {% endfor %}
     </div>
     <div class="test-actions">
@@ -83,13 +84,10 @@
       {% if preview.previous_import %}<div class="callout callout-warning">This file was added before. Continue only if it contains corrected results or you want to change a swimmer decision.</div>{% endif %}
 
       <div class="import-outcome-grid">
-        {% if preview.mode == 'external' %}
-        <div><strong>{{ preview.matched_count }}</strong><span>club swimmers recognized</span></div>
-        <div><strong>{{ preview.swimmer_count - preview.matched_count }}</strong><span>other-team or unresolved swimmers ignored</span></div>
-        {% else %}
-        <div><strong>{{ preview.automatic_count }}</strong><span>handled automatically</span></div>
-        <div class="{% if preview.attention_count %}needs-attention{% endif %}"><strong>{{ preview.attention_count }}</strong><span>need your decision</span></div>
-        {% endif %}
+        <div><strong>{{ preview.recognized_count }}</strong><span>club swimmers recognized</span></div>
+        {% if preview.club_attention_count %}<div class="needs-attention"><strong>{{ preview.club_attention_count }}</strong><span>club swimmers need a decision</span></div>{% endif %}
+        <div class="{% if preview.unaffiliated_attention_count %}needs-attention{% endif %}"><strong>{{ preview.unaffiliated_attention_count }}</strong><span>UN-0 swimmers need a decision</span></div>
+        <div><strong>{{ preview.other_team_ignored_count }}</strong><span>other-team swimmers ignored</span></div>
       </div>
 
       {% if selected_planned_meet %}
@@ -108,12 +106,13 @@
 
       {% if preview.mode == 'external' %}
       <div class="callout callout-info import-external-summary">
-        <strong>Club swimmers will be matched automatically.</strong>
-        <span>{{ preview.matched_count }} recognized · {{ preview.swimmer_count - preview.matched_count }} other-team or unresolved swimmers ignored</span>
+        <strong>Club swimmers will be matched automatically; unmatched competitors stay hidden.</strong>
+        <span>{{ preview.recognized_count }} recognized · {{ preview.other_team_ignored_count }} other-team swimmers ignored{% if preview.unaffiliated_attention_count %} · {{ preview.unaffiliated_attention_count }} UN-0 decision{{ '' if preview.unaffiliated_attention_count == 1 else 's' }} needed{% endif %}</span>
       </div>
-      {% elif preview.attention_rows %}
+      {% endif %}
+      {% if preview.attention_rows %}
       <section class="import-review import-attention">
-        <div class="panel-head"><div><h3>Decisions needed</h3><p class="muted">Choose the club swimmer, create a profile, or leave the result out.</p></div></div>
+        <div class="panel-head"><div><h3>Need your decision</h3><p class="muted">Choose the club swimmer, create a profile, ignore this identity, or leave the result out for now.</p></div></div>
         <label class="import-review-search"><span>Find a swimmer</span><input type="search" placeholder="Name, team, or age" x-model="reviewSearch"></label>
         <div class="table-wrap import-review-table">
           <table>
@@ -131,7 +130,7 @@
         </div>
       </section>
       {% else %}
-      <div class="callout callout-info import-no-attention">Every swimmer was recognized. No decisions are needed.</div>
+      <div class="callout callout-info import-no-attention">No swimmer decisions are needed.</div>
       {% endif %}
 
       {% if preview.mode != 'external' and preview.automatic_rows %}

@@ -9,6 +9,7 @@ from shared.championship_calendar import (
     AgeGroupContext,
     contexts_for_age_groups,
     group_metadata,
+    standards_age_for_contexts,
 )
 from shared.constants import AGE_GROUPS
 from shared.time_utils import age_on_date, coach_age_band_for_age
@@ -223,9 +224,11 @@ def fetch_swimmer_detail(
     swimmer["status"] = compute_status_fn(result_count=swimmer["result_count"], last_error=swimmer["last_error"])
     metadata = group_metadata(swimmer.get("_birth_date"), swimmer.get("swimmer_age"), selected_contexts)
     current_groups = list(metadata["current_groups"])
-    selected_age = metadata.get("group_age")
-    if selected_age is None:
-        selected_age = swimmer.get("swimmer_age")
+    selected_age = standards_age_for_contexts(
+        swimmer.get("_birth_date"),
+        swimmer.get("swimmer_age"),
+        selected_contexts,
+    )
     swimmer["age_group"] = (
         current_groups[0]
         if current_groups
@@ -241,9 +244,11 @@ def fetch_swimmer_detail(
             swimmer.get("swimmer_age"),
             selected_contexts,
         )
-        result_age = result_metadata.get("group_age")
-        if result_age is None:
-            result_age = result.get("current_swimmer_age")
+        result_age = standards_age_for_contexts(
+            result.get("_birth_date") or swimmer.get("_birth_date"),
+            swimmer.get("swimmer_age"),
+            selected_contexts,
+        )
         result["current_swimmer_age"] = result_age
         result.update(classify_standard_fn(result, swimmer["gender"]))
         result.update(classify_illinois_qualifiers_fn(result, swimmer["gender"]))

@@ -354,6 +354,27 @@ def age_for_context(
     return fallback, "imported_age", None, None
 
 
+def standards_age_for_contexts(
+    birth_date: str | None,
+    imported_age: int | None,
+    contexts: Iterable[AgeGroupContext],
+) -> int | None:
+    contexts = tuple(contexts)
+    matching_ages: list[int] = []
+    for context in contexts:
+        age = age_for_context(birth_date, imported_age, context)[0]
+        if age is not None and age_matches_group(age, context.age_group):
+            matching_ages.append(age)
+    if matching_ages:
+        return max(matching_ages)
+    if len(contexts) == 1:
+        return age_for_context(birth_date, imported_age, contexts[0])[0]
+    try:
+        return int(imported_age) if imported_age is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
 def group_metadata(
     birth_date: str | None,
     imported_age: int | None,

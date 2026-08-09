@@ -10,7 +10,7 @@ from auditlog.service import record_audit_event
 from infra.request_db import current_tenant, get_hy3_db, get_results_db
 from imports.repository import create_import_run, find_import_by_hash, list_import_runs, list_import_runs_by_ids
 from imports.service import preview_hy3, resolve_hy3_swimmer
-from intake.hy3tosqlite import build_meet_id, build_member_key
+from intake.hy3tosqlite import UNAFFILIATED_TEAM_CODE, build_meet_id, build_member_key
 from meets.repository import create_planned_meet, fetch_planned_meet, link_imported_meet, list_planned_meets
 from meets.service import validate_meet_form
 from shared.time_utils import normalize_match_text
@@ -83,8 +83,9 @@ def register_hy3_routes(
             if value.isdigit()
         ]
         completed_runs = list_import_runs_by_ids(get_results_db(), completed_ids)
-        completed_imports = [
-            {
+        completed_imports: list[dict[str, Any]] = []
+        for item in completed_runs:
+            completed_item = {
                 "source_file": item["source_file"],
                 "matched_count": item["matched_rows"],
                 "created_profiles": item["created_profiles"],
@@ -92,8 +93,29 @@ def register_hy3_routes(
                 "identity_excluded_count": 0,
                 "results_written": item["results_written"],
             }
-            for item in completed_runs
-        ]
+            saved_path = tenant_upload_dir() / Path(str(item["source_file"])).name
+            if saved_path.is_file():
+                try:
+                    completed_preview = preview_hy3(
+                        saved_path,
+                        get_results_db(),
+                        allowed_team_codes=set(current_tenant().team_codes),
+                    )
+                except (OSError, ValueError):
+                    completed_preview = None
+                if completed_preview is not None:
+                    completed_item.update(
+                        {
+                            "recognized_count": int(item["matched_rows"]) + int(item["created_profiles"]),
+                            "unaffiliated_decided_count": (
+                                completed_preview["unaffiliated_count"]
+                                - completed_preview["unaffiliated_attention_count"]
+                            ),
+                            "unaffiliated_unresolved_count": completed_preview["unaffiliated_attention_count"],
+                            "other_team_ignored_count": completed_preview["other_team_ignored_count"],
+                        }
+                    )
+            completed_imports.append(completed_item)
         selected_planned_meet_id = request.values.get("planned_meet_id", type=int)
         selected_planned_meet = (
             fetch_planned_meet(get_results_db(), selected_planned_meet_id)
@@ -197,7 +219,7 @@ def register_hy3_routes(
             mode = str(request.form.get(f"mode_{index}") or preview["mode"])
             if mode not in {"club", "external"}:
                 mode = preview["mode"]
-            selected_codes = set(current_tenant().team_codes)
+            selected_codes = {*current_tenant().team_codes, UNAFFILIATED_TEAM_CODE}
 
             decisions = {
                 row["source_key"]: str(request.form.get(f"decision_{index}_{row['source_key']}") or "")
@@ -221,7 +243,7 @@ def register_hy3_routes(
                                 "start_date": meet.start_date,
                                 "end_date": meet.end_date,
                                 "venue": meet.venue,
-                                "course": "",
+                                "course": meet.canonical_course or "",
                                 "status": "open",
                             },
                             timestamp=timestamp,
