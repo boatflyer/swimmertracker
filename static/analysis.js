@@ -13,10 +13,17 @@ document.addEventListener("alpine:init", () => {
     hoverPoint: null,         // { swim, screenX, screenY } for tooltip
 
     init() {
-      window.addEventListener("swimresults:open-analysis", (event) => {
+      this.openAnalysisListener = (event) => {
         const detail = event.detail || {};
         this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course, detail.ageGroups);
-      });
+      };
+      window.addEventListener("swimresults:open-analysis", this.openAnalysisListener);
+    },
+
+    destroy() {
+      if (this.openAnalysisListener) {
+        window.removeEventListener("swimresults:open-analysis", this.openAnalysisListener);
+      }
     },
 
     eventKey(eventName, course) {

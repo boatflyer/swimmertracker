@@ -241,7 +241,7 @@
       </main>
 
       {# ----- Slide-in analysis panel ----- #}
-      <div x-data="analysisPanel" x-init="init()">
+      <div x-data="analysisPanel">
         <div class="analysis-backdrop" x-show="open" x-cloak x-transition.opacity @click="close()"></div>
         <aside class="panel analysis-pane" :class="{ open: open }" x-cloak>
           <header class="analysis-pane-head">

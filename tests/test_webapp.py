@@ -1385,6 +1385,9 @@ class WebAppTests(unittest.TestCase):
             "/static/imports.js",
         ):
             self.assertEqual(sum(source.endswith(asset) for source in script_sources), 1)
+        results_html = client.get("/club/fmc/team-results/swimmers").get_data(as_text=True)
+        self.assertIn('x-data="analysisPanel"', results_html)
+        self.assertNotIn('x-data="analysisPanel" x-init="init()"', results_html)
 
         meets_response = client.get("/club/fmc/meets")
         self.assertEqual(meets_response.status_code, 200)
