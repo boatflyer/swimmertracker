@@ -12,6 +12,8 @@ from shared.championship_calendar import (
     standards_age_for_contexts,
 )
 from shared.constants import AGE_GROUPS
+from shared.name_utils import person_name_sort_key
+from shared.season import course_type_label, roster_season_label
 from shared.time_utils import age_on_date, coach_age_band_for_age, compute_status, season_label
 from seasonal_roster.repository import (
     fetch_season_roster,
@@ -25,7 +27,6 @@ from seasonal_roster.service import (
     current_course_type,
     current_season_id,
 )
-from shared.season import course_type_label, roster_season_label
 from standards.service import classify_illinois_qualifiers, classify_standard
 
 from imports.service import normalized_name
@@ -107,6 +108,12 @@ def roster_swimmers(
             else "Needs identity review"
         )
         prepared.append(row)
+    prepared.sort(
+        key=lambda row: (
+            row["identity_status"] == "Complete",
+            person_name_sort_key(row.get("name")),
+        )
+    )
     return prepared
 
 

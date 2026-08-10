@@ -26,7 +26,6 @@ def register_dashboard_routes(app: Flask) -> None:
     def render_coach_dashboard() -> str:
         tenant = current_tenant()
         can_upload = bool(g.get("coach_scope", {}).get("can_upload", True)) if getattr(g, "coach_scope", None) else True
-        can_manage_meets = bool(g.get("coach_scope", {}).get("can_manage_meets", True)) if getattr(g, "coach_scope", None) else True
         is_admin_or_owner = bool(session.get("auth_role") == "admin" or session.get("coach_account_role") in {"admin", "owner"})
         return render_template(
             "dashboard.html",
@@ -35,7 +34,6 @@ def register_dashboard_routes(app: Flask) -> None:
                 club_slug=tenant.slug,
                 fetch_snapshot_fn=fetch_dashboard_snapshot,
                 can_upload=can_upload,
-                can_manage_meets=can_manage_meets,
                 is_admin_or_owner=is_admin_or_owner,
             ),
             message=request.args.get("message", ""),

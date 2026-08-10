@@ -16,7 +16,7 @@ A quick reference for using Swim Results. For a short, interactive introduction 
 
 ## The main things you'll use
 
-After signing in, **Home** shows the active season, default course, roster size, meet status, one recommended next task, and direct shortcuts. The dashboard season changes on August 1; HY3 and planned-meet season attribution still changes on September 1.
+After signing in, **Home** shows the active season, default course, roster size, meet status, one important recommended next task, and direct shortcuts. Missing results, incomplete swimmer identity, and pending coach approval can appear there; optional meet-entry marking does not. The dashboard season changes on August 1; HY3 and planned-meet season attribution still changes on September 1.
 
 ### Home, season setup, and the roster lifecycle
 
@@ -71,7 +71,7 @@ Open **More → Relay Builder · Experimental** for lineup suggestions:
 
 - **Quickest way**: open the page you want to share (Results or a specific Spreadsheet group), click the **share icon** in the top-right, pick an expiration, click **Create Link**, then **Copy Link** + **Done**.
 - **Scoped sharing**: if you're on a specific Spreadsheet group (e.g. 11-12 Girls), the link can be scoped to just that group — parents only see their own age group's data.
-- **Family Access page**: create access directly by naming the family or purpose, choosing swimmer results or a group-sheet scope, and setting an expiration. The same page lists every link with Copy, Preview, and Revoke controls.
+- **Family Access page**: create access directly by naming the family or purpose—the label field suggests **Parents** by default—choosing swimmer results or a group-sheet scope, and setting an expiration. The same page lists every link with Copy, Preview, and Revoke controls.
 - **Expirations**: 24 hours / 7 days (default) / 30 days / no expiration.
 - Parents never see a login screen — the link logs them in automatically with read-only access.
 
@@ -81,8 +81,8 @@ Open **More → Relay Builder · Experimental** for lineup suggestions:
 
 Open **Meets** before entries are due:
 
-1. Use the left side of the page to choose a season and course or search by meet name or location. The **All meets**, **Past meets**, and **Future meets** tabs narrow the table by timing, while each row shows its course and whether results have been added.
-2. Choose **Plan future meet** to enter dates and details manually, or **Add past meet** to create the meet while uploading Hy-Tek results. The **Add a meet** menu at the top provides the same two paths, and manual create and edit forms open in focused popup dialogs.
+1. Use the left side of the page to choose a combined season such as **2026-2027 Short Course** or **2026-2027 Long Course**, or search by meet name or location. Both course seasons are offered for every year represented in the meet list, and the selected season is remembered for the club. The **All meets**, **Past meets**, and **Future meets** tabs narrow the table by timing, while each row shows its exact SCY, SCM, or LCM course and whether results have been added. Click any data-column heading to sort it, then click again to reverse the direction.
+2. Choose **Plan future meet** to enter dates and details manually, or **Add past meet** to create the meet while uploading Hy-Tek results. Each choice includes a short description, the **Add a meet** menu at the top provides the same two paths, and manual create and edit forms open in focused popup dialogs.
 3. Open a meet name to review its dates, location, course, entry deadline, entry count, results status, and notes. Use the three-dot action at the end of its table row to edit those details. A past meet missing results also provides an **Upload results** shortcut directly in the table.
 4. On a meet, **Add results** is the primary action. Use the quieter **Mark entries** link when you need the manual entry grid, then click an event cell or press Space/Enter to toggle an **X**. Entry mode initially shows the full permitted roster; its optional gender and age-group filters are remembered for the next visit. The columns follow exactly the meet's stored event program in order; when no custom program exists, the grid uses the full individual-event catalog.
 5. Choose **Save and exit** once the entry grid is correct. HY3 entries or results can be loaded through **Add results**.
@@ -112,13 +112,11 @@ Opening an earlier file immediately shows an **Opening review…** state so repe
 
 ## Maintaining the roster
 
-Open **Roster** to manage the current-season swimmer table or select an earlier Short/Long Course roster from the season dropdown. Historical rosters are read-only and keep the membership saved for that season. The remaining filters narrow the table by gender, one or more age groups, name, or USA Swimming ID. Swimmers older than 18 are omitted because they are outside the supported competitive roster. All matching swimmers remain in one continuously scrollable table; on the current roster, use its checkbox column to select individual swimmers or every currently filtered swimmer, then choose **Remove Selected** to confirm moving the group to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action, while the row menu retains the existing edit and archive actions for the current roster.
+Open **Roster** to manage the current-season swimmer table or select an earlier Short/Long Course roster from the season dropdown. Historical rosters are read-only and keep the membership saved for that season. The remaining filters narrow the table by gender, one or more age groups, name, or USA Swimming ID and are remembered for the club. Click a table heading to sort it, then click again to reverse the direction; swimmers needing identity review remain at the top. Swimmers older than 18 are omitted because they are outside the supported competitive roster. All matching swimmers remain in one continuously scrollable table; on the current roster, use its checkbox column to select individual swimmers or every currently filtered swimmer, then choose **Remove Selected** to confirm moving the group to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action, while the row menu retains the existing edit and archive actions for the current roster.
 
 Archiving preserves the swimmer's stored results, meet entries, aliases, and meet history; it does not permanently delete anything. Archive access remains owner-only, and a bulk removal is all-or-nothing so a partial roster change is not saved if any selected swimmer is invalid. Manual creation and regular roster imports require First Name, Last Name, DOB, Gender, and USA Swimming ID.
 
-Coaches with meet-management permission can choose **Import roster** on this page and upload a `.csv` or `.xlsx` file. A roster can contain up to 10,000 data rows. XLSX workbooks must be unencrypted and are rejected if their expanded archive is larger than 32 MB or has an unsafe archive structure/compression ratio.
-
-The Import button shows **Importing…** and prevents an accidental second submission while the first request is pending.
+Use **Edit current season** to upload a corrected `.csv` or `.xlsx` roster. A roster can contain up to 10,000 data rows. XLSX workbooks must be unencrypted and are rejected if their expanded archive is larger than 32 MB or has an unsafe archive structure/compression ratio.
 
 Rows without a USA Swimming ID are rejected by manual creation and regular roster imports. HY3-created provisional profiles are the automated-ingest exception and are marked as needing identity review until completed.
 
@@ -134,13 +132,13 @@ In meet-entry mode, the same **Export** menu exports the authoritative meet even
 
 The selected download button changes to **Preparing…** and duplicate submissions are blocked while the export is generated.
 
-Each athlete starts with a **Previous Best** row followed by every meet in the selected season, including planned past, current, and future meets. Saved entries appear as **X** marks, result cells contain only the meet's fastest time, and inactive planned-meet CSV cells say **Not attending**.
+Each athlete starts with a **Previous Best** row followed by the selected season's meets attended by at least one currently displayed athlete. A meet is omitted when nobody in the visible gender/age selection attended it; XLSX applies the same rule independently on every age-and-gender tab. Saved entries appear as **X** marks, result cells contain only the meet's fastest time, and a retained planned meet says **Not attending** in CSV for an athlete who did not enter it.
 
 ---
 
 ## Admin diagnostics and club setup
 
-Only global owners can open **Admin → Diagnostics** to review runtime/database health, per-club record counts, major activity, and recorded application crashes. Each entry includes a request ID, timestamp, actor, club, IP address, and action summary. Passwords, share tokens, concrete bearer-token paths, and request bodies are not logged.
+Only global owners can open **Admin → Diagnostics** to review runtime/database health, per-club record counts, major activity, and recorded application crashes. While the page is visible, the browser sends an uncached ping every two seconds and shows the latest browser-to-server round trip plus a rolling average of the last 15 pings; app CPU and resident memory update in the same response. App CPU is the processor time used by the web-app process between samples, expressed against one CPU core: `100%` means one core was fully occupied during that interval, and multiple busy threads can exceed `100%`. The card also shows the raw CPU milliseconds, interval length, and update time so small idle values remain visible. Polling stops when the page is hidden or closed, and the server process sampler is not created until Diagnostics is opened. Each entry includes a request ID, timestamp, actor, club, IP address, and action summary. Passwords, share tokens, concrete bearer-token paths, and request bodies are not logged.
 
 Navigation and normal form actions throughout the coach and owner areas update the current screen instead of reloading the whole website. This includes Admin, Diagnostics filters, club setup, Manage, Family Access, Meets, and Import. Browser Back and Forward continue to work. File exports still download normally, and logging out intentionally ends the current page session.
 

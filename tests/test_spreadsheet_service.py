@@ -7,11 +7,36 @@ from io import BytesIO
 from openpyxl import load_workbook
 
 from exports.service import render_current_view_csv, render_meet_entries_csv, render_meet_entries_xlsx, render_xlsx_export
-from spreadsheet.builder import build_athletes_payload
+from spreadsheet.builder import build_athletes_payload, filter_meets_without_participants
 from spreadsheet.service import build_spreadsheet_payload
 
 
 class SpreadsheetServiceTests(unittest.TestCase):
+    def test_meets_without_any_displayed_participant_are_removed(self) -> None:
+        athletes = [
+            {
+                "name": "Amy Zimmerman",
+                "meets": [
+                    {"meet_key": "planned:1", "meet_name": "Attended", "participated": True},
+                    {"meet_key": "planned:2", "meet_name": "Skipped", "participated": False},
+                ],
+            },
+            {
+                "name": "Zoe Adams",
+                "meets": [
+                    {"meet_key": "planned:1", "meet_name": "Attended", "participated": False},
+                    {"meet_key": "planned:2", "meet_name": "Skipped", "participated": False},
+                ],
+            },
+        ]
+
+        filtered = filter_meets_without_participants(athletes)
+
+        self.assertEqual(
+            [[meet["meet_name"] for meet in athlete["meets"]] for athlete in filtered],
+            [["Attended"], ["Attended"]],
+        )
+
     def test_build_spreadsheet_payload_returns_empty_without_required_filters(self) -> None:
         connection = sqlite3.connect(":memory:")
         try:

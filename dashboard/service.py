@@ -37,7 +37,6 @@ def build_dashboard_summary(
     fetch_snapshot_fn: Callable[..., dict[str, Any]],
     current_time: datetime | None = None,
     can_upload: bool = True,
-    can_manage_meets: bool = True,
     is_admin_or_owner: bool = False,
 ) -> dict[str, Any]:
     timestamp = current_time or datetime.now(UTC)
@@ -62,10 +61,6 @@ def build_dashboard_summary(
         (meet for meet in past_meets if not int(meet.get("imported_meet_count") or 0)),
         None,
     )
-    next_without_entries = next(
-        (meet for meet in upcoming_meets if not int(meet.get("entry_count") or 0)),
-        None,
-    )
     missing_identity = (snapshot.get("missing_identity") or [None])[0]
     reminder = None
     if can_upload and results_due:
@@ -74,13 +69,6 @@ def build_dashboard_summary(
             "title": "Add missing meet results",
             "text": f"{results_due['name']} has passed without linked results.",
             "meet": results_due,
-        }
-    elif can_manage_meets and next_without_entries:
-        reminder = {
-            "kind": "entries_due",
-            "title": "Mark meet entries",
-            "text": f"{next_without_entries['name']} has no marked entries yet.",
-            "meet": next_without_entries,
         }
     elif missing_identity:
         reminder = {

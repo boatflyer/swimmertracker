@@ -5,6 +5,26 @@ from typing import Any, Callable
 from shared.name_utils import person_name_sort_key
 
 
+def filter_meets_without_participants(athletes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    attended_meet_keys = {
+        str(meet.get("meet_key") or "")
+        for athlete in athletes
+        for meet in list(athlete.get("meets") or [])
+        if meet.get("participated")
+    }
+    return [
+        {
+            **athlete,
+            "meets": [
+                meet
+                for meet in list(athlete.get("meets") or [])
+                if str(meet.get("meet_key") or "") in attended_meet_keys
+            ],
+        }
+        for athlete in athletes
+    ]
+
+
 def build_athletes_payload(
     *,
     result_rows: list[dict[str, Any]],

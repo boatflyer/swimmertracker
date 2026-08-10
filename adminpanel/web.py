@@ -5,18 +5,26 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, current_app, redirect, render_template, request, session, url_for
+from flask import Flask, Response, current_app, jsonify, redirect, render_template, request, session, url_for
 
 from auditlog.service import record_audit_event
 from clubs.repository import create_club, delete_club, fetch_club_by_slug, list_clubs, update_club
 from clubs.service import normalize_club_form
 from infra.request_db import get_results_db
+from infra.runtime_metrics import RuntimeMetrics
 from shared.web_security import is_valid_csrf_request
 
 from .service import build_diagnostics, refresh_tenant_configuration
 
 
 def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None:
+    def runtime_metrics() -> RuntimeMetrics:
+        metrics = current_app.extensions.get("swimresults_runtime_metrics")
+        if not isinstance(metrics, RuntimeMetrics):
+            metrics = RuntimeMetrics()
+            current_app.extensions["swimresults_runtime_metrics"] = metrics
+        return metrics
+
     def owner_required() -> Response | None:
         if session.get("auth_role") == "admin" and session.get("admin_account_role") == "owner":
             return None
@@ -195,6 +203,7 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
 
     @app.get("/admin/diagnostics")
     def admin_diagnostics() -> str:
+        runtime_metrics().activate()
         registry = current_app.config["TENANT_REGISTRY"]
         payload = build_diagnostics(
             get_results_db(),
@@ -207,3 +216,9 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             action=str(request.args.get("action") or ""),
         )
         return render_template("admin_diagnostics.html", **payload)
+
+    @app.get("/admin/diagnostics/metrics")
+    def admin_diagnostics_metrics() -> Response:
+        response = jsonify(runtime_metrics().sample())
+        response.cache_control.no_store = True
+        return response

@@ -4,7 +4,11 @@
 {% block shell_class %}admin-shell{% endblock %}
 
 {% block content %}
-<div class="admin-page diagnostics-page">
+<div
+  class="admin-page diagnostics-page"
+  x-data="diagnosticsMetrics"
+  data-metrics-url="{{ url_for('admin_diagnostics_metrics') }}"
+>
   <header class="hero">
     <div>
       <p class="eyebrow">Admin Console</p>
@@ -20,7 +24,11 @@
     <div class="panel detail"><span class="eyebrow">Events, 24h</span><strong>{{ audit_summary.recent }}</strong></div>
     <div class="panel detail"><span class="eyebrow">Errors, 24h</span><strong>{{ audit_summary.recent_errors }}</strong></div>
     <div class="panel detail"><span class="eyebrow">Schema</span><strong>v{{ schema_version }}</strong></div>
+    <div class="panel detail"><span class="eyebrow">Avg response</span><strong x-text="averageResponse">—</strong><span class="muted" x-text="lastUpdated ? `Latest ${latestResponse} · ${requestSamples} server pings · updated ${lastUpdated}` : 'Pinging the server…'">Pinging the server…</span></div>
+    <div class="panel detail"><span class="eyebrow">App CPU (one core)</span><strong x-text="cpuUsage">—</strong><span class="muted" x-text="cpuDetail">Waiting for the first interval…</span></div>
+    <div class="panel detail"><span class="eyebrow">Process memory</span><strong x-text="memoryUsage">—</strong><span class="muted">Resident memory</span></div>
   </section>
+  <p class="diagnostics-metrics-error" x-show="metricsError" x-text="metricsError" x-cloak role="status"></p>
 
   <section class="panel detail top-gap">
     <h2>Runtime</h2>

@@ -105,12 +105,12 @@ def register_auth_routes(
     club_optional_endpoints = {
         "index", "health", "static", "logout", "admin_login", "admin_dashboard", "robots_txt",
         "admin_coaches", "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
-        "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_club_delete", "admin_diagnostics",
+        "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_club_delete", "admin_diagnostics", "admin_diagnostics_metrics",
     }
     admin_only_endpoints = {
         "admin_dashboard", "admin_coaches",
         "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
-        "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_club_delete", "admin_diagnostics",
+        "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_club_delete", "admin_diagnostics", "admin_diagnostics_metrics",
     }
     manager_endpoints = {
         "club_manage",

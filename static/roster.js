@@ -8,6 +8,8 @@ document.addEventListener("alpine:init", () => {
     selectedIds: [],
     editForm: {},
     selectedSwimmer: null,
+    sortKey: "name",
+    sortDirection: "asc",
 
     init() {
       const node = document.getElementById("roster-page-data");
@@ -17,6 +19,30 @@ document.addEventListener("alpine:init", () => {
         this.seasonLabel = Array.isArray(parsed) ? "" : String(parsed.season_label || "");
       } catch (error) {
         this.swimmers = [];
+      }
+      const saved = this.savedFilters();
+      const seasonSelect = this.$root.querySelector('select[name="roster_key"]');
+      const currentRosterKey = seasonSelect instanceof HTMLSelectElement ? seasonSelect.value : "";
+      const availableRosterKeys = seasonSelect instanceof HTMLSelectElement
+        ? new Set([...seasonSelect.options].map((option) => option.value))
+        : new Set();
+      const url = new URL(window.location.href);
+      if (!url.searchParams.has("roster_key") && saved.rosterKey && saved.rosterKey !== currentRosterKey && availableRosterKeys.has(saved.rosterKey)) {
+        url.searchParams.set("roster_key", saved.rosterKey);
+        window.location.replace(`${url.pathname}${url.search}`);
+        return;
+      }
+      this.gender = ["", "M", "F"].includes(saved.gender) ? saved.gender : "";
+      this.search = typeof saved.search === "string" ? saved.search : "";
+      this.sortKey = ["name", "birth_date", "usaswimming_id"].includes(saved.sortKey) ? saved.sortKey : "name";
+      this.sortDirection = ["asc", "desc"].includes(saved.sortDirection) ? saved.sortDirection : "asc";
+      const availableAgeGroups = new Set(this.ageGroups);
+      this.ageGroupsSelected = Array.isArray(saved.ageGroupsSelected)
+        ? saved.ageGroupsSelected.filter((group) => availableAgeGroups.has(group))
+        : [];
+      this.saveFilters({ rosterKey: currentRosterKey });
+      for (const key of ["gender", "search", "ageGroupsSelected", "sortKey", "sortDirection"]) {
+        this.$watch(key, () => this.saveFilters());
       }
       const swimmerId = new URLSearchParams(window.location.search).get("swimmer_id");
       const swimmer = this.swimmers.find((row) => String(row.swimmer_id) === String(swimmerId || ""));
@@ -35,9 +61,47 @@ document.addEventListener("alpine:init", () => {
       return order.filter((group) => found.has(group));
     },
 
+    filterStorageKey() {
+      return `swimresults.rosterFilters:${window.SwimContext?.clubPrefix || "default"}`;
+    },
+
+    savedFilters() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(this.filterStorageKey()) || "{}");
+        return saved && typeof saved === "object" ? saved : {};
+      } catch (_error) {
+        return {};
+      }
+    },
+
+    saveFilters(overrides = {}) {
+      const seasonSelect = this.$root.querySelector('select[name="roster_key"]');
+      const rosterKey = seasonSelect instanceof HTMLSelectElement ? seasonSelect.value : "";
+      try {
+        window.localStorage.setItem(this.filterStorageKey(), JSON.stringify({
+          rosterKey,
+          gender: this.gender,
+          search: this.search,
+          ageGroupsSelected: this.ageGroupsSelected,
+          sortKey: this.sortKey,
+          sortDirection: this.sortDirection,
+          ...overrides,
+        }));
+      } catch (_error) {
+        return;
+      }
+    },
+
+    rememberRosterSeason(event) {
+      const select = event.currentTarget;
+      if (!(select instanceof HTMLSelectElement)) return;
+      this.saveFilters({ rosterKey: select.value });
+      select.form?.requestSubmit();
+    },
+
     get filteredSwimmers() {
       const query = this.search.trim().toLocaleLowerCase();
-      return this.swimmers.filter((swimmer) => {
+      const filtered = this.swimmers.filter((swimmer) => {
         const identity = `${swimmer.name || ""} ${swimmer.usaswimming_id || ""}`.toLocaleLowerCase();
         const groups = Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
           ? swimmer.current_groups
@@ -46,11 +110,41 @@ document.addEventListener("alpine:init", () => {
           && (!this.gender || swimmer.gender === this.gender)
           && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)));
       });
+      return filtered.sort((left, right) => this.compareSwimmers(left, right));
     },
 
-    get showingText() {
-      const total = this.filteredSwimmers.length;
-      return total === 1 ? "Showing 1 swimmer" : `Showing all ${total} swimmers`;
+    isIncomplete(swimmer) {
+      return swimmer.identity_status !== "Complete";
+    },
+
+    compareSwimmers(left, right) {
+      const incompleteDifference = Number(this.isIncomplete(right)) - Number(this.isIncomplete(left));
+      if (incompleteDifference) return incompleteDifference;
+      const direction = this.sortDirection === "desc" ? -1 : 1;
+      const leftValue = String(left[this.sortKey] || "");
+      const rightValue = String(right[this.sortKey] || "");
+      const primary = leftValue.localeCompare(rightValue, undefined, { numeric: true, sensitivity: "base" });
+      if (primary) return primary * direction;
+      return String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" });
+    },
+
+    toggleSort(key) {
+      if (this.sortKey === key) {
+        this.sortDirection = this.sortDirection === "asc" ? "desc" : "asc";
+      } else {
+        this.sortKey = key;
+        this.sortDirection = "asc";
+      }
+    },
+
+    sortAria(key) {
+      if (this.sortKey !== key) return "none";
+      return this.sortDirection === "asc" ? "ascending" : "descending";
+    },
+
+    sortIndicator(key) {
+      if (this.sortKey !== key) return "";
+      return this.sortDirection === "asc" ? "↑" : "↓";
     },
 
     get selectedCount() {

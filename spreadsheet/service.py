@@ -26,7 +26,7 @@ from standards.service import (
     spreadsheet_standard_rows,
 )
 
-from .builder import build_athletes_payload, build_top_cut_rows
+from .builder import build_athletes_payload, build_top_cut_rows, filter_meets_without_participants
 from .repository import (
     fetch_spreadsheet_planned_entries,
     fetch_spreadsheet_planned_meets,
@@ -150,17 +150,19 @@ def build_spreadsheet_payload(
         planned_meet_ids=planned_meet_ids,
     )
 
-    payload["athletes"] = build_athletes_payload(
-        result_rows=rows,
-        previous_best_rows=previous_best_rows,
-        roster_rows=roster_rows,
-        planned_meets=planned_meets,
-        planned_entries=planned_entries,
-        columns=columns,
-        gender=gender,
-        age_group_for_age_fn=age_group_for_age,
-        standards_event_name_fn=standards_event_name,
-        spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
+    payload["athletes"] = filter_meets_without_participants(
+        build_athletes_payload(
+            result_rows=rows,
+            previous_best_rows=previous_best_rows,
+            roster_rows=roster_rows,
+            planned_meets=planned_meets,
+            planned_entries=planned_entries,
+            columns=columns,
+            gender=gender,
+            age_group_for_age_fn=age_group_for_age,
+            standards_event_name_fn=standards_event_name,
+            spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
+        )
     )
 
     payload["top_cut_rows"] = build_top_cut_rows(

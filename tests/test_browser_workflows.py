@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import threading
 import time
 from contextlib import contextmanager
@@ -8,6 +9,7 @@ import pytest
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import expect, sync_playwright
 from werkzeug.serving import make_server
+from werkzeug.security import generate_password_hash
 
 from tests import test_webapp as webapp_fixture
 from tests._test_data import connect_test_db
@@ -85,6 +87,36 @@ def browser_app():
         fixture.tearDown()
 
 
+@contextmanager
+def admin_browser_app():
+    fixture = webapp_fixture.WebAppTests(methodName="runTest")
+    fixture.setUp()
+    admin_email = "browser-owner@example.com"
+    admin_password = "BrowserOwner123!"
+    login_file = fixture.db_path.parent / "browser-mylogin.txt"
+    webapp_fixture.write_admin_login_file(
+        login_file,
+        email=admin_email,
+        password_hash=generate_password_hash(admin_password),
+    )
+    previous_login_file = os.environ.get("SWIMRESULTS_ADMIN_LOGIN_FILE")
+    os.environ["SWIMRESULTS_ADMIN_LOGIN_FILE"] = str(login_file)
+    app = webapp_fixture.create_app(fixture.db_path)
+    server = make_server("127.0.0.1", 0, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}", admin_email, admin_password
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        if previous_login_file is None:
+            os.environ.pop("SWIMRESULTS_ADMIN_LOGIN_FILE", None)
+        else:
+            os.environ["SWIMRESULTS_ADMIN_LOGIN_FILE"] = previous_login_file
+        fixture.tearDown()
+
+
 def launch_browser(playwright):
     try:
         return playwright.chromium.launch()
@@ -98,6 +130,45 @@ def login(page, base_url: str) -> None:
     page.fill('input[name="password"]', "1234")
     page.click('button[type="submit"]')
     expect(page.locator(".topnav-logout")).to_be_attached()
+
+
+def test_diagnostics_automatically_samples_response_time_without_refresh() -> None:
+    with admin_browser_app() as (base_url, email, password), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        metric_responses: list[str] = []
+        page.on(
+            "response",
+            lambda response: metric_responses.append(response.url)
+            if "/admin/diagnostics/metrics?ping=" in response.url
+            else None,
+        )
+
+        page.goto(f"{base_url}/admin/login")
+        page.fill('input[name="email"]', email)
+        page.fill('input[name="password"]', password)
+        page.click('button[type="submit"]')
+        expect(page.get_by_role("heading", name="Admin Console")).to_be_visible()
+
+        page.locator("#main-content").get_by_role("link", name="Diagnostics").click()
+        expect(page.get_by_role("heading", name="Diagnostics")).to_be_visible()
+        average_card = page.locator(".diagnostics-cards .detail").filter(has_text="Avg response")
+        cpu_card = page.locator(".diagnostics-cards .detail").filter(has_text="App CPU (one core)")
+        expect(average_card.locator("strong")).not_to_have_text("—")
+        expect(average_card.locator(".muted")).to_contain_text("updated")
+        expect(cpu_card.locator("strong")).not_to_have_text("—")
+        expect(cpu_card.locator(".muted")).to_contain_text("ms CPU over")
+        page.wait_for_timeout(4500)
+
+        assert len(metric_responses) >= 2
+        assert all("ping=" in response_url for response_url in metric_responses)
+        sample_state = average_card.evaluate(
+            "element => { const data = Alpine.$data(element.closest('[x-data]')); return { count: data.requestSamples, times: data.responseTimes }; }"
+        )
+        assert sample_state["count"] >= 2
+        assert len(sample_state["times"]) >= 2
+        assert all(value > 0 for value in sample_state["times"])
+        browser.close()
 
 
 def test_home_and_season_setup_are_boxed_and_interactive() -> None:
@@ -274,24 +345,40 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
         assert sidebar_box["x"] < table_box["x"]
         assert page.locator(".meet-table-scroll").evaluate("element => getComputedStyle(element).overflow") == "auto"
         expect(page.locator(".meet-table thead th")).to_have_count(6)
+        expect(page.locator(".meet-table-footer")).to_have_count(0)
         expect(page.get_by_role("heading", name="Meets (1)")).to_be_visible()
+        expect(page.locator("#meet-season-filter")).to_have_value("30:short")
+        expect(page.locator('#meet-season-filter option[value="30:short"]')).to_have_text("2026-2027 Short Course")
+        expect(page.locator('#meet-season-filter option[value="30:long"]')).to_have_text("2026-2027 Long Course")
+        expect(page.locator('#meet-season-filter option[value="29:long"]')).to_have_text("2025-2026 Long Course")
+        expect(page.locator("#meet-course-filter")).to_have_count(0)
         expect(page.get_by_role("link", name="Browser Future Meet")).to_be_visible()
         expect(page.get_by_role("link", name="Browser Past Meet")).not_to_be_visible()
 
         page.locator("#meet-season-filter").select_option("")
         expect(page.get_by_role("heading", name="Meets (2)")).to_be_visible()
+        meet_sort = page.get_by_role("button", name="Meet", exact=True)
+        meet_sort.click()
+        expect(page.locator(".meet-table-name a:visible")).to_have_text(["Browser Future Meet", "Browser Past Meet"])
+        meet_sort.click()
+        expect(page.locator(".meet-table-name a:visible")).to_have_text(["Browser Past Meet", "Browser Future Meet"])
         page.get_by_role("button", name="Past meets").click()
         expect(page.get_by_role("link", name="Browser Past Meet")).to_be_visible()
         expect(page.get_by_role("link", name="Browser Future Meet")).not_to_be_visible()
         expect(page.locator(".meet-table-status.is-needed")).to_contain_text("Results needed")
         expect(page.get_by_role("link", name="Upload results")).to_be_visible()
 
-        page.locator("#meet-course-filter").select_option("Y")
+        page.locator("#meet-season-filter").select_option("30:long")
         expect(page.get_by_role("heading", name="Meets (0)")).to_be_visible()
         expect(page.get_by_role("heading", name="No meets match these filters")).to_be_visible()
+        page.reload()
+        expect(page.locator("#meet-season-filter")).to_have_value("30:long")
+        assert "is-active" in (page.get_by_role("button", name="Past meets").get_attribute("class") or "").split()
         page.get_by_role("button", name="Clear filters").click()
         expect(page.get_by_role("heading", name="Meets (2)")).to_be_visible()
 
+        expect(page.get_by_role("button", name="Plan future meet")).to_contain_text("Enter dates, course, and location")
+        expect(page.get_by_role("link", name="Add past meet")).to_contain_text("Upload a Hy-Tek file")
         page.get_by_role("button", name="Plan future meet").click()
         expect(page.locator("#create-meet-dialog")).to_be_visible()
         page.locator("#create-meet-dialog").click(position={"x": 2, "y": 2})
@@ -322,7 +409,7 @@ def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
         assert table_scroll.evaluate("element => getComputedStyle(element).overflow") == "auto"
         expect(page.locator(".roster-table thead th")).to_have_count(5)
         expect(page.locator(".roster-table tbody tr:visible")).to_have_count(41)
-        expect(page.locator(".roster-table-footer p")).to_have_text("Showing all 41 swimmers")
+        expect(page.locator(".roster-table-footer")).to_have_count(0)
         assert table_scroll.evaluate("element => element.scrollHeight > element.clientHeight")
         table_scroll.evaluate("element => { element.scrollTop = element.scrollHeight; }")
         assert table_scroll.evaluate("element => element.scrollTop > 0")
@@ -331,10 +418,18 @@ def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
         expect(page.get_by_text("Table customizer", exact=True)).to_have_count(0)
         expect(page.get_by_role("heading", name="Roster view")).to_have_count(0)
 
-        page.get_by_role("button", name="Men", exact=True).click()
-        assert "is-active" in (page.get_by_role("button", name="Men", exact=True).get_attribute("class") or "").split()
-        expect(page.locator(".roster-table-name small").first).to_have_text("Men")
+        page.get_by_role("button", name="Male", exact=True).click()
+        assert "is-active" in (page.get_by_role("button", name="Male", exact=True).get_attribute("class") or "").split()
+        expect(page.locator(".roster-table-name small").first).to_have_text("Male")
+        page.reload()
+        assert "is-active" in (page.get_by_role("button", name="Male", exact=True).get_attribute("class") or "").split()
         page.get_by_role("button", name="All", exact=True).click()
+
+        name_sort = page.get_by_role("button", name="Name", exact=True)
+        name_sort.click()
+        expect(page.locator('.roster-table th[aria-sort="descending"]')).to_contain_text("Name")
+        name_sort.click()
+        expect(page.locator('.roster-table th[aria-sort="ascending"]')).to_contain_text("Name")
 
         row_checkboxes = page.locator('.roster-table tbody input[type="checkbox"]')
         row_checkboxes.nth(0).check()

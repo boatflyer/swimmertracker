@@ -13,10 +13,7 @@
   <script id="roster-page-data" type="application/json">{{ roster_payload | tojson }}</script>
 
   <header class="hero roster-hero">
-    <div>
-      <h1>Roster</h1>
-      <p class="lede">{{ 'Manage active swimmers and current-season identity details.' if roster_settings.is_current else 'Review the roster saved for a previous season.' }}</p>
-    </div>
+    <h1>Roster</h1>
   </header>
 
   {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
@@ -28,7 +25,6 @@
     {{ roster_import_summary.existing_profiles }} already matched.
   </div>
   {% endif %}
-
   {% if can_manage_roster %}
   <dialog id="add-swimmer-dialog" class="app-dialog">
     <div class="app-dialog-card">
@@ -42,18 +38,6 @@
         <label><span>Date of birth</span><input name="birth_date" type="date" required></label>
         <label><span>USA Swimming ID</span><input name="usaswimming_id" maxlength="32" autocomplete="off" required></label>
         <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit">Add swimmer</button></div>
-      </form>
-    </div>
-  </dialog>
-
-  <dialog id="import-roster-dialog" class="app-dialog">
-    <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>Import roster</h2><p class="muted">Use a USA Swimming roster XLSX or same-format CSV.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
-      <form class="upload-form" method="post" action="{{ url_for('roster_import') }}" enctype="multipart/form-data" data-pending-form>
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-        <label><span>Roster file</span><input type="file" name="roster_file" accept=".xlsx,.csv" required></label>
-        <p class="form-help">Every swimmer row must include First Name, Last Name, DOB, Gender, and USA Swimming ID.</p>
-        <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit" data-pending-label="Importing…">Import roster</button></div>
       </form>
     </div>
   </dialog>
@@ -77,10 +61,10 @@
 
   <div class="roster-workspace">
     <aside class="roster-customizer" aria-label="Roster filters">
-      <div class="roster-context-field">
-        <span>Season</span>
+      <div class="roster-filter-group">
+        <label for="roster-season-filter">Season</label>
         <form method="get" action="{{ url_for('roster_page') }}">
-          <select name="roster_key" aria-label="Roster season" @change="$el.form.requestSubmit()">
+          <select id="roster-season-filter" class="workspace-season-select" name="roster_key" aria-label="Roster season" @change="rememberRosterSeason($event)">
             {% for season in roster_settings.available %}
             {% set roster_key = season.season_id ~ ':' ~ season.course_type %}
             <option value="{{ roster_key }}" {% if season.season_id == roster_settings.season_id and season.course_type == roster_settings.course_type %}selected{% endif %}>{{ season.label }}</option>
@@ -93,8 +77,8 @@
         <legend>Gender</legend>
         <div role="group" aria-label="Gender filter">
           <button type="button" :class="{ 'is-active': gender === '' }" @click="setGender('')">All</button>
-          <button type="button" :class="{ 'is-active': gender === 'M' }" @click="setGender('M')">Men</button>
-          <button type="button" :class="{ 'is-active': gender === 'F' }" @click="setGender('F')">Women</button>
+          <button type="button" :class="{ 'is-active': gender === 'M' }" @click="setGender('M')">Male</button>
+          <button type="button" :class="{ 'is-active': gender === 'F' }" @click="setGender('F')">Female</button>
         </div>
       </fieldset>
 
@@ -123,7 +107,6 @@
           {% if can_manage_roster %}
           <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
           <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkArchive()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
-          <button class="button-secondary button-with-icon" type="button" data-dialog-open="import-roster-dialog">{{ icon('upload') }}<span>Import roster</span></button>
           <a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>
           {% endif %}
           {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Archive</a>{% endif %}
@@ -144,9 +127,9 @@
                   {% if not can_manage_roster %}disabled{% endif %}
                 >
               </th>
-              <th>Name</th>
-              <th>Date of birth</th>
-              <th>USA Swimming ID</th>
+              <th :aria-sort="sortAria('name')"><button class="table-sort-button" type="button" @click="toggleSort('name')">Name<span aria-hidden="true" x-text="sortIndicator('name')"></span></button></th>
+              <th :aria-sort="sortAria('birth_date')"><button class="table-sort-button" type="button" @click="toggleSort('birth_date')">Date of birth<span aria-hidden="true" x-text="sortIndicator('birth_date')"></span></button></th>
+              <th :aria-sort="sortAria('usaswimming_id')"><button class="table-sort-button" type="button" @click="toggleSort('usaswimming_id')">USA Swimming ID<span aria-hidden="true" x-text="sortIndicator('usaswimming_id')"></span></button></th>
               <th class="roster-actions-column" aria-label="Actions"></th>
             </tr>
           </thead>
@@ -165,7 +148,7 @@
                 <td>
                   <a class="roster-table-name roster-row-profile" :href="profileUrl(swimmer.swimmer_id)" @click.prevent="openProfile(swimmer)">
                     <strong x-text="swimmer.name"></strong>
-                    <small x-text="swimmer.gender === 'M' ? 'Men' : swimmer.gender === 'F' ? 'Women' : 'Gender not set'"></small>
+                    <small x-text="swimmer.gender === 'M' ? 'Male' : swimmer.gender === 'F' ? 'Female' : 'Gender not set'"></small>
                   </a>
                 </td>
                 <td x-text="formatBirthDate(swimmer.birth_date)"></td>
@@ -177,10 +160,6 @@
           </tbody>
         </table>
       </div>
-
-      <footer class="roster-table-footer">
-        <p x-text="showingText"></p>
-      </footer>
     </section>
   </div>
 

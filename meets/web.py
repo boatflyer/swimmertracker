@@ -5,7 +5,12 @@ from flask import Flask, Response, redirect, render_template, request, session, 
 
 from auditlog.service import record_audit_event
 from infra.request_db import get_results_db
-from shared.season import dashboard_season_id_for_date, season_label
+from shared.season import (
+    course_type,
+    course_type_for_date,
+    dashboard_season_id_for_date,
+    roster_season_label,
+)
 from shared.web_security import is_valid_csrf_request
 from .repository import (
     create_planned_meet,
@@ -52,16 +57,33 @@ def register_meet_routes(
         meets = list_planned_meets(get_results_db())
         for meet in meets:
             meet["date_label"] = _meet_date_label(str(meet["start_date"]), meet.get("end_date"))
+            meet["course_type"] = course_type(str(meet.get("course") or "")) or course_type_for_date(
+                date.fromisoformat(str(meet["start_date"]))
+            )
         default_season_id = dashboard_season_id_for_date(today_value)
+        default_course_type = course_type_for_date(today_value)
+        default_season_key = f"{default_season_id}:{default_course_type}"
         season_ids = {default_season_id}
         season_ids.update(int(meet["season_id"]) for meet in meets if meet.get("season_id") is not None)
+        season_keys = {
+            (season_id, season_course_type)
+            for season_id in season_ids
+            for season_course_type in ("short", "long")
+        }
         return {
             "meets": meets,
             "today": today_value.isoformat(),
-            "default_season_id": default_season_id,
+            "default_season_key": default_season_key,
             "season_options": [
-                {"value": season_id, "label": season_label(season_id)}
-                for season_id in sorted(season_ids, reverse=True)
+                {
+                    "value": f"{season_id}:{season_course_type}",
+                    "label": roster_season_label(season_id, season_course_type),
+                }
+                for season_id, season_course_type in sorted(
+                    season_keys,
+                    key=lambda item: (item[0], item[1] == "short"),
+                    reverse=True,
+                )
             ],
             "error": error,
         }

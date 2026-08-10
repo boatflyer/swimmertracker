@@ -14,6 +14,7 @@ from shared.championship_calendar import age_for_context, contexts_for_age_group
 from shared.constants import AGE_GROUPS, SPREADSHEET_COURSE_ALIASES, SPREADSHEET_COURSE_LABELS, STANDARD_TIER_FILLS
 from shared.name_utils import person_name_sort_key
 from shared.time_utils import age_group_for_age, season_label
+from spreadsheet.builder import filter_meets_without_participants
 from spreadsheet.service import build_spreadsheet_payload
 from standards.service import spreadsheet_cut_rows
 
@@ -136,20 +137,16 @@ def build_export_sheets(
             )
         payload = payload_cache[cache_key]
         columns = list(payload.get("columns") or [])
-        athletes = _people_by_last_name([
-            athlete
-            for athlete in list(payload.get("athletes") or [])
-            if _athlete_age(athlete) == swimmer_age
-        ])
+        athletes = filter_meets_without_participants(
+            _people_by_last_name([
+                athlete
+                for athlete in list(payload.get("athletes") or [])
+                if _athlete_age(athlete) == swimmer_age
+            ])
+        )
         if not columns or not athletes:
             continue
 
-        active_meet_keys = {
-            str(meet.get("meet_key") or "")
-            for athlete in athletes
-            for meet in list(athlete.get("meets") or [])
-            if meet.get("participated")
-        }
         export_athletes: list[ExportAthlete] = []
         for athlete in athletes:
             export_athletes.append(
@@ -159,7 +156,6 @@ def build_export_sheets(
                     "meets": [
                         dict(meet)
                         for meet in list(athlete.get("meets") or [])
-                        if str(meet.get("meet_key") or "") in active_meet_keys
                     ],
                 }
             )
