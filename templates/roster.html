@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Roster · {{ current_club_short_name }}{% endblock %}
 {% block nav_roster %}active{% endblock %}
 
@@ -75,12 +76,7 @@
   {% endif %}
 
   <div class="roster-workspace">
-    <aside class="roster-customizer" aria-labelledby="roster-customizer-title">
-      <div class="roster-customizer-head">
-        <span class="dashboard-kicker">Table customizer</span>
-        <h2 id="roster-customizer-title">Roster view</h2>
-      </div>
-
+    <aside class="roster-customizer" aria-label="Roster filters">
       <div class="roster-context-field">
         <span>Season</span>
         <strong x-text="seasonLabel"></strong>
@@ -122,9 +118,9 @@
         </div>
         <div class="roster-table-actions">
           {% if coach_can_manage_meets %}
-          <button class="button-primary" type="button" data-dialog-open="add-swimmer-dialog">Add swimmer</button>
+          <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
           <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkArchive()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
-          <button class="button-secondary" type="button" data-dialog-open="import-roster-dialog">Import roster</button>
+          <button class="button-secondary button-with-icon" type="button" data-dialog-open="import-roster-dialog">{{ icon('upload') }}<span>Import roster</span></button>
           <a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>
           {% endif %}
           {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Archive</a>{% endif %}
@@ -138,10 +134,10 @@
               <th class="roster-select-column">
                 <input
                   type="checkbox"
-                  aria-label="Select swimmers on this page"
-                  :checked="allPageSelected"
-                  x-effect="$el.indeterminate = somePageSelected"
-                  @change="togglePageSelection()"
+                  aria-label="Select all filtered swimmers"
+                  :checked="allFilteredSelected"
+                  x-effect="$el.indeterminate = someFilteredSelected"
+                  @change="toggleFilteredSelection()"
                   {% if not coach_can_manage_meets %}disabled{% endif %}
                 >
               </th>
@@ -152,7 +148,7 @@
             </tr>
           </thead>
           <tbody>
-            <template x-for="swimmer in paginatedSwimmers" :key="swimmer.swimmer_id">
+            <template x-for="swimmer in filteredSwimmers" :key="swimmer.swimmer_id">
               <tr>
                 <td class="roster-select-column">
                   <input
@@ -171,7 +167,7 @@
                 </td>
                 <td x-text="formatBirthDate(swimmer.birth_date)"></td>
                 <td class="roster-id-cell" x-text="swimmer.usaswimming_id || '—'"></td>
-                <td class="roster-actions-column"><button class="icon-menu-button" type="button" @click.stop="openActions(swimmer)" :aria-label="`More actions for ${swimmer.name}`">•••</button></td>
+                <td class="roster-actions-column"><button class="icon-menu-button" type="button" @click.stop="openActions(swimmer)" :aria-label="`More actions for ${swimmer.name}`">{{ icon('more') }}</button></td>
               </tr>
             </template>
             <tr x-show="!filteredSwimmers.length" x-cloak><td colspan="5" class="roster-table-empty">No swimmers match those filters.</td></tr>
@@ -181,14 +177,6 @@
 
       <footer class="roster-table-footer">
         <p x-text="showingText"></p>
-        <nav class="roster-pagination" aria-label="Roster pages">
-          <button type="button" aria-label="Previous page" :disabled="page === 1" @click="setPage(page - 1)">‹</button>
-          <template x-for="pageNumber in visiblePages" :key="pageNumber">
-            <button type="button" :class="{ 'is-active': page === pageNumber }" :aria-current="page === pageNumber ? 'page' : 'false'" @click="setPage(pageNumber)" x-text="pageNumber"></button>
-          </template>
-          <button type="button" aria-label="Next page" :disabled="page === totalPages" @click="setPage(page + 1)">›</button>
-        </nav>
-        <label class="roster-page-size"><span>Rows</span><select x-model.number="perPage"><option value="10">10 per page</option><option value="25">25 per page</option><option value="50">50 per page</option><option value="100">100 per page</option></select></label>
       </footer>
     </section>
   </div>

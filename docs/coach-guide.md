@@ -81,15 +81,16 @@ Open **More → Relay Builder · Experimental** for lineup suggestions:
 
 Open **Meets** before entries are due:
 
-1. Open the **Create meet** menu and choose either **Plan manually** or **From HY3 results**. Manual create and edit forms open in focused popup dialogs.
-2. Open the meet to review its dates, location, course, entry deadline, entry count, results status, and notes. Use the three-dot action beside the meet name to edit those details.
-3. Choose **Add or edit entries → Manual entry grid**, then click an event cell or press Space/Enter to toggle an **X**. Entry mode initially shows the full permitted roster; its optional gender and age-group filters are remembered for the next visit. The columns follow exactly the meet's stored event program in order; when no custom program exists, the grid uses the full individual-event catalog.
-4. Choose **Save and exit** once the entry grid is correct. You can also choose **Add or edit entries → HY3 file** to load entries or results from a Hy-Tek file.
-5. After the meet, return to the meet and choose the HY3 option to add results.
-6. Drop in the `.hy3` file or a `.zip` containing HY3 files, then choose **Continue**. A batch may contain up to 20 extracted HY3 files in total.
-7. Club swimmers are matched automatically when possible. Swimmers marked `UN-0` appear under **Need your decision** the first time, even when the file provides an exact roster suggestion; choose the existing swimmer, create a profile, remember that the swimmer should be ignored, or leave the result out for now. Unrelated teams do not appear in the review. External and school files still recognize exact club matches while hiding unmatched ordinary competitors, but unresolved `UN-0` swimmers remain actionable. Then choose **Add results**.
+1. Use the left side of the page to choose a season and course or search by meet name or location. The **All meets**, **Past meets**, and **Future meets** tabs narrow the table by timing, while each row shows its course and whether results have been added.
+2. Choose **Plan future meet** to enter dates and details manually, or **Add past meet** to create the meet while uploading Hy-Tek results. The **Add a meet** menu at the top provides the same two paths, and manual create and edit forms open in focused popup dialogs.
+3. Open a meet name to review its dates, location, course, entry deadline, entry count, results status, and notes. Use the three-dot action at the end of its table row to edit those details. A past meet missing results also provides an **Upload results** shortcut directly in the table.
+4. On a meet, **Add results** is the primary action. Use the quieter **Mark entries** link when you need the manual entry grid, then click an event cell or press Space/Enter to toggle an **X**. Entry mode initially shows the full permitted roster; its optional gender and age-group filters are remembered for the next visit. The columns follow exactly the meet's stored event program in order; when no custom program exists, the grid uses the full individual-event catalog.
+5. Choose **Save and exit** once the entry grid is correct. HY3 entries or results can be loaded through **Add results**.
+6. After the meet, return to the meet and choose **Add results** to upload the HY3 file.
+7. Drop in the `.hy3` file or a `.zip` containing HY3 files, then choose **Continue**. A batch may contain up to 20 extracted HY3 files in total.
+8. Club swimmers are matched automatically when possible. Swimmers marked `UN-0` appear under **Need your decision** the first time, even when the file provides an exact roster suggestion; choose the existing swimmer, create a profile, remember that the swimmer should be ignored, or leave the result out for now. Unrelated teams do not appear in the review. External and school files still recognize exact club matches while hiding unmatched ordinary competitors, but unresolved `UN-0` swimmers remain actionable. Then choose **Add results**.
 
-Starting from the meet carries its context into the upload, so there is no separate “connect results to” choice. To create an unplanned meet from a result file, open **Meets**, choose **Create meet → From HY3 results**, and upload the file. An exact same-name/date meet is reused instead of duplicated. When every valid result in the file uses the same course, the new meet is created with that SCY, SCM, or LCM course; empty and mixed-course files leave it undecided.
+Starting from the meet carries its context into the upload, so there is no separate “connect results to” choice. To create an unplanned meet from a result file, open **Meets**, choose **Add past meet**, and upload the file. An exact same-name/date meet is reused instead of duplicated. When every valid result in the file uses the same course, the new meet is created with that SCY, SCM, or LCM course; empty and mixed-course files leave it undecided.
 
 A planned meet may be saved without a course while it is still a draft, but a course must be selected before manual entries can be edited. Saving a filtered entry matrix changes only the visible swimmers; existing entries for swimmers outside those gender/age filters are preserved.
 
@@ -109,7 +110,9 @@ Opening an earlier file immediately shows an **Opening review…** state so repe
 
 ## Maintaining the roster
 
-Open **Roster** to search current-season swimmers, filter across multiple age groups, add a swimmer manually, edit identity details, or move a swimmer to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action. Archiving preserves the swimmer's stored results, meet entries, aliases, and meet history; it does not permanently delete anything. Manual creation and regular roster imports require First Name, Last Name, DOB, Gender, and USA Swimming ID.
+Open **Roster** to manage the current-season swimmer table. The left filters show the active season and course and narrow the table by gender, one or more age groups, name, or USA Swimming ID. All matching swimmers remain in one continuously scrollable table; use its checkbox column to select individual swimmers or every currently filtered swimmer, then choose **Remove Selected** to confirm moving the group to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action, while the row menu retains the existing edit and archive actions.
+
+Archiving preserves the swimmer's stored results, meet entries, aliases, and meet history; it does not permanently delete anything. Archive access remains owner-only, and a bulk removal is all-or-nothing so a partial roster change is not saved if any selected swimmer is invalid. Manual creation and regular roster imports require First Name, Last Name, DOB, Gender, and USA Swimming ID.
 
 Coaches with meet-management permission can choose **Import roster** on this page and upload a `.csv` or `.xlsx` file. A roster can contain up to 10,000 data rows. XLSX workbooks must be unencrypted and are rejected if their expanded archive is larger than 32 MB or has an unsafe archive structure/compression ratio.
 

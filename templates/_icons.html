@@ -1,0 +1,14 @@
+{% macro icon(name, class_name='') -%}
+<svg class="ui-icon {{ class_name }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+  {% if name == 'plus' %}<path d="M12 5v14M5 12h14"/>
+  {% elif name == 'upload' %}<path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>
+  {% elif name == 'calendar' %}<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4m8-4v4M3.5 9.5h17"/>
+  {% elif name == 'check-circle' %}<circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16.5 9"/>
+  {% elif name == 'alert-circle' %}<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5m0 3.5h.01"/>
+  {% elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>
+  {% elif name == 'x-circle' %}<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>
+  {% elif name == 'more' %}<circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/>
+  {% elif name == 'list-check' %}<path d="m4 6 1.5 1.5L8 5M11 6h9M4 12l1.5 1.5L8 11m3 1h9M4 18l1.5 1.5L8 17m3 1h9"/>
+  {% endif %}
+</svg>
+{%- endmacro %}

@@ -1,23 +1,30 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Meets · {{ current_club_short_name }}{% endblock %}
 {% block nav_meets %}active{% endblock %}
 
 {% block content %}
-<div class="content-page meets-page" x-data="meetListPage" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
+<script id="planned-meets-list-data" type="application/json">{{ meets | tojson }}</script>
+<div
+  class="content-page meets-page meet-list-page"
+  x-data="meetListPage"
+  data-default-season="{{ default_season_id }}"
+  data-today="{{ today }}"
+  data-dynamic-page-root="meets"
+  data-dynamic-page-history="follow"
+>
   <header class="hero meet-list-hero">
     <div>
       <h1>Meets</h1>
-      <p class="lede">Keep meet dates, entries, and results together.</p>
+      <p class="lede">View, manage, and upload meet results.</p>
     </div>
-    <div class="meet-create-actions">
-      <details class="split-menu">
-        <summary class="button-primary">Create meet <span aria-hidden="true">▾</span></summary>
-        <div class="split-menu-panel">
-          <button type="button" data-dialog-open="create-meet-dialog" @click="$el.closest('details').removeAttribute('open')"><strong>Plan manually</strong><span>Enter the meet dates and details.</span></button>
-          <a href="{{ url_for('hy3_upload', create_meet=1) }}"><strong>From HY3 results</strong><span>Create the meet while importing results.</span></a>
-        </div>
-      </details>
-    </div>
+    <details class="split-menu meet-header-create">
+      <summary class="button-primary button-with-icon">{{ icon('plus') }}<span>Add a meet</span><span aria-hidden="true">▾</span></summary>
+      <div class="split-menu-panel">
+        <button type="button" data-dialog-open="create-meet-dialog" @click="$el.closest('details').removeAttribute('open')"><strong>Plan a future meet</strong><span>Enter dates, course, and location.</span></button>
+        <a href="{{ url_for('hy3_upload', create_meet=1) }}"><strong>Add past meet results</strong><span>Create a meet from a Hy-Tek file.</span></a>
+      </div>
+    </details>
   </header>
 
   {% if error %}<div class="callout" role="alert">{{ error }}</div>{% endif %}
@@ -38,46 +45,109 @@
     </div>
   </dialog>
 
-  <section class="panel detail meet-schedule">
-    <div class="panel-head"><div><h2>Your meets</h2></div><span>{{ meets | length }} total</span></div>
-    {% if meets %}
-    <div class="meet-card-grid">
-      {% for meet in meets %}
-      <article class="meet-card-shell">
-        <div class="meet-card">
-          <div class="meet-card-title-row">
-            <h3><a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-link>{{ meet.name }}</a></h3>
-            <button class="icon-menu-button meet-card-menu" type="button" data-dialog-open="meet-actions-{{ meet.planned_meet_id }}" aria-label="Edit {{ meet.name }}">•••</button>
-          </div>
-          <a class="meet-card-body" href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-link>
-            <div class="meet-card-date">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</div>
-            {% if meet.venue %}<p>{{ meet.venue }}</p>{% endif %}
-            <div class="meet-card-stats">
-              {% if meet.imported_meet_count %}<span class="status-pill cutoff-age-group">Results added</span><strong>Open meet</strong>
-              {% elif meet.entry_count %}<span class="status-pill cutoff-age-group">{{ meet.entry_count }} entries</span><strong>Open meet</strong>
-              {% elif meet.start_date < today %}<span class="status-pill">Results needed</span><strong>Open meet</strong>
-              {% else %}<span class="status-pill">Entries not added</span><strong>Open meet</strong>{% endif %}
-            </div>
-          </a>
+  <div class="meet-list-workspace">
+    <aside class="meet-list-sidebar" aria-label="Meet filters and creation options">
+      <div class="meet-filter-group">
+        <label for="meet-season-filter">Season</label>
+        <select id="meet-season-filter" x-model="selectedSeason">
+          {% for season in season_options %}<option value="{{ season.value }}">{{ season.label }}</option>{% endfor %}
+          <option value="">All seasons</option>
+        </select>
+      </div>
+      <div class="meet-filter-group">
+        <label for="meet-course-filter">Course</label>
+        <select id="meet-course-filter" x-model="selectedCourse">
+          <option value="">All courses</option>
+          <option value="Y">Short course yards</option>
+          <option value="S">Short course meters</option>
+          <option value="L">Long course meters</option>
+          <option value="undecided">Not decided</option>
+        </select>
+      </div>
+      <label class="meet-search-field">
+        <span>Search meets</span>
+        <input type="search" x-model.debounce.150ms="search" placeholder="Name or location">
+      </label>
+
+      <div class="meet-add-section">
+        <p class="eyebrow">Add a meet</p>
+        <p class="meet-add-help">Choose the workflow that matches where the meet is in its timeline.</p>
+        <a class="meet-add-option meet-add-option-past" href="{{ url_for('hy3_upload', create_meet=1) }}">
+          <span class="meet-add-option-icon">{{ icon('upload') }}</span>
+          <span><strong>Add past meet</strong><small>Upload a Hy-Tek file to create the meet and add results.</small></span>
+        </a>
+        <button class="meet-add-option meet-add-option-future" type="button" data-dialog-open="create-meet-dialog">
+          <span class="meet-add-option-icon">{{ icon('calendar') }}</span>
+          <span><strong>Plan future meet</strong><small>Add dates, location, course, and entry details.</small></span>
+        </button>
+      </div>
+    </aside>
+
+    <section class="meet-table-panel" aria-labelledby="meet-table-heading">
+      <div class="meet-table-toolbar">
+        <div>
+          <p class="eyebrow">Meet schedule</p>
+          <h2 id="meet-table-heading">Meets (<span x-text="filteredMeets.length">{{ meets | length }}</span>)</h2>
         </div>
-        <dialog id="meet-actions-{{ meet.planned_meet_id }}" class="app-dialog action-dialog">
-          <div class="app-dialog-card">
-            <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
-            <div class="action-dialog-list">
-            <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}?edit=1">Edit meet details</a>
-            <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Add or edit entries manually</a>
-            <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add entries or results from HY3</a>
-            <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? Imported results will remain.">Delete meet</button>
-            </form>
-            </div>
-          </div>
-        </dialog>
-      </article>
-      {% endfor %}
+        <div class="meet-range-tabs" role="group" aria-label="Meet timing">
+          <button type="button" :class="{ 'is-active': range === 'all' }" :aria-pressed="(range === 'all').toString()" @click="range = 'all'">All meets</button>
+          <button type="button" :class="{ 'is-active': range === 'past' }" :aria-pressed="(range === 'past').toString()" @click="range = 'past'">Past meets</button>
+          <button type="button" :class="{ 'is-active': range === 'future' }" :aria-pressed="(range === 'future').toString()" @click="range = 'future'">Future meets</button>
+        </div>
+      </div>
+
+      <div class="meet-table-scroll">
+        <table class="meet-table">
+          <thead><tr><th>Date</th><th>Meet</th><th>Location</th><th>Course</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>
+            {% for meet in meets %}
+            {% set meet_is_past = (meet.end_date or meet.start_date) < today %}
+            <tr x-show="isMeetVisible({{ meet.planned_meet_id }})" data-meet-row="{{ meet.planned_meet_id }}">
+              <td class="meet-table-date"><div>{{ icon('calendar') }}<time datetime="{{ meet.start_date }}">{{ meet.date_label }}</time></div></td>
+              <td class="meet-table-name"><a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-link>{{ meet.name }}</a></td>
+              <td>{{ meet.venue or 'Not added' }}</td>
+              <td><span class="meet-course-pill">{{ {'Y': 'SCY', 'M': 'SCM', 'S': 'SCM', 'L': 'LCM'}.get(meet.course, 'TBD') }}</span></td>
+              <td>
+                {% if meet.status == 'cancelled' %}<span class="meet-table-status is-muted">{{ icon('x-circle') }}Cancelled</span>
+                {% elif meet.imported_meet_count %}<span class="meet-table-status is-complete">{{ icon('check-circle') }}Results added</span>
+                {% elif meet_is_past %}<span class="meet-table-status is-needed">{{ icon('alert-circle') }}Results needed</span>
+                {% else %}<span class="meet-table-status is-future">{{ icon('clock') }}Future meet</span>{% endif %}
+              </td>
+              <td class="meet-table-actions">
+                <div class="meet-table-action-group">
+                  {% if meet_is_past and not meet.imported_meet_count and meet.status != 'cancelled' %}<a class="button-secondary button-with-icon meet-upload-action" href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>Upload results</span></a>{% endif %}
+                  <button class="icon-menu-button meet-row-menu" type="button" data-dialog-open="meet-actions-{{ meet.planned_meet_id }}" aria-label="Actions for {{ meet.name }}">{{ icon('more') }}</button>
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <div class="meet-table-empty" x-show="filteredMeets.length === 0" x-cloak>
+          <h3>No meets match these filters</h3>
+          <p>Try another season, course, timing, or search.</p>
+          <button class="button-secondary" type="button" @click="clearFilters()">Clear filters</button>
+        </div>
+      </div>
+      <footer class="meet-table-footer">Showing <span x-text="filteredMeets.length">{{ meets | length }}</span> of {{ meets | length }} meets</footer>
+    </section>
+  </div>
+
+  {% for meet in meets %}
+  <dialog id="meet-actions-{{ meet.planned_meet_id }}" class="app-dialog action-dialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="action-dialog-list">
+        <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}?edit=1">Edit meet details</a>
+        <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Mark entries manually</a>
+        <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add entries or results from HY3</a>
+        <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? Imported results will remain.">Delete meet</button>
+        </form>
+      </div>
     </div>
-    {% else %}<div class="empty-state"><h2>No meets yet</h2><p>Create a meet manually or from a results file.</p></div>{% endif %}
-  </section>
+  </dialog>
+  {% endfor %}
 </div>
 {% endblock %}

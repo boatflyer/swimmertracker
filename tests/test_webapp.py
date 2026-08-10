@@ -2932,10 +2932,10 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(soup.select_one(".roster-gender-filter"))
         self.assertIsNotNone(soup.select_one(".roster-age-filter"))
         self.assertIsNotNone(soup.select_one('form[action$="/roster/swimmers/archive-selected"]'))
-        self.assertEqual(
-            [option.get_text(" ", strip=True) for option in soup.select(".roster-page-size option")],
-            ["10 per page", "25 per page", "50 per page", "100 per page"],
-        )
+        self.assertIsNone(soup.select_one(".roster-pagination"))
+        self.assertIsNone(soup.select_one(".roster-page-size"))
+        self.assertNotIn("Table customizer", roster_response.get_data(as_text=True))
+        self.assertNotIn("Roster view", roster_response.get_data(as_text=True))
 
         self.assertEqual(
             client.post(
@@ -2973,9 +2973,9 @@ class WebAppTests(unittest.TestCase):
         connection.close()
         self.assertEqual(archived_ids, set(selected_ids))
         self.assertEqual(audit[0], "member.bulk_archived")
-            metadata = json.loads(audit[1])
-            self.assertEqual([int(value) for value in metadata["swimmer_ids"]], selected_ids)
-            self.assertEqual(metadata["swimmer_names"], ["First Bulk", "Second Bulk"])
+        metadata = json.loads(audit[1])
+        self.assertEqual([int(value) for value in metadata["swimmer_ids"]], selected_ids)
+        self.assertEqual(metadata["swimmer_names"], ["First Bulk", "Second Bulk"])
 
     def test_current_season_setup_requires_csrf_and_locks_season_id(self) -> None:
         manager_email = "season-manager@fmcaquatic.com"
@@ -3200,10 +3200,24 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(create_response.status_code, 302)
         detail_path = create_response.headers["Location"]
         planned_meet_id = int(detail_path.rsplit("/", 1)[-1])
+        meets_response = client.get("/club/fmc/meets")
+        meets_soup = BeautifulSoup(meets_response.data, "html.parser")
+        self.assertEqual(meets_response.status_code, 200)
+        self.assertIsNotNone(meets_soup.select_one(".meet-list-sidebar"))
+        self.assertIsNotNone(meets_soup.select_one(".meet-table-panel"))
+        self.assertEqual(
+            [header.get_text(" ", strip=True) for header in meets_soup.select(".meet-table thead th")],
+            ["Date", "Meet", "Location", "Course", "Status", "Actions"],
+        )
+        self.assertIsNotNone(meets_soup.select_one('#meet-season-filter option[value="30"]'))
+        self.assertIsNotNone(meets_soup.select_one('a[href="/club/fmc/upload/?create_meet=1"]'))
+        self.assertIsNotNone(meets_soup.select_one(f'tr[data-meet-row="{planned_meet_id}"]'))
+        self.assertIn(b"Future meet", meets_response.data)
         detail_response = client.get(f"/club/fmc/meets/{planned_meet_id}")
         detail_soup = BeautifulSoup(detail_response.data, "html.parser")
         self.assertIn(b"Meet information", detail_response.data)
-        self.assertIn(b"Add or edit entries", detail_response.data)
+        self.assertIn(b"Add results", detail_response.data)
+        self.assertIn(b"Mark entries", detail_response.data)
         self.assertNotIn(b"Attendance", detail_response.data)
         self.assertIsNotNone(
             detail_soup.select_one(f'a[href="/club/fmc/spreadsheet?planned_meet_id={planned_meet_id}"]')

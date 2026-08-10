@@ -1016,7 +1016,7 @@ Release gate:
 - More intuitive to have three dots as edit sign
 - Move edit sign to the right of the name
 - It’s not clear where the save attendance is. Keep the whole screen fixed, and keep the save button at the bottom.
-- Add or edit entries should give two options: manual and hy3
+- Keep result upload prominent and treat manual entry marking as a quieter secondary action; both must fit on mobile without horizontal overflow.
 ## Roster
 - Can’t delete swimmers???
 ## Team Results

@@ -5,6 +5,7 @@ from flask import Flask, Response, redirect, render_template, request, session, 
 
 from auditlog.service import record_audit_event
 from infra.request_db import get_results_db
+from shared.season import dashboard_season_id_for_date, season_label
 from shared.web_security import is_valid_csrf_request
 from .repository import (
     create_planned_meet,
@@ -14,6 +15,20 @@ from .repository import (
     update_planned_meet,
 )
 from .service import MEET_COURSES, MEET_STATUSES, validate_meet_form
+
+
+def _meet_date_label(start_value: str, end_value: str | None) -> str:
+    start = date.fromisoformat(start_value)
+    end = date.fromisoformat(end_value) if end_value else start
+    start_month = start.strftime("%b")
+    end_month = end.strftime("%b")
+    if start == end:
+        return f"{start_month} {start.day}, {start.year}"
+    if start.year == end.year and start.month == end.month:
+        return f"{start_month} {start.day}–{end.day}, {start.year}"
+    if start.year == end.year:
+        return f"{start_month} {start.day} – {end_month} {end.day}, {start.year}"
+    return f"{start_month} {start.day}, {start.year} – {end_month} {end.day}, {end.year}"
 
 
 def register_meet_routes(
@@ -32,13 +47,28 @@ def register_meet_routes(
             return None
         return Response("This form expired. Refresh the page and try again.", status=400)
 
+    def meet_list_context(*, error: str = "") -> dict[str, object]:
+        today_value = date.today()
+        meets = list_planned_meets(get_results_db())
+        for meet in meets:
+            meet["date_label"] = _meet_date_label(str(meet["start_date"]), meet.get("end_date"))
+        default_season_id = dashboard_season_id_for_date(today_value)
+        season_ids = {default_season_id}
+        season_ids.update(int(meet["season_id"]) for meet in meets if meet.get("season_id") is not None)
+        return {
+            "meets": meets,
+            "today": today_value.isoformat(),
+            "default_season_id": default_season_id,
+            "season_options": [
+                {"value": season_id, "label": season_label(season_id)}
+                for season_id in sorted(season_ids, reverse=True)
+            ],
+            "error": error,
+        }
+
     @app.get("/meets")
     def planned_meets() -> str:
-        return render_template(
-            "planned_meets.html",
-            meets=list_planned_meets(get_results_db()),
-            today=date.today().isoformat(),
-        )
+        return render_template("planned_meets.html", **meet_list_context())
 
     @app.post("/meets")
     def planned_meet_create() -> Response | tuple[str, int]:
@@ -49,12 +79,7 @@ def register_meet_routes(
             values = validate_meet_form(request.form, timestamp=timestamp, actor=actor_email())
             meet_id = create_planned_meet(get_results_db(), values)
         except ValueError as exc:
-            return render_template(
-                "planned_meets.html",
-                meets=list_planned_meets(get_results_db()),
-                today=date.today().isoformat(),
-                error=str(exc),
-            ), 400
+            return render_template("planned_meets.html", **meet_list_context(error=str(exc))), 400
         record_audit_event(
             "meet.created",
             f"Created planned meet {values['name']}.",

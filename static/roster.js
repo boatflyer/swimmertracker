@@ -6,8 +6,6 @@ document.addEventListener("alpine:init", () => {
     search: "",
     gender: "",
     ageGroupsSelected: [],
-    page: 1,
-    perPage: 10,
     selectedIds: [],
     editForm: {},
     selectedSwimmer: null,
@@ -22,10 +20,6 @@ document.addEventListener("alpine:init", () => {
       } catch (error) {
         this.swimmers = [];
       }
-      this.$watch("search", () => this.filtersChanged());
-      this.$watch("gender", () => this.filtersChanged());
-      this.$watch("ageGroupsSelected", () => this.filtersChanged());
-      this.$watch("perPage", () => this.filtersChanged());
       const swimmerId = new URLSearchParams(window.location.search).get("swimmer_id");
       const swimmer = this.swimmers.find((row) => String(row.swimmer_id) === String(swimmerId || ""));
       if (swimmer) this.$nextTick(() => this.openProfile(swimmer, false));
@@ -56,45 +50,27 @@ document.addEventListener("alpine:init", () => {
       });
     },
 
-    get totalPages() {
-      return Math.max(1, Math.ceil(this.filteredSwimmers.length / this.perPage));
-    },
-
-    get paginatedSwimmers() {
-      const start = (this.page - 1) * this.perPage;
-      return this.filteredSwimmers.slice(start, start + this.perPage);
-    },
-
-    get visiblePages() {
-      const count = Math.min(7, this.totalPages);
-      const start = Math.max(1, Math.min(this.page - 3, this.totalPages - count + 1));
-      return Array.from({ length: count }, (_, index) => start + index);
-    },
-
     get showingText() {
       const total = this.filteredSwimmers.length;
-      if (!total) return "Showing 0 swimmers";
-      const start = (this.page - 1) * this.perPage + 1;
-      const end = Math.min(this.page * this.perPage, total);
-      return `Showing ${start} to ${end} of ${total} swimmers`;
+      return total === 1 ? "Showing 1 swimmer" : `Showing all ${total} swimmers`;
     },
 
     get selectedCount() {
       return this.selectedIds.length;
     },
 
-    get pageSwimmerIds() {
-      return this.paginatedSwimmers.map((swimmer) => Number(swimmer.swimmer_id));
+    get filteredSwimmerIds() {
+      return this.filteredSwimmers.map((swimmer) => Number(swimmer.swimmer_id));
     },
 
-    get allPageSelected() {
-      return this.pageSwimmerIds.length > 0
-        && this.pageSwimmerIds.every((swimmerId) => this.selectedIds.includes(swimmerId));
+    get allFilteredSelected() {
+      return this.filteredSwimmerIds.length > 0
+        && this.filteredSwimmerIds.every((swimmerId) => this.selectedIds.includes(swimmerId));
     },
 
-    get somePageSelected() {
-      return !this.allPageSelected
-        && this.pageSwimmerIds.some((swimmerId) => this.selectedIds.includes(swimmerId));
+    get someFilteredSelected() {
+      return !this.allFilteredSelected
+        && this.filteredSwimmerIds.some((swimmerId) => this.selectedIds.includes(swimmerId));
     },
 
     get editAction() {
@@ -105,17 +81,8 @@ document.addEventListener("alpine:init", () => {
       return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/archive`) : "";
     },
 
-    filtersChanged() {
-      this.page = 1;
-    },
-
     setGender(value) {
       this.gender = value;
-    },
-
-    setPage(value) {
-      const nextPage = Number(value);
-      this.page = Math.min(this.totalPages, Math.max(1, Number.isFinite(nextPage) ? nextPage : 1));
     },
 
     isSelected(swimmerId) {
@@ -131,13 +98,13 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    togglePageSelection() {
-      const pageIds = this.pageSwimmerIds;
-      if (this.allPageSelected) {
-        this.selectedIds = this.selectedIds.filter((value) => !pageIds.includes(value));
+    toggleFilteredSelection() {
+      const filteredIds = this.filteredSwimmerIds;
+      if (this.allFilteredSelected) {
+        this.selectedIds = this.selectedIds.filter((value) => !filteredIds.includes(value));
         return;
       }
-      this.selectedIds = [...new Set([...this.selectedIds, ...pageIds])];
+      this.selectedIds = [...new Set([...this.selectedIds, ...filteredIds])];
     },
 
     openBulkArchive() {

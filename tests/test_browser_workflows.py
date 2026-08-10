@@ -60,6 +60,19 @@ def browser_app():
         follow_redirects=False,
     )
     planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
+    client.post(
+        "/club/fmc/meets",
+        data={
+            "csrf_token": csrf_token,
+            "name": "Browser Past Meet",
+            "start_date": "2026-07-18",
+            "end_date": "2026-07-19",
+            "venue": "Past Aquatic Center",
+            "course": "L",
+            "status": "draft",
+        },
+        follow_redirects=False,
+    )
 
     server = make_server("127.0.0.1", 0, app, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -216,13 +229,13 @@ def test_mobile_meet_and_roster_interactions() -> None:
         assert menu_box is not None
         assert menu_box["x"] >= 0
         assert menu_box["x"] + menu_box["width"] <= 390
-        page.get_by_role("button", name="Plan manually").click()
+        page.get_by_role("button", name="Plan a future meet").click()
         expect(page.locator("#create-meet-dialog")).to_be_visible()
         page.locator("#create-meet-dialog").click(position={"x": 2, "y": 2})
         expect(page.locator("#create-meet-dialog")).not_to_be_visible()
 
-        title_box = page.locator(".meet-card-title-row h3").first.bounding_box()
-        menu_box = page.locator(".meet-card-menu").first.bounding_box()
+        title_box = page.locator(".meet-table-name a:visible").first.bounding_box()
+        menu_box = page.locator(".meet-row-menu:visible").first.bounding_box()
         assert title_box is not None
         assert menu_box is not None
         assert menu_box["x"] > title_box["x"]
@@ -234,15 +247,61 @@ def test_mobile_meet_and_roster_interactions() -> None:
 
         page.goto(f"{base_url}/meets/{planned_meet_id}")
         expect(page.get_by_role("heading", name="Meet information")).to_be_visible()
-        page.locator(".meet-workspace-actions .split-menu summary").click()
-        expect(page.get_by_role("link", name="Manual entry grid")).to_be_visible()
-        expect(page.get_by_role("link", name="HY3 file")).to_be_visible()
-        page.locator(".meet-information-panel").click()
-        expect(page.get_by_role("link", name="Manual entry grid")).not_to_be_visible()
+        expect(page.get_by_role("link", name="Add results")).to_be_visible()
+        expect(page.get_by_role("link", name="Mark entries")).to_be_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        action_box = page.locator(".meet-workspace-actions").bounding_box()
+        assert action_box is not None
+        assert action_box["x"] >= 0 and action_box["x"] + action_box["width"] <= 390
+        page.screenshot(path="/tmp/swimresults-meet-detail-mobile.png", full_page=True)
         browser.close()
 
 
-def test_roster_table_filters_pagination_and_bulk_confirmation() -> None:
+def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f"{base_url}/meets")
+
+        sidebar = page.locator(".meet-list-sidebar")
+        table_panel = page.locator(".meet-table-panel")
+        sidebar_box = sidebar.bounding_box()
+        table_box = table_panel.bounding_box()
+        assert sidebar_box is not None and table_box is not None
+        assert sidebar_box["x"] < table_box["x"]
+        assert page.locator(".meet-table-scroll").evaluate("element => getComputedStyle(element).overflow") == "auto"
+        expect(page.locator(".meet-table thead th")).to_have_count(6)
+        expect(page.get_by_role("heading", name="Meets (1)")).to_be_visible()
+        expect(page.get_by_role("link", name="Browser Future Meet")).to_be_visible()
+        expect(page.get_by_role("link", name="Browser Past Meet")).not_to_be_visible()
+
+        page.locator("#meet-season-filter").select_option("")
+        expect(page.get_by_role("heading", name="Meets (2)")).to_be_visible()
+        page.get_by_role("button", name="Past meets").click()
+        expect(page.get_by_role("link", name="Browser Past Meet")).to_be_visible()
+        expect(page.get_by_role("link", name="Browser Future Meet")).not_to_be_visible()
+        expect(page.locator(".meet-table-status.is-needed")).to_contain_text("Results needed")
+        expect(page.get_by_role("link", name="Upload results")).to_be_visible()
+
+        page.locator("#meet-course-filter").select_option("Y")
+        expect(page.get_by_role("heading", name="Meets (0)")).to_be_visible()
+        expect(page.get_by_role("heading", name="No meets match these filters")).to_be_visible()
+        page.get_by_role("button", name="Clear filters").click()
+        expect(page.get_by_role("heading", name="Meets (2)")).to_be_visible()
+
+        page.get_by_role("button", name="Plan future meet").click()
+        expect(page.locator("#create-meet-dialog")).to_be_visible()
+        page.locator("#create-meet-dialog").click(position={"x": 2, "y": 2})
+        expect(page.locator("#create-meet-dialog")).not_to_be_visible()
+        page.screenshot(path="/tmp/swimresults-meets-renovated.png", full_page=True)
+        assert page_errors == []
+        browser.close()
+
+
+def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
     with browser_app() as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
@@ -259,16 +318,18 @@ def test_roster_table_filters_pagination_and_bulk_confirmation() -> None:
         table_box = table_panel.bounding_box()
         assert customizer_box is not None and table_box is not None
         assert customizer_box["x"] < table_box["x"]
-        assert table_panel.locator(".roster-table-scroll").evaluate("element => getComputedStyle(element).overflow") == "auto"
+        table_scroll = table_panel.locator(".roster-table-scroll")
+        assert table_scroll.evaluate("element => getComputedStyle(element).overflow") == "auto"
         expect(page.locator(".roster-table thead th")).to_have_count(5)
-        expect(page.locator(".roster-table tbody tr:visible")).to_have_count(10)
-        expect(page.locator(".roster-table-footer p")).to_contain_text("Showing 1 to 10 of")
-
-        page.get_by_role("button", name="Next page").click()
-        expect(page.locator(".roster-table-footer p")).to_contain_text("Showing 11 to 20 of")
-        page.locator(".roster-page-size select").select_option("25")
-        expect(page.locator(".roster-table tbody tr:visible")).to_have_count(25)
-        expect(page.locator(".roster-table-footer p")).to_contain_text("Showing 1 to 25 of")
+        expect(page.locator(".roster-table tbody tr:visible")).to_have_count(41)
+        expect(page.locator(".roster-table-footer p")).to_have_text("Showing all 41 swimmers")
+        assert table_scroll.evaluate("element => element.scrollHeight > element.clientHeight")
+        table_scroll.evaluate("element => { element.scrollTop = element.scrollHeight; }")
+        assert table_scroll.evaluate("element => element.scrollTop > 0")
+        expect(page.locator(".roster-pagination")).to_have_count(0)
+        expect(page.locator(".roster-page-size")).to_have_count(0)
+        expect(page.get_by_text("Table customizer", exact=True)).to_have_count(0)
+        expect(page.get_by_role("heading", name="Roster view")).to_have_count(0)
 
         page.get_by_role("button", name="Men", exact=True).click()
         assert "is-active" in (page.get_by_role("button", name="Men", exact=True).get_attribute("class") or "").split()
