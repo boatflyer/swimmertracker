@@ -6,6 +6,12 @@ from dataclasses import asdict, dataclass
 from swimmers.roster_file import RosterMember
 from imports.repository import upsert_identity_profile
 from imports.service import normalized_name
+from seasonal_roster.repository import (
+    fetch_season_roster,
+    fetch_swimmer_archive_status,
+    upsert_roster_member,
+)
+from seasonal_roster.service import current_season_id
 
 
 @dataclass(frozen=True)
@@ -16,8 +22,6 @@ class RosterProfileImportSummary:
     existing_profiles: int
     updated_existing_profiles: int
     skipped_non_swimmers: int
-    skipped_missing_id: int
-    provisional_profiles: int
 
     def to_dict(self) -> dict[str, int]:
         return asdict(self)
@@ -34,30 +38,64 @@ def import_roster_profiles(
     existing = 0
     updated = 0
     skipped_non_swimmers = 0
-    skipped_missing_id = 0
-    provisional_profiles = 0
     swimmer_rows = 0
+    seen_ids: set[str] = set()
+    current_roster = fetch_season_roster(connection, current_season_id())
 
     for member in members:
         if not member.is_swimmer:
             skipped_non_swimmers += 1
             continue
+        if not member.birthday or not member.id_card_number:
+            raise ValueError(
+                f"Roster row {member.source_row} requires a date of birth and USA Swimming ID."
+            )
         swimmer_rows += 1
-        usaswimming_id = member.id_card_number.strip()
+        usaswimming_id = "".join(member.id_card_number.split()).upper()
+        if usaswimming_id in seen_ids:
+            raise ValueError(f"USA Swimming ID {usaswimming_id} appears more than once in the roster.")
+        seen_ids.add(usaswimming_id)
         existing_by_id = connection.execute(
-            "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
+            """
+            SELECT s.swimmer_id, s.name, s.gender, p.first_name, p.last_name, p.birth_date
+            FROM swimmers s
+            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            WHERE s.usaswimming_id = ?
+            """,
             (usaswimming_id,),
         ).fetchone() if usaswimming_id else None
         if existing_by_id is not None:
+            existing_id = int(existing_by_id["swimmer_id"])
+            if fetch_swimmer_archive_status(connection, existing_id):
+                raise ValueError("An archived swimmer must be restored by an owner from Archive before re-adding them.")
+            existing_name = normalized_name(
+                f"{existing_by_id['first_name'] or ''} {existing_by_id['last_name'] or ''}"
+            ) or normalized_name(str(existing_by_id["name"] or ""))
+            if (
+                existing_by_id["gender"] not in {None, member.gender}
+                or (existing_by_id["birth_date"] and str(existing_by_id["birth_date"]) != member.birthday)
+                or (existing_name and existing_name != normalized_name(member.full_name))
+            ):
+                raise ValueError(
+                    f"USA Swimming ID {usaswimming_id} conflicts with the existing swimmer identity."
+                )
             upsert_identity_profile(
                 connection,
-                int(existing_by_id["swimmer_id"]),
+                existing_id,
                 first_name=member.first_name,
                 last_name=member.last_name,
                 preferred_name="",
                 birth_date=member.birthday or None,
                 updated_at=imported_at,
             )
+            if current_roster is not None:
+                upsert_roster_member(
+                    connection,
+                    team_roster_id=int(current_roster["team_roster_id"]),
+                    swimmer_id=existing_id,
+                    timestamp=imported_at,
+                    actor=source_label,
+                )
             existing += 1
             continue
 
@@ -72,17 +110,32 @@ def import_roster_profiles(
             (member.gender,),
         ).fetchall()
         name_key = normalized_name(member.full_name)
+        name_rows = [
+            row for row in possible_rows
+            if normalized_name(str(row["name"] or "")) == name_key
+        ]
+        archived_name_rows = [
+            row for row in name_rows
+            if fetch_swimmer_archive_status(connection, int(row["swimmer_id"]))
+        ]
+        if archived_name_rows:
+            raise ValueError("An archived swimmer must be restored by an owner from Archive before re-adding them.")
         matching_rows = [
             row
-            for row in possible_rows
-            if normalized_name(str(row["name"] or "")) == name_key
-            and not (
+            for row in name_rows
+            if not (
                 member.birthday
                 and row["birth_date"]
                 and str(row["birth_date"]) != member.birthday
             )
         ]
-        existing_by_name = matching_rows[0] if len(matching_rows) == 1 else None
+        if name_rows and not matching_rows:
+            raise ValueError(f"The roster identity for {member.full_name} conflicts with an existing swimmer.")
+        if len(matching_rows) > 1:
+            raise ValueError(
+                f"The roster identity for {member.full_name} is ambiguous; add the correct USA Swimming ID."
+            )
+        existing_by_name = matching_rows[0] if matching_rows else None
         if existing_by_name is not None:
             current_id = str(existing_by_name["usaswimming_id"] or "") if hasattr(existing_by_name, "keys") else str(existing_by_name[1] or "")
             swimmer_id = int(existing_by_name["swimmer_id"] if hasattr(existing_by_name, "keys") else existing_by_name[0])
@@ -111,6 +164,14 @@ def import_roster_profiles(
                 birth_date=member.birthday or None,
                 updated_at=imported_at,
             )
+            if current_roster is not None:
+                upsert_roster_member(
+                    connection,
+                    team_roster_id=int(current_roster["team_roster_id"]),
+                    swimmer_id=swimmer_id,
+                    timestamp=imported_at,
+                    actor=source_label,
+                )
             continue
 
         connection.execute(
@@ -140,18 +201,25 @@ def import_roster_profiles(
             (f"roster-import://{source_label}/{member.source_row}",),
         ).fetchone()
         if created_row is not None:
+            created_swimmer_id = int(created_row["swimmer_id"])
             upsert_identity_profile(
                 connection,
-                int(created_row["swimmer_id"]),
+                created_swimmer_id,
                 first_name=member.first_name,
                 last_name=member.last_name,
                 preferred_name="",
                 birth_date=member.birthday or None,
                 updated_at=imported_at,
             )
+            if current_roster is not None:
+                upsert_roster_member(
+                    connection,
+                    team_roster_id=int(current_roster["team_roster_id"]),
+                    swimmer_id=created_swimmer_id,
+                    timestamp=imported_at,
+                    actor=source_label,
+                )
         created += 1
-        if not usaswimming_id:
-            provisional_profiles += 1
 
     connection.commit()
     return RosterProfileImportSummary(
@@ -161,6 +229,4 @@ def import_roster_profiles(
         existing_profiles=existing,
         updated_existing_profiles=updated,
         skipped_non_swimmers=skipped_non_swimmers,
-        skipped_missing_id=skipped_missing_id,
-        provisional_profiles=provisional_profiles,
     )

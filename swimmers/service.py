@@ -13,6 +13,8 @@ from shared.championship_calendar import (
 )
 from shared.constants import AGE_GROUPS
 from shared.time_utils import age_on_date, coach_age_band_for_age, compute_status, season_label
+from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
+from seasonal_roster.service import archive_swimmer, archive_swimmers, current_season_id
 from standards.service import classify_illinois_qualifiers, classify_standard
 
 from imports.service import normalized_name
@@ -24,9 +26,7 @@ from .repository import (
     fetch_swimmer_detail_results,
     fetch_swimmer_detail_swimmer_row,
     fetch_swimmer_summary_rows,
-    clear_hy3_swimmer_links,
     create_manual_swimmer_row,
-    delete_roster_swimmer_row,
     list_roster_rows,
     update_roster_swimmer_row,
 )
@@ -59,7 +59,15 @@ def roster_swimmers(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             row["source"] = "Results file"
         else:
             row["source"] = "Results"
-        row["identity_status"] = "Complete" if row.get("usaswimming_id") else "Needs identity review"
+        row["identity_status"] = (
+            "Complete"
+            if row.get("first_name")
+            and row.get("last_name")
+            and row.get("birth_date")
+            and row.get("gender") in {"F", "M"}
+            and row.get("usaswimming_id")
+            else "Needs identity review"
+        )
     return rows
 
 
@@ -75,10 +83,13 @@ def _validated_roster_form(form: Any) -> dict[str, Any]:
     if gender not in {"F", "M"}:
         raise ValueError("Choose the swimmer's gender.")
     swimmer_age = None
-    if birth_date:
-        swimmer_age = age_on_date(birth_date)
-        if swimmer_age is None or swimmer_age < 0 or swimmer_age > 120:
-            raise ValueError("Choose a valid birth date.")
+    if not birth_date:
+        raise ValueError("Date of birth is required.")
+    swimmer_age = age_on_date(birth_date)
+    if swimmer_age is None or swimmer_age < 0 or swimmer_age > 120:
+        raise ValueError("Choose a valid birth date.")
+    if not usaswimming_id:
+        raise ValueError("USA Swimming ID is required.")
     display_name = f"{preferred_name or first_name} {last_name}".strip()
     return {
         "first_name": first_name,
@@ -93,15 +104,39 @@ def _validated_roster_form(form: Any) -> dict[str, Any]:
 
 
 def _ensure_unique_identity(connection: sqlite3.Connection, values: dict[str, Any], *, exclude_swimmer_id: int | None = None) -> None:
-    for row in list_roster_rows(connection):
+    rows = connection.execute(
+        """
+        SELECT s.swimmer_id, s.name, s.gender, s.usaswimming_id,
+               p.birth_date,
+               EXISTS (
+                   SELECT 1
+                   FROM team_roster_members archive_member
+                   JOIN team_rosters archive_roster
+                     ON archive_roster.team_roster_id = archive_member.team_roster_id
+                   WHERE archive_roster.roster_kind = 'archive'
+                     AND archive_member.swimmer_id = s.swimmer_id
+               ) AS is_archived
+        FROM swimmers s
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+        WHERE s.last_error IS NULL
+        """
+    ).fetchall()
+    for row in (dict(item) for item in rows):
         if exclude_swimmer_id is not None and int(row["swimmer_id"]) == exclude_swimmer_id:
             continue
-        if values["usaswimming_id"] and str(row.get("usaswimming_id") or "") == values["usaswimming_id"]:
-            raise ValueError("That USA Swimming ID already belongs to another swimmer.")
         same_name = normalized_name(str(row.get("name") or "")) == normalized_name(values["display_name"])
         same_gender = str(row.get("gender") or "") == values["gender"]
         existing_birth_date = str(row.get("birth_date") or "")
-        same_birth_date = not values["birth_date"] or not existing_birth_date or existing_birth_date == values["birth_date"]
+        same_birth_date = not existing_birth_date or existing_birth_date == values["birth_date"]
+        if row.get("is_archived"):
+            if (
+                values["usaswimming_id"]
+                and str(row.get("usaswimming_id") or "") == values["usaswimming_id"]
+            ) or (same_name and same_gender and same_birth_date):
+                raise ValueError("An archived swimmer must be restored by an owner from Archive before re-adding them.")
+            continue
+        if values["usaswimming_id"] and str(row.get("usaswimming_id") or "") == values["usaswimming_id"]:
+            raise ValueError("That USA Swimming ID already belongs to another swimmer.")
         if same_name and same_gender and same_birth_date:
             raise ValueError("A swimmer with the same name and identity details already exists.")
 
@@ -109,12 +144,23 @@ def _ensure_unique_identity(connection: sqlite3.Connection, values: dict[str, An
 def create_manual_swimmer(connection: sqlite3.Connection, form: Any, *, timestamp: str) -> int:
     values = _validated_roster_form(form)
     _ensure_unique_identity(connection, values)
-    return create_manual_swimmer_row(
+    swimmer_id = create_manual_swimmer_row(
         connection,
         **values,
         source_key=uuid4().hex,
         timestamp=timestamp,
     )
+    roster = fetch_season_roster(connection, current_season_id())
+    if roster is not None:
+        upsert_roster_member(
+            connection,
+            team_roster_id=int(roster["team_roster_id"]),
+            swimmer_id=swimmer_id,
+            timestamp=timestamp,
+            actor="manual",
+        )
+        connection.commit()
+    return swimmer_id
 
 
 def update_roster_swimmer(connection: sqlite3.Connection, swimmer_id: int, form: Any, *, timestamp: str) -> bool:
@@ -123,12 +169,34 @@ def update_roster_swimmer(connection: sqlite3.Connection, swimmer_id: int, form:
     return update_roster_swimmer_row(connection, swimmer_id, **values, timestamp=timestamp)
 
 
-def delete_roster_swimmer(
+def archive_roster_swimmer(
     connection: sqlite3.Connection,
     swimmer_id: int,
+    *,
+    actor: str,
+    timestamp: str,
 ) -> bool:
-    clear_hy3_swimmer_links(connection, swimmer_id)
-    return delete_roster_swimmer_row(connection, swimmer_id)
+    return archive_swimmer(
+        connection,
+        swimmer_id,
+        actor=actor,
+        timestamp=timestamp,
+    )
+
+
+def archive_roster_swimmers(
+    connection: sqlite3.Connection,
+    swimmer_ids: set[int],
+    *,
+    actor: str,
+    timestamp: str,
+) -> set[int]:
+    return archive_swimmers(
+        connection,
+        swimmer_ids,
+        actor=actor,
+        timestamp=timestamp,
+    )
 
 
 def available_seasons(

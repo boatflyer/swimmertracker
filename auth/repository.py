@@ -6,6 +6,7 @@ from typing import Any
 
 from infra.schema import initialize_control_schema
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
+from shared.roster_scope import active_swimmer_filter_sql
 
 
 def init_auth_db(connection: sqlite3.Connection) -> None:
@@ -25,16 +26,22 @@ def parent_group_swimmer_names(
         for course in ("SCY", "LCM")
         for context in contexts_for_age_groups((age_group,), course=course, cycle_year=cycle_year)
     )
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=season_id,
+    )
     rows = connection.execute(
-        """
+        f"""
         SELECT DISTINCT s.name, s.swimmer_age, p.birth_date AS _birth_date
         FROM swimmers s
         JOIN results r ON r.swimmer_id = s.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE r.season_id = ? AND s.gender = ? AND s.last_error IS NULL
+          AND {active_sql}
         ORDER BY s.name
         """,
-        (season_id, gender),
+        (season_id, gender, *active_params),
     ).fetchall()
     return [
         str(row["name"])

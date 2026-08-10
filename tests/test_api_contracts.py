@@ -306,7 +306,12 @@ class ApiContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
 
         payload = response.get_json()
-        self.assertEqual(set(payload.keys()), {"seasons", "genders", "age_groups", "courses"})
+        self.assertEqual(
+            set(payload.keys()),
+            {"seasons", "genders", "age_groups", "courses", "default_season_id", "default_course"},
+        )
+        self.assertIsInstance(payload["default_season_id"], int)
+        self.assertIsInstance(payload["default_course"], str)
         self.assertIsInstance(payload["seasons"], list)
         self.assertIsInstance(payload["genders"], list)
         self.assertIsInstance(payload["age_groups"], list)

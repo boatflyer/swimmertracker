@@ -16,7 +16,17 @@ A quick reference for using Swim Results. For a short, interactive introduction 
 
 ## The main things you'll use
 
-After signing in, **Home** shows one recommended next task, recent meets, and three direct shortcuts. Most work starts from a meet: plan it, add entries, import results, then use those results with swimmers, relays, or families.
+After signing in, **Home** shows the active season, default course, roster size, meet status, one recommended next task, and direct shortcuts. The dashboard season changes on August 1; HY3 and planned-meet season attribution still changes on September 1.
+
+### Home, season setup, and the roster lifecycle
+
+Beginning August 1, Home shows the next season and asks for **Set up YY–YY SCY Course →** until the season is configured. Season settings stay visible in their own box. Choose a default SCY, SCM, or LCM course, then select either the upload or copy card; the dot in the upper-left corner marks the active choice. Copying opens the large roster preview in a popup, where search, gender, and identity filters help review removals and additions before choosing **Save and continue**. The season ID is locked after the first save; editing later changes the default course, active members, and additions through the same filtered popup preview.
+
+Every active roster row must include **First Name, Last Name, DOB, Gender, and USA Swimming ID**. Uploads are authoritative: swimmers omitted from the file move to the owner-only **Archive**. Copy review retains everyone initially, lets you uncheck swimmers for removal, and accepts repeatable additions with the same five required identity fields. **Upload roster correction** on Edit season replaces the active roster and automatically restores archived swimmers whose stored identity and USA Swimming ID match the corrected file. The safe CSV/XLSX limits and file formats are unchanged.
+
+Archiving preserves the swimmer's identity, results, entries, aliases, and meet history. Archived swimmers disappear from normal coach, parent, meet-entry, spreadsheet, relay, analysis, search, and export views. A club owner can open **Archive**, inspect preserved meet/results history, and restore a swimmer manually. A corrected full-roster upload can also restore an exact archived match; manual additions still require an owner to restore the identity first. HY3 may still create an incomplete provisional profile when an automated result lacks complete identity data; finish that profile from the roster workflow.
+
+Home offers setup only while the new season is unconfigured. Use **Set up current season** or **Edit current season** from Roster or Manage Club afterward. Owners also see the Archive link from Roster and Manage Club.
 
 ### 1. Team Results — individual and group times
 
@@ -99,13 +109,13 @@ Opening an earlier file immediately shows an **Opening review…** state so repe
 
 ## Maintaining the roster
 
-Open **Roster** to search all swimmers, filter across multiple age groups, add a swimmer manually, edit identity details, or delete an obsolete swimmer. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action. Deleting a swimmer also removes that swimmer's stored results, meet entries, and identity matches, so the action requires confirmation. USA Swimming ID is optional; a later roster or HY3 import can attach the ID to the same swimmer.
+Open **Roster** to search current-season swimmers, filter across multiple age groups, add a swimmer manually, edit identity details, or move a swimmer to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action. Archiving preserves the swimmer's stored results, meet entries, aliases, and meet history; it does not permanently delete anything. Manual creation and regular roster imports require First Name, Last Name, DOB, Gender, and USA Swimming ID.
 
-Admins and owners can choose **Import roster** on this page and upload a `.csv` or `.xlsx` file. A roster can contain up to 10,000 data rows. XLSX workbooks must be unencrypted and are rejected if their expanded archive is larger than 32 MB or has an unsafe archive structure/compression ratio.
+Coaches with meet-management permission can choose **Import roster** on this page and upload a `.csv` or `.xlsx` file. A roster can contain up to 10,000 data rows. XLSX workbooks must be unencrypted and are rejected if their expanded archive is larger than 32 MB or has an unsafe archive structure/compression ratio.
 
 The Import button shows **Importing…** and prevents an accidental second submission while the first request is pending.
 
-Rows without a USA Swimming ID create provisional swimmer profiles instead of disappearing. If a later roster row contains the ID and matches the same swimmer, the importer attaches it to that profile.
+Rows without a USA Swimming ID are rejected by manual creation and regular roster imports. HY3-created provisional profiles are the automated-ingest exception and are marked as needing identity review until completed.
 
 Meet planning is a separate coach permission. A club administrator can grant it without granting upload or sharing access. Creating a meet, editing entries, and reviewing a result file update within the current screen; the browser does not need to reload the complete website for each step.
 

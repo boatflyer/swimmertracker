@@ -3,36 +3,41 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from shared.roster_scope import active_swimmer_filter_sql
+
 
 def list_planned_meets(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        """
+        f"""
         SELECT
             m.*,
-            (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL) AS swimmer_count,
-            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entered_swimmer_count,
-            (SELECT COUNT(*) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entry_count,
+            (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL AND {active_sql}) AS swimmer_count,
+            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entered_swimmer_count,
+            (SELECT COUNT(*) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entry_count,
             (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
         ORDER BY m.start_date ASC, m.name COLLATE NOCASE
-        """
+        """,
+        (*active_params, *active_params, *active_params),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
 def fetch_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) -> dict[str, Any] | None:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     row = connection.execute(
-        """
+        f"""
         SELECT
             m.*,
-            (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL) AS swimmer_count,
-            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entered_swimmer_count,
-            (SELECT COUNT(*) FROM planned_meet_entries e WHERE e.planned_meet_id = m.planned_meet_id) AS entry_count,
+            (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL AND {active_sql}) AS swimmer_count,
+            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entered_swimmer_count,
+            (SELECT COUNT(*) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entry_count,
             (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
         WHERE m.planned_meet_id = ?
         """,
-        (planned_meet_id,),
+        (*active_params, *active_params, *active_params, planned_meet_id),
     ).fetchone()
     return dict(row) if row else None
 
@@ -104,8 +109,9 @@ def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) ->
 
 
 def list_meet_entry_swimmers(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        """
+        f"""
         SELECT
             ? AS planned_meet_id,
             s.swimmer_id,
@@ -132,9 +138,10 @@ def list_meet_entry_swimmers(connection: sqlite3.Connection, planned_meet_id: in
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE s.last_error IS NULL
+          AND {active_sql}
         ORDER BY s.name COLLATE NOCASE
         """,
-        (planned_meet_id, planned_meet_id, planned_meet_id),
+        (planned_meet_id, planned_meet_id, planned_meet_id, *active_params),
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -219,14 +226,16 @@ def replace_planned_meet_events(
 
 
 def list_planned_meet_entries(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        """
-        SELECT planned_meet_id, swimmer_id, event_key, entry_status, seed_time, notes, updated_at, updated_by
-        FROM planned_meet_entries
-        WHERE planned_meet_id = ? AND entry_status = 'entered'
-        ORDER BY swimmer_id, event_key
+        f"""
+        SELECT e.planned_meet_id, e.swimmer_id, e.event_key, e.entry_status, e.seed_time, e.notes, e.updated_at, e.updated_by
+        FROM planned_meet_entries e
+        JOIN swimmers s ON s.swimmer_id = e.swimmer_id
+        WHERE e.planned_meet_id = ? AND e.entry_status = 'entered' AND {active_sql}
+        ORDER BY e.swimmer_id, e.event_key
         """,
-        (planned_meet_id,),
+        (planned_meet_id, *active_params),
     ).fetchall()
     return [dict(row) for row in rows]
 

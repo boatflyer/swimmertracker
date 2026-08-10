@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Archive · {{ current_club_short_name }}{% endblock %}
+
+{% block content %}
+<div class="content-page archive-page">
+  <header class="hero">
+    <div><p class="eyebrow">Owner only</p><h1>Archive</h1><p class="lede">Removed swimmers retain their identity and history here until an owner restores them.</p></div>
+  </header>
+  {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
+  <section class="panel detail">
+    <div class="panel-head"><div><h2>Archived swimmers</h2><p class="muted">{{ archive|length }} identity{{ '' if archive|length == 1 else 'ies' }}</p></div></div>
+    <div class="archive-list">
+      {% for swimmer in archive %}
+      <article class="archive-row">
+        <div><strong>{{ swimmer.name }}</strong><small>{{ swimmer.gender }} · {{ swimmer.birth_date or 'DOB missing' }} · {{ swimmer.usaswimming_id or 'USA ID missing' }}</small><small>{{ swimmer.meet_count }} meets · {{ swimmer.result_count }} results</small></div>
+        <div class="archive-actions"><a class="button-secondary" href="{{ url_for('current_season_archive_history', swimmer_id=swimmer.swimmer_id) }}">Inspect history</a><form method="post" action="{{ url_for('current_season_archive_restore', swimmer_id=swimmer.swimmer_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button-primary" type="submit">Restore</button></form></div>
+      </article>
+      {% else %}<div class="empty-state"><p>The Archive is empty.</p></div>{% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}

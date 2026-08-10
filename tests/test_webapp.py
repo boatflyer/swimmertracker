@@ -1,5 +1,6 @@
 import os
 import io
+import json
 import sqlite3
 import re
 import unittest
@@ -37,6 +38,7 @@ from standards.service import (
     spreadsheet_cell_payload,
     spreadsheet_cut_rows,
 )
+from seasonal_roster.service import current_season_id
 from swimmers.service import fetch_swimmer_detail, fetch_swimmer_summaries
 
 
@@ -1097,8 +1099,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(dashboard_response.status_code, 200)
         soup = BeautifulSoup(dashboard_response.data, "html.parser")
         self.assertIsNotNone(soup.select_one(".dashboard-page"))
-        self.assertIn(b"Plan the next meet", dashboard_response.data)
-        self.assertIn(b"Pick up the next coaching task", dashboard_response.data)
+        self.assertEqual(soup.select_one(".dashboard-hero h1").get_text(strip=True), "Home")
+        self.assertIn(b"Set up 26-27 SCY Course", dashboard_response.data)
+        self.assertIsNotNone(soup.select_one(".dashboard-season-setup"))
+        self.assertNotIn(b"Edit current season", dashboard_response.data)
+        self.assertIsNone(soup.select_one(".dashboard-stat-grid"))
         self.assertEqual(soup.select_one(".topnav-link.active").get_text(strip=True), "Home")
         shortcut_titles = [heading.get_text(" ", strip=True) for heading in soup.select(".dashboard-shortcut strong")]
         self.assertEqual(
@@ -2715,7 +2720,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(audit_row["actor_email"], manager_email)
         self.assertIn('"created_profiles":1', audit_row["metadata_json"])
 
-    def test_roster_import_creates_provisional_profile_without_usa_id(self) -> None:
+    def test_roster_import_rejects_missing_usa_id(self) -> None:
         manager_email = "provisional-manager@fmcaquatic.com"
         manager_password = "ProvisionalManager123!"
         insert_coach_account(
@@ -2746,7 +2751,7 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"1 without a USA Swimming ID", response.data)
+        self.assertIn(b"USA Swimming ID", response.data)
         connection = connect_test_db(self.db_path)
         row = connection.execute(
             """
@@ -2757,7 +2762,7 @@ class WebAppTests(unittest.TestCase):
             """
         ).fetchone()
         connection.close()
-        self.assertEqual(row, (None, "2013-04-11"))
+        self.assertIsNone(row)
 
     def test_roster_supports_manual_swimmer_creation_and_editing(self) -> None:
         manager_email = "roster-manager@fmcaquatic.com"
@@ -2784,7 +2789,7 @@ class WebAppTests(unittest.TestCase):
                 "preferred_name": "",
                 "gender": "M",
                 "birth_date": "2014-10-01",
-                "usaswimming_id": "",
+                "usaswimming_id": "JORDAN12345678",
             },
             follow_redirects=True,
         )
@@ -2798,7 +2803,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(row)
         swimmer_id = int(row["swimmer_id"])
         self.assertTrue(str(row["swimmer_url"]).startswith("manual://"))
-        self.assertIsNone(row["usaswimming_id"])
+        self.assertEqual(row["usaswimming_id"], "JORDAN12345678")
         connection.close()
 
         update_response = client.post(
@@ -2810,7 +2815,7 @@ class WebAppTests(unittest.TestCase):
                 "preferred_name": "Jordy",
                 "gender": "M",
                 "birth_date": "2014-10-01",
-                "usaswimming_id": "JORDAN12345678",
+                "usaswimming_id": "JORDAN12345679",
             },
             follow_redirects=True,
         )
@@ -2822,7 +2827,7 @@ class WebAppTests(unittest.TestCase):
             (swimmer_id,),
         ).fetchone()
         connection.close()
-        self.assertEqual(updated, ("Jordy Manual", "JORDAN12345678"))
+        self.assertEqual(updated, ("Jordy Manual", "JORDAN12345679"))
 
         hy3_connection = connect_test_db(self.hy3_db_path)
         hy3_connection.execute(
@@ -2834,7 +2839,7 @@ class WebAppTests(unittest.TestCase):
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                f"FMC-{swimmer_id}", "JORDAN12345678", swimmer_id, "Jordy Manual", "M",
+                f"FMC-{swimmer_id}", "JORDAN12345679", swimmer_id, "Jordy Manual", "M",
                 "Manual", "Jordan", "Jordy", "", "2014-10-01", 11, "FMC",
                 "2026-08-05T00:00:00+00:00",
             ),
@@ -2842,27 +2847,328 @@ class WebAppTests(unittest.TestCase):
         hy3_connection.commit()
         hy3_connection.close()
 
-        delete_response = client.post(
-            f"/club/fmc/roster/swimmers/{swimmer_id}/delete",
+        archive_response = client.post(
+            f"/club/fmc/roster/swimmers/{swimmer_id}/archive",
             data={"csrf_token": csrf_token},
             follow_redirects=True,
         )
-        self.assertEqual(delete_response.status_code, 200)
-        self.assertIn(b"Swimmer deleted", delete_response.data)
+        self.assertEqual(archive_response.status_code, 200)
+        self.assertIn(b"Swimmer moved to Archive", archive_response.data)
         connection = connect_test_db(self.db_path)
-        deleted = connection.execute(
-            "SELECT 1 FROM club_fmc__swimmers WHERE swimmer_id = ?",
+        archived = connection.execute(
+            """
+            SELECT s.name, s.usaswimming_id, m.swimmer_id
+            FROM club_fmc__swimmers s
+            JOIN club_fmc__team_roster_members m ON m.swimmer_id = s.swimmer_id
+            JOIN club_fmc__team_rosters r ON r.team_roster_id = m.team_roster_id
+            WHERE s.swimmer_id = ? AND r.roster_kind = 'archive'
+            """,
             (swimmer_id,),
         ).fetchone()
         connection.close()
-        self.assertIsNone(deleted)
+        self.assertEqual(archived, ("Jordy Manual", "JORDAN12345679", swimmer_id))
         hy3_connection = connect_test_db(self.hy3_db_path)
         hy3_link = hy3_connection.execute(
             "SELECT fmc_swimmer_id, fmc_name FROM club_fmc__hy3_members WHERE member_key = ?",
             (f"FMC-{swimmer_id}",),
         ).fetchone()
         hy3_connection.close()
-        self.assertEqual(hy3_link, (None, None))
+        self.assertEqual(hy3_link, (swimmer_id, "Jordy Manual"))
+        self.assertEqual(
+            client.post(
+                f"/club/fmc/roster/swimmers/{swimmer_id}/delete",
+                data={"csrf_token": csrf_token},
+            ).status_code,
+            404,
+        )
+
+    def test_roster_table_and_bulk_archive_selected_swimmers(self) -> None:
+        manager_email = "bulk-roster@fmcaquatic.com"
+        manager_password = "BulkRoster123!"
+        insert_coach_account(
+            self.db_path,
+            email=manager_email,
+            password_hash=generate_password_hash(manager_password),
+            club_slug="fmc",
+            is_active=1,
+            role="admin",
+        )
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
+        csrf_token = self._csrf_token(client, "/club/fmc/roster")
+        for first_name, usas_id in (("First", "BULKONE1234567"), ("Second", "BULKTWO1234567")):
+            create_response = client.post(
+                "/club/fmc/roster/swimmers",
+                data={
+                    "csrf_token": csrf_token,
+                    "first_name": first_name,
+                    "last_name": "Bulk",
+                    "preferred_name": "",
+                    "gender": "F",
+                    "birth_date": "2013-01-01",
+                    "usaswimming_id": usas_id,
+                },
+                follow_redirects=False,
+            )
+            self.assertEqual(create_response.status_code, 302)
+        connection = connect_test_db(self.db_path)
+        selected_ids = [
+            row[0]
+            for row in connection.execute(
+                "SELECT swimmer_id FROM club_fmc__swimmers WHERE usaswimming_id IN ('BULKONE1234567', 'BULKTWO1234567') ORDER BY swimmer_id"
+            ).fetchall()
+        ]
+        connection.close()
+        self.assertEqual(len(selected_ids), 2)
+        roster_response = client.get("/club/fmc/roster")
+        self.assertEqual(roster_response.status_code, 200)
+        soup = BeautifulSoup(roster_response.data, "html.parser")
+        self.assertIsNotNone(soup.select_one(".roster-customizer"))
+        self.assertEqual(
+            [heading.get_text(" ", strip=True) for heading in soup.select(".roster-table thead th")],
+            ["", "Name", "Date of birth", "USA Swimming ID", ""],
+        )
+        self.assertIsNotNone(soup.select_one(".roster-gender-filter"))
+        self.assertIsNotNone(soup.select_one(".roster-age-filter"))
+        self.assertIsNotNone(soup.select_one('form[action$="/roster/swimmers/archive-selected"]'))
+        self.assertEqual(
+            [option.get_text(" ", strip=True) for option in soup.select(".roster-page-size option")],
+            ["10 per page", "25 per page", "50 per page", "100 per page"],
+        )
+
+        self.assertEqual(
+            client.post(
+                "/club/fmc/roster/swimmers/archive-selected",
+                data={"swimmer_id": [str(value) for value in selected_ids]},
+            ).status_code,
+            400,
+        )
+        archive_response = client.post(
+            "/club/fmc/roster/swimmers/archive-selected",
+            data={"csrf_token": csrf_token, "swimmer_id": [str(value) for value in selected_ids]},
+            follow_redirects=True,
+        )
+        self.assertEqual(archive_response.status_code, 200)
+        self.assertIn(b"2 swimmers moved to Archive", archive_response.data)
+
+        connection = connect_test_db(self.db_path)
+        archived_ids = {
+            row[0]
+            for row in connection.execute(
+                """
+                SELECT member.swimmer_id
+                FROM club_fmc__team_roster_members member
+                JOIN club_fmc__team_rosters roster
+                  ON roster.team_roster_id = member.team_roster_id
+                WHERE roster.roster_kind = 'archive'
+                  AND member.swimmer_id IN (?, ?)
+                """,
+                tuple(selected_ids),
+            ).fetchall()
+        }
+        audit = connection.execute(
+            "SELECT action, metadata_json FROM audit_logs WHERE action = 'member.bulk_archived' ORDER BY audit_log_id DESC LIMIT 1"
+        ).fetchone()
+        connection.close()
+        self.assertEqual(archived_ids, set(selected_ids))
+        self.assertEqual(audit[0], "member.bulk_archived")
+            metadata = json.loads(audit[1])
+            self.assertEqual([int(value) for value in metadata["swimmer_ids"]], selected_ids)
+            self.assertEqual(metadata["swimmer_names"], ["First Bulk", "Second Bulk"])
+
+    def test_current_season_setup_requires_csrf_and_locks_season_id(self) -> None:
+        manager_email = "season-manager@fmcaquatic.com"
+        manager_password = "SeasonManager123!"
+        insert_coach_account(
+            self.db_path,
+            email=manager_email,
+            password_hash=generate_password_hash(manager_password),
+            club_slug="fmc",
+            is_active=1,
+            role="admin",
+        )
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
+        season_id = current_season_id()
+
+        self.assertEqual(
+            client.post(
+                "/club/fmc/current-season/setup",
+                data={"mode": "upload", "season_id": str(season_id), "default_course": "Y"},
+            ).status_code,
+            400,
+        )
+        csrf_token = self._csrf_token(client, "/club/fmc/current-season/setup")
+        preview_response = client.get(
+            "/club/fmc/current-season/setup?season_id=31&source_season_id=29&default_course=L"
+        )
+        preview_soup = BeautifulSoup(preview_response.data, "html.parser")
+        self.assertEqual(preview_soup.select_one(".season-settings-card").name, "section")
+        self.assertEqual(len(preview_soup.select(".season-choice-radio")), 2)
+        self.assertIsNotNone(preview_soup.select_one("dialog.season-roster-dialog .season-review-list"))
+        self.assertIsNone(preview_soup.select_one(".season-roster-card > .season-review-list"))
+        self.assertEqual(
+            [button.get_text(" ", strip=True) for button in preview_soup.select("dialog .season-save-actions button")],
+            ["Save and continue"],
+        )
+        self.assertEqual(
+            preview_soup.select_one('input[name="season_id"]').get(":value"),
+            "seasonId",
+        )
+        self.assertIsNotNone(
+            preview_soup.select_one('select[x-model="seasonId"] option[value="31"][selected]')
+        )
+        self.assertIsNotNone(
+            preview_soup.select_one('select[x-model="defaultCourse"] option[value="L"][selected]')
+        )
+        csv_body = "\n".join(
+            [
+                "First Name,Last Name,DOB,Gender,USA Swimming ID",
+                "Setup,Swimmer,2013-01-01,F,SETUP12345678",
+            ]
+        )
+        save_response = client.post(
+            "/club/fmc/current-season/setup",
+            data={
+                "csrf_token": csrf_token,
+                "mode": "upload",
+                "season_id": str(season_id),
+                "default_course": "Y",
+                "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "season.csv"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=False,
+        )
+        self.assertEqual(save_response.status_code, 302)
+
+        connection = connect_test_db(self.db_path)
+        roster = connection.execute(
+            "SELECT default_course FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ?",
+            (season_id,),
+        ).fetchone()
+        setup_swimmer = connection.execute(
+            "SELECT swimmer_id FROM club_fmc__swimmers WHERE usaswimming_id = 'SETUP12345678'"
+        ).fetchone()
+        connection.close()
+        self.assertEqual(roster, ("Y",))
+        self.assertIsNotNone(setup_swimmer)
+        configured_home = client.get("/club/fmc/")
+        self.assertNotIn(b"Edit current season", configured_home.data)
+
+        edit_page = client.get("/club/fmc/current-season/edit")
+        edit_soup = BeautifulSoup(edit_page.data, "html.parser")
+        self.assertEqual(edit_soup.select_one(".season-settings-card").name, "section")
+        self.assertIsNotNone(edit_soup.select_one(".season-edit-roster-card"))
+        self.assertIsNotNone(edit_soup.select_one("dialog.season-roster-dialog .season-review-list"))
+        self.assertIsNone(edit_soup.select_one(".season-edit-roster-card .season-review-list"))
+        self.assertEqual(len(edit_soup.select(".season-roster-filters label")), 3)
+        self.assertIsNotNone(edit_soup.select_one('#season-correction-dialog input[name="roster_file"]'))
+        self.assertEqual(
+            edit_soup.select_one('#season-correction-dialog input[name="mode"]')["value"],
+            "correction",
+        )
+
+        locked_response = client.post(
+            "/club/fmc/current-season/setup",
+            data={
+                "csrf_token": csrf_token,
+                "mode": "upload",
+                "season_id": str(season_id),
+                "default_course": "L",
+                "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "season.csv"),
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(locked_response.status_code, 400)
+        self.assertIn(b"immutable", locked_response.data)
+
+        correction_response = client.post(
+            "/club/fmc/current-season/edit",
+            data={
+                "csrf_token": csrf_token,
+                "mode": "correction",
+                "season_id": str(season_id),
+                "default_course": "L",
+                "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "correction.csv"),
+            },
+            content_type="multipart/form-data",
+            follow_redirects=False,
+        )
+        self.assertEqual(correction_response.status_code, 302)
+
+        edit_response = client.post(
+            "/club/fmc/current-season/edit",
+            data={
+                "csrf_token": csrf_token,
+                "mode": "edit",
+                "season_id": str(season_id),
+                "default_course": "L",
+                "retained_swimmer_id": str(setup_swimmer[0]),
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(edit_response.status_code, 302)
+        connection = connect_test_db(self.db_path)
+        self.assertEqual(
+            connection.execute(
+                "SELECT default_course FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ?",
+                (season_id,),
+            ).fetchone()[0],
+            "L",
+        )
+        connection.close()
+
+    def test_archive_is_owner_only_and_restores_preserved_history(self) -> None:
+        owner_email = "club-owner@fmcaquatic.com"
+        owner_password = "ClubOwner123!"
+        insert_coach_account(
+            self.db_path,
+            email=owner_email,
+            password_hash=generate_password_hash(owner_password),
+            club_slug="fmc",
+            is_active=1,
+            role="owner",
+        )
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        csrf_token = self._csrf_token(client, "/club/fmc/roster")
+
+        archive_response = client.post(
+            "/club/fmc/roster/swimmers/1/archive",
+            data={"csrf_token": csrf_token},
+            follow_redirects=True,
+        )
+        self.assertEqual(archive_response.status_code, 200)
+        self.assertEqual(client.get("/club/fmc/current-season/archive").status_code, 403)
+        self.assertEqual(
+            client.post(
+                "/club/fmc/current-season/archive/1/restore",
+                data={"csrf_token": csrf_token},
+            ).status_code,
+            403,
+        )
+
+        client.get("/club/fmc/logout")
+        self._coach_login_custom(client, club_slug="fmc", email=owner_email, password=owner_password)
+        archive_page = client.get("/club/fmc/current-season/archive")
+        self.assertEqual(archive_page.status_code, 200)
+        self.assertIn(b"Alice Example", archive_page.data)
+        history_page = client.get("/club/fmc/current-season/archive/1")
+        self.assertEqual(history_page.status_code, 200)
+        self.assertIn(b"Spring Invite", history_page.data)
+        self.assertIn(b"100 Y Free", history_page.data)
+
+        owner_csrf = self._csrf_token(client, "/club/fmc/current-season/archive")
+        restore_response = client.post(
+            "/club/fmc/current-season/archive/1/restore",
+            data={"csrf_token": owner_csrf},
+            follow_redirects=True,
+        )
+        self.assertEqual(restore_response.status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/swimmers/1").status_code, 200)
 
     def test_planned_meet_details_and_entry_paths(self) -> None:
         manager_email = "meet-manager@fmcaquatic.com"
@@ -2954,7 +3260,7 @@ class WebAppTests(unittest.TestCase):
                 "last_name": "NotAttending",
                 "gender": "M",
                 "birth_date": "2014-01-01",
-                "usaswimming_id": "",
+                "usaswimming_id": "NOAH12345678",
             },
         )
         create_response = client.post(
@@ -3058,7 +3364,7 @@ class WebAppTests(unittest.TestCase):
                 "last_name": "Hidden",
                 "gender": "M",
                 "birth_date": "2014-01-01",
-                "usaswimming_id": "",
+                "usaswimming_id": "NOAH12345679",
             },
         )
         create_response = client.post(

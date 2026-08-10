@@ -5,6 +5,7 @@ from typing import Any
 
 from imports.repository import upsert_identity_profile
 from shared.championship_calendar import AgeGroupContext, age_filter_sql
+from shared.roster_scope import active_swimmer_filter_sql
 
 
 def fetch_swimmer_summary_rows(
@@ -57,6 +58,9 @@ def fetch_swimmer_summary_rows(
     """
     like_search = f"%{search.strip()}%"
     params.extend((search.strip(), like_search, gender, gender))
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    query = query.replace("            GROUP BY", f"            AND {active_sql}\n            GROUP BY")
+    params.extend(active_params)
     if age_contexts:
         age_sql, age_params = age_filter_sql(age_contexts)
         query = query.replace("            GROUP BY", f"            AND {age_sql}\n            GROUP BY")
@@ -66,8 +70,9 @@ def fetch_swimmer_summary_rows(
 
 
 def fetch_swimmer_detail_swimmer_row(connection: sqlite3.Connection, swimmer_id: int) -> dict[str, Any] | None:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     row = connection.execute(
-        """
+        f"""
         SELECT
             s.swimmer_id,
             s.name,
@@ -83,9 +88,10 @@ def fetch_swimmer_detail_swimmer_row(connection: sqlite3.Connection, swimmer_id:
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
         WHERE s.swimmer_id = ?
+          AND {active_sql}
         GROUP BY s.swimmer_id, s.name, s.gender, s.swimmer_age, p.birth_date, s.last_synced_at, s.last_error
         """,
-        (swimmer_id,),
+        (swimmer_id, *active_params),
     ).fetchone()
     return dict(row) if row else None
 
@@ -99,6 +105,7 @@ def fetch_swimmer_detail_results(
     season_id: str = "",
     pb_only: bool = False,
 ) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     query = """
         SELECT
             r.meet_id,
@@ -132,6 +139,7 @@ def fetch_swimmer_detail_results(
           AND (? = '' OR COALESCE(r.event_course, '') = ?)
           AND (? = '' OR CAST(r.season_id AS TEXT) = ?)
           AND (? = 0 OR INSTR(',' || COALESCE(r.flags, '') || ',', ',PB,') > 0)
+          AND {active_sql}
         ORDER BY
             CASE
                 WHEN m.meet_date IS NULL THEN 1
@@ -142,39 +150,81 @@ def fetch_swimmer_detail_results(
             r.time_seconds ASC
     """
     like_event = f"%{event_search.strip()}%"
+    query = query.format(active_sql=active_sql)
     rows = connection.execute(
         query,
-        (swimmer_id, event_search.strip(), like_event, course, course, season_id, season_id, 1 if pb_only else 0),
+        (
+            swimmer_id,
+            event_search.strip(),
+            like_event,
+            course,
+            course,
+            season_id,
+            season_id,
+            1 if pb_only else 0,
+            *active_params,
+        ),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
 def fetch_swimmer_available_courses(connection: sqlite3.Connection, swimmer_id: int) -> list[str]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        "SELECT DISTINCT event_course FROM results WHERE swimmer_id = ? AND event_course IS NOT NULL ORDER BY event_course",
-        (swimmer_id,),
+        f"""
+        SELECT DISTINCT r.event_course
+        FROM results r
+        JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+        WHERE r.swimmer_id = ? AND r.event_course IS NOT NULL AND {active_sql}
+        ORDER BY r.event_course
+        """,
+        (swimmer_id, *active_params),
     ).fetchall()
     return [row["event_course"] for row in rows]
 
 
 def fetch_swimmer_available_seasons(connection: sqlite3.Connection, swimmer_id: int) -> list[int]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        "SELECT DISTINCT season_id FROM results WHERE swimmer_id = ? AND season_id IS NOT NULL ORDER BY season_id DESC",
-        (swimmer_id,),
+        f"""
+        SELECT DISTINCT r.season_id
+        FROM results r
+        JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+        WHERE r.swimmer_id = ? AND r.season_id IS NOT NULL AND {active_sql}
+        ORDER BY season_id DESC
+        """,
+        (swimmer_id, *active_params),
     ).fetchall()
     return [row["season_id"] for row in rows]
 
 
 def fetch_available_season_ids(connection: sqlite3.Connection) -> list[int]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        "SELECT DISTINCT season_id FROM results WHERE season_id IS NOT NULL ORDER BY season_id DESC"
+        f"""
+        SELECT season_id
+        FROM (
+            SELECT DISTINCT r.season_id
+            FROM results r
+            JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+            WHERE r.season_id IS NOT NULL AND {active_sql}
+            UNION
+            SELECT roster.season_id
+            FROM team_rosters roster
+            WHERE roster.roster_kind = 'seasonal'
+              AND roster.season_id IS NOT NULL
+        )
+        ORDER BY season_id DESC
+        """,
+        tuple(active_params),
     ).fetchall()
     return [row["season_id"] for row in rows]
 
 
 def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        """
+        f"""
         SELECT
             s.swimmer_id,
             s.name,
@@ -192,48 +242,16 @@ def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
         WHERE s.last_error IS NULL
+          AND {active_sql}
         GROUP BY
             s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
             s.swimmer_url, s.last_seen_at, p.first_name, p.last_name,
             p.preferred_name, p.birth_date
         ORDER BY s.name COLLATE NOCASE
-        """
+        """,
+        tuple(active_params),
     ).fetchall()
     return [dict(row) for row in rows]
-
-
-def delete_roster_swimmer_row(connection: sqlite3.Connection, swimmer_id: int) -> bool:
-    exists = connection.execute(
-        "SELECT 1 FROM swimmers WHERE swimmer_id = ? AND last_error IS NULL",
-        (swimmer_id,),
-    ).fetchone()
-    if exists is None:
-        return False
-    connection.execute("BEGIN IMMEDIATE")
-    try:
-        connection.execute("DELETE FROM planned_meet_entries WHERE swimmer_id = ?", (swimmer_id,))
-        connection.execute("DELETE FROM swimmer_identity_aliases WHERE swimmer_id = ?", (swimmer_id,))
-        connection.execute("DELETE FROM swimmer_identity_profiles WHERE swimmer_id = ?", (swimmer_id,))
-        connection.execute("DELETE FROM results WHERE swimmer_id = ?", (swimmer_id,))
-        connection.execute("DELETE FROM swimmer_meets WHERE swimmer_id = ?", (swimmer_id,))
-        connection.execute("DELETE FROM swimmers WHERE swimmer_id = ?", (swimmer_id,))
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
-    return True
-
-
-def clear_hy3_swimmer_links(connection: sqlite3.Connection, swimmer_id: int) -> None:
-    connection.execute(
-        "UPDATE hy3_members SET fmc_swimmer_id = NULL, fmc_name = NULL WHERE fmc_swimmer_id = ?",
-        (swimmer_id,),
-    )
-    connection.execute(
-        "UPDATE hy3_swimmer_records SET fmc_swimmer_id = NULL WHERE fmc_swimmer_id = ?",
-        (swimmer_id,),
-    )
-    connection.commit()
 
 
 def create_manual_swimmer_row(

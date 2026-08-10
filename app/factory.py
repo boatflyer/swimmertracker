@@ -34,6 +34,7 @@ from shared.web_security import request_client_ip, safe_request_path
 from standards.loader import ensure_standards_db, set_active_standards_db_path
 from standards.web import register_standards_routes
 from relays.web import register_relays_routes
+from seasonal_roster.web import register_seasonal_roster_routes
 from spreadsheet.web import register_spreadsheet_routes
 from swimmers.web import register_swimmer_routes
 from .tenants import Tenant, TenantRegistry
@@ -296,6 +297,7 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
     register_dashboard_routes(dashboard_routes)
 
     register_swimmer_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
+    register_seasonal_roster_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
     register_analysis_routes(tenant_routes)
 

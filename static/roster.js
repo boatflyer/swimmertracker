@@ -1,21 +1,31 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("rosterPage", () => ({
     swimmers: [],
+    seasonLabel: "",
+    courseLabel: "",
     search: "",
     gender: "",
     ageGroupsSelected: [],
-    status: "",
+    page: 1,
+    perPage: 10,
+    selectedIds: [],
     editForm: {},
     selectedSwimmer: null,
 
     init() {
       const node = document.getElementById("roster-page-data");
       try {
-        const parsed = JSON.parse(node?.textContent || "[]");
-        this.swimmers = Array.isArray(parsed) ? parsed : [];
+        const parsed = JSON.parse(node?.textContent || "{}");
+        this.swimmers = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.swimmers) ? parsed.swimmers : []);
+        this.seasonLabel = Array.isArray(parsed) ? "" : String(parsed.season_label || "");
+        this.courseLabel = Array.isArray(parsed) ? "" : String(parsed.course_label || "");
       } catch (error) {
         this.swimmers = [];
       }
+      this.$watch("search", () => this.filtersChanged());
+      this.$watch("gender", () => this.filtersChanged());
+      this.$watch("ageGroupsSelected", () => this.filtersChanged());
+      this.$watch("perPage", () => this.filtersChanged());
       const swimmerId = new URLSearchParams(window.location.search).get("swimmer_id");
       const swimmer = this.swimmers.find((row) => String(row.swimmer_id) === String(swimmerId || ""));
       if (swimmer) this.$nextTick(() => this.openProfile(swimmer, false));
@@ -42,17 +52,105 @@ document.addEventListener("alpine:init", () => {
           : [swimmer.age_group];
         return (!query || identity.includes(query))
           && (!this.gender || swimmer.gender === this.gender)
-          && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)))
-          && (!this.status || swimmer.identity_status === this.status);
+          && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)));
       });
+    },
+
+    get totalPages() {
+      return Math.max(1, Math.ceil(this.filteredSwimmers.length / this.perPage));
+    },
+
+    get paginatedSwimmers() {
+      const start = (this.page - 1) * this.perPage;
+      return this.filteredSwimmers.slice(start, start + this.perPage);
+    },
+
+    get visiblePages() {
+      const count = Math.min(7, this.totalPages);
+      const start = Math.max(1, Math.min(this.page - 3, this.totalPages - count + 1));
+      return Array.from({ length: count }, (_, index) => start + index);
+    },
+
+    get showingText() {
+      const total = this.filteredSwimmers.length;
+      if (!total) return "Showing 0 swimmers";
+      const start = (this.page - 1) * this.perPage + 1;
+      const end = Math.min(this.page * this.perPage, total);
+      return `Showing ${start} to ${end} of ${total} swimmers`;
+    },
+
+    get selectedCount() {
+      return this.selectedIds.length;
+    },
+
+    get pageSwimmerIds() {
+      return this.paginatedSwimmers.map((swimmer) => Number(swimmer.swimmer_id));
+    },
+
+    get allPageSelected() {
+      return this.pageSwimmerIds.length > 0
+        && this.pageSwimmerIds.every((swimmerId) => this.selectedIds.includes(swimmerId));
+    },
+
+    get somePageSelected() {
+      return !this.allPageSelected
+        && this.pageSwimmerIds.some((swimmerId) => this.selectedIds.includes(swimmerId));
     },
 
     get editAction() {
       return this.editForm.swimmer_id ? SwimLib.clubUrl(`/roster/swimmers/${this.editForm.swimmer_id}`) : "";
     },
 
-    get deleteAction() {
-      return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/delete`) : "";
+    get archiveAction() {
+      return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/archive`) : "";
+    },
+
+    filtersChanged() {
+      this.page = 1;
+    },
+
+    setGender(value) {
+      this.gender = value;
+    },
+
+    setPage(value) {
+      const nextPage = Number(value);
+      this.page = Math.min(this.totalPages, Math.max(1, Number.isFinite(nextPage) ? nextPage : 1));
+    },
+
+    isSelected(swimmerId) {
+      return this.selectedIds.includes(Number(swimmerId));
+    },
+
+    toggleSelection(swimmerId, checked) {
+      const id = Number(swimmerId);
+      if (checked && !this.selectedIds.includes(id)) {
+        this.selectedIds.push(id);
+      } else if (!checked) {
+        this.selectedIds = this.selectedIds.filter((value) => value !== id);
+      }
+    },
+
+    togglePageSelection() {
+      const pageIds = this.pageSwimmerIds;
+      if (this.allPageSelected) {
+        this.selectedIds = this.selectedIds.filter((value) => !pageIds.includes(value));
+        return;
+      }
+      this.selectedIds = [...new Set([...this.selectedIds, ...pageIds])];
+    },
+
+    openBulkArchive() {
+      if (this.selectedCount) this.$refs.bulkArchiveDialog?.showModal();
+    },
+
+    closeBulkArchive() {
+      this.$refs.bulkArchiveDialog?.close();
+    },
+
+    formatBirthDate(value) {
+      const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return match ? `${match[2]}/${match[3]}/${match[1]}` : "—";
     },
 
     resultsUrl(swimmerId) {

@@ -26,6 +26,8 @@ document.addEventListener("alpine:init", () => {
       const initialParams = new URLSearchParams(window.location.search);
       this.gender = initialParams.get("gender") || "";
       this.ageGroupsSelected = [...new Set(initialParams.getAll("age_group"))];
+      this.seasonFilter = initialParams.get("season_id") || "";
+      this.courseFilter = initialParams.get("course") || "";
       const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
         const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));

@@ -22,6 +22,13 @@ CANONICAL_HEADERS = {
     "roster": ("roster", "group", "traininggroup"),
 }
 REQUIRED_FIELDS = ("age", "birthday", "gender", "first_name", "last_name", "roster")
+STRICT_IDENTITY_REQUIRED_FIELDS = (
+    "birthday",
+    "gender",
+    "id_card_number",
+    "first_name",
+    "last_name",
+)
 NON_SWIMMER_ROSTERS = {"board", "coach", "coaches"}
 XLSX_NS = {"a": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 REL_NS = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
@@ -46,22 +53,51 @@ class RosterMember:
     source_row: int
 
 
-def parse_roster_file(path: str | Path, *, swimmers_only: bool = False) -> list[RosterMember]:
+def parse_roster_file(
+    path: str | Path,
+    *,
+    swimmers_only: bool = False,
+    strict_identity: bool = False,
+) -> list[RosterMember]:
     source = Path(path)
     suffix = source.suffix.lower()
+    required_fields = STRICT_IDENTITY_REQUIRED_FIELDS if strict_identity else REQUIRED_FIELDS
     if suffix == ".xlsx":
         try:
-            rows = _read_xlsx_rows(source)
+            rows = _read_xlsx_rows(source, required_fields=required_fields)
         except (BadZipFile, ET.ParseError, KeyError, IndexError) as error:
             raise ValueError("Roster workbook is not a valid .xlsx file.") from error
     elif suffix == ".csv":
-        rows = _read_csv_rows(source)
+        rows = _read_csv_rows(source, required_fields=required_fields)
     else:
         raise ValueError(f"Unsupported roster file type '{source.suffix}'. Expected .xlsx or .csv.")
 
     members = [_member_from_row(row) for row in rows]
     if swimmers_only:
         members = [member for member in members if member.is_swimmer]
+    if strict_identity:
+        identity_members = members
+        if swimmers_only:
+            identity_members = [
+                member for member in [_member_from_row(row) for row in rows]
+                if member.roster.lower() not in NON_SWIMMER_ROSTERS
+            ]
+        incomplete = [
+            member.source_row
+            for member in identity_members
+            if not member.first_name
+            or not member.last_name
+            or not member.birthday
+            or member.gender not in {"F", "M"}
+            or not member.id_card_number
+        ]
+        if incomplete:
+            preview = ", ".join(str(row) for row in incomplete[:5])
+            suffix = "" if len(incomplete) <= 5 else "…"
+            raise ValueError(
+                "Roster rows require First Name, Last Name, DOB, Gender, and USA Swimming ID "
+                f"(incomplete rows: {preview}{suffix})."
+            )
     return members
 
 
@@ -88,12 +124,16 @@ def roster_summary(members: list[RosterMember]) -> dict[str, Any]:
     }
 
 
-def _read_csv_rows(path: Path) -> list[dict[str, Any]]:
+def _read_csv_rows(
+    path: Path,
+    *,
+    required_fields: tuple[str, ...] = REQUIRED_FIELDS,
+) -> list[dict[str, Any]]:
     with path.open(newline="", encoding="utf-8-sig") as handle:
         reader = csv.DictReader(handle)
         if reader.fieldnames is None:
             return []
-        header_map = _header_map(reader.fieldnames)
+        header_map = _header_map(reader.fieldnames, required_fields=required_fields)
         rows: list[dict[str, Any]] = []
         for index, row in enumerate(reader, start=2):
             if not any(str(value or "").strip() for value in row.values()):
@@ -109,7 +149,11 @@ def _read_csv_rows(path: Path) -> list[dict[str, Any]]:
         return rows
 
 
-def _read_xlsx_rows(path: Path) -> list[dict[str, Any]]:
+def _read_xlsx_rows(
+    path: Path,
+    *,
+    required_fields: tuple[str, ...] = REQUIRED_FIELDS,
+) -> list[dict[str, Any]]:
     with ZipFile(path) as workbook:
         _validate_xlsx_archive(workbook)
         shared_strings = _shared_strings(workbook)
@@ -134,7 +178,10 @@ def _read_xlsx_rows(path: Path) -> list[dict[str, Any]]:
         ((row_number, values) for row_number, values in matrix if any(str(value or "").strip() for value in values)),
         (1, []),
     )
-    header_map = _header_map([str(value or "") for value in headers])
+    header_map = _header_map(
+        [str(value or "") for value in headers],
+        required_fields=required_fields,
+    )
     parsed: list[dict[str, Any]] = []
     for row_number, values in matrix:
         if row_number <= header_row_number:
@@ -187,14 +234,18 @@ def _member_from_row(row: dict[str, Any]) -> RosterMember:
     )
 
 
-def _header_map(headers: list[str]) -> dict[str, str]:
+def _header_map(
+    headers: list[str],
+    *,
+    required_fields: tuple[str, ...] = REQUIRED_FIELDS,
+) -> dict[str, str]:
     normalized_to_original = {_normalize_header(header): header for header in headers if _normalize_header(header)}
     result: dict[str, str] = {}
     missing: list[str] = []
     for field, aliases in CANONICAL_HEADERS.items():
         match = next((normalized_to_original[alias] for alias in aliases if alias in normalized_to_original), None)
         if match is None:
-            if field in REQUIRED_FIELDS:
+            if field in required_fields:
                 missing.append(field)
             continue
         result[field] = match

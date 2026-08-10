@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from fnmatch import fnmatchcase
 from pathlib import Path
+import tomllib
 
 import pytest
 from flask import Flask
@@ -49,3 +51,20 @@ def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
     assert "--exclude=/results/*.sqlite-*" in script
     assert "--exclude=/results/hy3_uploads/" in script
     assert "sync --frozen --no-dev --reinstall-package swimresults" in script
+
+
+def test_all_top_level_python_packages_are_included_in_distribution() -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    config = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
+    include_patterns = config["tool"]["setuptools"]["packages"]["find"]["include"]
+    top_level_packages = {
+        init_file.parent.name for init_file in project_root.glob("*/__init__.py")
+    }
+
+    omitted = {
+        package
+        for package in top_level_packages
+        if not any(fnmatchcase(package, pattern) for pattern in include_patterns)
+    }
+
+    assert omitted == set()

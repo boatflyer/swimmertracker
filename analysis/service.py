@@ -28,6 +28,7 @@ from shared.championship_calendar import (
     standards_age_for_contexts,
 )
 from shared.constants import AGE_GROUPS
+from shared.roster_scope import active_swimmer_filter_sql
 from shared.time_utils import (
     age_group_for_age,
     illinois_age_label,
@@ -61,30 +62,33 @@ def _format_time_text(seconds: float) -> str:
 
 
 def _fetch_swimmer(connection: sqlite3.Connection, swimmer_id: int) -> dict[str, Any] | None:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     row = connection.execute(
-        """
+        f"""
         SELECT s.swimmer_id, s.name, s.gender, s.swimmer_age,
                p.birth_date AS _birth_date
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        WHERE s.swimmer_id = ?
+        WHERE s.swimmer_id = ? AND {active_sql}
         """,
-        (swimmer_id,),
+        (swimmer_id, *active_params),
     ).fetchone()
     return dict(row) if row else None
 
 
 def _fetch_event_catalog(connection: sqlite3.Connection, swimmer_id: int) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        """
+        f"""
         SELECT event_name, event_course, COUNT(*) AS swim_count, MAX(time_seconds) AS slowest, MIN(time_seconds) AS pb
-        FROM results
-        WHERE swimmer_id = ?
+        FROM results r
+        JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+        WHERE r.swimmer_id = ? AND {active_sql}
           AND event_name IS NOT NULL AND event_name != ''
-        GROUP BY event_name, event_course
-        ORDER BY event_name, event_course
+        GROUP BY r.event_name, r.event_course
+        ORDER BY r.event_name, r.event_course
         """,
-        (swimmer_id,),
+        (swimmer_id, *active_params),
     ).fetchall()
     catalog: list[dict[str, Any]] = []
     for row in rows:
@@ -110,6 +114,7 @@ def _fetch_event_swims(
     course_aliases: tuple[str, ...],
 ) -> list[dict[str, Any]]:
     placeholders = ",".join("?" * len(course_aliases))
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
         f"""
         SELECT
@@ -128,6 +133,7 @@ def _fetch_event_swims(
             m.meet_name,
             m.meet_date
         FROM results r
+        JOIN swimmers s ON s.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_meets m
           ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         WHERE r.swimmer_id = ?
@@ -135,6 +141,7 @@ def _fetch_event_swims(
           AND r.event_course IN ({placeholders})
           AND r.time_seconds IS NOT NULL
           AND r.time_seconds > 0
+          AND {active_sql}
         ORDER BY
             COALESCE(m.meet_date, ''),
             m.meet_id,
@@ -146,7 +153,7 @@ def _fetch_event_swims(
             END,
             r.time_seconds
         """,
-        (swimmer_id, event_name, *course_aliases),
+        (swimmer_id, event_name, *course_aliases, *active_params),
     ).fetchall()
     return [dict(row) for row in rows]
 

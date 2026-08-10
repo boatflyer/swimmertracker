@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from shared.roster_scope import active_swimmer_filter_sql
+
 
 def fetch_export_tab_specs(
     connection: sqlite3.Connection,
@@ -11,6 +13,7 @@ def fetch_export_tab_specs(
     course_aliases: tuple[str, ...],
 ) -> list[dict[str, Any]]:
     placeholders = ", ".join("?" for _ in course_aliases)
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
         f"""
         SELECT DISTINCT s.swimmer_id, s.gender, s.swimmer_age, p.birth_date AS _birth_date
@@ -23,10 +26,11 @@ def fetch_export_tab_specs(
           AND r.time_seconds > 0
           AND s.gender IN ('M', 'F')
           AND s.last_error IS NULL
+          AND {active_sql}
         ORDER BY
           s.swimmer_age ASC,
           CASE s.gender WHEN 'M' THEN 0 ELSE 1 END
         """,
-        (season_id, *course_aliases),
+        (season_id, *course_aliases, *active_params),
     ).fetchall()
     return [dict(row) for row in rows]

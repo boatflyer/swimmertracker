@@ -6,7 +6,7 @@ from pathlib import Path
 from .migrations import get_schema_version, read_schema_version, run_migrations
 
 
-LATEST_SCHEMA_VERSION = 18
+LATEST_SCHEMA_VERSION = 19
 SUPPORTED_UPGRADE_VERSION = 17
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations" / "results"
 TENANT_TABLES = (
@@ -21,6 +21,8 @@ TENANT_TABLES = (
     "planned_meet_entries",
     "planned_meet_result_links",
     "share_links",
+    "team_rosters",
+    "team_roster_members",
     "hy3_imports",
     "hy3_members",
     "hy3_swimmer_records",
@@ -156,14 +158,30 @@ def migrate_database(connection: sqlite3.Connection) -> int:
     current_version = get_schema_version(connection)
     if current_version == LATEST_SCHEMA_VERSION:
         initialize_control_schema(connection)
+        _materialize_tenant_rosters(connection)
         return 0
-    if current_version not in {0, SUPPORTED_UPGRADE_VERSION}:
+    if current_version not in {0, SUPPORTED_UPGRADE_VERSION, LATEST_SCHEMA_VERSION - 1}:
         raise RuntimeError(
-            f"Unsupported database schema version {current_version}; expected a fresh database or version {SUPPORTED_UPGRADE_VERSION}."
+            f"Unsupported database schema version {current_version}; expected a fresh database or version {SUPPORTED_UPGRADE_VERSION} or {LATEST_SCHEMA_VERSION - 1}."
         )
 
     initialize_control_schema(connection)
     _validate_legacy_tables_empty(connection)
     applied = run_migrations(connection, MIGRATIONS_DIR)
     assert_schema_current(connection)
+    _materialize_tenant_rosters(connection)
     return applied
+
+
+def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:
+    """Install the new tenant tables and system Archive for known clubs."""
+    from .club_namespace import install_club_namespace
+
+    rows = connection.execute("SELECT namespace_slug FROM clubs ORDER BY club_id").fetchall()
+    for row in rows:
+        install_club_namespace(
+            connection,
+            str(row[0]),
+            include_results_tables=True,
+            include_hy3_tables=True,
+        )

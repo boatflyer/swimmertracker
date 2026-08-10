@@ -41,6 +41,27 @@ class RosterFileTests(unittest.TestCase):
         self.assertFalse(members[1].is_swimmer)
         self.assertEqual(members[0].birthday, "2013-08-06")
 
+    def test_strict_identity_accepts_the_five_required_columns(self) -> None:
+        with TemporaryDirectory() as tmpdir:
+            path = Path(tmpdir) / "season-roster.csv"
+            path.write_text(
+                "First Name,Last Name,DOB,Gender,USA Swimming ID\n"
+                "Casey,Example,2014-08-06,M,A0000000000001\n",
+                encoding="utf-8",
+            )
+
+            members = parse_roster_file(
+                path,
+                swimmers_only=True,
+                strict_identity=True,
+            )
+
+        self.assertEqual(len(members), 1)
+        self.assertEqual(members[0].full_name, "the benchmark athlete")
+        self.assertEqual(members[0].id_card_number, "A0000000000001")
+        self.assertIsNone(members[0].age)
+        self.assertEqual(members[0].roster, "")
+
     def test_rejects_xlsx_that_expands_past_safety_limit(self) -> None:
         with TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "oversized.xlsx"

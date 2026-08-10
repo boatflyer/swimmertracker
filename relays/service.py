@@ -13,6 +13,7 @@ from shared.championship_calendar import (
 from .models import RelayLeg, RelayLineup, RelayResult, RelayType
 from shared.constants import SPREADSHEET_COURSE_ALIASES, SPREADSHEET_COURSE_LABELS
 from shared.time_utils import season_label
+from shared.roster_scope import active_swimmer_filter_sql
 
 
 RELAY_DEFINITIONS: dict[RelayType, dict[str, Any]] = {
@@ -96,6 +97,7 @@ def _fetch_relay_rows(
 ) -> list[dict[str, Any]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[Any] = [season_id, gender, *course_aliases, distance]
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     has_profiles = connection.execute(
         """
         SELECT 1 FROM sqlite_temp_master
@@ -131,6 +133,7 @@ def _fetch_relay_rows(
           AND r.event_stroke IN ('1', '2', '3', '4')
           AND CAST(r.event_distance AS INTEGER) = ?
           AND r.time_seconds IS NOT NULL
+          AND {active_sql}
     """
     if age_contexts:
         age_sql, age_params = age_filter_sql(
@@ -139,7 +142,10 @@ def _fetch_relay_rows(
             imported_age_column="s.swimmer_age",
         )
         query += f" AND {age_sql}"
+        params.extend(active_params)
         params.extend(age_params)
+    else:
+        params.extend(active_params)
 
     query += """
         ORDER BY

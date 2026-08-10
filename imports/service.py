@@ -5,6 +5,7 @@ import re
 import sqlite3
 import unicodedata
 from dataclasses import dataclass
+from datetime import date
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
@@ -24,6 +25,8 @@ from .repository import (
     save_identity_alias,
     upsert_identity_profile,
 )
+from seasonal_roster.repository import fetch_swimmer_archive_status
+from shared.season import dashboard_season_id_for_date
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,62 @@ def candidate_matches(swimmer: Hy3Swimmer, roster: list[dict[str, Any]], *, limi
         candidates.append(candidate)
     candidates.sort(key=lambda item: (-float(item["score"]), str(item["name"]).casefold()))
     return candidates[:limit]
+
+
+def _archived_identity_match(connection: sqlite3.Connection, swimmer: Hy3Swimmer) -> bool:
+    incoming_names = source_names(swimmer)
+    try:
+        rows = connection.execute(
+            """
+            SELECT s.swimmer_id, s.name, s.gender, p.first_name, p.last_name,
+                   p.preferred_name, p.birth_date
+            FROM swimmers s
+            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            WHERE s.last_error IS NULL
+              AND EXISTS (
+                  SELECT 1
+                  FROM team_roster_members archive_member
+                  JOIN team_rosters archive_roster
+                    ON archive_roster.team_roster_id = archive_member.team_roster_id
+                  WHERE archive_roster.roster_kind = 'archive'
+                    AND archive_member.swimmer_id = s.swimmer_id
+              )
+            """
+        ).fetchall()
+    except sqlite3.OperationalError:
+        return False
+    for row in rows:
+        if swimmer.gender and row["gender"] and swimmer.gender != row["gender"]:
+            continue
+        if swimmer.dob and row["birth_date"] and str(row["birth_date"]) != swimmer.dob:
+            continue
+        names = _candidate_names(dict(row))
+        if incoming_names & names:
+            return True
+    return False
+
+
+def _ensure_current_roster_membership(
+    connection: sqlite3.Connection,
+    swimmer_id: int,
+    *,
+    timestamp: str,
+    actor: str,
+) -> None:
+    from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
+
+    try:
+        roster = fetch_season_roster(connection, dashboard_season_id_for_date(date.today()))
+    except sqlite3.OperationalError:
+        return
+    if roster is not None:
+        upsert_roster_member(
+            connection,
+            team_roster_id=int(roster["team_roster_id"]),
+            swimmer_id=int(swimmer_id),
+            timestamp=timestamp,
+            actor=actor,
+        )
 
 
 def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_codes: set[str]) -> dict[str, Any]:
@@ -229,6 +288,8 @@ def resolve_hy3_swimmer(
             (swimmer.usaswimming_id,),
         ).fetchone()
         if existing is not None:
+            if fetch_swimmer_archive_status(connection, int(existing["swimmer_id"])):
+                return IdentityResolution(None, "archived")
             decision = f"match:{int(existing['swimmer_id'])}"
     if decision == "ignore":
         save_identity_alias(
@@ -243,6 +304,8 @@ def resolve_hy3_swimmer(
         exists = connection.execute("SELECT 1 FROM swimmers WHERE swimmer_id = ?", (swimmer_id,)).fetchone()
         if exists is None:
             return IdentityResolution(None, "unresolved")
+        if fetch_swimmer_archive_status(connection, swimmer_id):
+            return IdentityResolution(None, "archived")
         save_identity_alias(
             connection, source_kind="hy3", source_key=source_key, decision="match", swimmer_id=swimmer_id,
             source_name=display_name, source_gender=swimmer.gender, source_birth_date=swimmer.dob,
@@ -252,6 +315,12 @@ def resolve_hy3_swimmer(
             connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
             preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
         )
+        _ensure_current_roster_membership(
+            connection,
+            swimmer_id,
+            timestamp=imported_at,
+            actor=actor,
+        )
         connection.commit()
         return IdentityResolution(swimmer_id, "matched")
 
@@ -259,7 +328,16 @@ def resolve_hy3_swimmer(
         if alias["decision"] == "ignore":
             return IdentityResolution(None, "ignored")
         if alias.get("swimmer_id") is not None:
-            return IdentityResolution(int(alias["swimmer_id"]), "matched")
+            alias_swimmer_id = int(alias["swimmer_id"])
+            if fetch_swimmer_archive_status(connection, alias_swimmer_id):
+                return IdentityResolution(None, "archived")
+            _ensure_current_roster_membership(
+                connection,
+                alias_swimmer_id,
+                timestamp=imported_at,
+                actor=actor,
+            )
+            return IdentityResolution(alias_swimmer_id, "matched")
 
     if normalize_team_code(swimmer.team_code) == UNAFFILIATED_TEAM_CODE and not decision:
         return IdentityResolution(None, "unresolved")
@@ -271,9 +349,17 @@ def resolve_hy3_swimmer(
         ).fetchone()
         if row is not None:
             swimmer_id = int(row["swimmer_id"])
+            if fetch_swimmer_archive_status(connection, swimmer_id):
+                return IdentityResolution(None, "archived")
             upsert_identity_profile(
                 connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
                 preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
+            )
+            _ensure_current_roster_membership(
+                connection,
+                swimmer_id,
+                timestamp=imported_at,
+                actor=actor,
             )
             return IdentityResolution(swimmer_id, "matched")
 
@@ -281,6 +367,12 @@ def resolve_hy3_swimmer(
     candidates = candidate_matches(swimmer, roster)
     if not decision and len(candidates) == 1 and candidates[0]["exact"]:
         swimmer_id = int(candidates[0]["swimmer_id"])
+        _ensure_current_roster_membership(
+            connection,
+            swimmer_id,
+            timestamp=imported_at,
+            actor=actor,
+        )
         return IdentityResolution(swimmer_id, "matched")
 
     if mode == "external" and decision != "create":
@@ -290,6 +382,8 @@ def resolve_hy3_swimmer(
         return IdentityResolution(None, "unresolved")
 
     if decision == "create" or mode == "club":
+        if _archived_identity_match(connection, swimmer):
+            return IdentityResolution(None, "archived")
         source_url = f"identity://hy3/{source_key}"
         connection.execute(
             """
@@ -313,6 +407,12 @@ def resolve_hy3_swimmer(
         upsert_identity_profile(
             connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
             preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
+        )
+        _ensure_current_roster_membership(
+            connection,
+            swimmer_id,
+            timestamp=imported_at,
+            actor=actor,
         )
         save_identity_alias(
             connection, source_kind="hy3", source_key=source_key, decision="match", swimmer_id=swimmer_id,

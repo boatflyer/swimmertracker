@@ -12,6 +12,7 @@ from openpyxl.utils import get_column_letter
 
 from shared.championship_calendar import age_for_context, contexts_for_age_groups, group_metadata
 from shared.constants import AGE_GROUPS, SPREADSHEET_COURSE_ALIASES, SPREADSHEET_COURSE_LABELS, STANDARD_TIER_FILLS
+from shared.name_utils import person_name_sort_key
 from shared.time_utils import age_group_for_age, season_label
 from spreadsheet.service import build_spreadsheet_payload
 from standards.service import spreadsheet_cut_rows
@@ -49,6 +50,10 @@ def _athlete_age(athlete: dict[str, object]) -> int | None:
     if value is None:
         value = athlete.get("swimmer_age")
     return int(value) if value is not None else None
+
+
+def _people_by_last_name(rows: list[dict[str, object]]) -> list[dict[str, object]]:
+    return sorted(rows, key=lambda row: person_name_sort_key(row.get("name")))
 
 
 def _export_cut_rows(
@@ -131,11 +136,11 @@ def build_export_sheets(
             )
         payload = payload_cache[cache_key]
         columns = list(payload.get("columns") or [])
-        athletes = [
+        athletes = _people_by_last_name([
             athlete
             for athlete in list(payload.get("athletes") or [])
             if _athlete_age(athlete) == swimmer_age
-        ]
+        ])
         if not columns or not athletes:
             continue
 
@@ -193,7 +198,7 @@ def _sheet_rows(sheet: ExportSheet) -> list[list[str]]:
         for row in sheet["cut_rows"]
     )
     rows.append(["Athlete", "Meet", *columns])
-    for athlete in sheet["athletes"]:
+    for athlete in _people_by_last_name(list(sheet["athletes"])):
         rows.append(
             [
                 athlete["name"],
@@ -242,7 +247,7 @@ def render_current_view_csv(payload: dict[str, object]) -> bytes:
             *[_safe_text((row.get("cells") or {}).get(event) or "") for event in columns],
         ])
     writer.writerow(["Swimmer", "Meet", *columns])
-    for athlete in list(payload.get("athletes") or []):
+    for athlete in _people_by_last_name(list(payload.get("athletes") or [])):
         writer.writerow([
             _safe_text(athlete.get("name")),
             "Previous Best",
@@ -277,7 +282,7 @@ def render_meet_entries_xlsx(payload: dict[str, object]) -> bytes:
         cell.fill = PatternFill("solid", fgColor="000000")
         cell.font = Font(color="FFFFFF", bold=True)
     gray_fill = PatternFill("solid", fgColor="D9D9D9")
-    for swimmer in list(payload.get("swimmers") or []):
+    for swimmer in _people_by_last_name(list(payload.get("swimmers") or [])):
         participated = bool(swimmer.get("participated"))
         swimmer_id = int(swimmer["swimmer_id"])
         worksheet.append([
@@ -312,7 +317,7 @@ def render_meet_entries_csv(payload: dict[str, object]) -> bytes:
     }
     writer.writerow([meet.get("name"), meet.get("start_date"), *[event.get("label") for event in events]])
     writer.writerow(["Swimmer", "Age group", *[event.get("label") for event in events]])
-    for swimmer in list(payload.get("swimmers") or []):
+    for swimmer in _people_by_last_name(list(payload.get("swimmers") or [])):
         swimmer_id = int(swimmer["swimmer_id"])
         writer.writerow([
             _safe_text(swimmer.get("name")),
@@ -389,7 +394,7 @@ def render_xlsx_export(sheets: list[ExportSheet]) -> bytes:
 
         athlete_start_rows: list[int] = []
         gray_fill = PatternFill("solid", fgColor="D9D9D9")
-        for athlete in sheet["athletes"]:
+        for athlete in _people_by_last_name(list(sheet["athletes"])):
             athlete_start_rows.append(row_index)
             worksheet.cell(row_index, 1, _safe_text(athlete["name"])).font = Font(bold=True)
             worksheet.cell(row_index, 2, "Previous Best")

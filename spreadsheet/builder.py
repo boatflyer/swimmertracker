@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
+from shared.name_utils import person_name_sort_key
+
 
 def build_athletes_payload(
     *,
@@ -221,7 +223,7 @@ def build_athletes_payload(
                     "meets": athlete_meets,
                 }
             )
-    athlete_rows.sort(key=lambda athlete: athlete["name"])
+    athlete_rows.sort(key=lambda athlete: person_name_sort_key(athlete["name"]))
     return athlete_rows
 
 

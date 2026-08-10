@@ -2184,7 +2184,8 @@ a.is-pending[aria-busy="true"] {
 /* Buttons — primary/secondary pair used by login, signup, upload, share
    modals. Distinct from the smaller .btn / .btn-primary used in admin. */
 .button-primary,
-.button-secondary {
+.button-secondary,
+.button-danger {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2218,8 +2219,15 @@ a.is-pending[aria-busy="true"] {
   color: var(--accent);
   text-decoration: none;
 }
+.button-danger {
+  border: 1px solid #a73527;
+  background: var(--paper);
+  color: #8d2519;
+}
+.button-danger:hover { border-color: #8d2519; background: #f8e8e4; color: #761d13; }
 .button-primary:disabled,
-.button-secondary:disabled {
+.button-secondary:disabled,
+.button-danger:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
@@ -2495,23 +2503,270 @@ a.is-pending[aria-busy="true"] {
   padding: 0 var(--shell-pad-x) 24px;
 }
 
-.roster-page { flex: 1; min-height: 0; overflow-y: auto; }
-.roster-hero, .roster-header-actions, .roster-row, .roster-row-tags { display: flex; align-items: center; }
-.roster-hero, .roster-row { justify-content: space-between; gap: 20px; }
-.roster-header-actions, .roster-row-tags { gap: 8px; flex-wrap: wrap; }
-.roster-profile-form, .roster-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.season-setup-page,
+.archive-page { max-width: 1180px; margin: 0 auto; }
+.season-setup-hero { padding-bottom: 22px; }
+.season-settings-card,
+.season-roster-card {
+  padding: 24px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 12px;
+  background: var(--paper-raised);
+  box-shadow: 0 8px 28px rgb(20 17 14 / 5%);
+}
+.season-settings-card { margin-bottom: 18px; }
+.season-card-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  align-items: center;
+}
+.season-card-heading > div { min-width: 0; }
+.season-card-heading h2 { margin: 7px 0 5px; font-size: 22px; letter-spacing: -0.025em; }
+.season-card-heading p { max-width: 680px; margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.5; }
+.season-setup-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.season-field,
+.season-file-field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.season-field select,
+.season-file-field input,
+.season-addition-row input,
+.season-addition-row select {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: 11px 13px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.season-field select:focus,
+.season-file-field input:focus,
+.season-addition-row input:focus,
+.season-addition-row select:focus {
+  border-color: var(--accent);
+  outline: 3px solid rgb(181 67 35 / 16%);
+  outline-offset: 1px;
+}
+.season-readonly-field {
+  display: grid;
+  gap: 4px;
+  min-height: 86px;
+  padding: 13px 15px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  background: var(--paper-2);
+}
+.season-readonly-field span { color: var(--ink-3); font-size: 11px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.season-readonly-field strong { font-size: 17px; }
+.season-readonly-field small { color: var(--ink-3); }
+.season-choice-grid { display: grid; grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr); gap: 16px; align-items: stretch; margin-top: 20px; }
+.season-choice {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 390px;
+  padding: 56px 22px 22px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper);
+  cursor: pointer;
+  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.season-choice:hover { border-color: var(--rule-strong); transform: translateY(-1px); }
+.season-choice.is-selected { border-color: var(--accent); box-shadow: 0 0 0 3px rgb(181 67 35 / 12%); }
+.season-choice-radio {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.season-choice h3 { margin: 7px 0 8px; font-size: 23px; letter-spacing: -0.025em; }
+.season-choice > p { max-width: 430px; margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.55; }
+.season-choice-or { display: grid; place-items: center; color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+.season-choice-or span { display: grid; place-items: center; width: 38px; height: 38px; border: 1px solid var(--rule); border-radius: 50%; background: var(--paper-raised); }
+.season-option-form { display: flex; flex: 1; flex-direction: column; gap: 14px; margin-top: 24px; cursor: default; }
+.season-copy-form { justify-content: flex-end; }
+.season-save-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; padding-top: 18px; }
+.season-roster-dialog { width: min(1240px, calc(100vw - 24px)); max-height: 94vh; }
+.season-roster-dialog .app-dialog-card { max-height: 94vh; padding: 26px; }
+.season-roster-dialog .panel-head .muted { max-width: 650px; white-space: normal; }
+.season-preview-save-form { display: grid; gap: 18px; }
+.season-roster-filters {
+  display: grid;
+  grid-template-columns: minmax(260px, 1.4fr) minmax(150px, 0.7fr) minmax(150px, 0.7fr) auto;
+  gap: 10px;
+  align-items: end;
+}
+.season-roster-filters label { display: grid; gap: 6px; min-width: 0; color: var(--ink-3); font-size: 10px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.season-roster-filters input,
+.season-roster-filters select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.season-roster-filters input:focus,
+.season-roster-filters select:focus { border-color: var(--accent); outline: 3px solid rgb(181 67 35 / 16%); outline-offset: 1px; }
+.season-roster-filters .button-secondary { min-height: 46px; }
+.season-review-list { display: grid; gap: 1px; max-height: min(46vh, 480px); overflow-y: auto; margin: 0; padding: 0; border: 1px solid var(--rule); border-radius: 8px; background: var(--rule); }
+.season-review-list legend { grid-column: 1 / -1; width: 100%; padding: 11px 13px; background: var(--paper-2); color: var(--ink-2); font-size: 12px; }
+.season-review-row { display: flex; gap: 11px; align-items: flex-start; padding: 11px 13px; background: var(--paper); cursor: pointer; }
+.season-review-row input { flex: 0 0 auto; width: 18px; height: 18px; margin: 1px 0 0; accent-color: var(--accent); }
+.season-review-row span { display: grid; gap: 3px; min-width: 0; }
+.season-review-row strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.season-review-row small,
+.archive-row small { display: block; color: var(--ink-3); font-size: 11px; }
+.season-empty-roster { margin: 0; padding: 24px; background: var(--paper); color: var(--ink-3); text-align: center; }
+.form-help { margin: 0; color: var(--ink-3); font-size: 12px; line-height: 1.45; }
+.season-additions { padding-top: 2px; }
+.season-additions-head { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 10px; }
+.season-additions-head h3 { margin: 0; font-size: 16px; }
+.season-additions-head p { margin: 3px 0 0; color: var(--ink-3); font-size: 12px; }
+.season-addition-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) 44px; gap: 9px; margin-top: 9px; }
+.season-addition-row [name="add_first_name"] { grid-area: 1 / 1; }
+.season-addition-row [name="add_last_name"] { grid-area: 1 / 2; }
+.season-addition-row [name="add_birth_date"] { grid-area: 1 / 3; }
+.season-addition-row [name="add_gender"] { grid-area: 2 / 1; }
+.season-addition-row [name="add_usaswimming_id"] { grid-area: 2 / 2; }
+.season-addition-row [name="add_preferred_name"] { grid-area: 2 / 3; }
+.season-addition-row .icon-menu-button { grid-area: 2 / 4; align-self: center; }
+.season-edit-roster-card .season-card-heading { min-height: 72px; }
+.season-card-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+.season-correction-dialog { width: min(680px, calc(100vw - 32px)); }
+.season-correction-dialog .panel-head .muted { max-width: 540px; white-space: normal; }
+.season-correction-form { display: grid; gap: 14px; }
+.archive-list { display: grid; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+.archive-row { display: flex; justify-content: space-between; gap: 18px; align-items: center; padding: 15px 16px; background: var(--paper); }
+.archive-row > div:first-child { min-width: 0; }
+.archive-row strong { display: block; margin-bottom: 4px; }
+.archive-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.archive-actions form { margin: 0; }
+.archive-history-summary { max-width: 760px; }
+.manage-season-panel { padding: 20px !important; border: 1px solid var(--rule-strong); border-radius: 10px; background: var(--paper-raised); }
+.manage-season-panel .panel-head { align-items: center; padding: 0; border-bottom: 0; }
+.manage-season-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.archive-history-list { max-width: 900px; }
+.archive-history-row { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--rule); }
+.archive-history-row:last-child { border-bottom: 0; }
+.archive-history-row span { color: var(--ink-3); font-size: 12px; text-align: right; }
+
+.roster-page { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow: hidden; }
+.roster-hero { display: flex; flex: 0 0 auto; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: 18px; }
+.roster-profile-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .roster-profile-form .button-primary { align-self: end; }
-.roster-list { display: grid; gap: 1px; margin-top: 16px; background: var(--rule); border: 1px solid var(--rule); }
-.roster-row { background: var(--paper); padding: 14px 16px; }
-.roster-row-main { min-width: 0; }
-.roster-row-name { color: var(--ink); font-size: 1.05rem; font-weight: 700; text-decoration: none; }
-.roster-row-name:hover { text-decoration: underline; }
-.roster-row-main p { margin: 4px 0 8px; }
+.roster-workspace { display: grid; flex: 1; min-height: 0; grid-template-columns: 260px minmax(0, 1fr); gap: 18px; }
+.roster-customizer {
+  min-height: 0;
+  padding: 20px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  overflow-y: auto;
+}
+.roster-customizer-head { margin-bottom: 18px; }
+.roster-customizer-head h2 { margin: 6px 0 0; font-size: 20px; letter-spacing: -0.025em; }
+.roster-context-field { display: grid; gap: 5px; margin-top: 10px; padding: 12px 13px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); }
+.roster-context-field span,
+.roster-search-field > span { color: var(--ink-3); font-size: 10px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.roster-context-field strong { font-size: 14px; }
+.roster-gender-filter,
+.roster-age-filter { margin: 20px 0 0; padding: 0; border: 0; }
+.roster-gender-filter legend,
+.roster-age-filter legend { margin-bottom: 8px; color: var(--ink-3); font-size: 10px; font-weight: 650; letter-spacing: 0.07em; text-transform: uppercase; }
+.roster-gender-filter > div { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--rule-strong); border-radius: 8px; overflow: hidden; }
+.roster-gender-filter button { min-height: 42px; padding: 8px; border: 0; border-right: 1px solid var(--rule); background: var(--paper); color: var(--ink-3); cursor: pointer; font: inherit; font-size: 12px; font-weight: 650; }
+.roster-gender-filter button:last-child { border-right: 0; }
+.roster-gender-filter button.is-active { background: var(--ink); color: var(--paper); }
+.roster-age-filter > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.roster-age-filter span { padding: 8px 7px; text-align: center; }
+.roster-search-field { display: grid; gap: 7px; margin-top: 20px; }
+.roster-search-field input { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--rule-strong); border-radius: 8px; background: var(--paper); color: var(--ink); font: inherit; font-size: 13px; }
+.roster-search-field input:focus { border-color: var(--accent); outline: 3px solid rgb(181 67 35 / 16%); outline-offset: 1px; }
+.roster-table-panel { display: flex; min-width: 0; min-height: 0; flex-direction: column; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-raised); overflow: hidden; }
+.roster-table-toolbar { display: flex; flex: 0 0 auto; justify-content: space-between; gap: 18px; align-items: center; padding: 18px 20px; border-bottom: 1px solid var(--rule); }
+.roster-table-toolbar h2 { margin: 5px 0 0; font-size: 22px; letter-spacing: -0.025em; }
+.roster-table-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.roster-table-actions .button-primary,
+.roster-table-actions .button-secondary,
+.roster-table-actions .button-danger { min-height: 40px; padding: 8px 12px; font-size: 12px; }
+.roster-table-scroll { flex: 1; min-height: 0; overflow: auto; }
+.roster-table { width: 100%; min-width: 760px; border-collapse: collapse; }
+.roster-table th { position: sticky; z-index: 2; top: 0; padding: 12px 14px; border-bottom: 1px solid var(--rule-strong); background: var(--paper-2); color: var(--ink-3); font-size: 10px; font-weight: 650; letter-spacing: 0.07em; text-align: left; text-transform: uppercase; }
+.roster-table td { padding: 13px 14px; border-bottom: 1px solid var(--rule); color: var(--ink-2); font-size: 13px; vertical-align: middle; }
+.roster-table tbody tr:hover td { background: rgb(181 67 35 / 3%); }
+.roster-table tbody tr:last-child td { border-bottom: 0; }
+.roster-select-column { width: 50px; text-align: center !important; }
+.roster-select-column input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.roster-select-column input:disabled { cursor: not-allowed; opacity: 0.45; }
+.roster-actions-column { width: 66px; text-align: right !important; }
+.roster-table-name { display: grid; gap: 3px; color: var(--ink); text-decoration: none; }
+.roster-table-name strong { font-size: 14px; }
+.roster-table-name small { color: var(--ink-3); font-size: 11px; }
+.roster-table-name:hover strong { color: var(--accent); text-decoration: underline; }
+.roster-id-cell { font-family: var(--font-mono); font-size: 12px !important; }
+.roster-table-empty { height: 180px; color: var(--ink-3) !important; text-align: center; }
+.roster-table-footer { display: grid; flex: 0 0 auto; grid-template-columns: minmax(210px, 1fr) auto minmax(160px, 1fr); gap: 14px; align-items: center; padding: 13px 18px; border-top: 1px solid var(--rule); background: var(--paper); }
+.roster-table-footer p { margin: 0; color: var(--ink-3); font-size: 12px; }
+.roster-pagination { display: flex; gap: 4px; justify-content: center; }
+.roster-pagination button { display: grid; place-items: center; min-width: 34px; height: 34px; padding: 0 8px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink-2); cursor: pointer; font: inherit; font-size: 12px; }
+.roster-pagination button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.roster-pagination button.is-active { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.roster-pagination button:disabled { cursor: not-allowed; opacity: 0.4; }
+.roster-page-size { display: flex; justify-content: flex-end; gap: 8px; align-items: center; color: var(--ink-3); font-size: 10px; font-weight: 650; letter-spacing: 0.06em; text-transform: uppercase; }
+.roster-page-size select { min-height: 36px; padding: 6px 28px 6px 9px; border: 1px solid var(--rule); border-radius: 7px; background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; letter-spacing: 0; text-transform: none; }
+.roster-bulk-copy { margin: 0 0 18px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
 
 @media (max-width: 760px) {
-  .roster-hero, .roster-row { align-items: flex-start; }
-  .roster-hero { flex-direction: column; }
-  .roster-profile-form, .roster-filters { grid-template-columns: 1fr; }
+  .roster-page { overflow-y: auto; }
+  .roster-hero { align-items: flex-start; flex-direction: column; }
+  .roster-profile-form { grid-template-columns: 1fr; }
+  .roster-workspace { display: block; }
+  .roster-customizer { margin-bottom: 14px; overflow: visible; }
+  .roster-table-panel { min-height: 620px; }
+  .roster-table-toolbar { align-items: flex-start; flex-direction: column; }
+  .roster-table-actions { justify-content: flex-start; }
+  .roster-table-footer { grid-template-columns: 1fr; }
+  .roster-pagination { justify-content: flex-start; overflow-x: auto; }
+  .roster-page-size { justify-content: flex-start; }
+  .season-choice-grid { grid-template-columns: 1fr; }
+  .season-choice-or { min-height: 34px; }
+  .season-setup-fields { grid-template-columns: 1fr; }
+  .season-addition-row { grid-template-columns: 1fr; }
+  .season-addition-row > * { grid-area: auto; }
+  .season-addition-row .icon-menu-button { justify-self: end; }
+  .season-card-heading { align-items: flex-start; flex-direction: column; }
+  .season-card-actions { width: 100%; justify-content: flex-start; }
+  .season-roster-filters { grid-template-columns: 1fr; }
+  .season-roster-filters .button-secondary { justify-self: start; }
+  .season-choice { min-height: 0; }
+  .archive-row { align-items: flex-start; flex-direction: column; }
+  .archive-actions { justify-content: flex-start; }
 }
 
 .dashboard-page > * {
@@ -2564,14 +2819,36 @@ a.is-pending[aria-busy="true"] {
   overflow: visible;
 }
 
+.dashboard-season-setup {
+  margin-bottom: 16px;
+  padding: 24px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 10px;
+  background: var(--paper-raised);
+  box-shadow: 0 8px 28px rgb(20 17 14 / 5%);
+}
+.dashboard-season-setup h2 { margin: 7px 0 8px; }
+.dashboard-season-setup p { max-width: 650px; line-height: 1.5; }
+.dashboard-stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 16px; }
+.dashboard-stat { min-height: 150px; padding: 20px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-raised); }
+.dashboard-stat strong { display: block; margin: 10px 0 2px; font-size: clamp(32px, 5vw, 48px); line-height: 1; letter-spacing: -0.05em; }
+.dashboard-stat small { color: var(--ink-3); }
+
 .dashboard-next-task {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  min-height: 220px;
+  margin-bottom: 16px;
+  padding: 24px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
   background:
     linear-gradient(115deg, rgba(181, 67, 35, 0.06), transparent 65%),
     var(--paper-raised) !important;
 }
+
+.dashboard-recent { margin-bottom: 16px; padding: 24px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper-raised); }
 
 .dashboard-next-task h2 {
   margin: 9px 0 8px;
@@ -2706,6 +2983,7 @@ a.is-pending[aria-busy="true"] {
   .dashboard-task-context { margin-top: 26px; }
   .dashboard-shortcut-grid { grid-template-columns: 1fr; }
   .dashboard-shortcut { min-height: 150px; }
+  .dashboard-stat-grid { grid-template-columns: 1fr; }
 }
 .meet-create-form,
 .meet-detail-form {

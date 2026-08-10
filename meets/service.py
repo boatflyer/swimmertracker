@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Mapping
 
 from shared.time_utils import age_on_date, coach_age_band_for_age
+from shared.season import meet_season_id_for_date
 from standards.service import individual_event_catalog
 
 from .repository import (
@@ -27,8 +28,7 @@ def season_id_for_date(value: str) -> int | None:
         parsed = date.fromisoformat(value)
     except ValueError:
         return None
-    start_year = parsed.year if parsed.month >= 9 else parsed.year - 1
-    return start_year - 1996
+    return meet_season_id_for_date(parsed)
 
 
 def validate_meet_form(form: Mapping[str, Any], *, timestamp: str, actor: str) -> dict[str, Any]:

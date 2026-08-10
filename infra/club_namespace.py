@@ -382,6 +382,68 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
     ),
 )
 
+_ROSTER_TABLES: tuple[TableSpec, ...] = (
+    TableSpec(
+        base_name="team_rosters",
+        columns=(
+            "team_roster_id",
+            "name",
+            "roster_kind",
+            "season_id",
+            "default_course",
+            "owner_only",
+            "created_at",
+            "created_by",
+            "updated_at",
+            "updated_by",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                team_roster_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                roster_kind TEXT NOT NULL,
+                season_id INTEGER,
+                default_course TEXT,
+                owner_only INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by TEXT NOT NULL,
+                CHECK (roster_kind IN ('seasonal', 'archive')),
+                CHECK (default_course IS NULL OR default_course IN ('Y', 'S', 'L'))
+            )
+            """
+        ),
+        pk_columns=("team_roster_id",),
+    ),
+    TableSpec(
+        base_name="team_roster_members",
+        columns=(
+            "team_roster_id",
+            "swimmer_id",
+            "added_at",
+            "added_by",
+            "updated_at",
+            "updated_by",
+        ),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                team_roster_id INTEGER NOT NULL,
+                swimmer_id INTEGER NOT NULL,
+                added_at TEXT NOT NULL,
+                added_by TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by TEXT NOT NULL,
+                PRIMARY KEY (team_roster_id, swimmer_id)
+            )
+            """
+        ),
+        pk_columns=("team_roster_id", "swimmer_id"),
+    ),
+)
+
 _HY3_TABLES: tuple[TableSpec, ...] = (
     TableSpec(
         base_name="hy3_imports",
@@ -575,6 +637,7 @@ def install_club_namespace(
     specs: list[TableSpec] = []
     if include_results_tables:
         specs.extend(_RESULTS_TABLES)
+        specs.extend(_ROSTER_TABLES)
     if include_hy3_tables:
         specs.extend(_HY3_TABLES)
 
@@ -594,6 +657,8 @@ def install_club_namespace(
             share_table = _quote_identifier(_club_table_name(normalized_slug, "share_links"))
             entries_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meet_entries"))
             planned_meets_table = _quote_identifier(_club_table_name(normalized_slug, "planned_meets"))
+            rosters_table = _quote_identifier(_club_table_name(normalized_slug, "team_rosters"))
+            roster_members_table = _quote_identifier(_club_table_name(normalized_slug, "team_roster_members"))
             connection.execute(
                 (
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'planned_meet_entries_swimmer'))} "
@@ -629,6 +694,38 @@ def install_club_namespace(
                     f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'share_links_expires'))} "
                     f"ON {share_table} (expires_at)"
                 )
+            )
+            connection.execute(
+                (
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'team_rosters_season'))} "
+                    f"ON {rosters_table} (season_id) WHERE roster_kind = 'seasonal'"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'team_rosters_archive'))} "
+                    f"ON {rosters_table} (roster_kind) WHERE roster_kind = 'archive'"
+                )
+            )
+            connection.execute(
+                (
+                    f"CREATE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'team_roster_members_swimmer'))} "
+                    f"ON {roster_members_table} (swimmer_id, team_roster_id)"
+                )
+            )
+            connection.execute(
+                """
+                INSERT INTO team_rosters (
+                    name, roster_kind, season_id, default_course, owner_only,
+                    created_at, created_by, updated_at, updated_by
+                )
+                SELECT 'Archive', 'archive', NULL, NULL, 1,
+                       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'system',
+                       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 'system'
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM team_rosters WHERE roster_kind = 'archive'
+                )
+                """
             )
 
         if include_hy3_tables:

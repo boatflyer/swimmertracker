@@ -72,6 +72,9 @@ from shared.constants import (
     SHARE_LINK_DEFAULT_LABEL,
 )
 from shared.web_security import get_or_create_csrf_token, is_valid_csrf_request, request_json_object
+from seasonal_roster.repository import fetch_season_roster
+from seasonal_roster.service import current_season_id
+from shared.season import season_label
 from swimmers.service import available_seasons
 
 
@@ -116,7 +119,11 @@ def register_auth_routes(
         "club_manage_set_role",
         "club_manage_remove",
         "club_manage_set_scope",
-        "roster_import",
+    }
+    owner_only_endpoints = {
+        "current_season_archive",
+        "current_season_archive_history",
+        "current_season_archive_restore",
     }
     coach_only_endpoints = {
         "coach_dashboard", "hy3_upload", "hy3_import", "share_links",
@@ -150,7 +157,13 @@ def register_auth_routes(
         "planned_meet_delete",
         "roster_swimmer_create",
         "roster_swimmer_update",
-        "roster_swimmer_delete",
+        "roster_swimmer_archive",
+        "roster_swimmers_archive_selected",
+        "roster_import",
+        "current_season_setup",
+        "current_season_setup_save",
+        "current_season_edit",
+        "current_season_edit_save",
         "spreadsheet_meet_events_update",
         "spreadsheet_meet_entries_update",
     }
@@ -202,6 +215,13 @@ def register_auth_routes(
 
     def is_owner_session() -> bool:
         return is_admin_session() and session.get("admin_account_role") == "owner"
+
+    def is_any_owner_session() -> bool:
+        return is_owner_session() or (
+            session.get("auth_role") == "coach"
+            and session_matches_current_tenant()
+            and str(session.get("coach_account_role") or "") == "owner"
+        )
 
     def is_coach_session() -> bool:
         # Owners implicitly have coach-level access on every club so they
@@ -296,6 +316,9 @@ def register_auth_routes(
                 "parent_group_swimmer_names": [],
                 "parent_group_swimmer_more_count": 0,
                 "club_url_prefix": "",
+                "current_season_configured": False,
+                "current_season_id": current_season_id(),
+                "current_season_label": season_label(current_season_id()),
             }
 
         raw_role = session.get("auth_role")
@@ -322,9 +345,12 @@ def register_auth_routes(
                 parent_group_swimmer_more_count = max(0, len(names) - len(parent_group_swimmer_names))
         admin_account_role = str(session.get("admin_account_role") or "")
         coach_account_role = str(session.get("coach_account_role") or "")
-        is_owner = role == "admin" and admin_account_role == "owner"
+        is_owner = (role == "admin" and admin_account_role == "owner") or (
+            role == "coach" and coach_account_role == "owner"
+        )
         is_club_admin = role == "admin" or (role == "coach" and coach_account_role in {"admin", "owner"})
         coach_scope = get_coach_scope_permissions() or {}
+        current_roster = fetch_season_roster(get_results_db(), current_season_id())
         registry = current_app.config.get("TENANT_REGISTRY")
         admin_navigation_clubs = []
         if role == "admin" and registry is not None:
@@ -359,6 +385,9 @@ def register_auth_routes(
             "coach_scope": coach_scope,
             "admin_navigation_clubs": admin_navigation_clubs,
             "club_url_prefix": f"/club/{tenant.slug}" if has_explicit_club_slug() else "",
+            "current_season_configured": current_roster is not None,
+            "current_season_id": current_season_id(),
+            "current_season_label": season_label(current_season_id()),
         }
 
     def club_slug_for_email(email: str) -> str | None:
@@ -456,6 +485,12 @@ def register_auth_routes(
             if "/api/" in request.path:
                 return jsonify({"error": "Admin authentication required"}), 401
             return redirect(url_for("admin_login", next=request.full_path if request.query_string else request.path))
+        if endpoint in owner_only_endpoints:
+            if is_any_owner_session():
+                return None
+            if session.get("auth_role") in {"coach", "admin"}:
+                return forbidden_response()
+            return unauthorized_response()
         if endpoint in manager_endpoints:
             if is_admin_session() or is_club_admin_session():
                 return None

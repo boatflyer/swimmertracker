@@ -14,7 +14,7 @@ Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below 
 1. A **per-tenant table** named `club_<namespace>__<base_name>` (for example `club_fmc__swimmers` or `club_rise__results`) that stores the club's actual data.
 2. A connection-local `temp.<base_name>` view plus `INSTEAD OF` triggers, installed by `infra/club_namespace.py`, that maps repository SQL to the selected tenant table.
 
-There are no persistent bare tenant tables after migration 018.
+There are no persistent bare tenant tables after migration 019.
 
 The `coach_accounts`, account-token tables, `clubs`, and `audit_logs` tables are **global** (not per-tenant). Club rows keep an editable public slug separate from the stable namespace used by tenant-prefixed data tables.
 
@@ -29,12 +29,13 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **18**. Fresh databases are initialized directly at the production version-17 shape and then migration 018 is applied. Existing version-17 production databases are the only supported upgrade source.
+Current head: **19**. Fresh databases are initialized directly at the production version-17 shape and then migrations 018 and 019 are applied. Existing version-17 or version-18 production databases are the supported upgrade sources.
 
 | Version | Change |
 | --- | --- |
 | 017 | Current-schema baseline for fresh databases; schema definitions are centralized in `infra/schema.py` and `infra/club_namespace.py` |
 | 018 | Verifies obsolete bare tenant tables are empty, then drops them while preserving all tenant-prefixed and global data |
+| 019 | Removes any empty bare roster tables; materializes seasonal roster tables and the owner-only Archive for every known tenant |
 
 ## Global administration tables
 
@@ -89,7 +90,7 @@ CREATE TABLE audit_logs (
 
 ### `swimmers`
 
-Master roster row, one per swimmer per club. USA Swimming IDs remain the strongest identity key, but a provisional profile may have a null ID until a later roster or reviewed meet supplies one.
+Master roster row, one per swimmer per club. USA Swimming IDs remain the strongest identity key. Current-season roster entry and regular roster imports require a USA Swimming ID and date of birth; HY3 ingestion may create an incomplete provisional profile until a coach reviews it.
 
 ```sql
 CREATE TABLE swimmers (
@@ -111,6 +112,37 @@ CREATE INDEX        idx_swimmers_gender_age
 CREATE UNIQUE INDEX idx_swimmers_usaswimming_id
     ON swimmers (usaswimming_id) WHERE usaswimming_id IS NOT NULL;
 ```
+
+### `team_rosters` and `team_roster_members`
+
+Seasonal membership is separate from the durable swimmer identity. Each tenant has one seasonal roster per configured dashboard season and one system roster named `Archive`. Archive membership hides a swimmer from normal coach, parent, meet-entry, spreadsheet, relay, analysis, export, and search surfaces without deleting the swimmer or related history.
+
+```sql
+CREATE TABLE team_rosters (
+    team_roster_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name           TEXT NOT NULL,
+    roster_kind    TEXT NOT NULL, -- 'seasonal' | 'archive'
+    season_id      INTEGER,
+    default_course TEXT,          -- 'Y' SCY | 'S' SCM | 'L' LCM
+    owner_only     INTEGER NOT NULL DEFAULT 0,
+    created_at     TEXT NOT NULL,
+    created_by     TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    updated_by     TEXT NOT NULL
+);
+
+CREATE TABLE team_roster_members (
+    team_roster_id INTEGER NOT NULL,
+    swimmer_id     INTEGER NOT NULL,
+    added_at       TEXT NOT NULL,
+    added_by       TEXT NOT NULL,
+    updated_at     TEXT NOT NULL,
+    updated_by     TEXT NOT NULL,
+    PRIMARY KEY (team_roster_id, swimmer_id)
+);
+```
+
+The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. Before the first seasonal roster is configured, existing non-archived swimmers are treated as the legacy prior-season roster so setup can be introduced without losing visibility.
 
 ### `swimmer_meets`
 
@@ -336,6 +368,8 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 | `planned_meet_events` | `club_fmc__planned_meet_events` | `club_rise__planned_meet_events` |
 | `planned_meet_entries` | `club_fmc__planned_meet_entries` | `club_rise__planned_meet_entries` |
 | `planned_meet_result_links` | `club_fmc__planned_meet_result_links` | `club_rise__planned_meet_result_links` |
+| `team_rosters` | `club_fmc__team_rosters` | `club_rise__team_rosters` |
+| `team_roster_members` | `club_fmc__team_roster_members` | `club_rise__team_roster_members` |
 
 The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).
 

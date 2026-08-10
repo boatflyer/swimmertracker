@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 
 from shared.championship_calendar import AgeGroupContext, age_filter_sql, contexts_for_age_groups
-
+from shared.roster_scope import active_swimmer_filter_sql
 
 
 def fetch_spreadsheet_rows(
@@ -17,6 +17,7 @@ def fetch_spreadsheet_rows(
 ) -> list[dict[str, object]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[object] = [season_id, gender, *course_aliases]
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
 
     query = f"""
@@ -52,11 +53,15 @@ def fetch_spreadsheet_rows(
           AND s.gender = ?
           AND s.last_error IS NULL
           AND r.event_course IN ({course_placeholders})
+          AND {active_sql}
     """
     if selected_contexts:
         age_sql, age_params = age_filter_sql(selected_contexts)
         query += f" AND {age_sql}"
+        params.extend(active_params)
         params.extend(age_params)
+    else:
+        params.extend(active_params)
 
     query += """
         ORDER BY
@@ -83,6 +88,7 @@ def fetch_previous_best_rows(
 ) -> list[dict[str, object]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[object] = [season_id - 1, gender, *course_aliases]
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
     age_sql = ""
     age_params: list[object] = []
@@ -126,13 +132,14 @@ def fetch_previous_best_rows(
               AND r.event_course IN ({course_placeholders})
               AND r.time_seconds IS NOT NULL
               AND r.time_seconds > 0
+              AND {active_sql}
               {age_sql}
         )
         SELECT * FROM ranked
         WHERE result_rank = 1
         ORDER BY swimmer_id, event_distance, event_stroke
         """,
-        tuple((*params, *age_params)),
+        tuple((*params, *active_params, *age_params)),
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -145,8 +152,9 @@ def fetch_spreadsheet_roster_rows(
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
     params: list[object] = [gender]
+    active_sql, active_params = active_swimmer_filter_sql(connection, "swimmers.swimmer_id")
     selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
-    query = """
+    query = f"""
         SELECT swimmers.swimmer_id, swimmers.name, swimmers.gender,
                swimmers.swimmer_age AS current_swimmer_age,
                p.birth_date AS _birth_date
@@ -154,7 +162,9 @@ def fetch_spreadsheet_roster_rows(
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = swimmers.swimmer_id
         WHERE swimmers.gender = ?
           AND swimmers.last_error IS NULL
+          AND {active_sql}
     """
+    params.extend(active_params)
     if selected_contexts:
         age_sql, age_params = age_filter_sql(
             selected_contexts,
@@ -202,6 +212,14 @@ def fetch_spreadsheet_planned_entries(
         FROM planned_meet_entries
         WHERE planned_meet_id IN ({placeholders})
           AND entry_status = 'entered'
+          AND NOT EXISTS (
+              SELECT 1
+              FROM team_roster_members archive_member
+              JOIN team_rosters archive_roster
+                ON archive_roster.team_roster_id = archive_member.team_roster_id
+              WHERE archive_roster.roster_kind = 'archive'
+                AND archive_member.swimmer_id = planned_meet_entries.swimmer_id
+          )
         ORDER BY planned_meet_id, swimmer_id, event_key
         """,
         planned_meet_ids,

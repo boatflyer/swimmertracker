@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from flask import Flask, Response, current_app, redirect, render_template, request, session
+from flask import Flask, Response, current_app, redirect, render_template, request, session, g
 
 from infra.request_db import current_tenant, get_results_db
 from .repository import fetch_dashboard_snapshot
@@ -25,13 +25,20 @@ def register_dashboard_routes(app: Flask) -> None:
 
     def render_coach_dashboard() -> str:
         tenant = current_tenant()
+        can_upload = bool(g.get("coach_scope", {}).get("can_upload", True)) if getattr(g, "coach_scope", None) else True
+        can_manage_meets = bool(g.get("coach_scope", {}).get("can_manage_meets", True)) if getattr(g, "coach_scope", None) else True
+        is_admin_or_owner = bool(session.get("auth_role") == "admin" or session.get("coach_account_role") in {"admin", "owner"})
         return render_template(
             "dashboard.html",
             dashboard=build_dashboard_summary(
                 get_results_db(),
                 club_slug=tenant.slug,
                 fetch_snapshot_fn=fetch_dashboard_snapshot,
+                can_upload=can_upload,
+                can_manage_meets=can_manage_meets,
+                is_admin_or_owner=is_admin_or_owner,
             ),
+            message=request.args.get("message", ""),
         )
 
     @app.get("/")

@@ -106,6 +106,8 @@ document.addEventListener("alpine:init", () => {
     wrapListenersBound: false,
     pendingRequestId: 0,
     resultsAbortController: null,
+    activeResultsKey: "",
+    loadedResultsKey: "",
     entryAbortController: null,
     keyboardHintStorageKey: "swimresults.sheetKeyboardHintDismissed",
     showKeyboardHint: false,
@@ -241,11 +243,16 @@ document.addEventListener("alpine:init", () => {
       const requestedCourse = (initialParams.get("course") || "").toUpperCase();
       const courseAliases = { SCY: "Y", SCM: "S", S: "S", LCM: "L", L: "L", M: "L" };
       const normalizedCourse = courseAliases[requestedCourse] || requestedCourse;
+      const defaultSeason = validSeasons.has(String(this.options?.default_season_id || ""))
+        ? String(this.options.default_season_id)
+        : "";
+      const defaultCourseValue = String(this.options?.default_course || "").toUpperCase();
+      const defaultCourse = validCourses.has(defaultCourseValue) ? defaultCourseValue : "";
 
-      this.season = validSeasons.has(requestedSeason) ? requestedSeason : savedSeason;
-      this.gender = validGenders.has(requestedGender) ? requestedGender : savedGender;
-      this.ageGroupsSelected = requestedAgeGroups.length ? [...new Set(requestedAgeGroups)] : [...new Set(savedAgeGroups)];
-      this.courseFilter = validCourses.has(normalizedCourse) ? normalizedCourse : savedCourse;
+      this.season = savedSeason || (validSeasons.has(requestedSeason) ? requestedSeason : defaultSeason);
+      this.gender = savedGender || (validGenders.has(requestedGender) ? requestedGender : "");
+      this.ageGroupsSelected = savedAgeGroups.length ? [...new Set(savedAgeGroups)] : [...new Set(requestedAgeGroups)];
+      this.courseFilter = savedCourse || (validCourses.has(normalizedCourse) ? normalizedCourse : defaultCourse);
       const savedEntryFilters = this.savedEntryFilters();
       this.entryGender = validGenders.has(String(savedEntryFilters.gender || "")) ? String(savedEntryFilters.gender) : "";
       this.entryAgeGroupsSelected = (Array.isArray(savedEntryFilters.ageGroups) ? savedEntryFilters.ageGroups : [])
@@ -411,7 +418,7 @@ document.addEventListener("alpine:init", () => {
         });
         this.originalMeetEntries = { ...this.meetEntries };
         this.exitEntryEditing();
-        await this.generate();
+        await this.generate({ force: true });
       } catch (error) {
         this.entryError = error.message || "Meet entries could not be saved.";
       } finally {
@@ -595,8 +602,16 @@ document.addEventListener("alpine:init", () => {
       return classification;
     },
 
-    async generate() {
+    resultsKey() {
+      return JSON.stringify([this.season, this.gender, [...this.ageGroupsSelected], this.courseFilter]);
+    },
+
+    async generate({ force = false } = {}) {
       this.persistSelections();
+      const requestKey = this.resultsKey();
+      if (!force && this.loading && this.activeResultsKey === requestKey) {
+        return;
+      }
       this.pendingRequestId += 1;
       this.resultsAbortController?.abort();
       this.resultsAbortController = null;
@@ -610,6 +625,8 @@ document.addEventListener("alpine:init", () => {
         this.inspectorOpen = false;
         this.inspectorData = null;
         this.setImmersiveMode(false);
+        this.activeResultsKey = "";
+        this.loadedResultsKey = "";
         this.updateShareContext();
         this.$nextTick(() => {
           this.renderStandardsBand();
@@ -618,7 +635,12 @@ document.addEventListener("alpine:init", () => {
         return;
       }
 
+      if (!force && this.loadedResultsKey === requestKey && this.sheet) {
+        return;
+      }
+
       const requestId = this.pendingRequestId;
+      this.activeResultsKey = requestKey;
       this.resultsAbortController = new AbortController();
       this.loading = true;
       this.error = null;
@@ -635,6 +657,7 @@ document.addEventListener("alpine:init", () => {
           return;
         }
         this.sheet = this.normalizeSheetPayload(payload);
+        this.loadedResultsKey = requestKey;
         this.inspectorOpen = false;
         this.inspectorData = null;
         this.updateShareContext();
@@ -647,6 +670,7 @@ document.addEventListener("alpine:init", () => {
           return;
         }
         this.sheet = null;
+        this.loadedResultsKey = "";
         this.rowMetadata = [];
         this.inspectorOpen = false;
         this.inspectorData = null;
@@ -659,6 +683,7 @@ document.addEventListener("alpine:init", () => {
       } finally {
         if (requestId === this.pendingRequestId) {
           this.loading = false;
+          this.activeResultsKey = "";
         }
       }
     },

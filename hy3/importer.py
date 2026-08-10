@@ -6,9 +6,11 @@ import re
 import sqlite3
 import zlib
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Callable, Iterable, TextIO
+
+from shared.season import meet_season_id_for_date
 
 
 STROKE_LETTER_TO_INT = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
@@ -272,8 +274,12 @@ def derive_season_id(iso_date: str) -> int | None:
         month = int(iso_date[5:7])
     except ValueError:
         return None
-    start_year = year if month >= 9 else year - 1
-    return start_year - 1996
+    from datetime import date
+
+    try:
+        return meet_season_id_for_date(date(year, month, 1))
+    except ValueError:
+        return None
 
 
 def build_event_id(*, stroke_letter: str, distance: int, course: str, num_legs: int = 1) -> str:
@@ -417,6 +423,21 @@ def upsert_swimmer_profile(
 
     if existing is not None:
         swimmer_id = int(existing["swimmer_id"])
+        try:
+            archived = roster_connection.execute(
+                """
+                SELECT 1
+                FROM team_roster_members member
+                JOIN team_rosters roster ON roster.team_roster_id = member.team_roster_id
+                WHERE roster.roster_kind = 'archive' AND member.swimmer_id = ?
+                LIMIT 1
+                """,
+                (swimmer_id,),
+            ).fetchone()
+        except sqlite3.OperationalError:
+            archived = None
+        if archived is not None:
+            return None
         roster_connection.execute(
             """
             UPDATE swimmers
@@ -437,6 +458,21 @@ def upsert_swimmer_profile(
                 swimmer_id,
             ),
         )
+        from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
+        from shared.season import dashboard_season_id_for_date
+
+        try:
+            current_roster = fetch_season_roster(roster_connection, dashboard_season_id_for_date(date.today()))
+        except sqlite3.OperationalError:
+            current_roster = None
+        if current_roster is not None:
+            upsert_roster_member(
+                roster_connection,
+                team_roster_id=int(current_roster["team_roster_id"]),
+                swimmer_id=swimmer_id,
+                timestamp=imported_at,
+                actor="hy3",
+            )
         return swimmer_id
 
     roster_connection.execute(
@@ -467,7 +503,23 @@ def upsert_swimmer_profile(
     ).fetchone()
     if row is None:
         return None
-    return int(row["swimmer_id"])
+    swimmer_id = int(row["swimmer_id"])
+    from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
+    from shared.season import dashboard_season_id_for_date
+
+    try:
+        current_roster = fetch_season_roster(roster_connection, dashboard_season_id_for_date(date.today()))
+    except sqlite3.OperationalError:
+        current_roster = None
+    if current_roster is not None:
+        upsert_roster_member(
+            roster_connection,
+            team_roster_id=int(current_roster["team_roster_id"]),
+            swimmer_id=swimmer_id,
+            timestamp=imported_at,
+            actor="hy3",
+        )
+    return swimmer_id
 
 
 def replace_source_swimmers(

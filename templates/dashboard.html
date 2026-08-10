@@ -12,94 +12,84 @@
     <div>
       <p class="dashboard-eyebrow">{{ current_club_name }}</p>
       <h1>Home</h1>
-      <p class="lede">Pick up the next coaching task, then move naturally from the meet to results.</p>
+      <p class="lede">{{ dashboard.season_label }} · {{ dashboard.default_course_label }}</p>
     </div>
   </header>
 
-  <div class="dashboard-workspace">
-    <section class="panel dashboard-next-task">
-      <span class="dashboard-kicker">Next task</span>
-      {% if can_upload and dashboard.results_due %}
-      <p class="dashboard-task-context">{{ dashboard.results_due.date_label }} · {{ dashboard.results_due.name }}</p>
-      <h2>Add the meet results</h2>
-      <p>The meet has passed and no results are connected yet. Add the HY3 file to finish the meet.</p>
-      <div class="dashboard-task-actions">
-        <a class="button-primary" href="{{ url_for('hy3_upload', planned_meet_id=dashboard.results_due.planned_meet_id) }}">Add results</a>
-        <a class="button-secondary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.results_due.planned_meet_id) }}">Open meet</a>
-      </div>
-      {% elif can_plan and dashboard.next_meet %}
-      <p class="dashboard-task-context">{{ dashboard.next_meet.date_label }} · {{ dashboard.next_meet.name }}</p>
-      {% if not dashboard.next_meet.entry_count %}
-      <h2>Add meet entries</h2>
-      <p>Open Group Times to mark each swimmer's events, or add them from an HY3 file.</p>
-      {% else %}
-      <h2>The next meet is ready</h2>
-      <p>{{ dashboard.next_meet.entry_count }} entr{{ 'y' if dashboard.next_meet.entry_count == 1 else 'ies' }} saved for {{ dashboard.next_meet.entered_swimmer_count }} swimmer{{ '' if dashboard.next_meet.entered_swimmer_count == 1 else 's' }}.</p>
-      {% endif %}
-      <div class="dashboard-task-actions">
-        <a class="button-primary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.next_meet.planned_meet_id) }}">Open meet</a>
-        <a class="button-secondary" href="{{ url_for('planned_meets') }}">All meets</a>
-      </div>
-      {% elif can_plan %}
-      <h2>Plan the next meet</h2>
-      <p>Create the meet first. Entries, result files, and follow-up work will stay together in one place.</p>
-      <div class="dashboard-task-actions"><a class="button-primary" href="{{ url_for('planned_meets') }}">Create a meet</a></div>
-      {% elif can_view %}
-      <h2>Review team results</h2>
-      <p>Browse a swimmer, compare a group, or build a relay from the results already available.</p>
-      <div class="dashboard-task-actions"><a class="button-primary" href="{{ url_for('results_page') }}">Open Team Results</a></div>
-      {% else %}
-      <h2>Your account is ready</h2>
-      <p>A club administrator can assign the meet and results tools needed for your role.</p>
-      {% endif %}
-    </section>
+  {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
 
-    <section class="panel dashboard-recent">
-      <div class="dashboard-section-head">
-        <div><span class="dashboard-kicker">Meets</span><h2>Recent and upcoming</h2></div>
-        {% if can_plan %}<a href="{{ url_for('planned_meets') }}">View all</a>{% endif %}
-      </div>
-      {% if can_plan and (dashboard.upcoming_meets or dashboard.past_meets) %}
-      <div class="dashboard-meet-list">
-        {% for meet in dashboard.upcoming_meets[:2] %}
-        <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}">
-          <span class="dashboard-meet-date">{{ meet.date_label }}</span>
-          <span><strong>{{ meet.name }}</strong><small>{{ meet.entry_count }} entries</small></span>
-          <span aria-hidden="true">→</span>
-        </a>
-        {% endfor %}
-        {% for meet in dashboard.past_meets[:2] %}
-        <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}">
-          <span class="dashboard-meet-date">{{ meet.date_label }}</span>
-          <span><strong>{{ meet.name }}</strong><small>{{ 'Results added' if meet.imported_meet_count else 'Waiting for results' }}</small></span>
-          <span aria-hidden="true">→</span>
-        </a>
-        {% endfor %}
-      </div>
-      {% elif can_plan %}
-      <div class="dashboard-meet-empty"><p>No meets yet.</p><a href="{{ url_for('planned_meets') }}">Create the first meet</a></div>
-      {% else %}
-      <div class="dashboard-meet-empty"><p>Meet planning is not assigned to this account.</p></div>
+  {% if dashboard.setup_required %}
+  <section class="panel dashboard-season-setup">
+    <span class="dashboard-kicker">Roster setup</span>
+    <h2>Set up {{ dashboard.season_label }} {{ dashboard.default_course_label }}</h2>
+    <p>Choose a new roster file or copy last season so the dashboard and coach tools use the right active swimmers.</p>
+    {% if can_plan %}<a class="button-primary" href="{{ url_for('current_season_setup') }}">Set up {{ dashboard.season_label }} {{ dashboard.default_course_label }} Course →</a>{% endif %}
+  </section>
+  {% endif %}
+
+  {% if dashboard.configured %}
+  <section class="dashboard-stat-grid" aria-label="Current season statistics">
+    <div class="panel dashboard-stat"><span class="dashboard-kicker">Active swimmers</span><strong>{{ dashboard.active_swimmer_count }}</strong><small>{{ dashboard.season_label }} roster</small></div>
+    <div class="panel dashboard-stat"><span class="dashboard-kicker">In progress</span><strong>{{ dashboard.counts.get('in_progress_meet_count', 0) }}</strong><small>meets today</small></div>
+    <div class="panel dashboard-stat"><span class="dashboard-kicker">Upcoming</span><strong>{{ dashboard.counts.get('upcoming_meet_count', 0) }}</strong><small>meets in {{ dashboard.season_label }}</small></div>
+  </section>
+
+  <section class="panel dashboard-next-task">
+    <span class="dashboard-kicker">Next action</span>
+    {% if dashboard.reminder %}
+      <h2>{{ dashboard.reminder.title }}</h2>
+      <p>{{ dashboard.reminder.text }}</p>
+      <div class="dashboard-task-actions">
+      {% if dashboard.reminder.kind == 'results_due' %}
+        <a class="button-primary" href="{{ url_for('hy3_upload', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Add results</a>
+        <a class="button-secondary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Open meet</a>
+      {% elif dashboard.reminder.kind == 'entries_due' %}
+        <a class="button-primary" href="{{ url_for('spreadsheet', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Mark entries</a>
+        <a class="button-secondary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Open meet</a>
+      {% elif dashboard.reminder.kind == 'identity_due' %}
+        <a class="button-primary" href="{{ url_for('roster_page', swimmer_id=dashboard.reminder.swimmer.swimmer_id) }}">Complete identity</a>
+      {% elif dashboard.reminder.kind == 'coach_due' %}
+        <a class="button-primary" href="{{ url_for('club_manage') }}">Review coach accounts</a>
       {% endif %}
-    </section>
-  </div>
+      </div>
+    {% elif dashboard.configured %}
+      <h2>{{ dashboard.season_label }} is ready</h2>
+      <p>No follow-up is needed right now. Use the shortcuts below to review results, meets, or family access.</p>
+    {% else %}
+      <h2>Start with the current-season roster</h2>
+      <p>Once setup is saved, this space will surface the most useful next coaching action.</p>
+    {% endif %}
+  </section>
+
+  <section class="panel dashboard-recent">
+    <div class="dashboard-section-head">
+      <div><span class="dashboard-kicker">Meets</span><h2>Upcoming and recent</h2></div>
+      {% if can_plan %}<a href="{{ url_for('planned_meets') }}">View all</a>{% endif %}
+    </div>
+    {% if can_plan and (dashboard.upcoming_meets or dashboard.past_meets) %}
+    <div class="dashboard-meet-list">
+      {% for meet in dashboard.upcoming_meets[:3] %}
+      <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}"><span class="dashboard-meet-date">{{ meet.date_label }}</span><span><strong>{{ meet.name }}</strong><small>{{ meet.entry_count }} entries</small></span><span aria-hidden="true">→</span></a>
+      {% endfor %}
+      {% for meet in dashboard.past_meets[:2] %}
+      <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}"><span class="dashboard-meet-date">{{ meet.date_label }}</span><span><strong>{{ meet.name }}</strong><small>{{ 'Results added' if meet.imported_meet_count else 'Waiting for results' }}</small></span><span aria-hidden="true">→</span></a>
+      {% endfor %}
+    </div>
+    {% elif can_plan %}
+    <div class="dashboard-meet-empty"><p>No meets yet.</p><a href="{{ url_for('planned_meets') }}">Create the first meet</a></div>
+    {% else %}
+    <div class="dashboard-meet-empty"><p>Meet planning is not assigned to this account.</p></div>
+    {% endif %}
+  </section>
+  {% endif %}
 
   <section class="dashboard-shortcuts" aria-labelledby="dashboard-shortcuts-title">
-    <div class="dashboard-section-head">
-      <div><span class="dashboard-kicker">Shortcuts</span><h2 id="dashboard-shortcuts-title">Go straight to</h2></div>
-    </div>
+    <div class="dashboard-section-head"><div><span class="dashboard-kicker">Shortcuts</span><h2 id="dashboard-shortcuts-title">Go straight to</h2></div></div>
     <div class="dashboard-shortcut-grid">
-      {% if can_plan %}
-      <a class="dashboard-shortcut" href="{{ url_for('planned_meets') }}"><strong>Meets</strong><span>Plan dates, entries, and result follow-up.</span><b>Open meets →</b></a>
-      {% endif %}
-      {% if can_view %}
-      <a class="dashboard-shortcut" href="{{ url_for('results_page') }}"><strong>Team Results</strong><span>Browse swimmers, group times, and relay lineups.</span><b>View results →</b></a>
-      {% endif %}
-      {% if can_share %}
-      <a class="dashboard-shortcut" href="{{ url_for('share_links') }}"><strong>Family Access</strong><span>Give families a read-only view of the right results.</span><b>Manage access →</b></a>
-      {% endif %}
+      {% if can_plan %}<a class="dashboard-shortcut" href="{{ url_for('planned_meets') }}"><strong>Meets</strong><span>Plan dates, entries, and result follow-up.</span><b>Open meets →</b></a>{% endif %}
+      {% if can_view %}<a class="dashboard-shortcut" href="{{ url_for('results_page', season_id=dashboard.season_id, course=dashboard.default_course) }}"><strong>Team Results</strong><span>Browse swimmers, group times, and relay lineups.</span><b>View results →</b></a>{% endif %}
+      {% if can_share %}<a class="dashboard-shortcut" href="{{ url_for('share_links') }}"><strong>Family Access</strong><span>Give families a read-only view of the right results.</span><b>Manage access →</b></a>{% endif %}
     </div>
-    {% if can_upload %}<p class="dashboard-fallback-link">Have results without a planned meet? <a href="{{ url_for('hy3_upload') }}">Add an unplanned result file</a>.</p>{% endif %}
   </section>
 </div>
 {% endblock %}

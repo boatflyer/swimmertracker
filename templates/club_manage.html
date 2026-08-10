@@ -11,6 +11,20 @@
   </div>
 </header>
 
+<section class="panel detail manage-season-panel">
+  <div class="panel-head">
+    <div>
+      <span class="dashboard-kicker">Current season</span>
+      <h2>{{ current_season_label }}</h2>
+      <p class="muted">Choose the active swimmer roster and default course for this club.</p>
+    </div>
+    <div class="manage-season-actions">
+      <a class="button-primary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>
+      {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Open Archive</a>{% endif %}
+    </div>
+  </div>
+</section>
+
 <section class="panel detail">
   <h2>Coach Accounts</h2>
   <div class="table-wrap top-gap">

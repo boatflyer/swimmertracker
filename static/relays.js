@@ -127,10 +127,16 @@ document.addEventListener("alpine:init", () => {
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
       const validCourses = new Set((this.options?.courses || []).map((row) => String(row.value)));
       const validRelayTypes = new Set(this.relayTypes.map((row) => row.key));
-      this.season = validSeasons.has(String(saved.season || "")) ? String(saved.season) : "";
+      const defaultSeason = validSeasons.has(String(this.options?.default_season_id || ""))
+        ? String(this.options.default_season_id)
+        : "";
+      const defaultCourse = validCourses.has(String(this.options?.default_course || ""))
+        ? String(this.options.default_course)
+        : "";
+      this.season = validSeasons.has(String(saved.season || "")) ? String(saved.season) : defaultSeason;
       this.gender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
       this.ageGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
-      this.course = validCourses.has(String(saved.course || "")) ? String(saved.course) : "";
+      this.course = validCourses.has(String(saved.course || "")) ? String(saved.course) : defaultCourse;
       this.relayType = validRelayTypes.has(String(saved.relayType || "")) ? String(saved.relayType) : "";
       if (this.hasFilters) await this.generateRelay();
     },

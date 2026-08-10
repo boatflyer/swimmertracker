@@ -1,0 +1,220 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit' if edit else 'Set up' }} Season · {{ current_club_short_name }}{% endblock %}
+
+{% block content %}
+{% set initial_mode = 'edit' if edit else ('copy' if setup.show_copy_preview else 'upload') %}
+<div
+  class="content-page season-setup-page"
+  x-data="seasonSetupPage"
+  data-season-id="{{ setup.season_id }}"
+  data-source-season-id="{{ setup.source_season_id }}"
+  data-default-course="{{ setup.configured.default_course if edit and setup.configured else setup.default_course }}"
+  data-initial-mode="{{ initial_mode }}"
+  data-open-roster-preview="{{ '1' if setup.show_copy_preview else '0' }}"
+>
+  <header class="hero season-setup-hero">
+    <div>
+      <p class="eyebrow">Season setup</p>
+      <h1>{{ 'Edit season' if edit else 'Set up season' }}</h1>
+      <p class="lede">Choose the season details and the swimmers coaches should see as active.</p>
+    </div>
+  </header>
+
+  {% if error %}<div class="callout" role="alert">{{ error }}</div>{% endif %}
+  {% if status == 'saved' %}<div class="callout callout-info" role="status">Season saved.</div>{% endif %}
+
+  <section class="season-settings-card" aria-labelledby="season-settings-title">
+    <div class="season-card-heading">
+      <div>
+        <span class="dashboard-kicker">Settings</span>
+        <h2 id="season-settings-title">Season settings</h2>
+        <p>{{ 'The season is locked after setup, but the default course can still be changed.' if edit else 'The season is fixed after the first save. Choose the course coaches should see by default.' }}</p>
+      </div>
+    </div>
+    <div class="season-setup-fields">
+      {% if edit %}
+      <div class="season-readonly-field">
+        <span>Season</span>
+        <strong>{{ setup.season_label }}</strong>
+        <small>Locked after setup</small>
+      </div>
+      {% else %}
+      <label class="season-field">
+        <span>Season</span>
+        <select x-model="seasonId">
+          {% for season in setup.known_seasons %}
+          <option value="{{ season.id }}" {% if season.id == setup.season_id %}selected{% endif %}>{{ season.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      {% endif %}
+      <label class="season-field">
+        <span>Default course</span>
+        <select x-model="defaultCourse">
+          {% for course in setup.courses %}
+          {% set selected_course = setup.configured.default_course if edit and setup.configured else setup.default_course %}
+          <option value="{{ course.value }}" {% if course.value == selected_course %}selected{% endif %}>{{ course.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+    </div>
+  </section>
+
+  {% if not edit %}
+  <section class="season-roster-card" aria-labelledby="season-roster-title">
+    <div class="season-card-heading">
+      <div>
+        <span class="dashboard-kicker">Roster</span>
+        <h2 id="season-roster-title">Set up the roster</h2>
+        <p>Choose one option. The dot in the upper-left corner shows which roster source is selected.</p>
+      </div>
+    </div>
+
+    <div class="season-choice-grid">
+      <section
+        class="season-choice"
+        :class="{ 'is-selected': selectedMode === 'upload' }"
+        @click="selectMode('upload')"
+      >
+        <input class="season-choice-radio" type="radio" value="upload" x-model="selectedMode" aria-label="Upload a new roster">
+        <span class="dashboard-kicker">Option 1</span>
+        <h3>Upload a new roster</h3>
+        <p>The file becomes authoritative. Swimmers missing from it move to Archive.</p>
+        <form method="post" action="{{ url_for('current_season_setup_save') }}" enctype="multipart/form-data" class="season-option-form" data-pending-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <input type="hidden" name="mode" value="upload">
+          <input type="hidden" name="season_id" :value="seasonId">
+          <input type="hidden" name="default_course" :value="defaultCourse">
+          <label class="season-file-field">
+            <span>Roster .xlsx or .csv</span>
+            <input type="file" name="roster_file" accept=".xlsx,.csv" required @focus="selectMode('upload')" @click.stop="selectMode('upload')">
+          </label>
+          <p class="form-help">Required for every swimmer: First Name, Last Name, DOB, Gender, and USA Swimming ID.</p>
+          <div class="season-save-actions">
+            <button class="button-primary" type="submit" data-pending-label="Saving…" :disabled="selectedMode !== 'upload'">Save and continue</button>
+          </div>
+        </form>
+      </section>
+
+      <div class="season-choice-or" aria-hidden="true"><span>OR</span></div>
+
+      <section
+        class="season-choice"
+        :class="{ 'is-selected': selectedMode === 'copy' }"
+        @click="selectMode('copy')"
+      >
+        <input class="season-choice-radio" type="radio" value="copy" x-model="selectedMode" aria-label="Copy a previous roster">
+        <span class="dashboard-kicker">Option 2</span>
+        <h3>Copy a previous roster</h3>
+        <p>Preview the roster in a popup, remove swimmers, and add new identities before saving.</p>
+        <form method="get" action="{{ url_for('current_season_setup') }}" class="season-option-form season-copy-form">
+          <input type="hidden" name="season_id" :value="seasonId">
+          <input type="hidden" name="default_course" :value="defaultCourse">
+          <label class="season-field">
+            <span>Roster to copy</span>
+            <select name="source_season_id" x-model="sourceSeasonId" @focus="selectMode('copy')" @click.stop="selectMode('copy')">
+              {% for season in setup.known_seasons %}
+              <option value="{{ season.id }}" {% if season.id == setup.source_season_id %}selected{% endif %}>{{ season.label }}</option>
+              {% endfor %}
+            </select>
+          </label>
+          <div class="season-save-actions">
+            <button class="button-secondary" type="submit" :disabled="selectedMode !== 'copy'">Preview roster</button>
+          </div>
+        </form>
+      </section>
+    </div>
+  </section>
+
+  {% if setup.show_copy_preview %}
+  <dialog class="app-dialog season-roster-dialog" x-ref="rosterPreview" @close="previewClosed()">
+    <div class="app-dialog-card">
+      <div class="panel-head">
+        <div>
+          <span class="dashboard-kicker">Roster preview</span>
+          <h2>{{ setup.source_season_label }} roster</h2>
+          <p class="muted">Uncheck swimmers who should move to Archive, then add any new swimmers.</p>
+        </div>
+        <button class="dialog-close" type="button" data-dialog-close aria-label="Close roster preview">×</button>
+      </div>
+      <form method="post" action="{{ url_for('current_season_setup_save') }}" class="season-preview-save-form" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="mode" value="copy">
+        <input type="hidden" name="season_id" :value="seasonId">
+        <input type="hidden" name="source_season_id" value="{{ setup.source_season_id }}">
+        <input type="hidden" name="default_course" :value="defaultCourse">
+        {% set roster_members = setup.source_members %}
+        {% set roster_legend = setup.source_members|length ~ ' swimmers copied' %}
+        {% include "season_roster_review.html" %}
+        {% include "season_roster_additions.html" %}
+        <div class="season-save-actions"><button class="button-primary" type="submit" data-pending-label="Saving…">Save and continue</button></div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+  {% else %}
+  <section class="season-roster-card season-edit-roster-card" aria-labelledby="season-roster-title">
+    <div class="season-card-heading">
+      <div>
+        <span class="dashboard-kicker">Roster</span>
+        <h2 id="season-roster-title">Current roster</h2>
+        <p>{{ setup.current_members|length }} active swimmers. Open the preview to make roster changes.</p>
+      </div>
+      <div class="season-card-actions">
+        <button class="button-secondary" type="button" data-dialog-open="season-correction-dialog">Upload roster correction</button>
+        <button class="button-primary" type="button" @click="openRosterPreview()">Preview roster</button>
+      </div>
+    </div>
+  </section>
+
+  <dialog class="app-dialog season-roster-dialog" x-ref="rosterPreview" @close="previewClosed()">
+    <div class="app-dialog-card">
+      <div class="panel-head">
+        <div>
+          <span class="dashboard-kicker">Roster preview</span>
+          <h2>{{ setup.season_label }} roster</h2>
+          <p class="muted">Uncheck swimmers who should move to Archive, then add any new swimmers.</p>
+        </div>
+        <button class="dialog-close" type="button" data-dialog-close aria-label="Close roster preview">×</button>
+      </div>
+      <form method="post" action="{{ url_for('current_season_edit_save') }}" class="season-preview-save-form" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="mode" value="edit">
+        <input type="hidden" name="season_id" value="{{ setup.season_id }}">
+        <input type="hidden" name="default_course" :value="defaultCourse">
+        {% set roster_members = setup.current_members %}
+        {% set roster_legend = setup.current_members|length ~ ' active swimmers' %}
+        {% include "season_roster_review.html" %}
+        {% include "season_roster_additions.html" %}
+        <div class="season-save-actions"><button class="button-primary" type="submit" data-pending-label="Saving…">Save and continue</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="season-correction-dialog" class="app-dialog season-correction-dialog">
+    <div class="app-dialog-card">
+      <div class="panel-head">
+        <div>
+          <span class="dashboard-kicker">Roster correction</span>
+          <h2>Upload a corrected roster</h2>
+          <p class="muted">This file replaces the active roster. Matching archived swimmers are restored automatically when their identity and USA Swimming ID agree.</p>
+        </div>
+        <button class="dialog-close" type="button" data-dialog-close aria-label="Close roster correction">×</button>
+      </div>
+      <form method="post" action="{{ url_for('current_season_edit_save') }}" enctype="multipart/form-data" class="season-correction-form" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="mode" value="correction">
+        <input type="hidden" name="season_id" value="{{ setup.season_id }}">
+        <input type="hidden" name="default_course" :value="defaultCourse">
+        <label class="season-file-field">
+          <span>Corrected roster .xlsx or .csv</span>
+          <input type="file" name="roster_file" accept=".xlsx,.csv" required>
+        </label>
+        <p class="form-help">Every row requires First Name, Last Name, DOB, Gender, and USA Swimming ID. Swimmers omitted from the correction move to Archive.</p>
+        <div class="season-save-actions"><button class="button-primary" type="submit" data-pending-label="Saving…">Save and continue</button></div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+</div>
+{% endblock %}

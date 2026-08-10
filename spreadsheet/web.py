@@ -22,10 +22,13 @@ from shared.constants import (
     SPREADSHEET_COURSE_OPTIONS,
 )
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
+from shared.roster_scope import active_swimmer_filter_sql
 from shared.time_utils import age_matches_group, coach_age_band_for_age, season_label
 from shared.web_security import is_valid_csrf_request, request_json_object
 from meets.repository import list_planned_meets
 from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
+from seasonal_roster.repository import fetch_season_roster
+from seasonal_roster.service import current_season_defaults, current_season_id
 from swimmers.service import available_seasons
 from .service import build_spreadsheet_payload
 
@@ -37,6 +40,7 @@ def available_age_groups_for_results(
     gender: str = "",
 ) -> list[str]:
     params: list[Any] = []
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     query = """
         SELECT s.swimmer_age, p.birth_date AS _birth_date
         FROM swimmers s
@@ -46,6 +50,8 @@ def available_age_groups_for_results(
     if gender in {"M", "F"}:
         query += " AND s.gender = ?"
         params.append(gender)
+    query += f" AND {active_sql}"
+    params.extend(active_params)
 
     contexts = contexts_for_age_groups(age_groups)
     found: set[str] = set()
@@ -139,7 +145,12 @@ def register_spreadsheet_routes(
         connection = get_results_db()
         parent_permissions = getattr(g, "parent_permissions", None)
         coach_scope = getattr(g, "coach_scope", None)
+        defaults = current_season_defaults()
+        configured_roster = fetch_season_roster(connection, current_season_id())
+        default_season_id = current_season_id()
+        default_course = str((configured_roster or {}).get("default_course") or defaults["default_course"])
         if parent_permissions and parent_permissions["scope"] == parent_share_scope_spreadsheet_group:
+            default_season_id = int(parent_permissions["allowed_season_id"])
             response = jsonify(
                 {
                     "seasons": [
@@ -156,6 +167,8 @@ def register_spreadsheet_routes(
                     ],
                     "age_groups": [parent_permissions["allowed_age_group"]],
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
+                    "default_season_id": default_season_id,
+                    "default_course": default_course,
                 }
             )
         elif coach_scope:
@@ -180,6 +193,8 @@ def register_spreadsheet_routes(
                     "genders": genders,
                     "age_groups": groups,
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
+                    "default_season_id": default_season_id,
+                    "default_course": default_course,
                 }
             )
         else:
@@ -189,6 +204,8 @@ def register_spreadsheet_routes(
                     "genders": [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}],
                     "age_groups": available_age_groups_for_results(connection, age_groups=age_groups),
                     "courses": list(SPREADSHEET_COURSE_OPTIONS),
+                    "default_season_id": default_season_id,
+                    "default_course": default_course,
                 }
             )
         response.cache_control.private = True

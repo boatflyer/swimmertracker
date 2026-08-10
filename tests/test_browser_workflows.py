@@ -87,6 +87,123 @@ def login(page, base_url: str) -> None:
     expect(page.locator(".topnav-logout")).to_be_attached()
 
 
+def test_home_and_season_setup_are_boxed_and_interactive() -> None:
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.add_init_script(
+            """
+            window.__seasonCspViolations = [];
+            document.addEventListener('securitypolicyviolation', event => {
+              window.__seasonCspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
+            });
+            """
+        )
+        login(page, base_url)
+
+        page.goto(f"{base_url}/")
+        expect(page.get_by_role("heading", name="Home", exact=True)).to_be_visible()
+        expect(page.locator(".topnav-link.active")).to_have_text("Home")
+        expect(page.get_by_role("link", name="Edit current season")).to_have_count(0)
+        setup_card = page.locator(".dashboard-season-setup")
+        expect(setup_card).to_be_visible()
+        assert setup_card.evaluate("element => getComputedStyle(element).borderTopWidth") == "1px"
+        page.screenshot(path="/tmp/swimresults-home.png", full_page=True)
+
+        page.get_by_role("link", name="Set up 26-27 SCY Course").click()
+        settings = page.locator(".season-settings-card")
+        expect(settings).to_be_visible()
+        assert settings.evaluate("element => element.tagName") == "SECTION"
+        assert settings.evaluate("element => getComputedStyle(element).borderTopWidth") == "1px"
+        for index in range(page.locator(".season-settings-card select").count()):
+            select_box = page.locator(".season-settings-card select").nth(index).bounding_box()
+            assert select_box is not None and select_box["height"] >= 50
+
+        choices = page.locator(".season-choice")
+        expect(choices).to_have_count(2)
+        expect(page.locator('.season-choice-radio[value="upload"]')).to_be_checked()
+        choices.nth(1).click(position={"x": 160, "y": 90})
+        expect(page.locator('.season-choice-radio[value="copy"]')).to_be_checked()
+        assert "is-selected" in (choices.nth(1).get_attribute("class") or "").split()
+
+        page.get_by_role("button", name="Preview roster").click()
+        preview = page.locator("dialog.season-roster-dialog")
+        expect(preview).to_be_visible()
+        expect(preview.get_by_role("button", name="Save and continue")).to_be_visible()
+        expect(page.locator("dialog .season-review-list")).to_have_count(1)
+        expect(page.locator(".season-roster-card > .season-review-list")).to_have_count(0)
+        page.screenshot(path="/tmp/swimresults-season-setup-preview.png", full_page=True)
+
+        preview.get_by_role("button", name="Close roster preview").click()
+        expect(preview).not_to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.locator(".season-setup-page").evaluate("element => { element.scrollTop = 0; }")
+        assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
+        page.screenshot(path="/tmp/swimresults-season-setup-mobile.png", full_page=True)
+        assert page_errors == []
+        assert page.evaluate("window.__seasonCspViolations") == []
+        browser.close()
+
+
+def test_edit_season_has_large_filtered_preview_and_correction_upload() -> None:
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 950})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.add_init_script(
+            """
+            window.__seasonCspViolations = [];
+            document.addEventListener('securitypolicyviolation', event => {
+              window.__seasonCspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
+            });
+            """
+        )
+        login(page, base_url)
+
+        page.goto(f"{base_url}/current-season/setup")
+        roster_csv = "\n".join(
+            [
+                "First Name,Last Name,DOB,Gender,USA Swimming ID",
+                "Browser,Correction,2013-01-01,F,BROWSER1234567",
+            ]
+        )
+        page.locator('.season-choice input[name="roster_file"]').set_input_files(
+            {"name": "roster.csv", "mimeType": "text/csv", "buffer": roster_csv.encode("utf-8")}
+        )
+        page.get_by_role("button", name="Save and continue").click()
+        expect(page.get_by_role("heading", name="Home", exact=True)).to_be_visible()
+
+        page.goto(f"{base_url}/current-season/edit")
+        expect(page.get_by_role("button", name="Upload roster correction")).to_be_visible()
+        page.get_by_role("button", name="Preview roster").click()
+        preview = page.locator("dialog.season-roster-dialog")
+        expect(preview).to_be_visible()
+        preview_box = preview.bounding_box()
+        assert preview_box is not None and preview_box["width"] >= 1200
+        expect(preview.locator(".season-roster-filters label")).to_have_count(3)
+        preview.locator('input[type="search"]').fill("Browser Correction")
+        expect(preview.locator(".season-review-row:visible")).to_have_count(1)
+        preview.locator('.season-roster-filters select').nth(0).select_option("M")
+        expect(preview.locator(".season-review-row:visible")).to_have_count(0)
+        preview.get_by_role("button", name="Clear filters").click()
+        expect(preview.locator(".season-review-row:visible")).to_have_count(1)
+        page.screenshot(path="/tmp/swimresults-edit-season-preview.png", full_page=True)
+        preview.get_by_role("button", name="Close roster preview").click()
+
+        page.get_by_role("button", name="Upload roster correction").click()
+        correction = page.locator("#season-correction-dialog")
+        expect(correction).to_be_visible()
+        expect(correction).to_contain_text("Matching archived swimmers are restored automatically")
+        expect(correction.locator('input[name="roster_file"]')).to_be_visible()
+        expect(correction.get_by_role("button", name="Save and continue")).to_be_visible()
+        assert page_errors == []
+        assert page.evaluate("window.__seasonCspViolations") == []
+        browser.close()
+
+
 def test_mobile_meet_and_roster_interactions() -> None:
     with browser_app() as (base_url, planned_meet_id), sync_playwright() as playwright:
         browser = launch_browser(playwright)
@@ -122,6 +239,56 @@ def test_mobile_meet_and_roster_interactions() -> None:
         expect(page.get_by_role("link", name="HY3 file")).to_be_visible()
         page.locator(".meet-information-panel").click()
         expect(page.get_by_role("link", name="Manual entry grid")).not_to_be_visible()
+        browser.close()
+
+
+def test_roster_table_filters_pagination_and_bulk_confirmation() -> None:
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1440, "height": 900})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f"{base_url}/roster")
+
+        customizer = page.locator(".roster-customizer")
+        table_panel = page.locator(".roster-table-panel")
+        expect(customizer).to_be_visible()
+        expect(table_panel).to_be_visible()
+        customizer_box = customizer.bounding_box()
+        table_box = table_panel.bounding_box()
+        assert customizer_box is not None and table_box is not None
+        assert customizer_box["x"] < table_box["x"]
+        assert table_panel.locator(".roster-table-scroll").evaluate("element => getComputedStyle(element).overflow") == "auto"
+        expect(page.locator(".roster-table thead th")).to_have_count(5)
+        expect(page.locator(".roster-table tbody tr:visible")).to_have_count(10)
+        expect(page.locator(".roster-table-footer p")).to_contain_text("Showing 1 to 10 of")
+
+        page.get_by_role("button", name="Next page").click()
+        expect(page.locator(".roster-table-footer p")).to_contain_text("Showing 11 to 20 of")
+        page.locator(".roster-page-size select").select_option("25")
+        expect(page.locator(".roster-table tbody tr:visible")).to_have_count(25)
+        expect(page.locator(".roster-table-footer p")).to_contain_text("Showing 1 to 25 of")
+
+        page.get_by_role("button", name="Men", exact=True).click()
+        assert "is-active" in (page.get_by_role("button", name="Men", exact=True).get_attribute("class") or "").split()
+        expect(page.locator(".roster-table-name small").first).to_have_text("Men")
+        page.get_by_role("button", name="All", exact=True).click()
+
+        row_checkboxes = page.locator('.roster-table tbody input[type="checkbox"]')
+        row_checkboxes.nth(0).check()
+        row_checkboxes.nth(1).check()
+        remove_button = page.get_by_role("button", name="Remove Selected (2)")
+        expect(remove_button).to_be_enabled()
+        remove_button.click()
+        confirmation = page.locator(".roster-bulk-dialog")
+        expect(confirmation).to_be_visible()
+        expect(confirmation).to_contain_text("2 selected swimmers will move to Archive")
+        expect(confirmation.locator('input[name="swimmer_id"]')).to_have_count(2)
+        page.screenshot(path="/tmp/swimresults-roster-table.png", full_page=True)
+        confirmation.get_by_role("button", name="Cancel").click()
+        expect(confirmation).not_to_be_visible()
+        assert page_errors == []
         browser.close()
 
 
