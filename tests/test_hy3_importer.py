@@ -330,6 +330,73 @@ class Hy3ImportTests(unittest.TestCase):
         assert meet is not None
         self.assertEqual(meet.canonical_course, "S")
 
+    def test_meet_import_adds_only_to_matching_course_season_roster(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        init_full_db(connection)
+        connection.execute(
+            """
+            INSERT INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES ('2026-2027 Short Course', 'seasonal', 30, 'short', 0,
+                      'now', 'test', 'now', 'test')
+            """
+        )
+        connection.commit()
+        lines = [
+            build_b1_line(start_date="06152025", end_date="06152025"),
+            build_c1_line("FMC"),
+            build_d1_line(
+                hy3_member_number="12345",
+                last_name="Eligible",
+                first_name="Long",
+                preferred_name="",
+                age="17",
+                usaswimming_id="LONG0012345678",
+            ),
+            build_e1_line(member_number="12345"),
+            build_e2_line(course="L", time_seconds=60.0),
+            build_d1_line(
+                hy3_member_number="54321",
+                last_name="Aged",
+                first_name="Out",
+                preferred_name="",
+                age="19",
+                usaswimming_id="AGED0012345678",
+            ),
+            build_e1_line(member_number="54321"),
+            build_e2_line(course="L", time_seconds=61.0),
+        ]
+
+        with TemporaryDirectory() as temp_dir:
+            input_path = Path(temp_dir) / "past-long.hy3"
+            input_path.write_text("\n".join(lines), encoding="latin-1")
+            imported = import_hy3_paths(connection, [input_path])[0]
+
+        long_roster = connection.execute(
+            """
+            SELECT team_roster_id, name FROM team_rosters
+            WHERE season_id = 28 AND course_type = 'long'
+            """
+        ).fetchone()
+        self.assertEqual(long_roster["name"], "2024-2025 Long Course")
+        long_members = connection.execute(
+            "SELECT swimmer_id FROM team_roster_members WHERE team_roster_id = ?",
+            (long_roster["team_roster_id"],),
+        ).fetchall()
+        current_members = connection.execute(
+            """
+            SELECT member.swimmer_id
+            FROM team_roster_members member
+            JOIN team_rosters roster USING(team_roster_id)
+            WHERE roster.season_id = 30 AND roster.course_type = 'short'
+            """
+        ).fetchall()
+        self.assertEqual(imported["roster_members_added"], {"long": 1})
+        self.assertEqual(len(long_members), 1)
+        self.assertEqual(current_members, [])
+
     def test_result_member_numbers_are_scoped_to_the_source_team(self) -> None:
         connection = sqlite3.connect(":memory:")
         connection.row_factory = sqlite3.Row

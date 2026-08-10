@@ -6,7 +6,15 @@ from typing import Any, Iterable, Mapping
 
 from imports.repository import upsert_identity_profile
 from imports.service import normalized_name
-from shared.season import course_code, course_label, dashboard_season_id_for_date, season_label
+from shared.season import (
+    course_type,
+    course_type_for_date,
+    course_type_label,
+    dashboard_season_id_for_date,
+    previous_roster_season,
+    roster_season_label,
+    season_year_label,
+)
 from shared.time_utils import age_on_date
 from swimmers.roster_file import RosterMember
 
@@ -21,7 +29,7 @@ from .repository import (
     list_archivable_swimmer_ids,
     list_current_season_members,
     list_fallback_last_season_members,
-    list_known_season_ids,
+    list_known_season_rosters,
     list_roster_member_ids,
     list_season_members,
     remove_roster_member,
@@ -37,15 +45,44 @@ def current_season_id(reference_date: date | None = None) -> int:
     return dashboard_season_id_for_date(reference_date or date.today())
 
 
+def current_course_type(reference_date: date | None = None) -> str:
+    return course_type_for_date(reference_date or date.today())
+
+
 def current_season_defaults(reference_date: date | None = None) -> dict[str, Any]:
     reference = reference_date or date.today()
     season_id = current_season_id(reference)
+    selected_course_type = current_course_type(reference)
     return {
         "season_id": season_id,
-        "season_label": season_label(season_id),
-        "default_course": course_code("SCY" if reference.month >= 8 else "LCM"),
-        "default_course_label": "SCY" if reference.month >= 8 else "LCM",
+        "season_year_label": season_year_label(season_id),
+        "course_type": selected_course_type,
+        "course_type_label": course_type_label(selected_course_type),
+        "season_label": roster_season_label(season_id, selected_course_type),
     }
+
+
+def _previous_available_roster(
+    connection: sqlite3.Connection,
+    season_id: int,
+    selected_course_type: str,
+) -> dict[str, Any] | None:
+    previous_id, previous_course_type = previous_roster_season(season_id, selected_course_type)
+    previous = fetch_season_roster(connection, previous_id, previous_course_type)
+    if previous is not None:
+        return previous
+    target_order = (int(season_id), 0 if selected_course_type == "short" else 1)
+    earlier_rosters = [
+        row
+        for row in list_known_season_rosters(connection)
+        if (int(row["season_id"]), 0 if row["course_type"] == "short" else 1) < target_order
+    ]
+    if not earlier_rosters:
+        return None
+    return max(
+        earlier_rosters,
+        key=lambda row: (int(row["season_id"]), 0 if row["course_type"] == "short" else 1),
+    )
 
 
 def season_setup_context(
@@ -53,41 +90,76 @@ def season_setup_context(
     *,
     season_id: int | None = None,
     source_season_id: int | None = None,
-    default_course: str | None = None,
+    course_type_value: str | None = None,
+    source_course_type: str | None = None,
 ) -> dict[str, Any]:
     defaults = current_season_defaults()
     target_id = int(season_id if season_id is not None else defaults["season_id"])
-    configured = fetch_season_roster(connection, target_id)
-    source_id = int(source_season_id) if source_season_id is not None else target_id - 1
-    source_roster = fetch_season_roster(connection, source_id)
+    selected_course_type = course_type(course_type_value or defaults["course_type"]) or defaults["course_type"]
+    configured = fetch_season_roster(connection, target_id, selected_course_type)
+    known_rosters = list_known_season_rosters(connection)
+    previous_id, previous_course_type = previous_roster_season(target_id, selected_course_type)
+    source_id = int(source_season_id) if source_season_id is not None else previous_id
+    selected_source_course_type = course_type(source_course_type or previous_course_type) or previous_course_type
+    if source_season_id is None:
+        latest = _previous_available_roster(connection, target_id, selected_course_type)
+        if latest is not None:
+            source_id = int(latest["season_id"])
+            selected_source_course_type = str(latest["course_type"])
+    source_roster = fetch_season_roster(connection, source_id, selected_source_course_type)
     if source_roster is not None:
-        source_members = list_season_members(connection, source_id)
+        source_members = list_season_members(connection, source_id, selected_source_course_type)
     else:
         source_members = list_fallback_last_season_members(connection)
-    known_ids = set(list_known_season_ids(connection))
-    known_ids.update({target_id, source_id})
-    selected_course = course_code(
-        default_course or (configured or {}).get("default_course") or defaults["default_course"]
-    ) or defaults["default_course"]
+    if not any(
+        int(row["season_id"]) == source_id and row["course_type"] == selected_source_course_type
+        for row in known_rosters
+    ):
+        known_rosters.append(
+            {
+                "team_roster_id": None,
+                "season_id": source_id,
+                "course_type": selected_source_course_type,
+                "name": roster_season_label(source_id, selected_source_course_type),
+            }
+        )
+    known_year_ids = {target_id, source_id, *(int(row["season_id"]) for row in known_rosters)}
     return {
         **defaults,
         "season_id": target_id,
-        "season_label": season_label(target_id),
-        "default_course": selected_course,
-        "default_course_label": course_label(selected_course),
+        "season_year_label": season_year_label(target_id),
+        "season_label": roster_season_label(target_id, selected_course_type),
+        "course_type": selected_course_type,
+        "course_type_label": course_type_label(selected_course_type),
         "configured": configured,
         "known_seasons": [
-            {"id": value, "label": season_label(value)}
-            for value in sorted(known_ids, reverse=True)
+            {"id": value, "label": season_year_label(value)}
+            for value in sorted(known_year_ids, reverse=True)
+        ],
+        "known_rosters": [
+            {
+                "season_id": int(row["season_id"]),
+                "course_type": str(row["course_type"]),
+                "label": roster_season_label(int(row["season_id"]), str(row["course_type"])),
+            }
+            for row in sorted(
+                known_rosters,
+                key=lambda row: (int(row["season_id"]), 1 if row["course_type"] == "long" else 0),
+                reverse=True,
+            )
         ],
         "source_season_id": source_id,
-        "source_season_label": season_label(source_id),
+        "source_course_type": selected_source_course_type,
+        "source_season_label": roster_season_label(source_id, selected_source_course_type),
         "source_members": source_members,
-        "current_members": list_current_season_members(connection, season_id=target_id),
-        "courses": [
-            {"value": "Y", "label": "Short Course Yards (SCY)"},
-            {"value": "S", "label": "Short Course Meters (SCM)"},
-            {"value": "L", "label": "Long Course Meters (LCM)"},
+        "current_members": list_current_season_members(
+            connection,
+            season_id=target_id,
+            course_type=selected_course_type,
+        ),
+        "course_types": [
+            {"value": "short", "label": "Short Course"},
+            {"value": "long", "label": "Long Course"},
         ],
     }
 
@@ -105,8 +177,10 @@ def _strict_identity_values(values: Mapping[str, Any]) -> dict[str, Any]:
         date.fromisoformat(birth_date)
     except ValueError as exc:
         raise ValueError("Every swimmer must have a valid date of birth.") from exc
-    if parsed_birth_date is None or parsed_birth_date < 0 or parsed_birth_date > 120:
+    if parsed_birth_date is None or parsed_birth_date < 0:
         raise ValueError("Every swimmer must have a valid date of birth.")
+    if parsed_birth_date > 18:
+        raise ValueError("Roster swimmers must be 18 or younger.")
     preferred_name = str(values.get("preferred_name") or "").strip()
     return {
         "first_name": first_name,
@@ -296,22 +370,23 @@ def save_current_season(
     connection: sqlite3.Connection,
     *,
     season_id: int,
-    default_course: str,
+    course_type_value: str,
     actor: str,
     mode: str,
     source_season_id: int | None = None,
+    source_course_type: str | None = None,
     upload_members: Iterable[RosterMember] = (),
     retained_swimmer_ids: Iterable[int] = (),
     additions: Iterable[Mapping[str, Any]] = (),
     timestamp: str | None = None,
 ) -> dict[str, Any]:
-    normalized_course = course_code(default_course)
-    if normalized_course is None:
-        raise ValueError("Choose SCY, SCM, or LCM for the season's default course.")
+    normalized_course_type = course_type(course_type_value)
+    if normalized_course_type is None:
+        raise ValueError("Choose Short Course or Long Course for the season.")
     if mode not in {"upload", "copy", "edit", "correction"}:
         raise ValueError("Choose a roster setup method.")
     now = timestamp or datetime.now(UTC).isoformat()
-    existing_roster = fetch_season_roster(connection, int(season_id))
+    existing_roster = fetch_season_roster(connection, int(season_id), normalized_course_type)
     if mode == "edit" and existing_roster is None:
         raise ValueError("The current season has not been set up yet.")
     if mode == "correction" and existing_roster is None:
@@ -319,14 +394,15 @@ def save_current_season(
     if mode in {"upload", "copy"} and existing_roster is not None:
         raise ValueError("The season ID is immutable after setup; edit the current season instead.")
 
-    previous_active_ids = (
-        list_roster_member_ids(connection, int(existing_roster["team_roster_id"]))
-        if existing_roster is not None
-        else {
-            int(row["swimmer_id"])
-            for row in list_fallback_last_season_members(connection)
-        }
-    )
+    if existing_roster is not None:
+        previous_active_ids = list_roster_member_ids(connection, int(existing_roster["team_roster_id"]))
+    else:
+        previous_roster = _previous_available_roster(connection, int(season_id), normalized_course_type)
+        previous_active_ids = (
+            list_roster_member_ids(connection, int(previous_roster["team_roster_id"]))
+            if previous_roster is not None
+            else {int(row["swimmer_id"]) for row in list_fallback_last_season_members(connection)}
+        )
 
     connection.execute("BEGIN IMMEDIATE")
     try:
@@ -334,7 +410,7 @@ def save_current_season(
         roster_id = create_or_update_season_roster(
             connection,
             season_id=int(season_id),
-            default_course=normalized_course,
+            course_type=normalized_course_type,
             timestamp=now,
             actor=actor,
         )
@@ -368,8 +444,12 @@ def save_current_season(
                 selected_ids.add(_create_or_update_profile(connection, values, swimmer_id=swimmer_id, timestamp=now))
         else:
             if mode == "copy":
-                source_id = int(source_season_id if source_season_id is not None else int(season_id) - 1)
-                source_roster = fetch_season_roster(connection, source_id)
+                previous_id, previous_course_type = previous_roster_season(int(season_id), normalized_course_type)
+                source_id = int(source_season_id if source_season_id is not None else previous_id)
+                selected_source_course_type = course_type(source_course_type or previous_course_type)
+                if selected_source_course_type is None:
+                    raise ValueError("Choose a valid roster to copy.")
+                source_roster = fetch_season_roster(connection, source_id, selected_source_course_type)
                 source_ids = (
                     list_roster_member_ids(connection, int(source_roster["team_roster_id"]))
                     if source_roster is not None
@@ -430,9 +510,9 @@ def save_current_season(
         raise
     return {
         "season_id": int(season_id),
-        "season_label": season_label(season_id),
-        "course": normalized_course,
-        "course_label": course_label(normalized_course),
+        "season_label": roster_season_label(season_id, normalized_course_type),
+        "course_type": normalized_course_type,
+        "course_type_label": course_type_label(normalized_course_type),
         "active_count": len(selected_ids),
         "created": created,
         "updated": updated,
@@ -441,12 +521,62 @@ def save_current_season(
     }
 
 
+def add_meet_roster_members(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int,
+    swimmer_ids_by_course_type: Mapping[str, Iterable[int]],
+    actor: str,
+    timestamp: str,
+) -> dict[str, int]:
+    added: dict[str, int] = {}
+    for raw_course_type, raw_swimmer_ids in swimmer_ids_by_course_type.items():
+        selected_course_type = course_type(raw_course_type)
+        if selected_course_type is None:
+            continue
+        swimmer_ids = {int(value) for value in raw_swimmer_ids}
+        if not swimmer_ids:
+            continue
+        placeholders = ", ".join("?" for _ in swimmer_ids)
+        eligible_rows = connection.execute(
+            f"""
+            SELECT swimmer_id
+            FROM swimmers
+            WHERE swimmer_id IN ({placeholders})
+              AND last_error IS NULL
+              AND (swimmer_age IS NULL OR swimmer_age BETWEEN 0 AND 18)
+            """,
+            tuple(sorted(swimmer_ids)),
+        ).fetchall()
+        eligible_ids = {int(row[0]) for row in eligible_rows}
+        if not eligible_ids:
+            continue
+        roster_id = create_or_update_season_roster(
+            connection,
+            season_id=int(season_id),
+            course_type=selected_course_type,
+            timestamp=timestamp,
+            actor=actor,
+        )
+        for swimmer_id in eligible_ids:
+            upsert_roster_member(
+                connection,
+                team_roster_id=roster_id,
+                swimmer_id=swimmer_id,
+                timestamp=timestamp,
+                actor=actor,
+            )
+        added[selected_course_type] = len(eligible_ids)
+    return added
+
+
 def archive_swimmer(
     connection: sqlite3.Connection,
     swimmer_id: int,
     *,
     actor: str,
     current_season_id: int | None = None,
+    current_course_type: str | None = None,
     timestamp: str | None = None,
 ) -> bool:
     return bool(
@@ -455,6 +585,7 @@ def archive_swimmer(
             {int(swimmer_id)},
             actor=actor,
             current_season_id=current_season_id,
+            current_course_type=current_course_type,
             timestamp=timestamp,
         )
     )
@@ -466,6 +597,7 @@ def archive_swimmers(
     *,
     actor: str,
     current_season_id: int | None = None,
+    current_course_type: str | None = None,
     timestamp: str | None = None,
 ) -> set[int]:
     requested_ids = {int(value) for value in swimmer_ids}
@@ -473,13 +605,14 @@ def archive_swimmers(
         return set()
     now = timestamp or datetime.now(UTC).isoformat()
     current_id = current_season_id or current_season_id_for_today()
+    selected_course_type = course_type(current_course_type) or current_course_type_for_today()
     connection.execute("BEGIN IMMEDIATE")
     try:
         if list_archivable_swimmer_ids(connection, requested_ids) != requested_ids:
             connection.rollback()
             return set()
         archive_id = ensure_archive_roster(connection, timestamp=now, actor=actor)
-        current_roster = fetch_season_roster(connection, current_id)
+        current_roster = fetch_season_roster(connection, current_id, selected_course_type)
         for swimmer_id in requested_ids:
             if current_roster is not None:
                 remove_roster_member(
@@ -505,6 +638,10 @@ def current_season_id_for_today() -> int:
     return current_season_id()
 
 
+def current_course_type_for_today() -> str:
+    return current_course_type()
+
+
 def restore_archived_swimmer(
     connection: sqlite3.Connection,
     swimmer_id: int,
@@ -520,7 +657,7 @@ def restore_archived_swimmer(
             connection.rollback()
             return False
         remove_roster_member(connection, team_roster_id=int(archive["team_roster_id"]), swimmer_id=swimmer_id)
-        current = fetch_season_roster(connection, current_season_id())
+        current = fetch_season_roster(connection, current_season_id(), current_course_type())
         if current is not None:
             upsert_roster_member(
                 connection,

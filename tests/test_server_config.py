@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fnmatch import fnmatchcase
 from pathlib import Path
+import subprocess
 import tomllib
 
 import pytest
@@ -43,14 +44,22 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
 
 
 def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
-    script = (Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh").read_text(
-        encoding="utf-8"
-    )
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
+    script = script_path.read_text(encoding="utf-8")
 
     assert "--exclude=/results/*.sqlite" in script
     assert "--exclude=/results/*.sqlite-*" in script
     assert "--exclude=/results/hy3_uploads/" in script
     assert "sync --frozen --no-dev --reinstall-package swimresults" in script
+    assert "git status --porcelain" not in script
+    assert "Refusing to deploy uncommitted" not in script
+    assert "version != 18" not in script
+    assert 'migration_dir = Path(sys.argv[3])' in script
+    assert 'name GLOB \'club_*__*\'' in script
+    assert 'with open(sys.argv[4], encoding="utf-8")' in script
+    assert "flock -n 9" in script
+    assert "RSYNC_RETRIES" in script
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
 
 
 def test_all_top_level_python_packages_are_included_in_distribution() -> None:

@@ -73,7 +73,7 @@ from shared.constants import (
 )
 from shared.web_security import get_or_create_csrf_token, is_valid_csrf_request, request_json_object
 from seasonal_roster.repository import fetch_season_roster
-from seasonal_roster.service import current_season_id
+from seasonal_roster.service import current_course_type, current_season_defaults, current_season_id
 from shared.season import season_label
 from swimmers.service import available_seasons
 
@@ -318,7 +318,7 @@ def register_auth_routes(
                 "club_url_prefix": "",
                 "current_season_configured": False,
                 "current_season_id": current_season_id(),
-                "current_season_label": season_label(current_season_id()),
+                "current_season_label": current_season_defaults()["season_label"],
             }
 
         raw_role = session.get("auth_role")
@@ -350,7 +350,11 @@ def register_auth_routes(
         )
         is_club_admin = role == "admin" or (role == "coach" and coach_account_role in {"admin", "owner"})
         coach_scope = get_coach_scope_permissions() or {}
-        current_roster = fetch_season_roster(get_results_db(), current_season_id())
+        current_roster = fetch_season_roster(
+            get_results_db(),
+            current_season_id(),
+            current_course_type(),
+        )
         registry = current_app.config.get("TENANT_REGISTRY")
         admin_navigation_clubs = []
         if role == "admin" and registry is not None:
@@ -387,7 +391,7 @@ def register_auth_routes(
             "club_url_prefix": f"/club/{tenant.slug}" if has_explicit_club_slug() else "",
             "current_season_configured": current_roster is not None,
             "current_season_id": current_season_id(),
-            "current_season_label": season_label(current_season_id()),
+            "current_season_label": current_season_defaults()["season_label"],
         }
 
     def club_slug_for_email(email: str) -> str | None:

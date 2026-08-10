@@ -4,10 +4,10 @@
 {% block nav_roster %}active{% endblock %}
 
 {% block content %}
+{% set can_manage_roster = coach_can_manage_meets and roster_settings.is_current %}
 {% set roster_payload = {
   "swimmers": roster,
-  "season_label": roster_settings.season_label,
-  "course_label": roster_settings.course_label
+  "season_label": roster_settings.season_label
 } %}
 <div class="content-page roster-page" x-data="rosterPage">
   <script id="roster-page-data" type="application/json">{{ roster_payload | tojson }}</script>
@@ -15,7 +15,7 @@
   <header class="hero roster-hero">
     <div>
       <h1>Roster</h1>
-      <p class="lede">Manage active swimmers and current-season identity details.</p>
+      <p class="lede">{{ 'Manage active swimmers and current-season identity details.' if roster_settings.is_current else 'Review the roster saved for a previous season.' }}</p>
     </div>
   </header>
 
@@ -29,7 +29,7 @@
   </div>
   {% endif %}
 
-  {% if coach_can_manage_meets %}
+  {% if can_manage_roster %}
   <dialog id="add-swimmer-dialog" class="app-dialog">
     <div class="app-dialog-card">
       <div class="panel-head"><div><h2>Add swimmer</h2><p class="muted">All five identity fields are required.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
@@ -79,11 +79,14 @@
     <aside class="roster-customizer" aria-label="Roster filters">
       <div class="roster-context-field">
         <span>Season</span>
-        <strong x-text="seasonLabel"></strong>
-      </div>
-      <div class="roster-context-field">
-        <span>Course</span>
-        <strong x-text="courseLabel"></strong>
+        <form method="get" action="{{ url_for('roster_page') }}">
+          <select name="roster_key" aria-label="Roster season" @change="$el.form.requestSubmit()">
+            {% for season in roster_settings.available %}
+            {% set roster_key = season.season_id ~ ':' ~ season.course_type %}
+            <option value="{{ roster_key }}" {% if season.season_id == roster_settings.season_id and season.course_type == roster_settings.course_type %}selected{% endif %}>{{ season.label }}</option>
+            {% endfor %}
+          </select>
+        </form>
       </div>
 
       <fieldset class="roster-gender-filter">
@@ -113,11 +116,11 @@
     <section class="roster-table-panel" aria-labelledby="roster-table-title">
       <div class="roster-table-toolbar">
         <div>
-          <span class="dashboard-kicker">Current roster</span>
+          <span class="dashboard-kicker">{{ 'Current roster' if roster_settings.is_current else roster_settings.season_label }}</span>
           <h2 id="roster-table-title">Swimmers (<span x-text="filteredSwimmers.length"></span>)</h2>
         </div>
         <div class="roster-table-actions">
-          {% if coach_can_manage_meets %}
+          {% if can_manage_roster %}
           <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
           <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkArchive()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
           <button class="button-secondary button-with-icon" type="button" data-dialog-open="import-roster-dialog">{{ icon('upload') }}<span>Import roster</span></button>
@@ -138,7 +141,7 @@
                   :checked="allFilteredSelected"
                   x-effect="$el.indeterminate = someFilteredSelected"
                   @change="toggleFilteredSelection()"
-                  {% if not coach_can_manage_meets %}disabled{% endif %}
+                  {% if not can_manage_roster %}disabled{% endif %}
                 >
               </th>
               <th>Name</th>
@@ -156,7 +159,7 @@
                     :aria-label="`Select ${swimmer.name}`"
                     :checked="isSelected(swimmer.swimmer_id)"
                     @change="toggleSelection(swimmer.swimmer_id, $event.currentTarget.checked)"
-                    {% if not coach_can_manage_meets %}disabled{% endif %}
+                    {% if not can_manage_roster %}disabled{% endif %}
                   >
                 </td>
                 <td>
@@ -199,13 +202,13 @@
       <div class="action-dialog-list">
         <button type="button" @click="$refs.actionDialog.close(); openProfile(selectedSwimmer)">View profile</button>
         <a :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">View individual times</a>
-        {% if coach_can_manage_meets %}<button type="button" @click="$refs.actionDialog.close(); startEdit(selectedSwimmer)">Edit swimmer</button>{% endif %}
-        {% if coach_can_manage_meets %}<form method="post" :action="archiveAction"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger-action" type="submit" data-confirm="Move this swimmer to Archive? Their identity and history will be preserved.">Move to Archive</button></form>{% endif %}
+        {% if can_manage_roster %}<button type="button" @click="$refs.actionDialog.close(); startEdit(selectedSwimmer)">Edit swimmer</button>{% endif %}
+        {% if can_manage_roster %}<form method="post" :action="archiveAction"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger-action" type="submit" data-confirm="Move this swimmer to Archive? Their identity and history will be preserved.">Move to Archive</button></form>{% endif %}
       </div>
     </div>
   </dialog>
 
-  {% if coach_can_manage_meets %}
+  {% if can_manage_roster %}
   <dialog class="app-dialog action-dialog roster-bulk-dialog" x-ref="bulkArchiveDialog">
     <div class="app-dialog-card">
       <div class="panel-head"><div><span class="dashboard-kicker">Confirm removal</span><h2>Remove selected swimmers?</h2></div><button class="dialog-close" type="button" @click="closeBulkArchive()" aria-label="Close">×</button></div>

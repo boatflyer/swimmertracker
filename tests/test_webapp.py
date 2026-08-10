@@ -1100,7 +1100,7 @@ class WebAppTests(unittest.TestCase):
         soup = BeautifulSoup(dashboard_response.data, "html.parser")
         self.assertIsNotNone(soup.select_one(".dashboard-page"))
         self.assertEqual(soup.select_one(".dashboard-hero h1").get_text(strip=True), "Home")
-        self.assertIn(b"Set up 26-27 SCY Course", dashboard_response.data)
+        self.assertIn(b"Set up 2026-2027 Short Course", dashboard_response.data)
         self.assertIsNotNone(soup.select_one(".dashboard-season-setup"))
         self.assertNotIn(b"Edit current season", dashboard_response.data)
         self.assertIsNone(soup.select_one(".dashboard-stat-grid"))
@@ -2977,6 +2977,71 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual([int(value) for value in metadata["swimmer_ids"]], selected_ids)
         self.assertEqual(metadata["swimmer_names"], ["First Bulk", "Second Bulk"])
 
+    def test_roster_can_show_previous_course_seasons_and_hides_aged_out_swimmers(self) -> None:
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        connection = connect_test_db(self.db_path)
+        connection.execute(
+            """
+            INSERT INTO club_fmc__swimmers (
+                swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                roster_url, swimmer_url, last_seen_at, last_synced_at, last_error,
+                usaswimming_id
+            ) VALUES (999, 'Aged Out Swimmer', 'M', NULL, 19, 0, '', '',
+                      '2026-08-10', NULL, NULL, 'AGEDOUT1234567')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO club_fmc__swimmer_identity_profiles (
+                swimmer_id, first_name, last_name, preferred_name, birth_date, updated_at
+            ) VALUES (999, 'Aged Out', 'Swimmer', '', '2007-01-01', '2026-08-10')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO club_fmc__team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES ('2025-2026 Short Course', 'seasonal', 29, 'short', 0,
+                      '2026-08-10', 'test', '2026-08-10', 'test')
+            """
+        )
+        historical_roster_id = connection.execute(
+            """
+            SELECT team_roster_id FROM club_fmc__team_rosters
+            WHERE season_id = 29 AND course_type = 'short'
+            """
+        ).fetchone()[0]
+        connection.execute(
+            """
+            INSERT INTO club_fmc__team_roster_members (
+                team_roster_id, swimmer_id, added_at, added_by, updated_at, updated_by
+            ) VALUES (?, 1, '2026-08-10', 'test', '2026-08-10', 'test')
+            """,
+            (historical_roster_id,),
+        )
+        connection.commit()
+        connection.close()
+
+        current_response = client.get("/club/fmc/roster")
+        self.assertEqual(current_response.status_code, 200)
+        self.assertNotIn(b"Aged Out Swimmer", current_response.data)
+        self.assertIn(b"2025-2026 Short Course", current_response.data)
+        current_soup = BeautifulSoup(current_response.data, "html.parser")
+        season_selector = current_soup.select_one('select[name="roster_key"]')
+        self.assertEqual(season_selector.get("@change"), "$el.form.requestSubmit()")
+        self.assertIsNone(season_selector.find_next_sibling("button"))
+
+        historical_response = client.get("/club/fmc/roster?roster_key=29:short")
+        self.assertEqual(historical_response.status_code, 200)
+        historical_soup = BeautifulSoup(historical_response.data, "html.parser")
+        self.assertIn(b"2025-2026 Short Course", historical_response.data)
+        self.assertIsNone(historical_soup.select_one('[data-dialog-open="add-swimmer-dialog"]'))
+        payload = json.loads(historical_soup.select_one("#roster-page-data").string)
+        self.assertEqual([row["swimmer_id"] for row in payload["swimmers"]], [1])
+
     def test_current_season_setup_requires_csrf_and_locks_season_id(self) -> None:
         manager_email = "season-manager@fmcaquatic.com"
         manager_password = "SeasonManager123!"
@@ -2996,13 +3061,13 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(
             client.post(
                 "/club/fmc/current-season/setup",
-                data={"mode": "upload", "season_id": str(season_id), "default_course": "Y"},
+                data={"mode": "upload", "season_id": str(season_id), "course_type": "short"},
             ).status_code,
             400,
         )
         csrf_token = self._csrf_token(client, "/club/fmc/current-season/setup")
         preview_response = client.get(
-            "/club/fmc/current-season/setup?season_id=31&source_season_id=29&default_course=L"
+            "/club/fmc/current-season/setup?season_id=31&source_roster_key=29:short&course_type=long"
         )
         preview_soup = BeautifulSoup(preview_response.data, "html.parser")
         self.assertEqual(preview_soup.select_one(".season-settings-card").name, "section")
@@ -3021,7 +3086,11 @@ class WebAppTests(unittest.TestCase):
             preview_soup.select_one('select[x-model="seasonId"] option[value="31"][selected]')
         )
         self.assertIsNotNone(
-            preview_soup.select_one('select[x-model="defaultCourse"] option[value="L"][selected]')
+            preview_soup.select_one('select[x-model="courseType"] option[value="long"][selected]')
+        )
+        self.assertIn(
+            "2025-2026 Short Course",
+            [option.get_text(" ", strip=True) for option in preview_soup.select('select[name="source_roster_key"] option')],
         )
         csv_body = "\n".join(
             [
@@ -3035,7 +3104,7 @@ class WebAppTests(unittest.TestCase):
                 "csrf_token": csrf_token,
                 "mode": "upload",
                 "season_id": str(season_id),
-                "default_course": "Y",
+                "course_type": "short",
                 "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "season.csv"),
             },
             content_type="multipart/form-data",
@@ -3045,14 +3114,14 @@ class WebAppTests(unittest.TestCase):
 
         connection = connect_test_db(self.db_path)
         roster = connection.execute(
-            "SELECT default_course FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ?",
+            "SELECT course_type FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = 'short'",
             (season_id,),
         ).fetchone()
         setup_swimmer = connection.execute(
             "SELECT swimmer_id FROM club_fmc__swimmers WHERE usaswimming_id = 'SETUP12345678'"
         ).fetchone()
         connection.close()
-        self.assertEqual(roster, ("Y",))
+        self.assertEqual(roster, ("short",))
         self.assertIsNotNone(setup_swimmer)
         configured_home = client.get("/club/fmc/")
         self.assertNotIn(b"Edit current season", configured_home.data)
@@ -3076,7 +3145,7 @@ class WebAppTests(unittest.TestCase):
                 "csrf_token": csrf_token,
                 "mode": "upload",
                 "season_id": str(season_id),
-                "default_course": "L",
+                "course_type": "short",
                 "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "season.csv"),
             },
             content_type="multipart/form-data",
@@ -3090,7 +3159,7 @@ class WebAppTests(unittest.TestCase):
                 "csrf_token": csrf_token,
                 "mode": "correction",
                 "season_id": str(season_id),
-                "default_course": "L",
+                "course_type": "short",
                 "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "correction.csv"),
             },
             content_type="multipart/form-data",
@@ -3104,7 +3173,7 @@ class WebAppTests(unittest.TestCase):
                 "csrf_token": csrf_token,
                 "mode": "edit",
                 "season_id": str(season_id),
-                "default_course": "L",
+                "course_type": "short",
                 "retained_swimmer_id": str(setup_swimmer[0]),
             },
             follow_redirects=False,
@@ -3113,10 +3182,10 @@ class WebAppTests(unittest.TestCase):
         connection = connect_test_db(self.db_path)
         self.assertEqual(
             connection.execute(
-                "SELECT default_course FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ?",
+                "SELECT course_type FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = 'short'",
                 (season_id,),
             ).fetchone()[0],
-            "L",
+            "short",
         )
         connection.close()
 

@@ -2,7 +2,6 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("rosterPage", () => ({
     swimmers: [],
     seasonLabel: "",
-    courseLabel: "",
     search: "",
     gender: "",
     ageGroupsSelected: [],
@@ -16,7 +15,6 @@ document.addEventListener("alpine:init", () => {
         const parsed = JSON.parse(node?.textContent || "{}");
         this.swimmers = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.swimmers) ? parsed.swimmers : []);
         this.seasonLabel = Array.isArray(parsed) ? "" : String(parsed.season_label || "");
-        this.courseLabel = Array.isArray(parsed) ? "" : String(parsed.course_label || "");
       } catch (error) {
         this.swimmers = [];
       }

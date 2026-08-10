@@ -4,11 +4,10 @@ from datetime import UTC, date, datetime
 from typing import Any, Callable
 
 from shared.season import (
-    course_label,
+    course_type_for_date,
     dashboard_season_id_for_date,
-    default_course_for_date,
     meet_season_id_for_date,
-    season_label,
+    roster_season_label,
 )
 
 
@@ -43,6 +42,7 @@ def build_dashboard_summary(
 ) -> dict[str, Any]:
     timestamp = current_time or datetime.now(UTC)
     dashboard_season_id = dashboard_season_id_for_date(timestamp.date())
+    dashboard_course_type = course_type_for_date(timestamp.date())
     meet_season_id = meet_season_id_for_date(timestamp.date())
     snapshot = fetch_snapshot_fn(
         connection,
@@ -50,6 +50,7 @@ def build_dashboard_summary(
         today=timestamp.date().isoformat(),
         now=timestamp.isoformat(),
         dashboard_season_id=dashboard_season_id,
+        dashboard_course_type=dashboard_course_type,
         meet_season_id=meet_season_id,
     )
     counts = {key: int(value or 0) for key, value in snapshot.get("counts", {}).items()}
@@ -96,14 +97,14 @@ def build_dashboard_summary(
         }
 
     configured = snapshot.get("current_roster")
-    configured_course = str((configured or {}).get("default_course") or "")
+    default_course = "Y" if dashboard_course_type == "short" else "L"
     return {
         "counts": counts,
         "active_swimmer_count": int(snapshot.get("active_swimmer_count") or 0),
         "season_id": dashboard_season_id,
-        "season_label": season_label(dashboard_season_id),
-        "default_course": configured_course or default_course_for_date(timestamp.date()),
-        "default_course_label": course_label(configured_course or default_course_for_date(timestamp.date())),
+        "season_label": roster_season_label(dashboard_season_id, dashboard_course_type),
+        "course_type": dashboard_course_type,
+        "default_course": default_course,
         "configured": configured is not None,
         "setup_required": configured is None,
         "reminder": reminder,

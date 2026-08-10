@@ -69,14 +69,16 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
         error: str = "",
         season_id: int | None = None,
         source_season_id: int | None = None,
-        default_course: str | None = None,
+        course_type: str | None = None,
+        source_course_type: str | None = None,
         status: str = "",
     ) -> str:
         context = season_setup_context(
             get_results_db(),
             season_id=season_id if season_id is not None else current_season_defaults()["season_id"],
             source_season_id=source_season_id,
-            default_course=default_course,
+            course_type_value=course_type,
+            source_course_type=source_course_type,
         )
         if edit and context.get("configured") is None:
             return render_template(
@@ -90,7 +92,7 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
         context["error"] = error
         context["status"] = status
         context["show_copy_preview"] = bool(
-            request.args.get("source_season_id") is not None
+            request.args.get("source_roster_key") is not None
             or (not edit and source_season_id is not None)
         )
         return render_template(
@@ -118,8 +120,24 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
         allowed_modes = {"edit", "correction"} if edit else {"upload", "copy"}
         if mode not in allowed_modes:
             return render_setup(edit=edit, error="Choose a valid roster update method.", status="error"), 400
-        course = str(request.form.get("default_course") or "").strip()
-        source_season_id = request.form.get("source_season_id", type=int)
+        selected_course_type = str(request.form.get("course_type") or "").strip()
+        if edit and selected_course_type != str(current_season_defaults()["course_type"]):
+            return render_setup(
+                edit=True,
+                error="Only the current course season can be edited from this page.",
+                status="error",
+            ), 400
+        source_roster_key = str(request.form.get("source_roster_key") or "").strip()
+        source_season_id = None
+        source_course_type = None
+        if source_roster_key:
+            source_id_text, separator, source_course_type = source_roster_key.partition(":")
+            if not separator:
+                return render_setup(edit=edit, error="Choose a valid roster to copy.", status="error"), 400
+            try:
+                source_season_id = int(source_id_text)
+            except ValueError:
+                return render_setup(edit=edit, error="Choose a valid roster to copy.", status="error"), 400
         temp_path: Path | None = None
         members = []
         try:
@@ -142,10 +160,11 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
             result = save_current_season(
                 get_results_db(),
                 season_id=season_id,
-                default_course=course,
+                course_type_value=selected_course_type,
                 actor=actor_email(),
                 mode=mode,
                 source_season_id=source_season_id,
+                source_course_type=source_course_type,
                 upload_members=members,
                 retained_swimmer_ids=request.form.getlist("retained_swimmer_id", type=int),
                 additions=additions_from_form(),
@@ -158,7 +177,8 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
                     error=str(exc),
                     season_id=season_id,
                     source_season_id=source_season_id,
-                    default_course=course,
+                    course_type=selected_course_type,
+                    source_course_type=source_course_type,
                     status="error",
                 ),
                 400,
@@ -184,8 +204,13 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
         return render_setup(
             edit=False,
             season_id=request.args.get("season_id", type=int),
-            source_season_id=request.args.get("source_season_id", type=int),
-            default_course=request.args.get("default_course", type=str),
+            source_season_id=(
+                int(request.args["source_roster_key"].partition(":")[0])
+                if request.args.get("source_roster_key", "").partition(":")[0].isdigit()
+                else None
+            ),
+            course_type=request.args.get("course_type", type=str),
+            source_course_type=request.args.get("source_roster_key", "").partition(":")[2] or None,
         )
 
     @app.post("/current-season/setup")

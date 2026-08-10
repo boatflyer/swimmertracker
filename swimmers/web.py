@@ -10,9 +10,7 @@ from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
 from infra.request_db import get_results_db
-from seasonal_roster.repository import fetch_season_roster
 from seasonal_roster.service import current_season_defaults
-from shared.constants import SPREADSHEET_COURSE_OPTIONS
 from swimmers.roster_file import parse_roster_file
 from swimmers.roster_import import import_roster_profiles
 from shared.web_security import is_valid_csrf_request
@@ -24,6 +22,7 @@ from .service import (
     create_manual_swimmer,
     fetch_swimmer_detail,
     fetch_swimmer_summaries,
+    roster_seasons,
     roster_swimmers,
     update_roster_swimmer,
 )
@@ -77,7 +76,37 @@ def register_swimmer_routes(
     @app.get("/roster")
     def roster_page() -> str:
         connection = get_results_db()
-        roster = roster_swimmers(connection)
+        season_defaults = current_season_defaults()
+        available_rosters = roster_seasons(connection)
+        current_key = (int(season_defaults["season_id"]), str(season_defaults["course_type"]))
+        if current_key not in {
+            (int(row["season_id"]), str(row["course_type"])) for row in available_rosters
+        }:
+            available_rosters.insert(
+                0,
+                {
+                    "season_id": current_key[0],
+                    "course_type": current_key[1],
+                    "course_type_label": season_defaults["course_type_label"],
+                    "label": season_defaults["season_label"],
+                },
+            )
+        roster_key_text = str(request.args.get("roster_key") or "")
+        requested_id, separator, requested_course_type = roster_key_text.partition(":")
+        requested_key = (
+            int(requested_id) if separator and requested_id.isdigit() else None,
+            requested_course_type,
+        )
+        valid_keys = {
+            (int(row["season_id"]), str(row["course_type"])) for row in available_rosters
+        }
+        selected_key = requested_key if requested_key in valid_keys else current_key
+        is_current_roster = selected_key == current_key
+        roster = roster_swimmers(
+            connection,
+            season_id=selected_key[0],
+            course_type=selected_key[1],
+        )
         coach_scope = getattr(g, "coach_scope", None)
         if coach_scope:
             allowed_gender = str(coach_scope.get("allowed_gender") or "")
@@ -95,22 +124,21 @@ def register_swimmer_routes(
                     )
                 )
             ]
-        season_defaults = current_season_defaults()
-        configured_roster = fetch_season_roster(connection, int(season_defaults["season_id"]))
-        course_code = str((configured_roster or {}).get("default_course") or season_defaults["default_course"])
-        course_options = [dict(option) for option in SPREADSHEET_COURSE_OPTIONS]
-        course_label = next(
-            (option["label"] for option in course_options if option["value"] == course_code),
-            course_code,
+        selected_roster = next(
+            row
+            for row in available_rosters
+            if (int(row["season_id"]), str(row["course_type"])) == selected_key
         )
         return render_template(
             "roster.html",
             roster=roster,
             roster_settings={
-                "season_id": season_defaults["season_id"],
-                "season_label": season_defaults["season_label"],
-                "course": course_code,
-                "course_label": course_label,
+                "season_id": selected_key[0],
+                "season_label": selected_roster["label"],
+                "course_type": selected_key[1],
+                "course_type_label": selected_roster["course_type_label"],
+                "available": available_rosters,
+                "is_current": is_current_roster,
             },
             message=request.args.get("message", ""),
             error=request.args.get("error", ""),

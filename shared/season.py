@@ -29,8 +29,15 @@ def season_label(season_id: int | str | None) -> str:
     return f"{str(start_year)[-2:]}-{str(start_year + 1)[-2:]}"
 
 
-def default_course_for_date(value: date) -> str:
-    return "SCY" if value.month >= 8 else "LCM"
+def season_year_label(season_id: int | str | None) -> str:
+    if season_id in (None, ""):
+        return ""
+    start_year = SEASON_EPOCH_YEAR + int(season_id)
+    return f"{start_year}-{start_year + 1}"
+
+
+def course_type_for_date(value: date) -> str:
+    return "short" if value.month >= 8 else "long"
 
 
 def course_code(value: str | None) -> str | None:
@@ -41,3 +48,34 @@ def course_code(value: str | None) -> str | None:
 
 def course_label(code: str | None) -> str:
     return {"Y": "SCY", "S": "SCM", "L": "LCM"}.get(course_code(code) or "", "")
+
+
+def course_type(value: str | None) -> str | None:
+    normalized = str(value or "").strip().lower()
+    if normalized in {"short", "short course"}:
+        return "short"
+    if normalized in {"long", "long course"}:
+        return "long"
+    code = course_code(value)
+    if code in {"Y", "S"}:
+        return "short"
+    if code == "L":
+        return "long"
+    return None
+
+
+def course_type_label(value: str | None) -> str:
+    return {"short": "Short Course", "long": "Long Course"}.get(course_type(value) or "", "")
+
+
+def roster_season_label(season_id: int | str | None, value: str | None) -> str:
+    year = season_year_label(season_id)
+    label = course_type_label(value)
+    return " ".join(part for part in (year, label) if part)
+
+
+def previous_roster_season(season_id: int, value: str) -> tuple[int, str]:
+    normalized = course_type(value)
+    if normalized == "long":
+        return int(season_id), "short"
+    return int(season_id) - 1, "long"

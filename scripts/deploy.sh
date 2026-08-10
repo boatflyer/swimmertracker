@@ -8,6 +8,10 @@ REMOTE_DIR="${REMOTE_DIR:-~/projects/swimresults}"
 SERVICE_NAME="${SERVICE_NAME:-swimresults-web}"
 LOCAL_HEALTH_URL="${LOCAL_HEALTH_URL:-http://127.0.0.1:5000/health}"
 PUBLIC_HEALTH_URL="${PUBLIC_HEALTH_URL:-https://www.example.invalid/health}"
+SSH_CONNECT_TIMEOUT="${SSH_CONNECT_TIMEOUT:-10}"
+RSYNC_TIMEOUT="${RSYNC_TIMEOUT:-90}"
+RSYNC_RETRIES="${RSYNC_RETRIES:-3}"
+REMOTE_MIN_FREE_KB="${REMOTE_MIN_FREE_KB:-262144}"
 SSH_TARGET="${REMOTE_USER:+${REMOTE_USER}@}${REMOTE_HOST}"
 DEPLOY=0
 
@@ -15,6 +19,7 @@ usage() {
   echo "Usage: $(basename "$0") [--deploy] [remote-dir]"
   echo "  --deploy  Perform an offline, backed-up deployment and migration."
   echo "Environment: REMOTE_HOST REMOTE_USER REMOTE_DIR SERVICE_NAME LOCAL_HEALTH_URL PUBLIC_HEALTH_URL"
+  echo "             SSH_CONNECT_TIMEOUT RSYNC_TIMEOUT RSYNC_RETRIES REMOTE_MIN_FREE_KB"
 }
 
 while [[ $# -gt 0 ]]; do
@@ -38,22 +43,66 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-uncommitted="$(
-  git -C "$ROOT_DIR" status --porcelain --untracked-files=normal \
-    | grep -Ev '^ M results/swimresults\.sqlite(-shm|-wal)?$' \
-    || true
-)"
-if [[ -n "$uncommitted" ]]; then
-  echo "Refusing to deploy uncommitted release files." >&2
-  echo "$uncommitted" >&2
-  exit 1
+for value_name in SSH_CONNECT_TIMEOUT RSYNC_TIMEOUT RSYNC_RETRIES REMOTE_MIN_FREE_KB; do
+  value="${!value_name}"
+  if [[ ! "$value" =~ ^[1-9][0-9]*$ ]]; then
+    echo "$value_name must be a positive integer." >&2
+    exit 2
+  fi
+done
+
+for required_command in git rsync ssh; do
+  if ! command -v "$required_command" >/dev/null 2>&1; then
+    echo "$required_command is required for deployment." >&2
+    exit 1
+  fi
+done
+
+if [[ -z "$REMOTE_DIR" || "$REMOTE_DIR" == "/" ]]; then
+  echo "REMOTE_DIR must identify a project directory, not the filesystem root." >&2
+  exit 2
 fi
 
-release_id="$(git -C "$ROOT_DIR" rev-parse --short HEAD)"
+ssh_args=(
+  ssh
+  -o BatchMode=yes
+  -o "ConnectTimeout=$SSH_CONNECT_TIMEOUT"
+  -o ServerAliveInterval=15
+  -o ServerAliveCountMax=3
+)
+rsync_remote_shell="ssh -o BatchMode=yes -o ConnectTimeout=$SSH_CONNECT_TIMEOUT -o ServerAliveInterval=15 -o ServerAliveCountMax=3"
+
+run_rsync() {
+  local attempt status
+  for ((attempt = 1; attempt <= RSYNC_RETRIES; attempt += 1)); do
+    if rsync "$@"; then
+      return 0
+    else
+      status=$?
+    fi
+    if (( attempt < RSYNC_RETRIES )); then
+      echo "rsync failed with status $status; retrying ($((attempt + 1))/$RSYNC_RETRIES)..." >&2
+    fi
+  done
+  echo "rsync failed after $RSYNC_RETRIES attempts." >&2
+  return "$status"
+}
+
+commit_id="$(git -C "$ROOT_DIR" rev-parse --short HEAD)"
+if [[ $DEPLOY -eq 1 ]]; then
+  release_id="${commit_id}-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+else
+  release_id="${commit_id}-preview"
+fi
 stage_dir="${REMOTE_DIR}.staging-${release_id}"
 rsync_args=(
   -az
-  --delete
+  --delete-delay
+  --partial-dir=.rsync-partial
+  --timeout="$RSYNC_TIMEOUT"
+  --human-readable
+  --info=stats2
+  --rsh="$rsync_remote_shell"
   --exclude=.git/
   --exclude=.venv/
   --exclude=.env
@@ -65,6 +114,7 @@ rsync_args=(
   --exclude=.mypy_cache/
   --exclude=.ruff_cache/
   --exclude=.cache/
+  --exclude=.rsync-partial/
   --exclude=.coverage
   --exclude=htmlcov/
   --exclude=.tox/
@@ -80,24 +130,49 @@ rsync_args=(
   --exclude=*~
 )
 
-ssh "$SSH_TARGET" bash -s -- "$stage_dir" <<'REMOTE_PREPARE'
+"${ssh_args[@]}" "$SSH_TARGET" bash -s -- "$REMOTE_DIR" "$stage_dir" "$DEPLOY" "$REMOTE_MIN_FREE_KB" <<'REMOTE_PREPARE'
 set -euo pipefail
-stage_dir="$1"
+project_dir="$1"
+stage_dir="$2"
+deploy="$3"
+minimum_free_kb="$4"
+if [[ "$project_dir" == "~/"* ]]; then
+  project_dir="$HOME/${project_dir:2}"
+fi
 if [[ "$stage_dir" == "~/"* ]]; then
   stage_dir="$HOME/${stage_dir:2}"
 fi
+if [[ -z "$project_dir" || "$project_dir" == "/" || "$stage_dir" != *".staging-"* ]]; then
+  echo "Unsafe remote project or staging path." >&2
+  exit 1
+fi
+for required_command in bash rsync python3; do
+  command -v "$required_command" >/dev/null || { echo "$required_command was not found on the remote host." >&2; exit 1; }
+done
+if [[ "$deploy" == "1" ]]; then
+  for required_command in curl flock systemctl; do
+    command -v "$required_command" >/dev/null || { echo "$required_command was not found on the remote host." >&2; exit 1; }
+  done
+  [[ -d "$project_dir" ]] || { echo "Remote project directory does not exist: $project_dir" >&2; exit 1; }
+  [[ -f "$project_dir/results/swimresults.sqlite" ]] || { echo "Remote database does not exist: $project_dir/results/swimresults.sqlite" >&2; exit 1; }
+fi
 mkdir -p "$stage_dir"
+available_kb="$(df -Pk "$stage_dir" | awk 'NR == 2 {print $4}')"
+if [[ ! "$available_kb" =~ ^[0-9]+$ ]] || (( available_kb < minimum_free_kb )); then
+  echo "Remote staging filesystem has ${available_kb:-unknown} KB free; ${minimum_free_kb} KB is required." >&2
+  exit 1
+fi
 REMOTE_PREPARE
 
 echo "Staging ${release_id} on ${SSH_TARGET}:${stage_dir}"
-rsync "${rsync_args[@]}" "$ROOT_DIR/" "$SSH_TARGET:$stage_dir/"
+run_rsync "${rsync_args[@]}" "$ROOT_DIR/" "$SSH_TARGET:$stage_dir/"
 
 if [[ $DEPLOY -eq 0 ]]; then
   echo "Staging complete. Re-run with --deploy to promote it."
   exit 0
 fi
 
-ssh "$SSH_TARGET" bash -s -- \
+"${ssh_args[@]}" "$SSH_TARGET" bash -s -- \
   "$REMOTE_DIR" "$stage_dir" "$SERVICE_NAME" "$LOCAL_HEALTH_URL" "$PUBLIC_HEALTH_URL" <<'REMOTE_DEPLOY'
 set -euo pipefail
 
@@ -108,6 +183,18 @@ local_health_url="$4"
 public_health_url="$5"
 if [[ "$project_dir" == "~/"* ]]; then project_dir="$HOME/${project_dir:2}"; fi
 if [[ "$stage_dir" == "~/"* ]]; then stage_dir="$HOME/${stage_dir:2}"; fi
+if [[ -z "$project_dir" || "$project_dir" == "/" || "$stage_dir" != *".staging-"* || "$stage_dir" == "$project_dir" ]]; then
+  echo "Unsafe remote project or staging path." >&2
+  exit 1
+fi
+
+lock_dir="${XDG_RUNTIME_DIR:-/tmp}"
+lock_path="$lock_dir/${USER:-swimresults}-${service_name}.deploy.lock"
+exec 9>"$lock_path"
+if ! flock -n 9; then
+  echo "Another ${service_name} deployment is already running." >&2
+  exit 1
+fi
 
 uv_bin="$(command -v uv || true)"
 if [[ -z "$uv_bin" && -x "$HOME/.local/bin/uv" ]]; then uv_bin="$HOME/.local/bin/uv"; fi
@@ -121,7 +208,7 @@ cd "$stage_dir"
 "$stage_dir/.venv/bin/serve-swimresults-web" --help >/dev/null
 "$stage_dir/.venv/bin/swimresults-migrate" --help >/dev/null
 
-timestamp="$(date -u +%Y%m%dT%H%M%SZ)"
+timestamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 backup_dir="$HOME/backups/swimresults/$timestamp"
 unit_path="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/${service_name}.service"
 database_path="$project_dir/results/swimresults.sqlite"
@@ -201,7 +288,7 @@ import sqlite3
 import sys
 connection = sqlite3.connect(sys.argv[1])
 tables = [row[0] for row in connection.execute(
-    "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'club_fmc__%' OR name LIKE 'club_rise__%' OR name IN ('coach_accounts','clubs','audit_logs')) ORDER BY name"
+    "SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'club_*__*' OR name IN ('coach_accounts','clubs','audit_logs')) ORDER BY name"
 )]
 with open(sys.argv[2], "w", encoding="utf-8") as output:
     for table in tables:
@@ -211,18 +298,30 @@ connection.close()
 PY
 
 "$stage_dir/.venv/bin/swimresults-migrate" --db "$database_path"
-python3 - "$database_path" "$backup_dir/counts-after.txt" <<'PY'
+python3 - "$database_path" "$backup_dir/counts-after.txt" "$stage_dir/migrations/results" "$backup_dir/counts-before.txt" <<'PY'
 import sqlite3
 import sys
+from pathlib import Path
+
 connection = sqlite3.connect(sys.argv[1])
 version = connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
-if version != 18:
-    raise SystemExit(f"unexpected schema version: {version}")
-tables = [row[0] for row in connection.execute(
-    "SELECT name FROM sqlite_master WHERE type='table' AND (name LIKE 'club_fmc__%' OR name LIKE 'club_rise__%' OR name IN ('coach_accounts','clubs','audit_logs')) ORDER BY name"
-)]
+migration_dir = Path(sys.argv[3])
+versions = [int(path.name.split("_", 1)[0]) for path in migration_dir.glob("[0-9][0-9][0-9]_*.sql")]
+expected_version = max(versions) if versions else None
+if expected_version is None or version != expected_version:
+    raise SystemExit(f"unexpected schema version: {version}; expected {expected_version}")
+tables = []
+with open(sys.argv[4], encoding="utf-8") as source:
+    for line in source:
+        table, _count = line.rstrip("\n").split("\t", 1)
+        tables.append(table)
 with open(sys.argv[2], "w", encoding="utf-8") as output:
     for table in tables:
+        exists = connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (table,)
+        ).fetchone()
+        if exists is None:
+            raise SystemExit(f"migration removed protected table: {table}")
         count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
         output.write(f"{table}\t{count}\n")
 connection.close()

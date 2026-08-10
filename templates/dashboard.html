@@ -12,7 +12,7 @@
     <div>
       <p class="dashboard-eyebrow">{{ current_club_name }}</p>
       <h1>Home</h1>
-      <p class="lede">{{ dashboard.season_label }} · {{ dashboard.default_course_label }}</p>
+      <p class="lede">{{ dashboard.season_label }}</p>
     </div>
   </header>
 
@@ -21,9 +21,9 @@
   {% if dashboard.setup_required %}
   <section class="panel dashboard-season-setup">
     <span class="dashboard-kicker">Roster setup</span>
-    <h2>Set up {{ dashboard.season_label }} {{ dashboard.default_course_label }}</h2>
+    <h2>Set up {{ dashboard.season_label }}</h2>
     <p>Choose a new roster file or copy last season so the dashboard and coach tools use the right active swimmers.</p>
-    {% if can_plan %}<a class="button-primary" href="{{ url_for('current_season_setup') }}">Set up {{ dashboard.season_label }} {{ dashboard.default_course_label }} Course →</a>{% endif %}
+    {% if can_plan %}<a class="button-primary" href="{{ url_for('current_season_setup') }}">Set up {{ dashboard.season_label }} →</a>{% endif %}
   </section>
   {% endif %}
 

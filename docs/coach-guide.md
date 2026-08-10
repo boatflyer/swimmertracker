@@ -20,7 +20,7 @@ After signing in, **Home** shows the active season, default course, roster size,
 
 ### Home, season setup, and the roster lifecycle
 
-Beginning August 1, Home shows the next season and asks for **Set up YY–YY SCY Course →** until the season is configured. Season settings stay visible in their own box. Choose a default SCY, SCM, or LCM course, then select either the upload or copy card; the dot in the upper-left corner marks the active choice. Copying opens the large roster preview in a popup, where search, gender, and identity filters help review removals and additions before choosing **Save and continue**. The season ID is locked after the first save; editing later changes the default course, active members, and additions through the same filtered popup preview.
+Beginning August 1, Home shows the next **YYYY-YYYY Short Course** season; during the long-course portion of the year it uses the matching **YYYY-YYYY Long Course** season. Season settings stay visible in their own box. Choose Short Course or Long Course, then select either the upload or copy card; the dot in the upper-left corner marks the active choice. SCY and SCM share the Short Course roster, while LCM uses the Long Course roster. Copy options use full labels such as **2025-2026 Short Course**. Copying opens the large roster preview in a popup, where search, gender, and identity filters help review removals and additions before choosing **Save and continue**. The year and course type are locked after the first save; editing later changes active members and additions through the same filtered popup preview.
 
 Every active roster row must include **First Name, Last Name, DOB, Gender, and USA Swimming ID**. Uploads are authoritative: swimmers omitted from the file move to the owner-only **Archive**. Copy review retains everyone initially, lets you uncheck swimmers for removal, and accepts repeatable additions with the same five required identity fields. **Upload roster correction** on Edit season replaces the active roster and automatically restores archived swimmers whose stored identity and USA Swimming ID match the corrected file. The safe CSV/XLSX limits and file formats are unchanged.
 
@@ -96,6 +96,8 @@ A planned meet may be saved without a course while it is still a draft, but a co
 
 The same file can be re-uploaded safely — existing rows for that meet are replaced cleanly.
 
+Each accepted meet adds its eligible club swimmers only to the roster matching that meet's school year and course type. Importing an older meet therefore updates that historical roster without changing the current roster.
+
 Uploads and imported HY3 records stay with the club even if an owner later changes the short name used in the club's web address.
 
 The full HTTP request is limited to 25 MB by default. Each club can retain up to 2,000 uploaded HY3 files or 512 MB of source files; reaching either limit blocks new uploads until an operator removes old files. Upload submissions are limited to 30/hour per client. While an upload is running, the button changes to **Adding results…** and duplicate submissions are blocked.
@@ -110,7 +112,7 @@ Opening an earlier file immediately shows an **Opening review…** state so repe
 
 ## Maintaining the roster
 
-Open **Roster** to manage the current-season swimmer table. The left filters show the active season and course and narrow the table by gender, one or more age groups, name, or USA Swimming ID. All matching swimmers remain in one continuously scrollable table; use its checkbox column to select individual swimmers or every currently filtered swimmer, then choose **Remove Selected** to confirm moving the group to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action, while the row menu retains the existing edit and archive actions.
+Open **Roster** to manage the current-season swimmer table or select an earlier Short/Long Course roster from the season dropdown. Historical rosters are read-only and keep the membership saved for that season. The remaining filters narrow the table by gender, one or more age groups, name, or USA Swimming ID. Swimmers older than 18 are omitted because they are outside the supported competitive roster. All matching swimmers remain in one continuously scrollable table; on the current roster, use its checkbox column to select individual swimmers or every currently filtered swimmer, then choose **Remove Selected** to confirm moving the group to Archive. Clicking a swimmer opens an in-page profile popup with identity details and an **Open individual times** action, while the row menu retains the existing edit and archive actions for the current roster.
 
 Archiving preserves the swimmer's stored results, meet entries, aliases, and meet history; it does not permanently delete anything. Archive access remains owner-only, and a bulk removal is all-or-nothing so a partial roster change is not saved if any selected swimmer is invalid. Manual creation and regular roster imports require First Name, Last Name, DOB, Gender, and USA Swimming ID.
 

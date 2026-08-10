@@ -4,13 +4,13 @@ import sqlite3
 from datetime import date
 from typing import Any
 
-from shared.season import dashboard_season_id_for_date, season_label
+from shared.season import course_type_for_date, dashboard_season_id_for_date, roster_season_label
 
 
 def fetch_archive_roster(connection: sqlite3.Connection) -> dict[str, Any] | None:
     row = connection.execute(
         """
-        SELECT team_roster_id, name, roster_kind, season_id, default_course,
+        SELECT team_roster_id, name, roster_kind, season_id, course_type,
                owner_only, created_at, created_by, updated_at, updated_by
         FROM team_rosters
         WHERE roster_kind = 'archive'
@@ -23,38 +23,39 @@ def fetch_archive_roster(connection: sqlite3.Connection) -> dict[str, Any] | Non
 def fetch_season_roster(
     connection: sqlite3.Connection,
     season_id: int,
+    course_type: str,
 ) -> dict[str, Any] | None:
     row = connection.execute(
         """
-        SELECT team_roster_id, name, roster_kind, season_id, default_course,
+        SELECT team_roster_id, name, roster_kind, season_id, course_type,
                owner_only, created_at, created_by, updated_at, updated_by
         FROM team_rosters
-        WHERE roster_kind = 'seasonal' AND season_id = ?
+        WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
         LIMIT 1
         """,
-        (int(season_id),),
+        (int(season_id), str(course_type)),
     ).fetchone()
     return dict(row) if row else None
 
 
-def list_known_season_ids(connection: sqlite3.Connection) -> list[int]:
+def list_known_season_rosters(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
-        SELECT season_id FROM team_rosters
-        WHERE roster_kind = 'seasonal' AND season_id IS NOT NULL
-        UNION
-        SELECT season_id FROM results WHERE season_id IS NOT NULL
-        UNION
-        SELECT season_id FROM planned_meets WHERE season_id IS NOT NULL
-        ORDER BY season_id DESC
+        SELECT team_roster_id, season_id, course_type, name
+        FROM team_rosters
+        WHERE roster_kind = 'seasonal'
+          AND season_id IS NOT NULL
+          AND course_type IN ('short', 'long')
+        ORDER BY season_id DESC, CASE course_type WHEN 'long' THEN 0 ELSE 1 END
         """
     ).fetchall()
-    return [int(row[0]) for row in rows]
+    return [dict(row) for row in rows]
 
 
 def list_season_members(
     connection: sqlite3.Connection,
     season_id: int,
+    course_type: str,
     *,
     include_archived: bool = False,
 ) -> list[dict[str, Any]]:
@@ -93,11 +94,12 @@ def list_season_members(
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE roster.roster_kind = 'seasonal'
           AND roster.season_id = ?
+          AND roster.course_type = ?
           AND s.last_error IS NULL
           {archive_clause}
         ORDER BY s.name COLLATE NOCASE
         """,
-        (int(season_id),),
+        (int(season_id), str(course_type)),
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -139,11 +141,14 @@ def list_current_season_members(
     connection: sqlite3.Connection,
     *,
     season_id: int | None = None,
+    course_type: str | None = None,
 ) -> list[dict[str, Any]]:
-    effective_season = dashboard_season_id_for_date(date.today()) if season_id is None else int(season_id)
-    if fetch_season_roster(connection, effective_season) is None:
+    today = date.today()
+    effective_season = dashboard_season_id_for_date(today) if season_id is None else int(season_id)
+    effective_course_type = course_type_for_date(today) if course_type is None else str(course_type)
+    if fetch_season_roster(connection, effective_season, effective_course_type) is None:
         return list_fallback_last_season_members(connection)
-    return list_season_members(connection, effective_season)
+    return list_season_members(connection, effective_season, effective_course_type)
 
 
 def list_archive_members(connection: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -302,7 +307,7 @@ def ensure_archive_roster(
     connection.execute(
         """
         INSERT INTO team_rosters (
-            name, roster_kind, season_id, default_course, owner_only,
+            name, roster_kind, season_id, course_type, owner_only,
             created_at, created_by, updated_at, updated_by
         ) VALUES ('Archive', 'archive', NULL, NULL, 1, ?, ?, ?, ?)
         """,
@@ -318,32 +323,32 @@ def create_or_update_season_roster(
     connection: sqlite3.Connection,
     *,
     season_id: int,
-    default_course: str,
+    course_type: str,
     timestamp: str,
     actor: str,
 ) -> int:
-    existing = fetch_season_roster(connection, season_id)
+    existing = fetch_season_roster(connection, season_id, course_type)
     if existing is None:
         connection.execute(
             """
             INSERT INTO team_rosters (
-                name, roster_kind, season_id, default_course, owner_only,
+                name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES (?, 'seasonal', ?, ?, 0, ?, ?, ?, ?)
             """,
-            (season_label(season_id), int(season_id), default_course, timestamp, actor, timestamp, actor),
+            (roster_season_label(season_id, course_type), int(season_id), course_type, timestamp, actor, timestamp, actor),
         )
-        existing = fetch_season_roster(connection, season_id)
+        existing = fetch_season_roster(connection, season_id, course_type)
         if existing is None:
             raise RuntimeError("The seasonal roster could not be created.")
         return int(existing["team_roster_id"])
     connection.execute(
         """
         UPDATE team_rosters
-        SET default_course = ?, updated_at = ?, updated_by = ?
+        SET name = ?, updated_at = ?, updated_by = ?
         WHERE team_roster_id = ?
         """,
-        (default_course, timestamp, actor, int(existing["team_roster_id"])),
+        (roster_season_label(season_id, course_type), timestamp, actor, int(existing["team_roster_id"])),
     )
     return int(existing["team_roster_id"])
 

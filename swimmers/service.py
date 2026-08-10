@@ -13,8 +13,19 @@ from shared.championship_calendar import (
 )
 from shared.constants import AGE_GROUPS
 from shared.time_utils import age_on_date, coach_age_band_for_age, compute_status, season_label
-from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
-from seasonal_roster.service import archive_swimmer, archive_swimmers, current_season_id
+from seasonal_roster.repository import (
+    fetch_season_roster,
+    list_fallback_last_season_members,
+    list_known_season_rosters,
+    upsert_roster_member,
+)
+from seasonal_roster.service import (
+    archive_swimmer,
+    archive_swimmers,
+    current_course_type,
+    current_season_id,
+)
+from shared.season import course_type_label, roster_season_label
 from standards.service import classify_illinois_qualifiers, classify_standard
 
 from imports.service import normalized_name
@@ -35,12 +46,39 @@ from .repository import (
 logger = logging.getLogger(__name__)
 
 
-def roster_swimmers(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = list_roster_rows(connection)
+def roster_swimmers(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int | None = None,
+    course_type: str | None = None,
+) -> list[dict[str, Any]]:
+    selected_season_id = current_season_id() if season_id is None else int(season_id)
+    selected_course_type = current_course_type() if course_type is None else str(course_type)
+    configured = fetch_season_roster(connection, selected_season_id, selected_course_type)
+    is_current = (
+        selected_season_id == current_season_id()
+        and selected_course_type == current_course_type()
+    )
+    rows = (
+        list_roster_rows(
+            connection,
+            season_id=selected_season_id,
+            course_type=selected_course_type,
+            include_archived=not is_current,
+        )
+        if configured is not None
+        else list_fallback_last_season_members(connection)
+    )
     display_contexts = contexts_for_age_groups(AGE_GROUPS)
+    prepared: list[dict[str, Any]] = []
     for row in rows:
         imported_age = row.get("swimmer_age")
         calculated_age = age_on_date(row.get("birth_date"))
+        eligibility_age = row.get("roster_swimmer_age") if not is_current else calculated_age
+        if eligibility_age is None:
+            eligibility_age = calculated_age if calculated_age is not None else imported_age
+        if eligibility_age is not None and (int(eligibility_age) < 0 or int(eligibility_age) > 18):
+            continue
         if calculated_age is not None:
             row["swimmer_age"] = calculated_age
         metadata = group_metadata(row.get("birth_date"), imported_age, display_contexts)
@@ -68,7 +106,21 @@ def roster_swimmers(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             and row.get("usaswimming_id")
             else "Needs identity review"
         )
-    return rows
+        prepared.append(row)
+    return prepared
+
+
+def roster_seasons(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = list_known_season_rosters(connection)
+    return [
+        {
+            "season_id": int(row["season_id"]),
+            "course_type": str(row["course_type"]),
+            "course_type_label": course_type_label(str(row["course_type"])),
+            "label": roster_season_label(int(row["season_id"]), str(row["course_type"])),
+        }
+        for row in rows
+    ]
 
 
 def _validated_roster_form(form: Any) -> dict[str, Any]:
@@ -86,8 +138,10 @@ def _validated_roster_form(form: Any) -> dict[str, Any]:
     if not birth_date:
         raise ValueError("Date of birth is required.")
     swimmer_age = age_on_date(birth_date)
-    if swimmer_age is None or swimmer_age < 0 or swimmer_age > 120:
+    if swimmer_age is None or swimmer_age < 0:
         raise ValueError("Choose a valid birth date.")
+    if swimmer_age > 18:
+        raise ValueError("Roster swimmers must be 18 or younger.")
     if not usaswimming_id:
         raise ValueError("USA Swimming ID is required.")
     display_name = f"{preferred_name or first_name} {last_name}".strip()
@@ -150,7 +204,7 @@ def create_manual_swimmer(connection: sqlite3.Connection, form: Any, *, timestam
         source_key=uuid4().hex,
         timestamp=timestamp,
     )
-    roster = fetch_season_roster(connection, current_season_id())
+    roster = fetch_season_roster(connection, current_season_id(), current_course_type())
     if roster is not None:
         upsert_roster_member(
             connection,

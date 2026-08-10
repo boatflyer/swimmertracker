@@ -27,7 +27,6 @@ from shared.time_utils import age_matches_group, coach_age_band_for_age, season_
 from shared.web_security import is_valid_csrf_request, request_json_object
 from meets.repository import list_planned_meets
 from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
-from seasonal_roster.repository import fetch_season_roster
 from seasonal_roster.service import current_season_defaults, current_season_id
 from swimmers.service import available_seasons
 from .service import build_spreadsheet_payload
@@ -146,9 +145,8 @@ def register_spreadsheet_routes(
         parent_permissions = getattr(g, "parent_permissions", None)
         coach_scope = getattr(g, "coach_scope", None)
         defaults = current_season_defaults()
-        configured_roster = fetch_season_roster(connection, current_season_id())
         default_season_id = current_season_id()
-        default_course = str((configured_roster or {}).get("default_course") or defaults["default_course"])
+        default_course = "Y" if defaults["course_type"] == "short" else "L"
         if parent_permissions and parent_permissions["scope"] == parent_share_scope_spreadsheet_group:
             default_season_id = int(parent_permissions["allowed_season_id"])
             response = jsonify(

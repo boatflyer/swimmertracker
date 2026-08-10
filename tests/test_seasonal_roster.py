@@ -17,6 +17,7 @@ from seasonal_roster.repository import (
 )
 from seasonal_roster.service import (
     ArchivedIdentityError,
+    current_course_type,
     current_season_id,
     restore_archived_swimmer,
     save_current_season,
@@ -122,7 +123,7 @@ class SeasonalRosterTests(unittest.TestCase):
         saved = save_current_season(
             connection,
             season_id=season_id,
-            default_course="SCY",
+            course_type_value="short",
             actor="coach@example.com",
             mode="upload",
             upload_members=[_member("Alice", "Example", "ALICE12345678")],
@@ -131,7 +132,7 @@ class SeasonalRosterTests(unittest.TestCase):
 
         self.assertEqual(saved["active_count"], 1)
         self.assertEqual(saved["archived"], 1)
-        self.assertIsNotNone(fetch_season_roster(connection, season_id))
+        self.assertIsNotNone(fetch_season_roster(connection, season_id, "short"))
         self.assertEqual([row["swimmer_id"] for row in list_current_season_members(connection)], [1])
         self.assertTrue(fetch_swimmer_archive_status(connection, 2))
         self.assertEqual(connection.execute("SELECT COUNT(*) FROM results WHERE swimmer_id = 2").fetchone()[0], 1)
@@ -161,7 +162,7 @@ class SeasonalRosterTests(unittest.TestCase):
             save_current_season(
                 connection,
                 season_id=current_season_id(),
-                default_course="Y",
+                course_type_value="short",
                 actor="coach@example.com",
                 mode="upload",
                 upload_members=[
@@ -191,7 +192,7 @@ class SeasonalRosterTests(unittest.TestCase):
         save_current_season(
             connection,
             season_id=season_id,
-            default_course="Y",
+            course_type_value="short",
             actor="coach@example.com",
             mode="upload",
             upload_members=[_member("Alice", "Example", "ALICE12345678")],
@@ -202,7 +203,7 @@ class SeasonalRosterTests(unittest.TestCase):
         corrected = save_current_season(
             connection,
             season_id=season_id,
-            default_course="Y",
+            course_type_value="short",
             actor="coach@example.com",
             mode="correction",
             upload_members=[
@@ -229,7 +230,7 @@ class SeasonalRosterTests(unittest.TestCase):
         save_current_season(
             connection,
             season_id=season_id,
-            default_course="Y",
+            course_type_value="short",
             actor="coach@example.com",
             mode="upload",
             upload_members=[_member("Alice", "Example", "ALICE12345678")],
@@ -241,7 +242,7 @@ class SeasonalRosterTests(unittest.TestCase):
             save_current_season(
                 connection,
                 season_id=season_id,
-                default_course="Y",
+                course_type_value="short",
                 actor="coach@example.com",
                 mode="correction",
                 upload_members=[
@@ -255,6 +256,39 @@ class SeasonalRosterTests(unittest.TestCase):
             {row["swimmer_id"] for row in list_current_season_members(connection)},
             {1},
         )
+        connection.close()
+
+    def test_short_and_long_course_rosters_are_distinct_with_full_labels(self) -> None:
+        connection = _connection()
+        _insert_swimmer(connection, 1, "Alice Example", "F", "ALICE12345678")
+        connection.commit()
+        season_id = current_season_id()
+
+        save_current_season(
+            connection,
+            season_id=season_id,
+            course_type_value="short",
+            actor="coach@example.com",
+            mode="upload",
+            upload_members=[_member("Alice", "Example", "ALICE12345678")],
+        )
+        connection.execute(
+            """
+            INSERT INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES (?, 'seasonal', ?, 'long', 0, 'now', 'test', 'now', 'test')
+            """,
+            (f"{1996 + season_id}-{1997 + season_id} Long Course", season_id),
+        )
+        connection.commit()
+
+        short_roster = fetch_season_roster(connection, season_id, "short")
+        long_roster = fetch_season_roster(connection, season_id, "long")
+        self.assertEqual(short_roster["name"], f"{1996 + season_id}-{1997 + season_id} Short Course")
+        self.assertEqual(long_roster["name"], f"{1996 + season_id}-{1997 + season_id} Long Course")
+        self.assertNotEqual(short_roster["team_roster_id"], long_roster["team_roster_id"])
+        self.assertEqual(current_course_type(), "short")
         connection.close()
 
     def test_tenant_rosters_and_archive_rows_are_isolated(self) -> None:

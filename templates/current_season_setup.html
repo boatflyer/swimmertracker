@@ -7,8 +7,8 @@
   class="content-page season-setup-page"
   x-data="seasonSetupPage"
   data-season-id="{{ setup.season_id }}"
-  data-source-season-id="{{ setup.source_season_id }}"
-  data-default-course="{{ setup.configured.default_course if edit and setup.configured else setup.default_course }}"
+  data-source-roster-key="{{ setup.source_season_id }}:{{ setup.source_course_type }}"
+  data-course-type="{{ setup.configured.course_type if edit and setup.configured else setup.course_type }}"
   data-initial-mode="{{ initial_mode }}"
   data-open-roster-preview="{{ '1' if setup.show_copy_preview else '0' }}"
 >
@@ -28,7 +28,7 @@
       <div>
         <span class="dashboard-kicker">Settings</span>
         <h2 id="season-settings-title">Season settings</h2>
-        <p>{{ 'The season is locked after setup, but the default course can still be changed.' if edit else 'The season is fixed after the first save. Choose the course coaches should see by default.' }}</p>
+        <p>{{ 'The season and course type are locked after setup.' if edit else 'Choose the year and whether this is the Short Course or Long Course roster.' }}</p>
       </div>
     </div>
     <div class="season-setup-fields">
@@ -48,15 +48,22 @@
         </select>
       </label>
       {% endif %}
+      {% if edit %}
+      <div class="season-readonly-field">
+        <span>Course type</span>
+        <strong>{{ setup.course_type_label }}</strong>
+        <small>Locked after setup</small>
+      </div>
+      {% else %}
       <label class="season-field">
-        <span>Default course</span>
-        <select x-model="defaultCourse">
-          {% for course in setup.courses %}
-          {% set selected_course = setup.configured.default_course if edit and setup.configured else setup.default_course %}
-          <option value="{{ course.value }}" {% if course.value == selected_course %}selected{% endif %}>{{ course.label }}</option>
+        <span>Course type</span>
+        <select x-model="courseType">
+          {% for item in setup.course_types %}
+          <option value="{{ item.value }}" {% if item.value == setup.course_type %}selected{% endif %}>{{ item.label }}</option>
           {% endfor %}
         </select>
       </label>
+      {% endif %}
     </div>
   </section>
 
@@ -84,7 +91,7 @@
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <input type="hidden" name="mode" value="upload">
           <input type="hidden" name="season_id" :value="seasonId">
-          <input type="hidden" name="default_course" :value="defaultCourse">
+          <input type="hidden" name="course_type" :value="courseType">
           <label class="season-file-field">
             <span>Roster .xlsx or .csv</span>
             <input type="file" name="roster_file" accept=".xlsx,.csv" required @focus="selectMode('upload')" @click.stop="selectMode('upload')">
@@ -109,12 +116,13 @@
         <p>Preview the roster in a popup, remove swimmers, and add new identities before saving.</p>
         <form method="get" action="{{ url_for('current_season_setup') }}" class="season-option-form season-copy-form">
           <input type="hidden" name="season_id" :value="seasonId">
-          <input type="hidden" name="default_course" :value="defaultCourse">
+          <input type="hidden" name="course_type" :value="courseType">
           <label class="season-field">
             <span>Roster to copy</span>
-            <select name="source_season_id" x-model="sourceSeasonId" @focus="selectMode('copy')" @click.stop="selectMode('copy')">
-              {% for season in setup.known_seasons %}
-              <option value="{{ season.id }}" {% if season.id == setup.source_season_id %}selected{% endif %}>{{ season.label }}</option>
+            <select name="source_roster_key" x-model="sourceRosterKey" @focus="selectMode('copy')" @click.stop="selectMode('copy')">
+              {% for season in setup.known_rosters %}
+              {% set roster_key = season.season_id ~ ':' ~ season.course_type %}
+              <option value="{{ roster_key }}" {% if season.season_id == setup.source_season_id and season.course_type == setup.source_course_type %}selected{% endif %}>{{ season.label }}</option>
               {% endfor %}
             </select>
           </label>
@@ -141,8 +149,8 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="mode" value="copy">
         <input type="hidden" name="season_id" :value="seasonId">
-        <input type="hidden" name="source_season_id" value="{{ setup.source_season_id }}">
-        <input type="hidden" name="default_course" :value="defaultCourse">
+        <input type="hidden" name="source_roster_key" :value="sourceRosterKey">
+        <input type="hidden" name="course_type" :value="courseType">
         {% set roster_members = setup.source_members %}
         {% set roster_legend = setup.source_members|length ~ ' swimmers copied' %}
         {% include "season_roster_review.html" %}
@@ -181,7 +189,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="mode" value="edit">
         <input type="hidden" name="season_id" value="{{ setup.season_id }}">
-        <input type="hidden" name="default_course" :value="defaultCourse">
+        <input type="hidden" name="course_type" :value="courseType">
         {% set roster_members = setup.current_members %}
         {% set roster_legend = setup.current_members|length ~ ' active swimmers' %}
         {% include "season_roster_review.html" %}
@@ -205,7 +213,7 @@
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="hidden" name="mode" value="correction">
         <input type="hidden" name="season_id" value="{{ setup.season_id }}">
-        <input type="hidden" name="default_course" :value="defaultCourse">
+        <input type="hidden" name="course_type" :value="courseType">
         <label class="season-file-field">
           <span>Corrected roster .xlsx or .csv</span>
           <input type="file" name="roster_file" accept=".xlsx,.csv" required>

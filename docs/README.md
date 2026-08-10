@@ -105,7 +105,7 @@ See [`handoff.md`](handoff.md), [`db_schema.md`](db_schema.md), [`security.md`](
 
 ## Deployment
 
-The repository deployment helper stages the committed release, validates the locked environment, stops the service, backs up code/unit/database, migrates offline, verifies row counts, promotes with `rsync --delete`, updates the systemd unit, and runs local/public smoke tests:
+The repository deployment helper stages the current workspace with retrying rsync and SSH preflight checks, validates the locked environment, prevents overlapping deploys, stops the service, backs up code/unit/database, migrates offline, dynamically verifies the schema and pre-existing row counts, promotes the release, updates the systemd unit, and runs local/public smoke tests:
 
 ```bash
 scripts/rsync_deploy-host.sh --deploy

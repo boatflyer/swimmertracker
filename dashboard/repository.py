@@ -17,11 +17,21 @@ def fetch_dashboard_snapshot(
     today: str,
     now: str,
     dashboard_season_id: int,
+    dashboard_course_type: str,
     meet_season_id: int,
 ) -> dict[str, Any]:
-    current_roster = fetch_season_roster(connection, dashboard_season_id)
-    active_members = list_current_season_members(connection, season_id=dashboard_season_id)
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id", season_id=dashboard_season_id)
+    current_roster = fetch_season_roster(connection, dashboard_season_id, dashboard_course_type)
+    active_members = list_current_season_members(
+        connection,
+        season_id=dashboard_season_id,
+        course_type=dashboard_course_type,
+    )
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=dashboard_season_id,
+        course_type=dashboard_course_type,
+    )
     counts = connection.execute(
         """
         SELECT

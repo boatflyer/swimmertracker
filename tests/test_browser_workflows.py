@@ -125,7 +125,7 @@ def test_home_and_season_setup_are_boxed_and_interactive() -> None:
         assert setup_card.evaluate("element => getComputedStyle(element).borderTopWidth") == "1px"
         page.screenshot(path="/tmp/swimresults-home.png", full_page=True)
 
-        page.get_by_role("link", name="Set up 26-27 SCY Course").click()
+        page.get_by_role("link", name="Set up 2026-2027 Short Course").click()
         settings = page.locator(".season-settings-card")
         expect(settings).to_be_visible()
         assert settings.evaluate("element => element.tagName") == "SECTION"

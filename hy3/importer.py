@@ -6,7 +6,7 @@ import re
 import sqlite3
 import zlib
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Callable, Iterable, TextIO
 
@@ -458,21 +458,6 @@ def upsert_swimmer_profile(
                 swimmer_id,
             ),
         )
-        from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
-        from shared.season import dashboard_season_id_for_date
-
-        try:
-            current_roster = fetch_season_roster(roster_connection, dashboard_season_id_for_date(date.today()))
-        except sqlite3.OperationalError:
-            current_roster = None
-        if current_roster is not None:
-            upsert_roster_member(
-                roster_connection,
-                team_roster_id=int(current_roster["team_roster_id"]),
-                swimmer_id=swimmer_id,
-                timestamp=imported_at,
-                actor="hy3",
-            )
         return swimmer_id
 
     roster_connection.execute(
@@ -504,21 +489,6 @@ def upsert_swimmer_profile(
     if row is None:
         return None
     swimmer_id = int(row["swimmer_id"])
-    from seasonal_roster.repository import fetch_season_roster, upsert_roster_member
-    from shared.season import dashboard_season_id_for_date
-
-    try:
-        current_roster = fetch_season_roster(roster_connection, dashboard_season_id_for_date(date.today()))
-    except sqlite3.OperationalError:
-        current_roster = None
-    if current_roster is not None:
-        upsert_roster_member(
-            roster_connection,
-            team_roster_id=int(current_roster["team_roster_id"]),
-            swimmer_id=swimmer_id,
-            timestamp=imported_at,
-            actor="hy3",
-        )
     return swimmer_id
 
 
@@ -825,6 +795,7 @@ def import_hy3_paths(
         )
 
         results_written = 0
+        roster_members_added: dict[str, int] = {}
         if meet is not None and imported_count > 0:
             swimmer_ids_by_member = _fetch_swimmer_ids_by_member_number(
                 connection, source_file=source_file
@@ -836,6 +807,38 @@ def import_hy3_paths(
                 swimmer_ids_by_member=swimmer_ids_by_member,
                 hy3_results=hy3_results,
             )
+            season_id = derive_season_id(meet.start_date)
+            if season_id is not None:
+                from seasonal_roster.service import add_meet_roster_members
+                from shared.season import course_type
+
+                course_types = {
+                    selected
+                    for result in hy3_results
+                    if (selected := course_type(result.course)) is not None
+                }
+                swimmer_ids_by_course_type: dict[str, set[int]] = {
+                    selected: set() for selected in course_types
+                }
+                if len(course_types) == 1:
+                    swimmer_ids_by_course_type[next(iter(course_types))].update(
+                        swimmer_ids_by_member.values()
+                    )
+                else:
+                    for result in hy3_results:
+                        swimmer_id = swimmer_ids_by_member.get(
+                            (normalize_team_code(result.team_code), result.member_number)
+                        )
+                        selected = course_type(result.course)
+                        if swimmer_id is not None and selected is not None:
+                            swimmer_ids_by_course_type.setdefault(selected, set()).add(swimmer_id)
+                roster_members_added = add_meet_roster_members(
+                    roster,
+                    season_id=season_id,
+                    swimmer_ids_by_course_type=swimmer_ids_by_course_type,
+                    actor=f"hy3:{resolved_input.name}",
+                    timestamp=timestamp,
+                )
             roster.commit()
 
         results.append(
@@ -850,6 +853,7 @@ def import_hy3_paths(
                 "unresolved_count": resolution_counts.get("unresolved", 0),
                 "identity_excluded_count": resolution_counts.get("excluded", 0) + resolution_counts.get("ignored", 0),
                 "results_written": results_written,
+                "roster_members_added": roster_members_added,
                 "meet_name": meet.name if meet else "",
             }
         )

@@ -390,7 +390,7 @@ _ROSTER_TABLES: tuple[TableSpec, ...] = (
             "name",
             "roster_kind",
             "season_id",
-            "default_course",
+            "course_type",
             "owner_only",
             "created_at",
             "created_by",
@@ -404,14 +404,14 @@ _ROSTER_TABLES: tuple[TableSpec, ...] = (
                 name TEXT NOT NULL,
                 roster_kind TEXT NOT NULL,
                 season_id INTEGER,
-                default_course TEXT,
+                course_type TEXT,
                 owner_only INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL,
                 created_by TEXT NOT NULL,
                 updated_at TEXT NOT NULL,
                 updated_by TEXT NOT NULL,
                 CHECK (roster_kind IN ('seasonal', 'archive')),
-                CHECK (default_course IS NULL OR default_course IN ('Y', 'S', 'L'))
+                CHECK (course_type IS NULL OR course_type IN ('short', 'long'))
             )
             """
         ),
@@ -698,7 +698,7 @@ def install_club_namespace(
             connection.execute(
                 (
                     f"CREATE UNIQUE INDEX IF NOT EXISTS {_quote_identifier(_index_name(normalized_slug, 'team_rosters_season'))} "
-                    f"ON {rosters_table} (season_id) WHERE roster_kind = 'seasonal'"
+                    f"ON {rosters_table} (season_id, course_type) WHERE roster_kind = 'seasonal'"
                 )
             )
             connection.execute(
@@ -716,7 +716,7 @@ def install_club_namespace(
             connection.execute(
                 """
                 INSERT INTO team_rosters (
-                    name, roster_kind, season_id, default_course, owner_only,
+                    name, roster_kind, season_id, course_type, owner_only,
                     created_at, created_by, updated_at, updated_by
                 )
                 SELECT 'Archive', 'archive', NULL, NULL, 1,

@@ -6,12 +6,13 @@ from dataclasses import asdict, dataclass
 from swimmers.roster_file import RosterMember
 from imports.repository import upsert_identity_profile
 from imports.service import normalized_name
+from shared.time_utils import age_on_date
 from seasonal_roster.repository import (
     fetch_season_roster,
     fetch_swimmer_archive_status,
     upsert_roster_member,
 )
-from seasonal_roster.service import current_season_id
+from seasonal_roster.service import current_course_type, current_season_id
 
 
 @dataclass(frozen=True)
@@ -40,7 +41,7 @@ def import_roster_profiles(
     skipped_non_swimmers = 0
     swimmer_rows = 0
     seen_ids: set[str] = set()
-    current_roster = fetch_season_roster(connection, current_season_id())
+    current_roster = fetch_season_roster(connection, current_season_id(), current_course_type())
 
     for member in members:
         if not member.is_swimmer:
@@ -50,6 +51,8 @@ def import_roster_profiles(
             raise ValueError(
                 f"Roster row {member.source_row} requires a date of birth and USA Swimming ID."
             )
+        if (age := age_on_date(member.birthday)) is not None and age > 18:
+            raise ValueError(f"Roster row {member.source_row} is older than 18 and cannot be added.")
         swimmer_rows += 1
         usaswimming_id = "".join(member.id_card_number.split()).upper()
         if usaswimming_id in seen_ids:

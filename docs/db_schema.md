@@ -29,13 +29,14 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **19**. Fresh databases are initialized directly at the production version-17 shape and then migrations 018 and 019 are applied. Existing version-17 or version-18 production databases are the supported upgrade sources.
+Current head: **20**. Fresh databases are initialized directly at the production version-17 shape and then migrations 018–020 are applied. Existing version-17 through version-19 production databases are the supported upgrade sources.
 
 | Version | Change |
 | --- | --- |
 | 017 | Current-schema baseline for fresh databases; schema definitions are centralized in `infra/schema.py` and `infra/club_namespace.py` |
 | 018 | Verifies obsolete bare tenant tables are empty, then drops them while preserving all tenant-prefixed and global data |
 | 019 | Removes any empty bare roster tables; materializes seasonal roster tables and the owner-only Archive for every known tenant |
+| 020 | Splits roster identity into school year plus Short/Long Course, preserves configured memberships, and backfills historical rosters from results and planned-meet entries |
 
 ## Global administration tables
 
@@ -115,15 +116,15 @@ CREATE UNIQUE INDEX idx_swimmers_usaswimming_id
 
 ### `team_rosters` and `team_roster_members`
 
-Seasonal membership is separate from the durable swimmer identity. Each tenant has one seasonal roster per configured dashboard season and one system roster named `Archive`. Archive membership hides a swimmer from normal coach, parent, meet-entry, spreadsheet, relay, analysis, export, and search surfaces without deleting the swimmer or related history.
+Seasonal membership is separate from the durable swimmer identity. Each tenant can have one Short Course and one Long Course roster per school year, plus one system roster named `Archive`. SCY and SCM meets use the Short Course roster; LCM meets use the Long Course roster. Archive membership hides a swimmer from normal current-season coach, parent, meet-entry, spreadsheet, relay, analysis, export, and search surfaces without deleting the swimmer or related history. Historical roster pages retain their saved membership.
 
 ```sql
 CREATE TABLE team_rosters (
     team_roster_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name           TEXT NOT NULL,
+    name           TEXT NOT NULL, -- e.g. '2025-2026 Short Course'
     roster_kind    TEXT NOT NULL, -- 'seasonal' | 'archive'
     season_id      INTEGER,
-    default_course TEXT,          -- 'Y' SCY | 'S' SCM | 'L' LCM
+    course_type    TEXT,          -- 'short' | 'long'
     owner_only     INTEGER NOT NULL DEFAULT 0,
     created_at     TEXT NOT NULL,
     created_by     TEXT NOT NULL,

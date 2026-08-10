@@ -221,8 +221,23 @@ def fetch_available_season_ids(connection: sqlite3.Connection) -> list[int]:
     return [row["season_id"] for row in rows]
 
 
-def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+def list_roster_rows(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int,
+    course_type: str,
+    include_archived: bool = False,
+) -> list[dict[str, Any]]:
+    archive_sql = "" if include_archived else """
+          AND NOT EXISTS (
+              SELECT 1
+              FROM team_roster_members archive_member
+              JOIN team_rosters archive_roster
+                ON archive_roster.team_roster_id = archive_member.team_roster_id
+              WHERE archive_roster.roster_kind = 'archive'
+                AND archive_member.swimmer_id = s.swimmer_id
+          )
+    """
     rows = connection.execute(
         f"""
         SELECT
@@ -237,19 +252,31 @@ def list_roster_rows(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             p.last_name,
             p.preferred_name,
             p.birth_date,
+            MAX(
+                CASE
+                    WHEN r.season_id = ?
+                     AND CASE WHEN r.event_course = 'L' THEN 'long' ELSE 'short' END = ?
+                    THEN r.swimmer_age
+                END
+            ) AS roster_swimmer_age,
             COUNT(DISTINCT r.event_id) AS result_count
-        FROM swimmers s
+        FROM team_rosters roster
+        JOIN team_roster_members member ON member.team_roster_id = roster.team_roster_id
+        JOIN swimmers s ON s.swimmer_id = member.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
-        WHERE s.last_error IS NULL
-          AND {active_sql}
+        WHERE roster.roster_kind = 'seasonal'
+          AND roster.season_id = ?
+          AND roster.course_type = ?
+          AND s.last_error IS NULL
+          {archive_sql}
         GROUP BY
             s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
             s.swimmer_url, s.last_seen_at, p.first_name, p.last_name,
             p.preferred_name, p.birth_date
         ORDER BY s.name COLLATE NOCASE
         """,
-        tuple(active_params),
+        (int(season_id), course_type, int(season_id), course_type),
     ).fetchall()
     return [dict(row) for row in rows]
 

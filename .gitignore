@@ -12,3 +12,6 @@ wheels/
 *.egg-info
 # Virtual environments
 .venv
+
+# Runtime database backups
+results/*.bak

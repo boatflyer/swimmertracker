@@ -34,7 +34,7 @@ auditlog/                Structured audit events
 shared/                  Cross-domain rules and web security
 ```
 
-`create_app(db_path, standards_db_path)` is the only application factory signature. The results path is the sole writable database path. Startup never mutates schema: `connect_results_db()` requires schema 18 and tells the operator to run `swimresults-migrate` when it is stale.
+`create_app(db_path, standards_db_path)` is the only application factory signature. The results path is the sole writable database path. Startup never mutates schema: `connect_results_db()` requires the current migration head and tells the operator to run `swimresults-migrate` when it is stale.
 
 ## Request and tenant flow
 
@@ -55,7 +55,7 @@ New shared logic belongs in `shared/`; do not duplicate time, course, age-group,
 
 ## Database lifecycle
 
-Fresh databases and version-17 production databases are supported. `swimresults-migrate` initializes global control tables, verifies that obsolete bare tenant tables contain no data, and applies migration 018. Migration 018 removes those empty tables while preserving all tenant-prefixed and global data. Arbitrary older intermediate schemas are intentionally unsupported.
+Fresh databases and version-17 through version-19 production databases are supported. `swimresults-migrate` initializes global control tables, verifies that obsolete bare tenant tables contain no data, removes those empty tables, materializes tenant rosters, and upgrades them to course-season membership. Migration 020 preserves configured rosters and backfills historical Short/Long Course rosters from results and planned-meet entries. Arbitrary older intermediate schemas are intentionally unsupported.
 
 Future schema changes require a numbered SQL migration, updates to `infra/schema.py`, and tenant table definitions/column lists in `infra/club_namespace.py`. Migrations run while the website is stopped.
 
@@ -94,4 +94,4 @@ The integration suite uses the real Flask application and SQLite. Browser workfl
 
 ## Operations
 
-The systemd user service is `swimresults-web.service` and invokes `.venv/bin/serve-swimresults-web`. Caddy proxies to `127.0.0.1:5000`. The deploy helper stages only committed source, excludes runtime state, takes a SQLite backup with the backup API, runs migration offline, compares tenant/global row counts, promotes the release, and verifies health/routing/authenticated rendering. Full steps and rollback behavior are in [`hosting.md`](hosting.md).
+The systemd user service is `swimresults-web.service` and invokes `.venv/bin/serve-swimresults-web`. Caddy proxies to `127.0.0.1:5000`. The deploy helper stages the current workspace, excludes runtime state, retries interrupted transfers, prevents concurrent deploys, takes a SQLite backup with the backup API, runs migration offline, dynamically verifies the schema and pre-existing tenant/global row counts, promotes the release, and verifies health/routing/authenticated rendering. Full steps and rollback behavior are in [`hosting.md`](hosting.md).

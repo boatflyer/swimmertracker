@@ -1,8 +1,8 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("seasonSetupPage", () => ({
     seasonId: "",
-    sourceSeasonId: "",
-    defaultCourse: "Y",
+    sourceRosterKey: "",
+    courseType: "short",
     selectedMode: "upload",
     rosterSearch: "",
     rosterGender: "",
@@ -12,8 +12,8 @@ document.addEventListener("alpine:init", () => {
 
     init() {
       this.seasonId = this.$root.dataset.seasonId || "";
-      this.sourceSeasonId = this.$root.dataset.sourceSeasonId || "";
-      this.defaultCourse = this.$root.dataset.defaultCourse || "Y";
+      this.sourceRosterKey = this.$root.dataset.sourceRosterKey || "";
+      this.courseType = this.$root.dataset.courseType || "short";
       this.selectedMode = this.$root.dataset.initialMode || "upload";
       this.additions = [this.newAddition()];
       if (this.$root.dataset.openRosterPreview === "1") {
