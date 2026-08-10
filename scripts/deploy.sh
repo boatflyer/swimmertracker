@@ -310,23 +310,27 @@ versions = [int(path.name.split("_", 1)[0]) for path in migration_dir.glob("[0-9
 expected_version = max(versions) if versions else None
 if expected_version is None or version != expected_version:
     raise SystemExit(f"unexpected schema version: {version}; expected {expected_version}")
-tables = []
+before_counts = {}
 with open(sys.argv[4], encoding="utf-8") as source:
     for line in source:
-        table, _count = line.rstrip("\n").split("\t", 1)
-        tables.append(table)
+        table, count = line.rstrip("\n").split("\t", 1)
+        before_counts[table] = int(count)
 with open(sys.argv[2], "w", encoding="utf-8") as output:
-    for table in tables:
+    for table, before_count in before_counts.items():
         exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (table,)
         ).fetchone()
         if exists is None:
             raise SystemExit(f"migration removed protected table: {table}")
         count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+        if table.endswith(("__team_rosters", "__team_roster_members")):
+            if count < before_count:
+                raise SystemExit(f"migration removed roster data from {table}: {before_count} -> {count}")
+        elif count != before_count:
+            raise SystemExit(f"migration changed protected row count for {table}: {before_count} -> {count}")
         output.write(f"{table}\t{count}\n")
 connection.close()
 PY
-cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"
 
 for old_db in fmc_swimcloud.sqlite hy3_swimmers.sqlite; do
   if [[ -f "$project_dir/results/$old_db" ]]; then

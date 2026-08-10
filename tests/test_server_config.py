@@ -57,6 +57,9 @@ def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
     assert 'migration_dir = Path(sys.argv[3])' in script
     assert 'name GLOB \'club_*__*\'' in script
     assert 'with open(sys.argv[4], encoding="utf-8")' in script
+    assert 'table.endswith(("__team_rosters", "__team_roster_members"))' in script
+    assert 'migration removed roster data from' in script
+    assert 'cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"' not in script
     assert "flock -n 9" in script
     assert "RSYNC_RETRIES" in script
     subprocess.run(["bash", "-n", str(script_path)], check=True)
