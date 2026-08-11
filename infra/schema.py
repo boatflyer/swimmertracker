@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import sqlite3
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
-from shared.season import course_type, roster_season_label
+from shared.season import SEASON_EPOCH_YEAR, course_type, roster_season_label
+from shared.time_utils import age_on_date
 
 from .migrations import get_schema_version, read_schema_version, run_migrations
 
 
-LATEST_SCHEMA_VERSION = 20
+LATEST_SCHEMA_VERSION = 21
 SUPPORTED_UPGRADE_VERSION = 17
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations" / "results"
 TENANT_TABLES = (
@@ -161,19 +162,26 @@ def migrate_database(connection: sqlite3.Connection) -> int:
     current_version = get_schema_version(connection)
     if current_version == LATEST_SCHEMA_VERSION:
         initialize_control_schema(connection)
+        _upgrade_tenant_roster_member_ages(connection)
         _materialize_tenant_rosters(connection)
+        _upgrade_tenant_roster_member_ages(connection)
+        _backfill_tenant_hy3_roster_members(connection)
         return 0
-    if current_version not in {0, SUPPORTED_UPGRADE_VERSION, 18, LATEST_SCHEMA_VERSION - 1}:
+    if current_version not in {0, SUPPORTED_UPGRADE_VERSION, 18, 19, LATEST_SCHEMA_VERSION - 1}:
         raise RuntimeError(
-            f"Unsupported database schema version {current_version}; expected a fresh database or version 17, 18, or 19."
+            f"Unsupported database schema version {current_version}; expected a fresh database or version 17, 18, 19, or 20."
         )
 
     initialize_control_schema(connection)
     _validate_legacy_tables_empty(connection)
     _upgrade_tenant_course_season_rosters(connection)
+    _upgrade_tenant_roster_member_ages(connection)
     applied = run_migrations(connection, MIGRATIONS_DIR)
     assert_schema_current(connection)
     _materialize_tenant_rosters(connection)
+    _upgrade_tenant_course_season_rosters(connection)
+    _upgrade_tenant_roster_member_ages(connection)
+    _backfill_tenant_hy3_roster_members(connection)
     return applied
 
 
@@ -193,6 +201,353 @@ def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:
 
 def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
+
+
+def _table_columns(connection: sqlite3.Connection, table_name: str) -> set[str]:
+    return {
+        str(row[1])
+        for row in connection.execute(
+            f"PRAGMA table_info({_quote_identifier(table_name)})"
+        ).fetchall()
+    }
+
+
+def _upgrade_tenant_roster_member_ages(connection: sqlite3.Connection) -> None:
+    member_tables = [
+        str(row[0])
+        for row in connection.execute(
+            """
+            SELECT name
+            FROM sqlite_master
+            WHERE type = 'table' AND name LIKE 'club_%__team_roster_members'
+            ORDER BY name
+            """
+        ).fetchall()
+    ]
+    for members_table in member_tables:
+        prefix = members_table.removesuffix("team_roster_members")
+        rosters_table = f"{prefix}team_rosters"
+        results_table = f"{prefix}results"
+        swimmers_table = f"{prefix}swimmers"
+        existing_tables = {
+            str(row[0])
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        if rosters_table not in existing_tables or swimmers_table not in existing_tables:
+            continue
+        quoted_members = _quote_identifier(members_table)
+        quoted_rosters = _quote_identifier(rosters_table)
+        quoted_swimmers = _quote_identifier(swimmers_table)
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            if "eligibility_age" not in _table_columns(connection, members_table):
+                connection.execute(
+                    f"ALTER TABLE {quoted_members} ADD COLUMN eligibility_age INTEGER"
+                )
+            result_columns = (
+                _table_columns(connection, results_table)
+                if results_table in existing_tables
+                else set()
+            )
+            if {"swimmer_id", "season_id", "event_course", "swimmer_age"}.issubset(result_columns):
+                quoted_results = _quote_identifier(results_table)
+                connection.execute(
+                    f"""
+                    UPDATE {quoted_members} AS member
+                    SET eligibility_age = (
+                        SELECT MAX(result.swimmer_age)
+                        FROM {quoted_rosters} AS roster
+                        JOIN {quoted_results} AS result
+                          ON result.swimmer_id = member.swimmer_id
+                         AND result.season_id = roster.season_id
+                         AND CASE WHEN result.event_course = 'L' THEN 'long' ELSE 'short' END = roster.course_type
+                        WHERE roster.team_roster_id = member.team_roster_id
+                          AND roster.roster_kind = 'seasonal'
+                          AND result.swimmer_age BETWEEN 0 AND 18
+                    )
+                    WHERE member.eligibility_age IS NULL
+                    """
+                )
+            if "swimmer_age" in _table_columns(connection, swimmers_table):
+                connection.execute(
+                    f"""
+                    UPDATE {quoted_members} AS member
+                    SET eligibility_age = (
+                        SELECT swimmer.swimmer_age
+                        FROM {quoted_swimmers} AS swimmer
+                        WHERE swimmer.swimmer_id = member.swimmer_id
+                          AND swimmer.swimmer_age BETWEEN 0 AND 18
+                    )
+                    WHERE member.eligibility_age IS NULL
+                      AND EXISTS (
+                          SELECT 1
+                          FROM {quoted_rosters} AS roster
+                          WHERE roster.team_roster_id = member.team_roster_id
+                            AND roster.roster_kind = 'seasonal'
+                            AND roster.created_by NOT LIKE 'migration-%'
+                      )
+                    """
+                )
+            roster_columns = _table_columns(connection, rosters_table)
+            swimmer_columns = _table_columns(connection, swimmers_table)
+            profile_table = f"{prefix}swimmer_identity_profiles"
+            profile_columns = (
+                _table_columns(connection, profile_table)
+                if profile_table in existing_tables
+                else set()
+            )
+            can_find_meet_dates = (
+                results_table in existing_tables
+                and f"{prefix}swimmer_meets" in existing_tables
+                and {"swimmer_id", "meet_id", "season_id", "event_course"}.issubset(
+                    _table_columns(connection, results_table)
+                )
+                and {"swimmer_id", "meet_id", "meet_date"}.issubset(
+                    _table_columns(connection, f"{prefix}swimmer_meets")
+                )
+            )
+            if {"season_id", "course_type", "roster_kind"}.issubset(roster_columns) and {
+                "swimmer_id",
+                "swimmer_age",
+            }.issubset(swimmer_columns):
+                quoted_profile = _quote_identifier(profile_table)
+                birth_date_select = (
+                    "profile.birth_date"
+                    if "birth_date" in profile_columns
+                    else "NULL"
+                )
+                profile_join = (
+                    f"LEFT JOIN {quoted_profile} AS profile ON profile.swimmer_id = member.swimmer_id"
+                    if "birth_date" in profile_columns
+                    else ""
+                )
+                rows = connection.execute(
+                    f"""
+                    SELECT member.team_roster_id, member.swimmer_id,
+                           roster.season_id, roster.course_type,
+                           swimmer.swimmer_age, {birth_date_select}
+                    FROM {quoted_members} AS member
+                    JOIN {quoted_rosters} AS roster
+                      ON roster.team_roster_id = member.team_roster_id
+                    JOIN {quoted_swimmers} AS swimmer
+                      ON swimmer.swimmer_id = member.swimmer_id
+                    {profile_join}
+                    WHERE roster.roster_kind = 'seasonal'
+                      AND member.eligibility_age IS NULL
+                    """
+                ).fetchall()
+                for row in rows:
+                    roster_id = int(row[0])
+                    swimmer_id = int(row[1])
+                    season_id = int(row[2])
+                    selected_course_type = str(row[3])
+                    reference_date: date | None = None
+                    if can_find_meet_dates:
+                        meet_row = connection.execute(
+                            f"""
+                            SELECT MIN(meet.meet_date)
+                            FROM {_quote_identifier(results_table)} AS result
+                            JOIN {_quote_identifier(f'{prefix}swimmer_meets')} AS meet
+                              ON meet.swimmer_id = result.swimmer_id
+                             AND meet.meet_id = result.meet_id
+                            WHERE result.swimmer_id = ?
+                              AND result.season_id = ?
+                              AND CASE WHEN result.event_course = 'L' THEN 'long' ELSE 'short' END = ?
+                              AND meet.meet_date IS NOT NULL
+                            """,
+                            (swimmer_id, season_id, selected_course_type),
+                        ).fetchone()
+                        if meet_row is not None and meet_row[0]:
+                            try:
+                                reference_date = date.fromisoformat(str(meet_row[0]))
+                            except ValueError:
+                                reference_date = None
+                    if reference_date is None:
+                        start_year = SEASON_EPOCH_YEAR + season_id
+                        reference_date = date(
+                            start_year + 1,
+                            1 if selected_course_type == "short" else 6,
+                            1,
+                        )
+                    eligibility_age = age_on_date(row[5], reference_date)
+                    if eligibility_age is None and row[4] is not None:
+                        eligibility_age = int(row[4])
+                    if eligibility_age is None or eligibility_age < 0 or eligibility_age > 18:
+                        continue
+                    connection.execute(
+                        f"""
+                        UPDATE {quoted_members}
+                        SET eligibility_age = ?
+                        WHERE team_roster_id = ? AND swimmer_id = ?
+                        """,
+                        (eligibility_age, roster_id, swimmer_id),
+                    )
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
+
+
+def _backfill_tenant_hy3_roster_members(connection: sqlite3.Connection) -> None:
+    roster_tables = [
+        str(row[0])
+        for row in connection.execute(
+            """
+            SELECT name
+            FROM sqlite_master
+            WHERE type = 'table' AND name LIKE 'club_%__team_rosters'
+            ORDER BY name
+            """
+        ).fetchall()
+    ]
+    existing_tables = {
+        str(row[0])
+        for row in connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+    }
+    timestamp = datetime.now(UTC).isoformat()
+    for rosters_table in roster_tables:
+        prefix = rosters_table.removesuffix("team_rosters")
+        members_table = f"{prefix}team_roster_members"
+        results_table = f"{prefix}results"
+        records_table = f"{prefix}hy3_swimmer_records"
+        swimmers_table = f"{prefix}swimmers"
+        meets_table = f"{prefix}swimmer_meets"
+        required_tables = {
+            members_table,
+            results_table,
+            records_table,
+            swimmers_table,
+        }
+        if not required_tables.issubset(existing_tables):
+            continue
+        if not {"source_url", "season_id", "event_course"}.issubset(
+            _table_columns(connection, results_table)
+        ):
+            continue
+        if not {"source_file", "fmc_swimmer_id", "age", "dob"}.issubset(
+            _table_columns(connection, records_table)
+        ):
+            continue
+
+        quoted_rosters = _quote_identifier(rosters_table)
+        quoted_members = _quote_identifier(members_table)
+        quoted_results = _quote_identifier(results_table)
+        quoted_records = _quote_identifier(records_table)
+        quoted_swimmers = _quote_identifier(swimmers_table)
+        source_pairs: dict[str, set[tuple[int, str]]] = {}
+        for row in connection.execute(
+            f"""
+            SELECT source_url, season_id,
+                   CASE WHEN event_course = 'L' THEN 'long' ELSE 'short' END AS course_type
+            FROM {quoted_results}
+            WHERE season_id IS NOT NULL
+              AND event_course IN ('Y', 'S', 'L')
+              AND LENGTH(source_url) > 0
+            GROUP BY source_url, season_id, course_type
+            """
+        ).fetchall():
+            source_pairs.setdefault(str(row[0]), set()).add((int(row[1]), str(row[2])))
+
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            for source_file, pairs in source_pairs.items():
+                if len(pairs) != 1:
+                    continue
+                season_id, selected_course_type = next(iter(pairs))
+                meet_date: date | None = None
+                if meets_table in existing_tables and {"source_url", "meet_date"}.issubset(
+                    _table_columns(connection, meets_table)
+                ):
+                    row = connection.execute(
+                        f"SELECT MIN(meet_date) FROM {_quote_identifier(meets_table)} WHERE source_url = ?",
+                        (source_file,),
+                    ).fetchone()
+                    if row is not None and row[0]:
+                        try:
+                            meet_date = date.fromisoformat(str(row[0]))
+                        except ValueError:
+                            meet_date = None
+
+                evidence_ages: dict[int, int] = {}
+                rows = connection.execute(
+                    f"""
+                    SELECT record.fmc_swimmer_id, record.age, record.dob
+                    FROM {quoted_records} AS record
+                    JOIN {quoted_swimmers} AS swimmer
+                      ON swimmer.swimmer_id = record.fmc_swimmer_id
+                    WHERE record.source_file = ?
+                      AND record.fmc_swimmer_id IS NOT NULL
+                    """,
+                    (source_file,),
+                ).fetchall()
+                for row in rows:
+                    swimmer_id = int(row[0])
+                    evidence_age = int(row[1]) if row[1] is not None else age_on_date(row[2], meet_date)
+                    if evidence_age is None or evidence_age < 0 or evidence_age > 18:
+                        continue
+                    evidence_ages.setdefault(swimmer_id, evidence_age)
+                if not evidence_ages:
+                    continue
+
+                roster = connection.execute(
+                    f"""
+                    SELECT team_roster_id
+                    FROM {quoted_rosters}
+                    WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
+                    """,
+                    (season_id, selected_course_type),
+                ).fetchone()
+                if roster is None:
+                    connection.execute(
+                        f"""
+                        INSERT INTO {quoted_rosters} (
+                            name, roster_kind, season_id, course_type, owner_only,
+                            created_at, created_by, updated_at, updated_by
+                        ) VALUES (?, 'seasonal', ?, ?, 0, ?, 'migration-021-hy3', ?, 'migration-021-hy3')
+                        """,
+                        (
+                            roster_season_label(season_id, selected_course_type),
+                            season_id,
+                            selected_course_type,
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+                    roster = connection.execute(
+                        f"""
+                        SELECT team_roster_id
+                        FROM {quoted_rosters}
+                        WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
+                        """,
+                        (season_id, selected_course_type),
+                    ).fetchone()
+                roster_id = int(roster[0])
+                for swimmer_id, evidence_age in evidence_ages.items():
+                    connection.execute(
+                        f"""
+                        INSERT OR IGNORE INTO {quoted_members} (
+                            team_roster_id, swimmer_id, eligibility_age,
+                            added_at, added_by, updated_at, updated_by
+                        ) VALUES (?, ?, ?, ?, 'migration-021-hy3', ?, 'migration-021-hy3')
+                        """,
+                        (roster_id, swimmer_id, evidence_age, timestamp, timestamp),
+                    )
+                    connection.execute(
+                        f"""
+                        UPDATE {quoted_members}
+                        SET eligibility_age = COALESCE(eligibility_age, ?)
+                        WHERE team_roster_id = ? AND swimmer_id = ?
+                        """,
+                        (evidence_age, roster_id, swimmer_id),
+                    )
+            connection.commit()
+        except Exception:
+            connection.rollback()
+            raise
 
 
 def _upgrade_tenant_course_season_rosters(connection: sqlite3.Connection) -> None:

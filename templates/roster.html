@@ -4,7 +4,8 @@
 {% block nav_roster %}active{% endblock %}
 
 {% block content %}
-{% set can_manage_roster = coach_can_manage_meets and roster_settings.is_current %}
+{% set can_open_roster_setup = coach_can_manage_meets and roster_settings.is_current %}
+{% set can_manage_roster = can_open_roster_setup and current_season_configured %}
 {% set roster_payload = {
   "swimmers": roster,
   "season_label": roster_settings.season_label
@@ -107,8 +108,8 @@
           {% if can_manage_roster %}
           <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
           <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkArchive()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
-          <a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>
           {% endif %}
+          {% if can_open_roster_setup %}<a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>{% endif %}
           {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Archive</a>{% endif %}
         </div>
       </div>

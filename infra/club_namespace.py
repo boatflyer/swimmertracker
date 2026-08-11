@@ -422,6 +422,7 @@ _ROSTER_TABLES: tuple[TableSpec, ...] = (
         columns=(
             "team_roster_id",
             "swimmer_id",
+            "eligibility_age",
             "added_at",
             "added_by",
             "updated_at",
@@ -432,6 +433,7 @@ _ROSTER_TABLES: tuple[TableSpec, ...] = (
             CREATE TABLE IF NOT EXISTS {table} (
                 team_roster_id INTEGER NOT NULL,
                 swimmer_id INTEGER NOT NULL,
+                eligibility_age INTEGER,
                 added_at TEXT NOT NULL,
                 added_by TEXT NOT NULL,
                 updated_at TEXT NOT NULL,

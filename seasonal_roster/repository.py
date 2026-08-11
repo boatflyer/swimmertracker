@@ -104,39 +104,6 @@ def list_season_members(
     return [dict(row) for row in rows]
 
 
-def list_fallback_last_season_members(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = connection.execute(
-        """
-        SELECT
-            s.swimmer_id,
-            s.name,
-            s.gender,
-            s.swimmer_age,
-            s.usaswimming_id,
-            s.swimmer_url,
-            s.last_seen_at,
-            s.last_error,
-            p.first_name,
-            p.last_name,
-            p.preferred_name,
-            p.birth_date
-        FROM swimmers s
-        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        WHERE s.last_error IS NULL
-          AND NOT EXISTS (
-              SELECT 1
-              FROM team_roster_members archive_member
-              JOIN team_rosters archive_roster
-                ON archive_roster.team_roster_id = archive_member.team_roster_id
-              WHERE archive_roster.roster_kind = 'archive'
-                AND archive_member.swimmer_id = s.swimmer_id
-          )
-        ORDER BY s.name COLLATE NOCASE
-        """
-    ).fetchall()
-    return [dict(row) for row in rows]
-
-
 def list_current_season_members(
     connection: sqlite3.Connection,
     *,
@@ -147,7 +114,7 @@ def list_current_season_members(
     effective_season = dashboard_season_id_for_date(today) if season_id is None else int(season_id)
     effective_course_type = course_type_for_date(today) if course_type is None else str(course_type)
     if fetch_season_roster(connection, effective_season, effective_course_type) is None:
-        return list_fallback_last_season_members(connection)
+        return []
     return list_season_members(connection, effective_season, effective_course_type)
 
 
@@ -358,6 +325,7 @@ def upsert_roster_member(
     *,
     team_roster_id: int,
     swimmer_id: int,
+    eligibility_age: int | None = None,
     timestamp: str,
     actor: str,
 ) -> None:
@@ -374,19 +342,24 @@ def upsert_roster_member(
         connection.execute(
             """
             INSERT INTO team_roster_members (
-                team_roster_id, swimmer_id, added_at, added_by, updated_at, updated_by
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
-            (int(team_roster_id), int(swimmer_id), timestamp, actor, timestamp, actor),
+            (
+                int(team_roster_id), int(swimmer_id), eligibility_age,
+                timestamp, actor, timestamp, actor,
+            ),
         )
     else:
         connection.execute(
             """
             UPDATE team_roster_members
-            SET updated_at = ?, updated_by = ?
+            SET eligibility_age = COALESCE(eligibility_age, ?),
+                updated_at = ?, updated_by = ?
             WHERE team_roster_id = ? AND swimmer_id = ?
             """,
-            (timestamp, actor, int(team_roster_id), int(swimmer_id)),
+            (eligibility_age, timestamp, actor, int(team_roster_id), int(swimmer_id)),
         )
 
 

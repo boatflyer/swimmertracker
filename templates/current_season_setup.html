@@ -110,10 +110,11 @@
         :class="{ 'is-selected': selectedMode === 'copy' }"
         @click="selectMode('copy')"
       >
-        <input class="season-choice-radio" type="radio" value="copy" x-model="selectedMode" aria-label="Copy a previous roster">
+        <input class="season-choice-radio" type="radio" value="copy" x-model="selectedMode" aria-label="Copy a previous roster" {% if not setup.can_copy %}disabled{% endif %}>
         <span class="dashboard-kicker">Option 2</span>
         <h3>Copy a previous roster</h3>
-        <p>Preview the roster in a popup, remove swimmers, and add new identities before saving.</p>
+        <p>{% if setup.can_copy %}Preview the roster in a popup, remove swimmers, and add new identities before saving.{% else %}No previous roster has been reconstructed or set up yet.{% endif %}</p>
+        {% if setup.can_copy %}
         <form method="get" action="{{ url_for('current_season_setup') }}" class="season-option-form season-copy-form">
           <input type="hidden" name="season_id" :value="seasonId">
           <input type="hidden" name="course_type" :value="courseType">
@@ -130,6 +131,7 @@
             <button class="button-secondary" type="submit" :disabled="selectedMode !== 'copy'">Preview roster</button>
           </div>
         </form>
+        {% endif %}
       </section>
     </div>
   </section>

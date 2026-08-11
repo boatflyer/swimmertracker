@@ -92,8 +92,11 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
         context["error"] = error
         context["status"] = status
         context["show_copy_preview"] = bool(
-            request.args.get("source_roster_key") is not None
-            or (not edit and source_season_id is not None)
+            context.get("can_copy")
+            and (
+                request.args.get("source_roster_key") is not None
+                or (not edit and source_season_id is not None)
+            )
         )
         return render_template(
             "current_season_setup.html",

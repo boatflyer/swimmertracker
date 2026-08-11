@@ -17,7 +17,6 @@ from shared.season import course_type_label, roster_season_label
 from shared.time_utils import age_on_date, coach_age_band_for_age, compute_status, season_label
 from seasonal_roster.repository import (
     fetch_season_roster,
-    list_fallback_last_season_members,
     list_known_season_rosters,
     upsert_roster_member,
 )
@@ -60,15 +59,13 @@ def roster_swimmers(
         selected_season_id == current_season_id()
         and selected_course_type == current_course_type()
     )
-    rows = (
-        list_roster_rows(
-            connection,
-            season_id=selected_season_id,
-            course_type=selected_course_type,
-            include_archived=not is_current,
-        )
-        if configured is not None
-        else list_fallback_last_season_members(connection)
+    if configured is None:
+        return []
+    rows = list_roster_rows(
+        connection,
+        season_id=selected_season_id,
+        course_type=selected_course_type,
+        include_archived=not is_current,
     )
     display_contexts = contexts_for_age_groups(AGE_GROUPS)
     prepared: list[dict[str, Any]] = []
@@ -78,7 +75,7 @@ def roster_swimmers(
         eligibility_age = row.get("roster_swimmer_age") if not is_current else calculated_age
         if eligibility_age is None:
             eligibility_age = calculated_age if calculated_age is not None else imported_age
-        if eligibility_age is not None and (int(eligibility_age) < 0 or int(eligibility_age) > 18):
+        if eligibility_age is None or int(eligibility_age) < 0 or int(eligibility_age) > 18:
             continue
         if calculated_age is not None:
             row["swimmer_age"] = calculated_age
@@ -203,6 +200,9 @@ def _ensure_unique_identity(connection: sqlite3.Connection, values: dict[str, An
 
 
 def create_manual_swimmer(connection: sqlite3.Connection, form: Any, *, timestamp: str) -> int:
+    roster = fetch_season_roster(connection, current_season_id(), current_course_type())
+    if roster is None:
+        raise ValueError("Set up the current season before adding swimmers.")
     values = _validated_roster_form(form)
     _ensure_unique_identity(connection, values)
     swimmer_id = create_manual_swimmer_row(
@@ -211,16 +211,15 @@ def create_manual_swimmer(connection: sqlite3.Connection, form: Any, *, timestam
         source_key=uuid4().hex,
         timestamp=timestamp,
     )
-    roster = fetch_season_roster(connection, current_season_id(), current_course_type())
-    if roster is not None:
-        upsert_roster_member(
-            connection,
-            team_roster_id=int(roster["team_roster_id"]),
-            swimmer_id=swimmer_id,
-            timestamp=timestamp,
-            actor="manual",
-        )
-        connection.commit()
+    upsert_roster_member(
+        connection,
+        team_roster_id=int(roster["team_roster_id"]),
+        swimmer_id=swimmer_id,
+        eligibility_age=int(values["swimmer_age"]),
+        timestamp=timestamp,
+        actor="manual",
+    )
+    connection.commit()
     return swimmer_id
 
 

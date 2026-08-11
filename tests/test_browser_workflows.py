@@ -16,7 +16,7 @@ from tests._test_data import connect_test_db
 
 
 @contextmanager
-def browser_app():
+def browser_app(*, configure_current: bool = False):
     fixture = webapp_fixture.WebAppTests(methodName="runTest")
     fixture.setUp()
     connection = connect_test_db(fixture.db_path)
@@ -43,6 +43,14 @@ def browser_app():
         )
     connection.commit()
     connection.close()
+    active_swimmer_ids = (1, *range(3, 43))
+    fixture._configure_roster(
+        season_id=29,
+        course_type="long",
+        swimmer_ids=active_swimmer_ids,
+    )
+    if configure_current:
+        fixture._configure_roster(swimmer_ids=active_swimmer_ids)
 
     app = webapp_fixture.create_app(fixture.db_path)
     client = app.test_client()
@@ -289,7 +297,7 @@ def test_edit_season_has_large_filtered_preview_and_correction_upload() -> None:
 
 
 def test_mobile_meet_and_roster_interactions() -> None:
-    with browser_app() as (base_url, planned_meet_id), sync_playwright() as playwright:
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 390, "height": 844})
         login(page, base_url)
@@ -389,7 +397,7 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
 
 
 def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page_errors: list[str] = []

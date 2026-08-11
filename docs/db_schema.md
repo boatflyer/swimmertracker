@@ -135,6 +135,7 @@ CREATE TABLE team_rosters (
 CREATE TABLE team_roster_members (
     team_roster_id INTEGER NOT NULL,
     swimmer_id     INTEGER NOT NULL,
+    eligibility_age INTEGER,
     added_at       TEXT NOT NULL,
     added_by       TEXT NOT NULL,
     updated_at     TEXT NOT NULL,
@@ -143,7 +144,7 @@ CREATE TABLE team_roster_members (
 );
 ```
 
-The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. Before the first seasonal roster is configured, existing non-archived swimmers are treated as the legacy prior-season roster so setup can be introduced without losing visibility.
+The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies eligible swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row.
 
 ### `swimmer_meets`
 

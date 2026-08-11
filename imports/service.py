@@ -164,7 +164,18 @@ def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_code
         match_reason = ""
         matched_swimmer: dict[str, Any] | None = None
         if alias and alias["decision"] == "match" and alias.get("swimmer_id") is not None:
-            matched_swimmer = roster_by_id.get(int(alias["swimmer_id"]))
+            alias_swimmer_id = int(alias["swimmer_id"])
+            matched_swimmer = roster_by_id.get(alias_swimmer_id)
+            if matched_swimmer is None and not fetch_swimmer_archive_status(connection, alias_swimmer_id):
+                row = connection.execute(
+                    """
+                    SELECT swimmer_id, name, gender, swimmer_age, usaswimming_id
+                    FROM swimmers
+                    WHERE swimmer_id = ? AND last_error IS NULL
+                    """,
+                    (alias_swimmer_id,),
+                ).fetchone()
+                matched_swimmer = dict(row) if row is not None else None
             if matched_swimmer:
                 default_decision = f"match:{matched_swimmer['swimmer_id']}"
                 match_reason = "previously confirmed"

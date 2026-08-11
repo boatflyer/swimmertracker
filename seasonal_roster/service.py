@@ -28,7 +28,6 @@ from .repository import (
     list_archive_members,
     list_archivable_swimmer_ids,
     list_current_season_members,
-    list_fallback_last_season_members,
     list_known_season_rosters,
     list_roster_member_ids,
     list_season_members,
@@ -110,19 +109,7 @@ def season_setup_context(
     if source_roster is not None:
         source_members = list_season_members(connection, source_id, selected_source_course_type)
     else:
-        source_members = list_fallback_last_season_members(connection)
-    if not any(
-        int(row["season_id"]) == source_id and row["course_type"] == selected_source_course_type
-        for row in known_rosters
-    ):
-        known_rosters.append(
-            {
-                "team_roster_id": None,
-                "season_id": source_id,
-                "course_type": selected_source_course_type,
-                "name": roster_season_label(source_id, selected_source_course_type),
-            }
-        )
+        source_members = []
     known_year_ids = {target_id, source_id, *(int(row["season_id"]) for row in known_rosters)}
     return {
         **defaults,
@@ -132,6 +119,7 @@ def season_setup_context(
         "course_type": selected_course_type,
         "course_type_label": course_type_label(selected_course_type),
         "configured": configured,
+        "can_copy": bool(known_rosters),
         "known_seasons": [
             {"id": value, "label": season_year_label(value)}
             for value in sorted(known_year_ids, reverse=True)
@@ -401,7 +389,7 @@ def save_current_season(
         previous_active_ids = (
             list_roster_member_ids(connection, int(previous_roster["team_roster_id"]))
             if previous_roster is not None
-            else {int(row["swimmer_id"]) for row in list_fallback_last_season_members(connection)}
+            else set()
         )
 
     connection.execute("BEGIN IMMEDIATE")
@@ -416,6 +404,7 @@ def save_current_season(
         )
         current_ids = previous_active_ids
         selected_ids: set[int] = set()
+        eligibility_ages: dict[int, int] = {}
         seen_ids: set[str] = set()
         created = 0
         updated = 0
@@ -441,7 +430,9 @@ def save_current_season(
                     if mode == "correction" and fetch_swimmer_archive_status(connection, swimmer_id):
                         restored += 1
                     updated += 1
-                selected_ids.add(_create_or_update_profile(connection, values, swimmer_id=swimmer_id, timestamp=now))
+                selected_id = _create_or_update_profile(connection, values, swimmer_id=swimmer_id, timestamp=now)
+                selected_ids.add(selected_id)
+                eligibility_ages[selected_id] = int(values["swimmer_age"])
         else:
             if mode == "copy":
                 previous_id, previous_course_type = previous_roster_season(int(season_id), normalized_course_type)
@@ -450,11 +441,9 @@ def save_current_season(
                 if selected_source_course_type is None:
                     raise ValueError("Choose a valid roster to copy.")
                 source_roster = fetch_season_roster(connection, source_id, selected_source_course_type)
-                source_ids = (
-                    list_roster_member_ids(connection, int(source_roster["team_roster_id"]))
-                    if source_roster is not None
-                    else {int(row["swimmer_id"]) for row in list_fallback_last_season_members(connection)}
-                )
+                if source_roster is None:
+                    raise ValueError("Choose a roster that has already been set up.")
+                source_ids = list_roster_member_ids(connection, int(source_roster["team_roster_id"]))
             else:
                 source_ids = current_ids
             requested_ids = {int(value) for value in retained_swimmer_ids}
@@ -470,7 +459,8 @@ def save_current_season(
                 row = identity_rows.get(swimmer_id)
                 if row is None:
                     raise ValueError("The selected roster contains an invalid swimmer.")
-                _strict_identity_values(_mapping_from_existing_row(row))
+                values = _strict_identity_values(_mapping_from_existing_row(row))
+                eligibility_ages[swimmer_id] = int(values["swimmer_age"])
             selected_ids.update(requested_ids)
             for raw_values in additions:
                 if not any(str(value or "").strip() for value in raw_values.values()):
@@ -481,7 +471,9 @@ def save_current_season(
                     created += 1
                 else:
                     updated += 1
-                selected_ids.add(_create_or_update_profile(connection, values, swimmer_id=swimmer_id, timestamp=now))
+                selected_id = _create_or_update_profile(connection, values, swimmer_id=swimmer_id, timestamp=now)
+                selected_ids.add(selected_id)
+                eligibility_ages[selected_id] = int(values["swimmer_age"])
 
         for swimmer_id in current_ids - selected_ids:
             _archive_swimmer(
@@ -501,6 +493,7 @@ def save_current_season(
                 connection,
                 team_roster_id=roster_id,
                 swimmer_id=swimmer_id,
+                eligibility_age=eligibility_ages.get(swimmer_id),
                 timestamp=now,
                 actor=actor,
             )
@@ -540,15 +533,16 @@ def add_meet_roster_members(
         placeholders = ", ".join("?" for _ in swimmer_ids)
         eligible_rows = connection.execute(
             f"""
-            SELECT swimmer_id
+            SELECT swimmer_id, swimmer_age
             FROM swimmers
             WHERE swimmer_id IN ({placeholders})
               AND last_error IS NULL
-              AND (swimmer_age IS NULL OR swimmer_age BETWEEN 0 AND 18)
+              AND swimmer_age BETWEEN 0 AND 18
             """,
             tuple(sorted(swimmer_ids)),
         ).fetchall()
-        eligible_ids = {int(row[0]) for row in eligible_rows}
+        eligible_ages = {int(row[0]): int(row[1]) for row in eligible_rows}
+        eligible_ids = set(eligible_ages)
         if not eligible_ids:
             continue
         roster_id = create_or_update_season_roster(
@@ -563,6 +557,7 @@ def add_meet_roster_members(
                 connection,
                 team_roster_id=roster_id,
                 swimmer_id=swimmer_id,
+                eligibility_age=eligible_ages[swimmer_id],
                 timestamp=timestamp,
                 actor=actor,
             )
@@ -659,10 +654,20 @@ def restore_archived_swimmer(
         remove_roster_member(connection, team_roster_id=int(archive["team_roster_id"]), swimmer_id=swimmer_id)
         current = fetch_season_roster(connection, current_season_id(), current_course_type())
         if current is not None:
+            row = connection.execute(
+                "SELECT swimmer_age FROM swimmers WHERE swimmer_id = ?",
+                (int(swimmer_id),),
+            ).fetchone()
+            eligibility_age = (
+                int(row[0])
+                if row is not None and row[0] is not None and 0 <= int(row[0]) <= 18
+                else None
+            )
             upsert_roster_member(
                 connection,
                 team_roster_id=int(current["team_roster_id"]),
                 swimmer_id=swimmer_id,
+                eligibility_age=eligibility_age,
                 timestamp=now,
                 actor=actor,
             )

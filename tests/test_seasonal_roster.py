@@ -17,9 +17,9 @@ from seasonal_roster.repository import (
 )
 from seasonal_roster.service import (
     ArchivedIdentityError,
+    archive_swimmer,
     current_course_type,
     current_season_id,
-    restore_archived_swimmer,
     save_current_season,
 )
 from shared.season import (
@@ -95,7 +95,7 @@ class SeasonalRosterTests(unittest.TestCase):
             meet_season_id_for_date(date(2026, 9, 1)),
         )
 
-    def test_first_setup_uses_legacy_fallback_and_archives_omitted_swimmers(self) -> None:
+    def test_unconfigured_roster_is_empty_and_first_setup_does_not_archive_unknown_members(self) -> None:
         connection = _connection()
         _insert_swimmer(connection, 1, "Alice Example", "F", "ALICE12345678")
         _insert_swimmer(connection, 2, "Beth Example", "F", "BETH12345678")
@@ -120,6 +120,7 @@ class SeasonalRosterTests(unittest.TestCase):
         connection.commit()
 
         season_id = current_season_id()
+        self.assertEqual(list_current_season_members(connection), [])
         saved = save_current_season(
             connection,
             season_id=season_id,
@@ -131,26 +132,12 @@ class SeasonalRosterTests(unittest.TestCase):
         )
 
         self.assertEqual(saved["active_count"], 1)
-        self.assertEqual(saved["archived"], 1)
+        self.assertEqual(saved["archived"], 0)
         self.assertIsNotNone(fetch_season_roster(connection, season_id, "short"))
         self.assertEqual([row["swimmer_id"] for row in list_current_season_members(connection)], [1])
-        self.assertTrue(fetch_swimmer_archive_status(connection, 2))
-        self.assertEqual(connection.execute("SELECT COUNT(*) FROM results WHERE swimmer_id = 2").fetchone()[0], 1)
-        self.assertEqual([row["swimmer_id"] for row in list_archive_members(connection)], [2])
-
-        self.assertTrue(
-            restore_archived_swimmer(
-                connection,
-                2,
-                actor="owner@example.com",
-                timestamp="2026-08-10T00:00:00+00:00",
-            )
-        )
         self.assertFalse(fetch_swimmer_archive_status(connection, 2))
-        self.assertEqual(
-            {row["swimmer_id"] for row in list_current_season_members(connection)},
-            {1, 2},
-        )
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM results WHERE swimmer_id = 2").fetchone()[0], 1)
+        self.assertEqual(list_archive_members(connection), [])
         connection.close()
 
     def test_setup_rolls_back_profiles_and_memberships_on_identity_conflict(self) -> None:
@@ -198,6 +185,15 @@ class SeasonalRosterTests(unittest.TestCase):
             upload_members=[_member("Alice", "Example", "ALICE12345678")],
             timestamp="2026-08-09T00:00:00+00:00",
         )
+        self.assertTrue(
+            archive_swimmer(
+                connection,
+                2,
+                actor="owner@example.com",
+                current_season_id=season_id,
+                current_course_type="short",
+            )
+        )
         self.assertTrue(fetch_swimmer_archive_status(connection, 2))
 
         corrected = save_current_season(
@@ -234,6 +230,15 @@ class SeasonalRosterTests(unittest.TestCase):
             actor="coach@example.com",
             mode="upload",
             upload_members=[_member("Alice", "Example", "ALICE12345678")],
+        )
+        self.assertTrue(
+            archive_swimmer(
+                connection,
+                2,
+                actor="owner@example.com",
+                current_season_id=season_id,
+                current_course_type="short",
+            )
         )
         connection.execute("UPDATE swimmers SET usaswimming_id = NULL WHERE swimmer_id = 2")
         connection.commit()

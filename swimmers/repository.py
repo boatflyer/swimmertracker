@@ -252,12 +252,15 @@ def list_roster_rows(
             p.last_name,
             p.preferred_name,
             p.birth_date,
-            MAX(
-                CASE
-                    WHEN r.season_id = ?
-                     AND CASE WHEN r.event_course = 'L' THEN 'long' ELSE 'short' END = ?
-                    THEN r.swimmer_age
-                END
+            COALESCE(
+                member.eligibility_age,
+                MAX(
+                    CASE
+                        WHEN r.season_id = ?
+                         AND CASE WHEN r.event_course = 'L' THEN 'long' ELSE 'short' END = ?
+                        THEN r.swimmer_age
+                    END
+                )
             ) AS roster_swimmer_age,
             COUNT(DISTINCT r.event_id) AS result_count
         FROM team_rosters roster
@@ -273,7 +276,7 @@ def list_roster_rows(
         GROUP BY
             s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
             s.swimmer_url, s.last_seen_at, p.first_name, p.last_name,
-            p.preferred_name, p.birth_date
+            p.preferred_name, p.birth_date, member.eligibility_age
         ORDER BY s.name COLLATE NOCASE
         """,
         (int(season_id), course_type, int(season_id), course_type),

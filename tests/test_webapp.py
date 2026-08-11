@@ -259,6 +259,8 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         html = response.data.decode("utf-8")
         match = re.search(r'name="csrf_token" value="([^"]+)"', html)
+        if match is None:
+            match = re.search(r'<meta name="swimresults-csrf-token" content="([^"]+)"', html)
         self.assertIsNotNone(match)
         return match.group(1)
 
@@ -279,6 +281,56 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 302)
+
+    def _configure_roster(
+        self,
+        *,
+        season_id: int | None = None,
+        course_type: str | None = None,
+        swimmer_ids: tuple[int, ...] = (),
+    ) -> None:
+        defaults = current_season_defaults()
+        selected_season_id = int(season_id if season_id is not None else defaults["season_id"])
+        selected_course_type = str(course_type or defaults["course_type"])
+        connection = connect_test_db(self.db_path)
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO club_fmc__team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-10', 'test', '2026-08-10', 'test')
+            """,
+            (
+                f"{1996 + selected_season_id}-{1997 + selected_season_id} {'Short' if selected_course_type == 'short' else 'Long'} Course",
+                selected_season_id,
+                selected_course_type,
+            ),
+        )
+        roster_id = connection.execute(
+            """
+            SELECT team_roster_id
+            FROM club_fmc__team_rosters
+            WHERE season_id = ? AND course_type = ?
+            """,
+            (selected_season_id, selected_course_type),
+        ).fetchone()[0]
+        for swimmer_id in swimmer_ids:
+            row = connection.execute(
+                "SELECT swimmer_age FROM club_fmc__swimmers WHERE swimmer_id = ?",
+                (swimmer_id,),
+            ).fetchone()
+            eligibility_age = row[0] if row is not None else None
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO club_fmc__team_roster_members (
+                    team_roster_id, swimmer_id, eligibility_age,
+                    added_at, added_by, updated_at, updated_by
+                ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
+                """,
+                (roster_id, swimmer_id, eligibility_age),
+            )
+        connection.commit()
+        connection.close()
 
     def test_login_rejects_missing_csrf_token(self) -> None:
         app = create_app(self.db_path)
@@ -1114,6 +1166,13 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNone(soup.select_one(".dashboard-filters"))
         primary_labels = [link.get_text(" ", strip=True) for link in soup.select(".topnav-links > a")]
         self.assertEqual(primary_labels, ["Home", "Meets", "Roster", "Team Results"])
+
+        roster_response = client.get("/club/fmc/roster")
+        roster_soup = BeautifulSoup(roster_response.data, "html.parser")
+        roster_payload = json.loads(roster_soup.select_one("#roster-page-data").string)
+        self.assertEqual(roster_payload["swimmers"], [])
+        self.assertIsNone(roster_soup.select_one("#add-swimmer-dialog"))
+        self.assertIn(b"Set up current season", roster_response.data)
 
         alias_response = client.get("/club/fmc/dashboard")
         self.assertEqual(alias_response.status_code, 200)
@@ -2798,6 +2857,7 @@ class WebAppTests(unittest.TestCase):
             is_active=1,
             role="admin",
         )
+        self._configure_roster()
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
@@ -2916,6 +2976,7 @@ class WebAppTests(unittest.TestCase):
             is_active=1,
             role="admin",
         )
+        self._configure_roster()
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
@@ -3046,13 +3107,14 @@ class WebAppTests(unittest.TestCase):
             WHERE season_id = 29 AND course_type = 'short'
             """
         ).fetchone()[0]
-        connection.execute(
+        connection.executemany(
             """
             INSERT INTO club_fmc__team_roster_members (
-                team_roster_id, swimmer_id, added_at, added_by, updated_at, updated_by
-            ) VALUES (?, 1, '2026-08-10', 'test', '2026-08-10', 'test')
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
             """,
-            (historical_roster_id,),
+            [(historical_roster_id, 1, 15), (historical_roster_id, 999, 19)],
         )
         connection.execute(
             """
@@ -3062,6 +3124,16 @@ class WebAppTests(unittest.TestCase):
                 usaswimming_id
             ) VALUES (998, 'Incomplete Swimmer', 'F', NULL, 15, 0, '', '',
                       '2026-08-10', NULL, NULL, NULL)
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO club_fmc__swimmers (
+                swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                roster_url, swimmer_url, last_seen_at, last_synced_at, last_error,
+                usaswimming_id
+            ) VALUES (997, 'Unknown Age Swimmer', 'F', NULL, NULL, 0, '', '',
+                      '2026-08-10', NULL, NULL, 'UNKNOWN1234567')
             """
         )
         current_defaults = current_season_defaults()
@@ -3088,10 +3160,11 @@ class WebAppTests(unittest.TestCase):
         connection.executemany(
             """
             INSERT INTO club_fmc__team_roster_members (
-                team_roster_id, swimmer_id, added_at, added_by, updated_at, updated_by
-            ) VALUES (?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
             """,
-            [(current_roster_id, 1), (current_roster_id, 998)],
+            [(current_roster_id, 1, 15), (current_roster_id, 998, 15), (current_roster_id, 997, None)],
         )
         connection.commit()
         connection.close()
@@ -3099,6 +3172,7 @@ class WebAppTests(unittest.TestCase):
         current_response = client.get("/club/fmc/roster")
         self.assertEqual(current_response.status_code, 200)
         self.assertNotIn(b"Aged Out Swimmer", current_response.data)
+        self.assertNotIn(b"Unknown Age Swimmer", current_response.data)
         self.assertIn(b"2025-2026 Short Course", current_response.data)
         current_soup = BeautifulSoup(current_response.data, "html.parser")
         season_selector = current_soup.select_one('select[name="roster_key"]')
@@ -3116,6 +3190,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(historical_response.status_code, 200)
         historical_soup = BeautifulSoup(historical_response.data, "html.parser")
         self.assertIn(b"2025-2026 Short Course", historical_response.data)
+        self.assertNotIn(b"Aged Out Swimmer", historical_response.data)
         self.assertIsNone(historical_soup.select_one('[data-dialog-open="add-swimmer-dialog"]'))
         payload = json.loads(historical_soup.select_one("#roster-page-data").string)
         self.assertEqual([row["swimmer_id"] for row in payload["swimmers"]], [1])
@@ -3131,6 +3206,7 @@ class WebAppTests(unittest.TestCase):
             is_active=1,
             role="admin",
         )
+        self._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
@@ -3278,6 +3354,7 @@ class WebAppTests(unittest.TestCase):
             is_active=1,
             role="owner",
         )
+        self._configure_roster(swimmer_ids=(1,))
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
@@ -3424,6 +3501,7 @@ class WebAppTests(unittest.TestCase):
             is_active=1,
             role="admin",
         )
+        self._configure_roster(swimmer_ids=(1,))
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
@@ -3528,6 +3606,7 @@ class WebAppTests(unittest.TestCase):
             scope_gender="F",
             scope_age_group="15-16",
         )
+        self._configure_roster(swimmer_ids=(1,))
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
