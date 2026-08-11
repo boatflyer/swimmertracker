@@ -144,13 +144,14 @@
 
   function animateShell(shell) {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    shell.animate(
+    const animation = shell.animate(
       [
         { opacity: 0.72, transform: "translateY(3px)" },
         { opacity: 1, transform: "translateY(0)" },
       ],
       { duration: 160, easing: "cubic-bezier(.2,.7,.3,1)" },
     );
+    animation.finished.then(() => animation.cancel(), () => {});
   }
 
   function replaceShell(nextDocument, responseUrl, { historyMode, preserveScroll }) {

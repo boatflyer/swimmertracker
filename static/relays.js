@@ -84,6 +84,8 @@ document.addEventListener("alpine:init", () => {
     editorRows: [],
     editorError: "",
     pendingRequestId: 0,
+    initAbortController: null,
+    requestAbortController: null,
     relayTypes,
 
     selectionStorageKey() {
@@ -114,12 +116,18 @@ document.addEventListener("alpine:init", () => {
     },
 
     async init() {
+      this.initAbortController = new AbortController();
       try {
-        this.options = await SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options"));
+        this.options = await SwimLib.fetchJson(
+          SwimLib.clubUrl("/api/spreadsheet/options"),
+          { signal: this.initAbortController.signal },
+        );
       } catch (error) {
+        if (error?.name === "AbortError") return;
         this.error = "We couldn't load the relay choices. Refresh the page and try again.";
         return;
       }
+      if (this.initAbortController.signal.aborted) return;
 
       const saved = this.savedSelections();
       const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
@@ -157,7 +165,7 @@ document.addEventListener("alpine:init", () => {
       return this.editedLineup?.alternates || this.card?.payload?.alternates || [];
     },
 
-    async fetchRelayPayload(seasonId, gender, ageGroup, relayType) {
+    async fetchRelayPayload(seasonId, gender, ageGroup, relayType, signal) {
       const params = new URLSearchParams({
         season_id: String(seasonId),
         gender: String(gender),
@@ -165,7 +173,10 @@ document.addEventListener("alpine:init", () => {
         course: String(this.course),
         relay_type: String(relayType),
       });
-      return SwimLib.fetchJson(SwimLib.clubUrl(`/api/relays?${params.toString()}`));
+      return SwimLib.fetchJson(
+        SwimLib.clubUrl(`/api/relays?${params.toString()}`),
+        signal ? { signal } : {},
+      );
     },
 
     setRelayCard(relayType, payload) {
@@ -178,6 +189,9 @@ document.addEventListener("alpine:init", () => {
 
     async generateRelay() {
       const requestId = ++this.pendingRequestId;
+      this.requestAbortController?.abort();
+      const controller = new AbortController();
+      this.requestAbortController = controller;
       this.persistSelections();
       this.selectedSwimmer = null;
       this.selectedSwimmerKey = "";
@@ -192,16 +206,31 @@ document.addEventListener("alpine:init", () => {
       this.loading = true;
       this.error = null;
       try {
-        const response = await this.fetchRelayPayload(this.season, this.gender, this.ageGroup, this.relayType);
+        const response = await this.fetchRelayPayload(
+          this.season,
+          this.gender,
+          this.ageGroup,
+          this.relayType,
+          controller.signal,
+        );
         if (requestId !== this.pendingRequestId) return;
         this.setRelayCard(this.relayType, response);
       } catch (error) {
-        if (requestId !== this.pendingRequestId) return;
+        if (requestId !== this.pendingRequestId || error?.name === "AbortError") return;
         this.card = null;
         this.error = "The relay lineup could not be built for these choices. Try another course, group, or event.";
       } finally {
-        if (requestId === this.pendingRequestId) this.loading = false;
+        if (requestId === this.pendingRequestId) {
+          this.loading = false;
+          if (this.requestAbortController === controller) this.requestAbortController = null;
+        }
       }
+    },
+
+    destroy() {
+      this.initAbortController?.abort();
+      this.requestAbortController?.abort();
+      this.pendingRequestId += 1;
     },
 
     openEditor() {

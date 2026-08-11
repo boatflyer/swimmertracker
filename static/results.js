@@ -19,10 +19,14 @@ document.addEventListener("alpine:init", () => {
 
     detailActive: false,
     pendingDetailRequestId: 0,
+    initAbortController: null,
+    detailAbortController: null,
     resultInsights: [],
     standardsWarning: "",
 
     async init() {
+      this.initAbortController = new AbortController();
+      const { signal } = this.initAbortController;
       const initialParams = new URLSearchParams(window.location.search);
       this.gender = initialParams.get("gender") || "";
       this.ageGroupsSelected = [...new Set(initialParams.getAll("age_group"))];
@@ -30,14 +34,20 @@ document.addEventListener("alpine:init", () => {
       this.courseFilter = initialParams.get("course") || "";
       const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
-        const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards"));
+        const standards = await SwimLib.fetchJson(
+          SwimLib.clubUrl("/api/national-standards"),
+          { signal },
+        );
         SwimLib.loadStandards(standards.standards);
       } catch (error) {
+        if (error?.name === "AbortError") return;
         this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
         console.error(error);
       }
+      if (signal.aborted) return;
       this.updateShareContext();
       await this.loadSwimmers();
+      if (signal.aborted) return;
       if (initialSwimmerId && this.swimmers.some((swimmer) => swimmer.swimmer_id === initialSwimmerId)) {
         this.selectSwimmer(initialSwimmerId);
       }
@@ -77,8 +87,10 @@ document.addEventListener("alpine:init", () => {
     async loadSwimmers() {
       this.updateShareContext();
       this.swimmersLoading = true;
+      const signal = this.initAbortController?.signal;
       try {
-        const data = await SwimLib.fetchJson(this.swimmerQuery());
+        const data = await SwimLib.fetchJson(this.swimmerQuery(), signal ? { signal } : {});
+        if (signal?.aborted) return;
         this.swimmers = data.swimmers || [];
         if (this.selectedId && !this.swimmers.some((swimmer) => swimmer.swimmer_id === this.selectedId)) {
           this.selectedId = null;
@@ -90,13 +102,14 @@ document.addEventListener("alpine:init", () => {
           this.detailError = null;
         }
       } catch (error) {
+        if (error?.name === "AbortError") return;
         this.swimmers = [];
         this.selectedId = null;
         this.detail = null;
         this.detailError = "Unable to load swimmers.";
         console.error(error);
       } finally {
-        this.swimmersLoading = false;
+        if (!signal?.aborted) this.swimmersLoading = false;
       }
     },
 
@@ -154,10 +167,13 @@ document.addEventListener("alpine:init", () => {
         return;
       }
       const requestId = ++this.pendingDetailRequestId;
+      this.detailAbortController?.abort();
+      const controller = new AbortController();
+      this.detailAbortController = controller;
       this.detailLoading = true;
       this.detailError = null;
       try {
-        const payload = await SwimLib.fetchJson(this.detailQuery());
+        const payload = await SwimLib.fetchJson(this.detailQuery(), { signal: controller.signal });
         if (requestId !== this.pendingDetailRequestId) {
           return;
         }
@@ -172,7 +188,7 @@ document.addEventListener("alpine:init", () => {
           this.seasonFilter = "";
         }
       } catch (error) {
-        if (requestId !== this.pendingDetailRequestId) {
+        if (requestId !== this.pendingDetailRequestId || error?.name === "AbortError") {
           return;
         }
         this.detail = null;
@@ -182,8 +198,15 @@ document.addEventListener("alpine:init", () => {
       } finally {
         if (requestId === this.pendingDetailRequestId) {
           this.detailLoading = false;
+          if (this.detailAbortController === controller) this.detailAbortController = null;
         }
       }
+    },
+
+    destroy() {
+      this.initAbortController?.abort();
+      this.detailAbortController?.abort();
+      this.pendingDetailRequestId += 1;
     },
 
     get swimmer() {

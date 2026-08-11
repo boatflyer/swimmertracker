@@ -7,6 +7,8 @@ document.addEventListener("alpine:init", () => {
     loading: false,
     error: "",
     payload: null,
+    payloadAbortController: null,
+    payloadRequestId: 0,
     selectedEventKey: "",     // "<event_name>|<course>"
     goalText: "",
     goalSeconds: null,
@@ -24,6 +26,8 @@ document.addEventListener("alpine:init", () => {
       if (this.openAnalysisListener) {
         window.removeEventListener("swimresults:open-analysis", this.openAnalysisListener);
       }
+      this.payloadAbortController?.abort();
+      this.payloadRequestId += 1;
     },
 
     eventKey(eventName, course) {
@@ -53,6 +57,10 @@ document.addEventListener("alpine:init", () => {
 
     async loadPayload(eventName, course) {
       if (!this.swimmerId) return;
+      const requestId = ++this.payloadRequestId;
+      this.payloadAbortController?.abort();
+      const controller = new AbortController();
+      this.payloadAbortController = controller;
       this.loading = true;
       this.error = "";
       this.hoverPoint = null;
@@ -62,18 +70,27 @@ document.addEventListener("alpine:init", () => {
         if (course) params.set("course", course);
         for (const ageGroup of this.ageGroups) params.append("age_group", ageGroup);
         const path = `/api/swimmers/${this.swimmerId}/analysis${params.toString() ? "?" + params : ""}`;
-        const data = await SwimLib.fetchJson(SwimLib.clubUrl(path));
+        const data = await SwimLib.fetchJson(
+          SwimLib.clubUrl(path),
+          { signal: controller.signal },
+        );
+        if (requestId !== this.payloadRequestId) return;
         this.payload = data;
         const sel = data?.selection;
         // Wait for x-for to mount the new <option> list before assigning
         // x-model — otherwise the browser's native <select> falls back to
         // showing the first option since our value matches nothing yet.
         await this.$nextTick();
+        if (requestId !== this.payloadRequestId) return;
         this.selectedEventKey = sel ? this.eventKey(sel.event_name, sel.course) : "";
       } catch (err) {
+        if (requestId !== this.payloadRequestId || err?.name === "AbortError") return;
         this.error = err.message || "Failed to load analysis.";
       } finally {
-        this.loading = false;
+        if (requestId === this.payloadRequestId) {
+          this.loading = false;
+          if (this.payloadAbortController === controller) this.payloadAbortController = null;
+        }
       }
     },
 

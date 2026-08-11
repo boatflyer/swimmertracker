@@ -2,6 +2,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const views = new Set(["swimmers", "group-sheet"]);
   const cache = new Map();
   let appMain = null;
+  let loadController = null;
+  let viewRequestId = 0;
+  let refreshFrame = null;
 
   function viewFromPath(pathname) {
     return pathname.includes("/team-results/group-sheet") || pathname.endsWith("/spreadsheet")
@@ -44,7 +47,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function loadView(view, url) {
-    const response = await fetch(url, { headers: { Accept: "text/html", "X-Requested-With": "fetch" } });
+    loadController?.abort();
+    const controller = new AbortController();
+    loadController = controller;
+    const response = await fetch(url, {
+      headers: { Accept: "text/html", "X-Requested-With": "fetch" },
+      signal: controller.signal,
+    });
     if (!response.ok) throw new Error("The requested Team Results view could not be loaded.");
     const documentNode = new DOMParser().parseFromString(await response.text(), "text/html");
     const sourceRoot = documentNode.querySelector(`[data-team-results-page="${view}"]`);
@@ -64,7 +73,10 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function refreshViewContext(entry) {
-    window.requestAnimationFrame(() => {
+    if (refreshFrame !== null) window.cancelAnimationFrame(refreshFrame);
+    refreshFrame = window.requestAnimationFrame(() => {
+      refreshFrame = null;
+      if (!entry.root.isConnected) return;
       const data = window.Alpine?.$data ? window.Alpine.$data(entry.root) : null;
       if (typeof data?.updateShareContext === "function") data.updateShareContext();
       if (typeof data?.renderStandardsBand === "function") data.renderStandardsBand();
@@ -97,6 +109,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   async function showView(view, requestedUrl, { pushHistory = true } = {}) {
     if (!views.has(view) || !appMain) return;
+    const requestId = ++viewRequestId;
     const currentRoot = appMain.querySelector("[data-team-results-page]:not([hidden])");
     const currentView = currentRoot?.dataset.teamResultsPage || viewFromPath(location.pathname);
     if (currentView === view && currentRoot) return;
@@ -104,10 +117,12 @@ document.addEventListener("DOMContentLoaded", () => {
     const currentEntry = cache.get(currentView);
     if (currentEntry) currentEntry.url = location.href;
     const targetEntry = cache.get(view) || await loadView(view, requestedUrl);
+    if (requestId !== viewRequestId || !targetEntry.root.isConnected) return;
     const targetUrl = cache.has(view) && targetEntry.initialized ? targetEntry.url : requestedUrl;
 
     updateNavigation(view);
     await animateOut(currentRoot);
+    if (requestId !== viewRequestId) return;
     if (currentRoot) {
       currentRoot.hidden = true;
       currentRoot.getAnimations().forEach((animation) => animation.cancel());
@@ -137,6 +152,13 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function initializeWorkspace() {
+    loadController?.abort();
+    loadController = null;
+    viewRequestId += 1;
+    if (refreshFrame !== null) {
+      window.cancelAnimationFrame(refreshFrame);
+      refreshFrame = null;
+    }
     appMain = document.querySelector(".app-main");
     cache.clear();
     const initialRoot = appMain?.querySelector("[data-team-results-page]");
@@ -176,7 +198,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const view = link.dataset.teamResultsView || "swimmers";
     if (!views.has(view)) return;
     event.preventDefault();
-    showView(view, link.href).catch(() => {
+    showView(view, link.href).catch((error) => {
+      if (error?.name === "AbortError") return;
       window.location.href = link.href;
     });
   });
@@ -184,6 +207,8 @@ document.addEventListener("DOMContentLoaded", () => {
   window.addEventListener("popstate", () => {
     if (!window.SwimTeamResultsWorkspace.canHandle(location.pathname)) return;
     const view = viewFromPath(location.pathname);
-    showView(view, location.href, { pushHistory: false }).catch(() => location.reload());
+    showView(view, location.href, { pushHistory: false }).catch((error) => {
+      if (error?.name !== "AbortError") location.reload();
+    });
   });
 });

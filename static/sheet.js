@@ -105,6 +105,7 @@ document.addEventListener("alpine:init", () => {
     selectedCell: { row: 0, col: 0 },
     wrapListenersBound: false,
     pendingRequestId: 0,
+    initAbortController: null,
     resultsAbortController: null,
     activeResultsKey: "",
     loadedResultsKey: "",
@@ -188,6 +189,8 @@ document.addEventListener("alpine:init", () => {
     },
 
     async init() {
+      this.initAbortController = new AbortController();
+      const { signal } = this.initAbortController;
       const initialParams = new URLSearchParams(window.location.search);
       const plannedMeetsNode = document.getElementById("planned-meets-data");
       try {
@@ -200,9 +203,16 @@ document.addEventListener("alpine:init", () => {
       window.addEventListener("keydown", this.onKeydown);
 
       const [optionsResult, standardsResult] = await Promise.allSettled([
-        SwimLib.fetchJson(SwimLib.clubUrl("/api/spreadsheet/options")),
-        SwimLib.fetchJson(SwimLib.clubUrl("/api/national-standards")),
+        SwimLib.fetchJson(
+          SwimLib.clubUrl("/api/spreadsheet/options"),
+          { signal },
+        ),
+        SwimLib.fetchJson(
+          SwimLib.clubUrl("/api/national-standards"),
+          { signal },
+        ),
       ]);
+      if (signal.aborted) return;
       if (optionsResult.status === "fulfilled") {
         this.options = optionsResult.value;
       } else {
@@ -442,6 +452,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     destroy() {
+      this.initAbortController?.abort();
       if (this.onKeydown) {
         window.removeEventListener("keydown", this.onKeydown);
       }
