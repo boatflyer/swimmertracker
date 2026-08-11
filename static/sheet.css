@@ -166,7 +166,7 @@
 
 .sheet-filters {
   display: grid;
-  grid-template-columns: minmax(0, .9fr) minmax(0, .9fr) minmax(300px, 1.7fr) minmax(0, .9fr);
+  grid-template-columns: minmax(220px, 1fr) minmax(150px, .65fr) minmax(300px, 1.7fr);
   gap: 0.55rem;
   align-items: end;
   transition:
@@ -175,6 +175,19 @@
     opacity 140ms ease,
     transform 180ms ease;
 }
+
+.group-export-dialog .app-dialog-card { width: min(680px, calc(100vw - 2rem)); }
+.group-export-grid { overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.group-export-grid-head,
+.group-export-grid-row { display: grid; grid-template-columns: minmax(130px, 1fr) repeat(2, minmax(90px, .7fr)); align-items: center; }
+.group-export-grid-head { background: var(--paper-2); color: var(--ink-3); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; }
+.group-export-grid-head > *,
+.group-export-grid-row > * { padding: .55rem .7rem; text-align: center; }
+.group-export-grid-head > :first-child,
+.group-export-grid-row > :first-child { text-align: left; }
+.group-export-grid-row + .group-export-grid-row { border-top: 1px solid var(--rule); }
+.group-export-grid-row label { display: grid; place-items: center; cursor: pointer; }
+.group-export-grid-row input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
 .sheet-filters .sheet-age-filter { align-self: end; }
 
 .sheet-filters label {

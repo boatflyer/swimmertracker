@@ -339,7 +339,7 @@ def _apply_data_cell_style(cell: object, payload: dict[str, object] | None) -> N
     regional_qualified = bool(payload.get("regional_qualified")) or any(
         cut.get("qualified") and cut.get("style") == "cutoff-regional" for cut in senior_cuts
     )
-    cell.font = Font(bold=age_group_qualified, italic=regional_qualified)
+    cell.font = Font(bold=age_group_qualified, italic=regional_qualified and not age_group_qualified)
 
 
 def render_xlsx_export(sheets: list[ExportSheet]) -> bytes:

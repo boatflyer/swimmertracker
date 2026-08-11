@@ -377,13 +377,17 @@ document.addEventListener("alpine:init", () => {
     standardBadges(result) {
       const national = this.classifyStandard(result);
       const badges = [{ label: national.label || "None", cssClass: national.cssClass }];
-      if (result.regional_qualified && national.label !== "Regionals") {
+      if (result.regional_qualified && !result.age_group_qualified) {
         badges.push({ label: "Regionals", cssClass: "cutoff-regional" });
       }
       if (result.age_group_qualified && national.label !== "Age Groups") {
         badges.push({ label: "Age Groups", cssClass: "cutoff-age-group" });
       }
+      const seniorChampionshipQualified = (result.senior_cuts || []).some(
+        (cut) => cut.qualified && cut.style === "cutoff-age-group",
+      );
       for (const cut of (result.senior_cuts || [])) {
+        if (seniorChampionshipQualified && cut.style === "cutoff-regional") continue;
         if (cut.qualified) {
           badges.push({ label: cut.label, cssClass: cut.style || "cutoff-age-group" });
         }

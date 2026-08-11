@@ -5,7 +5,7 @@
 
 {% block content %}
 {% set can_open_roster_setup = coach_can_manage_meets and roster_settings.is_current %}
-{% set can_manage_roster = can_open_roster_setup and current_season_configured %}
+{% set can_manage_roster = roster_settings.is_current and current_season_configured %}
 {% set roster_payload = {
   "swimmers": roster,
   "season_label": roster_settings.season_label

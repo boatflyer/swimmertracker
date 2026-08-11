@@ -240,6 +240,38 @@ def list_planned_meet_entries(connection: sqlite3.Connection, planned_meet_id: i
     return [dict(row) for row in rows]
 
 
+def list_planned_meet_result_entries(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    rows = connection.execute(
+        f"""
+        SELECT DISTINCT
+            link.planned_meet_id,
+            result.swimmer_id,
+            CAST(result.event_distance AS TEXT) || ' ' || CASE result.event_stroke
+                WHEN '1' THEN 'FR'
+                WHEN '2' THEN 'BK'
+                WHEN '3' THEN 'BR'
+                WHEN '4' THEN 'FL'
+                WHEN '5' THEN 'IM'
+            END AS event_key,
+            'entered' AS entry_status
+        FROM planned_meet_result_links link
+        JOIN results result
+          ON result.meet_id = link.imported_meet_id
+         AND result.source_url = link.source_file
+        JOIN swimmers s ON s.swimmer_id = result.swimmer_id
+        WHERE link.planned_meet_id = ?
+          AND result.event_stroke IN ('1', '2', '3', '4', '5')
+          AND result.event_distance IS NOT NULL
+          AND s.last_error IS NULL
+          AND {active_sql}
+        ORDER BY result.swimmer_id, result.event_name
+        """,
+        (planned_meet_id, *active_params),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def replace_planned_meet_entries(
     connection: sqlite3.Connection,
     planned_meet_id: int,

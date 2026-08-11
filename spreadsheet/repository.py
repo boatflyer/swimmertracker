@@ -6,6 +6,46 @@ from shared.championship_calendar import AgeGroupContext, age_filter_sql, contex
 from shared.roster_scope import active_swimmer_filter_sql
 
 
+def fetch_spreadsheet_season_courses(connection: sqlite3.Connection) -> list[dict[str, object]]:
+    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    rows = connection.execute(
+        f"""
+        SELECT DISTINCT season_id, course_code
+        FROM (
+            SELECT
+                r.season_id,
+                CASE WHEN r.event_course IN ('M', 'S') THEN 'S' ELSE r.event_course END AS course_code
+            FROM results r
+            JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+            WHERE r.season_id IS NOT NULL
+              AND r.event_course IN ('Y', 'M', 'S', 'L')
+              AND s.last_error IS NULL
+              AND {active_sql}
+            UNION
+            SELECT
+                m.season_id,
+                CASE WHEN m.course IN ('M', 'S') THEN 'S' ELSE m.course END AS course_code
+            FROM planned_meets m
+            WHERE m.season_id IS NOT NULL
+              AND m.course IN ('Y', 'M', 'S', 'L')
+              AND m.status != 'cancelled'
+            UNION
+            SELECT
+                roster.season_id,
+                CASE roster.course_type WHEN 'short' THEN 'Y' WHEN 'long' THEN 'L' END AS course_code
+            FROM team_rosters roster
+            WHERE roster.roster_kind = 'seasonal'
+              AND roster.season_id IS NOT NULL
+              AND roster.course_type IN ('short', 'long')
+        ) available
+        WHERE course_code IN ('Y', 'S', 'L')
+        ORDER BY season_id DESC, course_code
+        """,
+        tuple(active_params),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def fetch_spreadsheet_rows(
     connection: sqlite3.Connection,
     *,

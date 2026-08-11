@@ -27,12 +27,6 @@ SPREADSHEET_COURSE_ALIASES = {
     "S": ("M", "S"),
     "L": ("L",),
 }
-SPREADSHEET_COURSE_OPTIONS = (
-    {"value": "Y", "label": "Short course yards (Y)"},
-    {"value": "S", "label": "Short course meters (S)"},
-    {"value": "L", "label": "Long course meters (L)"},
-)
-
 MEET_STANDARD_RULES: tuple[dict[str, Any], ...] = (
     {
         "profile": "illinois_age_group_champs",

@@ -13,6 +13,7 @@ from .repository import (
     list_meet_entry_swimmers,
     list_planned_meet_entries,
     list_planned_meet_events,
+    list_planned_meet_result_entries,
     replace_planned_meet_entries,
     replace_planned_meet_events,
 )
@@ -103,9 +104,17 @@ def build_meet_entry_sheet(connection: sqlite3.Connection, planned_meet_id: int)
         swimmer["participated"] = bool(swimmer.get("has_entries") or swimmer.get("has_individual_result"))
     allowed_event_keys = {str(event["event_key"]) for event in selected_events}
     entries = [
-        {"swimmer_id": int(row["swimmer_id"]), "event_key": str(row["event_key"])}
-        for row in list_planned_meet_entries(connection, planned_meet_id)
-        if str(row["event_key"]) in allowed_event_keys
+        {"swimmer_id": swimmer_id, "event_key": event_key}
+        for swimmer_id, event_key in sorted(
+            {
+                (int(row["swimmer_id"]), str(row["event_key"]))
+                for row in (
+                    *list_planned_meet_entries(connection, planned_meet_id),
+                    *list_planned_meet_result_entries(connection, planned_meet_id),
+                )
+                if str(row["event_key"]) in allowed_event_keys
+            }
+        )
     ]
     return {
         "meet": meet,

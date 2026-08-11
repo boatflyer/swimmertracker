@@ -8,9 +8,7 @@ from standards.service import classify_illinois_qualifiers, classify_standard, s
 
 class StandardsServiceTests(unittest.TestCase):
     @patch("standards.service.load_national_standards")
-    @patch("standards.service.resolve_standard_rule")
-    def test_classify_standard_uses_national_fallback(self, mock_rule, mock_national) -> None:
-        mock_rule.return_value = None
+    def test_classify_standard_uses_national_fallback(self, mock_national) -> None:
         mock_national.return_value = {
             ("15-16", "Female", "100 FR", "SCY"): [
                 {"label": "AAA", "time": "52.99", "seconds": 52.99},
@@ -31,9 +29,7 @@ class StandardsServiceTests(unittest.TestCase):
         self.assertEqual(result["standard_profile"], "usa_motivational")
 
     @patch("standards.service.load_national_standards")
-    @patch("standards.service.resolve_standard_rule")
-    def test_classify_standard_prefers_current_swimmer_age(self, mock_rule, mock_national) -> None:
-        mock_rule.return_value = None
+    def test_classify_standard_prefers_current_swimmer_age(self, mock_national) -> None:
         mock_national.return_value = {
             ("10 & under", "Male", "100 FL", "SCY"): [
                 {"label": "AAAA", "time": "1:09.99", "seconds": 69.99},
@@ -98,9 +94,7 @@ class StandardsServiceTests(unittest.TestCase):
 
     @patch("standards.service.load_national_standards")
     @patch("standards.service.load_illinois_standards")
-    @patch("standards.service.resolve_standard_rule")
-    def test_spreadsheet_standards_prefer_group_age(self, mock_rule, mock_illinois, mock_national) -> None:
-        mock_rule.return_value = None
+    def test_spreadsheet_standards_prefer_group_age(self, mock_illinois, mock_national) -> None:
         mock_illinois.return_value = {}
         mock_national.return_value = {
             ("10 & under", "Male", "100 FL", "SCY"): [
@@ -130,13 +124,7 @@ class StandardsServiceTests(unittest.TestCase):
 
     @patch("standards.service.load_national_standards")
     @patch("standards.service.load_illinois_standards")
-    @patch("standards.service.resolve_standard_rule")
-    def test_illinois_standard_rule_skips_current_15_and_over(self, mock_rule, mock_illinois, mock_national) -> None:
-        mock_rule.return_value = {
-            "meet_level": "age_group_champs",
-            "profile": "illinois_age_group_champs",
-            "label": "Age Groups",
-        }
+    def test_championship_meet_keeps_national_standard_for_current_senior(self, mock_illinois, mock_national) -> None:
         mock_illinois.return_value = {
             ("13", "Female", "100 FR", "SCY", "age_group_champs"): {"time": "0:56.09", "seconds": 56.09},
         }

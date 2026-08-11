@@ -308,26 +308,22 @@ class ApiContractTests(unittest.TestCase):
         payload = response.get_json()
         self.assertEqual(
             set(payload.keys()),
-            {"seasons", "genders", "age_groups", "courses", "default_season_id", "default_course"},
+            {"seasons", "genders", "age_groups", "default_season"},
         )
-        self.assertIsInstance(payload["default_season_id"], int)
-        self.assertIsInstance(payload["default_course"], str)
+        self.assertIsInstance(payload["default_season"], str)
         self.assertIsInstance(payload["seasons"], list)
         self.assertIsInstance(payload["genders"], list)
         self.assertIsInstance(payload["age_groups"], list)
-        self.assertIsInstance(payload["courses"], list)
         if payload["seasons"]:
-            self.assertEqual(set(payload["seasons"][0].keys()), {"id", "label"})
-            self.assertIsInstance(payload["seasons"][0]["id"], int)
+            self.assertEqual(set(payload["seasons"][0].keys()), {"id", "season_id", "course", "label"})
+            self.assertIsInstance(payload["seasons"][0]["id"], str)
+            self.assertIsInstance(payload["seasons"][0]["season_id"], int)
+            self.assertIsInstance(payload["seasons"][0]["course"], str)
             self.assertIsInstance(payload["seasons"][0]["label"], str)
         if payload["genders"]:
             self.assertEqual(set(payload["genders"][0].keys()), {"value", "label"})
             self.assertIsInstance(payload["genders"][0]["value"], str)
             self.assertIsInstance(payload["genders"][0]["label"], str)
-        if payload["courses"]:
-            self.assertEqual(set(payload["courses"][0].keys()), {"value", "label"})
-            self.assertIsInstance(payload["courses"][0]["value"], str)
-            self.assertIsInstance(payload["courses"][0]["label"], str)
         self.assertTrue(all(isinstance(item, str) for item in payload["age_groups"]))
 
     def test_spreadsheet_contract(self) -> None:

@@ -522,7 +522,7 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
 
         page.locator(".export-menu summary").click()
         expect(page.locator(".export-menu .split-menu-panel")).to_be_visible()
-        expect(page.locator(".export-menu form").nth(2)).to_be_visible()
+        expect(page.locator(".export-menu form").nth(0)).to_be_visible()
         page.locator(".export-menu summary").click()
         page.get_by_role("button", name="Save and exit").click()
         expect(page.get_by_role("button", name="Edit entries", exact=True)).to_be_visible()
@@ -557,11 +557,17 @@ def test_group_times_inspector_layout_colors_and_mobile_dismissal() -> None:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/spreadsheet")
-        page.locator('.sheet-filters select').nth(0).select_option("29")
+        page.locator('.sheet-filters select').nth(0).select_option("29:Y")
         page.locator('.sheet-filters select').nth(1).select_option("F")
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
-        page.locator('.sheet-filters select').nth(2).select_option("Y")
         expect(page.locator(".sheet-meet-row")).to_have_count(1)
+        page.get_by_role("button", name="Export", exact=True).click()
+        expect(page.locator(".group-export-dialog")).to_be_visible()
+        expect(page.locator('.group-export-dialog input[name="export_group"]')).to_have_count(16)
+        expect(page.locator('.group-export-dialog input[value="F|15-16"]')).to_be_checked()
+        page.locator('.group-export-dialog input[value="M|15-16"]').check()
+        expect(page.locator('.group-export-dialog input[value="M|15-16"]')).to_be_checked()
+        page.get_by_role("button", name="Cancel", exact=True).click()
         assert page.locator(".sheet-fixed-handle").count() == 0
 
         result_cell = page.locator(".sheet-meet-row td[data-col-index]").filter(has_text="52.10").first
@@ -647,10 +653,9 @@ def test_group_times_clearing_required_filter_aborts_stale_results() -> None:
             route.continue_()
 
         page.route("**/api/spreadsheet?*", delay_first_results)
-        page.locator('.sheet-filters select').nth(0).select_option("29")
+        page.locator('.sheet-filters select').nth(0).select_option("29:Y")
         page.locator('.sheet-filters select').nth(1).select_option("F")
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
-        page.locator('.sheet-filters select').nth(2).select_option("Y")
         page.locator('.sheet-filters select').nth(1).select_option("")
         page.wait_for_timeout(600)
         expect(page.locator(".sheet-meet-row")).to_have_count(0)
@@ -664,10 +669,9 @@ def test_group_times_large_grid_virtualizes_and_keeps_keyboard_rows_reachable() 
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/spreadsheet")
-        page.locator('.sheet-filters select').nth(0).select_option("29")
+        page.locator('.sheet-filters select').nth(0).select_option("29:Y")
         page.locator('.sheet-filters select').nth(1).select_option("F")
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
-        page.locator('.sheet-filters select').nth(2).select_option("Y")
         expect(page.locator(".sheet-meet-row")).to_have_count(1)
 
         result = page.evaluate("""() => {

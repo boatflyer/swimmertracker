@@ -7,11 +7,12 @@
 <div class="content-page meets-page meet-workspace-page" x-data="meetDetailPage" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
   <header class="hero meet-workspace-hero">
     <div>
+      <a class="meet-back-link" href="{{ url_for('planned_meets') }}" data-dynamic-page-link>← Back to meets</a>
       <h1>{{ meet.name }}</h1>
       <p class="lede">{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</p>
     </div>
     <div class="meet-workspace-actions">
-      <a class="button-primary button-with-icon" href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>Add results</span></a>
+      <a class="button-primary button-with-icon" href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>{{ 'Update results' if meet.imported_meet_count else 'Add results' }}</span></a>
       <a class="meet-text-action button-with-icon" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Mark entries</span></a>
       {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ url_for('results_page') }}">Open results</a>{% endif %}
       <button class="icon-menu-button" type="button" data-dialog-open="meet-action-dialog" aria-label="More actions for {{ meet.name }}">{{ icon('more') }}</button>

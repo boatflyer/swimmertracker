@@ -9,6 +9,7 @@ from werkzeug.utils import secure_filename
 from auditlog.service import record_audit_event
 from exports.service import (
     build_export_sheets,
+    render_csv_zip_export,
     render_current_view_csv,
     render_meet_entries_csv,
     render_meet_entries_xlsx,
@@ -19,17 +20,17 @@ from shared.constants import (
     AGE_GROUPS,
     NATIONAL_AGE_GROUPS,
     PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
-    SPREADSHEET_COURSE_OPTIONS,
 )
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.roster_scope import active_swimmer_filter_sql
-from shared.time_utils import age_matches_group, coach_age_band_for_age, season_label
+from shared.season import course_label, roster_season_label
+from shared.time_utils import age_matches_group, coach_age_band_for_age
 from shared.web_security import is_valid_csrf_request, request_json_object
 from meets.repository import list_planned_meets
 from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
-from seasonal_roster.service import current_season_defaults, current_season_id
-from swimmers.service import available_seasons
+from seasonal_roster.service import current_season_defaults
 from .service import build_spreadsheet_payload
+from .repository import fetch_spreadsheet_season_courses
 
 
 def available_age_groups_for_results(
@@ -124,6 +125,47 @@ def register_spreadsheet_routes(
 
     age_groups_available = {*age_groups, *NATIONAL_AGE_GROUPS}
 
+    def season_options(connection: Any, *, allowed_season_id: int | None = None) -> list[dict[str, Any]]:
+        defaults = current_season_defaults()
+        pairs = {
+            (int(row["season_id"]), str(row["course_code"]))
+            for row in fetch_spreadsheet_season_courses(connection)
+        }
+        pairs.add(
+            (
+                int(defaults["season_id"]),
+                "Y" if defaults["course_type"] == "short" else "L",
+            )
+        )
+        if allowed_season_id is not None:
+            pairs = {pair for pair in pairs if pair[0] == allowed_season_id}
+        labels = [roster_season_label(season_id, course_code) for season_id, course_code in pairs]
+        duplicate_labels = {label for label in labels if labels.count(label) > 1}
+        return [
+            {
+                "id": f"{season_id}:{course_code}",
+                "season_id": season_id,
+                "course": course_code,
+                "label": (
+                    f"{roster_season_label(season_id, course_code)} · {course_label(course_code)}"
+                    if roster_season_label(season_id, course_code) in duplicate_labels
+                    else roster_season_label(season_id, course_code)
+                ),
+            }
+            for season_id, course_code in sorted(
+                pairs,
+                key=lambda item: (item[0], item[1] == "Y", item[1] == "S"),
+                reverse=True,
+            )
+        ]
+
+    def default_season_key(options: list[dict[str, Any]]) -> str:
+        defaults = current_season_defaults()
+        requested = f"{defaults['season_id']}:{'Y' if defaults['course_type'] == 'short' else 'L'}"
+        if any(str(option["id"]) == requested for option in options):
+            return requested
+        return str(options[0]["id"]) if options else ""
+
     def download_response(data: bytes, *, filename: str, mimetype: str) -> Response:
         response = Response(data, mimetype=mimetype)
         response.headers["Content-Disposition"] = f'attachment; filename="{secure_filename(filename)}"'
@@ -144,19 +186,15 @@ def register_spreadsheet_routes(
         connection = get_results_db()
         parent_permissions = getattr(g, "parent_permissions", None)
         coach_scope = getattr(g, "coach_scope", None)
-        defaults = current_season_defaults()
-        default_season_id = current_season_id()
-        default_course = "Y" if defaults["course_type"] == "short" else "L"
+        options = season_options(connection)
         if parent_permissions and parent_permissions["scope"] == parent_share_scope_spreadsheet_group:
-            default_season_id = int(parent_permissions["allowed_season_id"])
+            options = season_options(
+                connection,
+                allowed_season_id=int(parent_permissions["allowed_season_id"]),
+            )
             response = jsonify(
                 {
-                    "seasons": [
-                        {
-                            "id": parent_permissions["allowed_season_id"],
-                            "label": season_label(parent_permissions["allowed_season_id"]),
-                        }
-                    ],
+                    "seasons": options,
                     "genders": [
                         {
                             "value": parent_permissions["allowed_gender"],
@@ -164,9 +202,7 @@ def register_spreadsheet_routes(
                         }
                     ],
                     "age_groups": [parent_permissions["allowed_age_group"]],
-                    "courses": list(SPREADSHEET_COURSE_OPTIONS),
-                    "default_season_id": default_season_id,
-                    "default_course": default_course,
+                    "default_season": default_season_key(options),
                 }
             )
         elif coach_scope:
@@ -187,23 +223,19 @@ def register_spreadsheet_routes(
             )
             response = jsonify(
                 {
-                    "seasons": available_seasons(connection),
+                    "seasons": options,
                     "genders": genders,
                     "age_groups": groups,
-                    "courses": list(SPREADSHEET_COURSE_OPTIONS),
-                    "default_season_id": default_season_id,
-                    "default_course": default_course,
+                    "default_season": default_season_key(options),
                 }
             )
         else:
             response = jsonify(
                 {
-                    "seasons": available_seasons(connection),
+                    "seasons": options,
                     "genders": [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}],
                     "age_groups": available_age_groups_for_results(connection, age_groups=age_groups),
-                    "courses": list(SPREADSHEET_COURSE_OPTIONS),
-                    "default_season_id": default_season_id,
-                    "default_course": default_course,
+                    "default_season": default_season_key(options),
                 }
             )
         response.cache_control.private = True
@@ -218,6 +250,12 @@ def register_spreadsheet_routes(
         gender = request.args.get("gender", "")
         selected_age_groups = tuple(dict.fromkeys(request.args.getlist("age_group")))
         course = request.args.get("course", "")
+        season_key = request.args.get("season", "")
+        if season_key:
+            selected_season_id, separator, selected_course = season_key.partition(":")
+            if separator:
+                season_id = selected_season_id
+                course = selected_course
         if parent_permissions and parent_permissions["scope"] == parent_share_scope_spreadsheet_group:
             season_id = str(parent_permissions["allowed_season_id"])
             gender = parent_permissions["allowed_gender"]
@@ -297,41 +335,60 @@ def register_spreadsheet_routes(
         except ValueError as exc:
             return Response(str(exc), status=400)
         effective_filters = payload["filters"]
-        age_label = "_".join(effective_filters.get("age_groups") or ())
-        label = "-".join(filter(None, (
-            str(effective_filters.get("season_label") or ""),
-            str(effective_filters.get("gender") or ""),
-            age_label,
-            str(effective_filters.get("course_code") or ""),
-        ))) or "spreadsheet"
-        if format_name == "xlsx":
+        if format_name == "csv" and not request.form.getlist("export_group"):
+            age_label = "_".join(effective_filters.get("age_groups") or ())
+            label = "-".join(filter(None, (
+                str(effective_filters.get("season_label") or ""),
+                str(effective_filters.get("gender") or ""),
+                age_label,
+                str(effective_filters.get("course_code") or ""),
+            ))) or "spreadsheet"
+            return download_response(render_current_view_csv(payload), filename=f"{label}.csv", mimetype="text/csv")
+        if format_name in {"xlsx", "csv"}:
             export_sheets = build_export_sheets(
                 get_results_db(),
                 season_id=int(effective_filters["season_id"]),
                 course_code=str(effective_filters["course_code"]),
             )
-            if scope:
-                allowed_gender = str(scope.get("allowed_gender") or "")
-                allowed_age_group = str(scope.get("allowed_age_group") or "")
-                export_sheets = [
-                    sheet
-                    for sheet in export_sheets
-                    if (not allowed_gender or sheet["gender"] == allowed_gender)
-                    and (not allowed_age_group or age_matches_group(sheet["swimmer_age"], allowed_age_group))
-                ]
+            requested_groups = {
+                (gender_value, age_group_value)
+                for raw in request.form.getlist("export_group")
+                for gender_value, separator, age_group_value in (raw.partition("|"),)
+                if separator and gender_value in {"M", "F"} and age_group_value in age_groups_available
+            }
+            allowed_gender = str(scope.get("allowed_gender") or "") if scope else ""
+            allowed_age_group = str(scope.get("allowed_age_group") or "") if scope else ""
+            export_sheets = [
+                sheet
+                for sheet in export_sheets
+                if (not allowed_gender or sheet["gender"] == allowed_gender)
+                and (not allowed_age_group or age_matches_group(sheet["swimmer_age"], allowed_age_group))
+                and (
+                    not requested_groups
+                    or any(
+                        sheet["gender"] == selected_gender
+                        and age_matches_group(sheet["swimmer_age"], selected_age_group)
+                        for selected_gender, selected_age_group in requested_groups
+                    )
+                )
+            ]
             if not export_sheets:
-                return Response("No results are available for this season and course.", status=400)
+                return Response("No results are available for the selected groups in this season.", status=400)
             workbook_label = "-".join(filter(None, (
                 str(effective_filters.get("season_label") or ""),
                 str(effective_filters.get("course_code") or ""),
             ))) or "spreadsheet"
+            if format_name == "xlsx":
+                return download_response(
+                    render_xlsx_export(export_sheets),
+                    filename=f"{workbook_label}.xlsx",
+                    mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                )
             return download_response(
-                render_xlsx_export(export_sheets),
-                filename=f"{workbook_label}.xlsx",
-                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                render_csv_zip_export(export_sheets),
+                filename=f"{workbook_label}-csv.zip",
+                mimetype="application/zip",
             )
-        if format_name == "csv":
-            return download_response(render_current_view_csv(payload), filename=f"{label}.csv", mimetype="text/csv")
         return Response("Unsupported export format.", status=400)
 
     @app.post("/spreadsheet/export/meet/<int:planned_meet_id>/<format_name>")

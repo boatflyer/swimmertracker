@@ -4,7 +4,6 @@ import logging
 from typing import Any
 
 from shared.constants import SPREADSHEET_COURSE, STANDARD_LABEL_ORDER
-from shared.meet_filters import resolve_standard_rule
 from shared.time_utils import (
     age_group_for_age,
     event_sort_key,
@@ -191,27 +190,6 @@ def _spreadsheet_national_standard(row: dict[str, Any], gender: str) -> tuple[st
 
 
 def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
-    rule = resolve_standard_rule(result)
-    if rule is not None:
-        age = _standards_age(result)
-        age_label = illinois_age_label(age)
-        event_name = standards_event_name(result)
-        course = standards_course(result.get("event_course"))
-        standards_gender_value = standards_gender(gender)
-        time_seconds = result.get("time_seconds")
-        if age_label and event_name and course and standards_gender_value and time_seconds not in (None, ""):
-            cut = load_illinois_standards().get(
-                (age_label, standards_gender_value, event_name, course, rule["meet_level"])
-            )
-            if cut is not None and float(time_seconds) <= cut["seconds"]:
-                logger.debug("classified illinois standard profile=%s", rule["profile"])
-                return {
-                    "standard_label": rule["label"],
-                    "standard_class": "cutoff-age-group" if rule["meet_level"] == "age_group_champs" else "cutoff-regional",
-                    "age_group": age_group_for_age(age),
-                    "standard_profile": rule["profile"],
-                }
-
     age_group = age_group_for_age(_standards_age(result))
     event_name = standards_event_name(result)
     course = standards_course(result.get("event_course"))

@@ -95,7 +95,7 @@ document.addEventListener("alpine:init", () => {
     season: "",
     gender: "",
     ageGroupsSelected: [],
-    courseFilter: "",
+    exportGroups: [],
 
     sheet: null,
     loading: false,
@@ -157,7 +157,6 @@ document.addEventListener("alpine:init", () => {
           season: this.season,
           gender: this.gender,
           ageGroups: this.ageGroupsSelected,
-          course: this.courseFilter,
         }));
       } catch (error) {
         return;
@@ -237,32 +236,37 @@ document.addEventListener("alpine:init", () => {
       const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
       const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
-      const validCourses = new Set((this.options?.courses || []).map((row) => String(row.value)));
-      const savedSeason = validSeasons.has(String(saved.season || "")) ? String(saved.season) : "";
+      const savedSeasonValue = String(saved.season || "");
+      const savedCourseValue = String(saved.course || "").toUpperCase();
+      const savedCourse = savedCourseValue === "M" ? "S" : savedCourseValue;
+      const savedSeasonCandidate = savedSeasonValue.includes(":")
+        ? savedSeasonValue
+        : `${savedSeasonValue}:${savedCourse}`;
+      const savedSeason = validSeasons.has(savedSeasonCandidate) ? savedSeasonCandidate : "";
       const savedGender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
       const savedAgeGroups = (Array.isArray(saved.ageGroups) ? saved.ageGroups : [saved.ageGroup])
         .map(String)
         .filter((group) => validAgeGroups.has(group));
-      const savedCourseValue = String(saved.course || "").toUpperCase();
-      const savedCourseNormalized = savedCourseValue === "M" ? "L" : savedCourseValue;
-      const savedCourse = validCourses.has(savedCourseNormalized) ? savedCourseNormalized : "";
-
-      const requestedSeason = initialParams.get("season_id") || "";
+      const requestedSeasonValue = initialParams.get("season") || "";
+      const requestedSeasonId = initialParams.get("season_id") || "";
       const requestedGender = initialParams.get("gender") || "";
       const requestedAgeGroups = initialParams.getAll("age_group").filter((group) => validAgeGroups.has(group));
       const requestedCourse = (initialParams.get("course") || "").toUpperCase();
-      const courseAliases = { SCY: "Y", SCM: "S", S: "S", LCM: "L", L: "L", M: "L" };
+      const courseAliases = { SCY: "Y", SCM: "S", S: "S", LCM: "L", L: "L", M: "S" };
       const normalizedCourse = courseAliases[requestedCourse] || requestedCourse;
-      const defaultSeason = validSeasons.has(String(this.options?.default_season_id || ""))
-        ? String(this.options.default_season_id)
+      const seasonOptionForYear = (this.options?.seasons || []).find(
+        (row) => String(row.season_id) === requestedSeasonId,
+      );
+      const requestedSeasonCandidate = requestedSeasonValue
+        || (normalizedCourse ? `${requestedSeasonId}:${normalizedCourse}` : String(seasonOptionForYear?.id || ""));
+      const requestedSeason = validSeasons.has(requestedSeasonCandidate) ? requestedSeasonCandidate : "";
+      const defaultSeason = validSeasons.has(String(this.options?.default_season || ""))
+        ? String(this.options.default_season)
         : "";
-      const defaultCourseValue = String(this.options?.default_course || "").toUpperCase();
-      const defaultCourse = validCourses.has(defaultCourseValue) ? defaultCourseValue : "";
 
-      this.season = savedSeason || (validSeasons.has(requestedSeason) ? requestedSeason : defaultSeason);
+      this.season = savedSeason || requestedSeason || defaultSeason;
       this.gender = savedGender || (validGenders.has(requestedGender) ? requestedGender : "");
       this.ageGroupsSelected = savedAgeGroups.length ? [...new Set(savedAgeGroups)] : [...new Set(requestedAgeGroups)];
-      this.courseFilter = savedCourse || (validCourses.has(normalizedCourse) ? normalizedCourse : defaultCourse);
       const savedEntryFilters = this.savedEntryFilters();
       this.entryGender = validGenders.has(String(savedEntryFilters.gender || "")) ? String(savedEntryFilters.gender) : "";
       this.entryAgeGroupsSelected = (Array.isArray(savedEntryFilters.ageGroups) ? savedEntryFilters.ageGroups : [])
@@ -307,9 +311,12 @@ document.addEventListener("alpine:init", () => {
     async openMeetEntries(plannedMeetId, { updateHistory = true } = {}) {
       const meet = this.plannedMeets.find((row) => String(row.planned_meet_id) === String(plannedMeetId));
       if (meet) {
-        this.season = String(meet.season_id || this.season || "");
         const meetCourse = String(meet.course || "").toUpperCase();
-        this.courseFilter = meetCourse === "Y" ? "Y" : ["M", "S"].includes(meetCourse) ? "S" : meetCourse === "L" ? "L" : "";
+        const normalizedMeetCourse = ["M", "S"].includes(meetCourse) ? "S" : meetCourse;
+        const meetSeason = `${meet.season_id || ""}:${normalizedMeetCourse}`;
+        if ((this.options?.seasons || []).some((row) => String(row.id) === meetSeason)) {
+          this.season = meetSeason;
+        }
       }
       this.entryPlannedMeetId = String(plannedMeetId || "");
       this.selectedPlannedMeetId = this.entryPlannedMeetId;
@@ -451,6 +458,31 @@ document.addEventListener("alpine:init", () => {
       this.handleEntryFilterChange();
     },
 
+    openExportDialog() {
+      const selectedGenders = this.gender
+        ? [this.gender]
+        : (this.options?.genders || []).map((row) => row.value);
+      const selectedAges = this.ageGroupsSelected.length
+        ? this.ageGroupsSelected
+        : (this.options?.age_groups || []);
+      this.exportGroups = selectedGenders.flatMap((selectedGender) => (
+        selectedAges.map((ageGroup) => `${selectedGender}|${ageGroup}`)
+      ));
+      this.$refs.exportDialog?.showModal();
+    },
+
+    get selectedSeasonOption() {
+      return (this.options?.seasons || []).find((row) => String(row.id) === String(this.season)) || null;
+    },
+
+    get selectedSeasonId() {
+      return this.selectedSeasonOption?.season_id || "";
+    },
+
+    get selectedCourseCode() {
+      return this.selectedSeasonOption?.course || "";
+    },
+
     destroy() {
       this.initAbortController?.abort();
       if (this.onKeydown) {
@@ -465,7 +497,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     get hasFilters() {
-      return Boolean(this.season && this.gender && this.ageGroupsSelected.length && this.courseFilter);
+      return Boolean(this.selectedSeasonId && this.selectedCourseCode && this.gender && this.ageGroupsSelected.length);
     },
 
     get title() {
@@ -564,13 +596,16 @@ document.addEventListener("alpine:init", () => {
         }
       }
       const emphasisClasses = [];
-      if (cell?.regional_qualified) {
+      if (cell?.regional_qualified && !cell?.age_group_qualified) {
         emphasisClasses.push("cell-regional");
       }
       if (cell?.age_group_qualified) {
         emphasisClasses.push("cell-age-group");
       }
-      if ((cell?.senior_cuts || []).some((cut) => cut.qualified && cut.style === "cutoff-regional")) {
+      const seniorChampionshipQualified = (cell?.senior_cuts || []).some(
+        (cut) => cut.qualified && cut.style === "cutoff-age-group",
+      );
+      if (!seniorChampionshipQualified && (cell?.senior_cuts || []).some((cut) => cut.qualified && cut.style === "cutoff-regional")) {
         emphasisClasses.push("cell-regional");
       }
       if ((cell?.senior_cuts || []).some((cut) => cut.qualified && cut.style === "cutoff-age-group")) {
@@ -614,7 +649,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     resultsKey() {
-      return JSON.stringify([this.season, this.gender, [...this.ageGroupsSelected], this.courseFilter]);
+      return JSON.stringify([this.season, this.gender, [...this.ageGroupsSelected]]);
     },
 
     async generate({ force = false } = {}) {
@@ -658,7 +693,7 @@ document.addEventListener("alpine:init", () => {
       this.updateShareContext();
 
       try {
-        const params = new URLSearchParams({ season_id: this.season, gender: this.gender, course: this.courseFilter });
+        const params = new URLSearchParams({ season: this.season, gender: this.gender });
         for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
         const payload = await SwimLib.fetchJson(
           SwimLib.clubUrl(`/api/spreadsheet?${params.toString()}`),
@@ -1405,11 +1440,11 @@ document.addEventListener("alpine:init", () => {
       window.SwimShareContext = {
         page: "spreadsheet",
         hasFilters: this.hasFilters && this.ageGroupsSelected.length === 1,
-        seasonId: this.season,
+        seasonId: this.selectedSeasonId,
         seasonLabel,
         gender: this.gender,
         ageGroup: this.ageGroupsSelected.length === 1 ? this.ageGroupsSelected[0] : "",
-        course: this.courseFilter,
+        course: this.selectedCourseCode,
       };
     },
   }));

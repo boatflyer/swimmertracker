@@ -1752,6 +1752,8 @@ body.admin-shell-body { overflow: auto; }
 .meet-workspace-hero h1 { overflow-wrap: anywhere; }
 .meet-workspace-actions { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
 .meet-text-action { display: inline-flex; gap: 6px; align-items: center; min-height: 38px; padding: 7px 4px; color: var(--ink-3); font-size: 12px; font-weight: 600; text-decoration: none; }
+.meet-back-link { display: inline-flex; margin-bottom: 5px; color: var(--ink-3); font-size: 12px; font-weight: 600; text-decoration: none; }
+.meet-back-link:hover { color: var(--accent); }
 .meet-text-action .ui-icon { width: 16px; height: 16px; }
 .meet-text-action:hover { color: var(--accent); text-decoration: none; }
 .meet-card-shell { position: relative; }

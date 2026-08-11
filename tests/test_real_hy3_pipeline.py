@@ -96,9 +96,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         self.assertGreater(payload["imports"][0]["imported_count"], 0)
         self.assertGreater(payload["imports"][0]["results_written"], 0)
 
-    def _spreadsheet(self, season_id: int, gender: str, age_group: str) -> dict:
+    def _spreadsheet(self, season_id: int, gender: str, age_group: str, course: str = "Y") -> dict:
         response = self.client.get(
-            f"/club/fmc/api/spreadsheet?season_id={season_id}&gender={gender}&age_group={age_group}"
+            f"/club/fmc/api/spreadsheet?season_id={season_id}&gender={gender}&age_group={age_group}&course={course}"
         )
         self.assertEqual(response.status_code, 200)
         return response.get_json()
@@ -108,9 +108,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         for season in opts["seasons"]:
             for gender in ("F", "M"):
                 for age_group in ("15-16", "13-14", "11-12", "17-18", "10 & under"):
-                    payload = self._spreadsheet(season["id"], gender, age_group)
+                    payload = self._spreadsheet(season["season_id"], gender, age_group, season["course"])
                     if payload["athletes"]:
-                        return season["id"], gender, age_group, payload
+                        return season["season_id"], gender, age_group, payload
         self.fail("No populated spreadsheet group found from imported HY3 data.")
 
     @staticmethod
@@ -269,25 +269,28 @@ class RealHy3PipelineTests(unittest.TestCase):
         """Relay Manager should produce a non-empty lineup for at least
         one season/gender/age combo after a real meet is imported."""
         opts = self.client.get("/club/fmc/api/spreadsheet/options").get_json()
-        season_id = opts["seasons"][0]["id"] if opts["seasons"] else None
-        self.assertIsNotNone(season_id, "No seasons available after HY3 import.")
+        season_ids = list(dict.fromkeys(row["season_id"] for row in opts["seasons"]))
+        self.assertTrue(season_ids, "No seasons available after HY3 import.")
 
         found = None
         last_payload = None
-        for gender in ("F", "M"):
-            for age_group in ("15-16", "13-14", "17-18"):
-                for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
-                    response = self.client.get(
-                        f"/club/fmc/api/relays?season_id={season_id}"
-                        f"&gender={gender}&age_group={age_group}&relay_type={relay_type}"
-                    )
-                    if response.status_code != 200:
-                        continue
-                    payload = response.get_json()
-                    last_payload = (gender, age_group, relay_type, payload)
-                    legs = payload.get("optimal", {}).get("legs") or payload.get("legs")
-                    if legs:
-                        found = (gender, age_group, relay_type, legs)
+        for season_id in season_ids:
+            for gender in ("F", "M"):
+                for age_group in ("15-16", "13-14", "17-18"):
+                    for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
+                        response = self.client.get(
+                            f"/club/fmc/api/relays?season_id={season_id}"
+                            f"&gender={gender}&age_group={age_group}&relay_type={relay_type}"
+                        )
+                        if response.status_code != 200:
+                            continue
+                        payload = response.get_json()
+                        last_payload = (gender, age_group, relay_type, payload)
+                        legs = payload.get("optimal", {}).get("legs") or payload.get("legs")
+                        if legs:
+                            found = (gender, age_group, relay_type, legs)
+                            break
+                    if found:
                         break
                 if found:
                     break
@@ -358,37 +361,38 @@ class RealHy3PipelineTests(unittest.TestCase):
         entry — otherwise the inspector and the standards band can't
         show the cut time, only the boolean badge.
         """
-        season_id = self.client.get("/club/fmc/api/spreadsheet/options").get_json()["seasons"][0]["id"]
-        for ag in ("15-16", "17-18", "13-14", "11-12"):
-            for g in ("F", "M"):
-                payload = self._spreadsheet(season_id, g, ag)
-                if not payload["athletes"]:
-                    continue
-                regional_qualifier_seen = False
-                age_group_qualifier_seen = False
-                for athlete in payload["athletes"]:
-                    for _, cell in self._athlete_result_cells(athlete):
-                        if cell.get("regional_qualified"):
-                            regional_qualifier_seen = True
-                        if cell.get("age_group_qualified"):
-                            age_group_qualifier_seen = True
-                if not (regional_qualifier_seen or age_group_qualifier_seen):
-                    continue
-                cut_labels = {row["label"] for row in payload["top_cut_rows"]}
-                if regional_qualifier_seen:
-                    self.assertTrue(
-                        any("Regional" in lbl for lbl in cut_labels),
-                        f"{g} {ag} has regional qualifiers but top_cut_rows has no "
-                        f"Regionals row. Inspector will show 'Regionals: —' for "
-                        f"non-qualifiers in this group. cut_labels={sorted(cut_labels)}",
-                    )
-                if age_group_qualifier_seen:
-                    self.assertTrue(
-                        any("Age Group" in lbl for lbl in cut_labels),
-                        f"{g} {ag} has age-group qualifiers but top_cut_rows has no "
-                        f"Age Groups row. cut_labels={sorted(cut_labels)}",
-                    )
-                return  # one populated group is enough
+        seasons = self.client.get("/club/fmc/api/spreadsheet/options").get_json()["seasons"]
+        for season in seasons:
+            for ag in ("15-16", "17-18", "13-14", "11-12"):
+                for g in ("F", "M"):
+                    payload = self._spreadsheet(season["season_id"], g, ag, season["course"])
+                    if not payload["athletes"]:
+                        continue
+                    regional_qualifier_seen = False
+                    age_group_qualifier_seen = False
+                    for athlete in payload["athletes"]:
+                        for _, cell in self._athlete_result_cells(athlete):
+                            if cell.get("regional_qualified"):
+                                regional_qualifier_seen = True
+                            if cell.get("age_group_qualified"):
+                                age_group_qualifier_seen = True
+                    if not (regional_qualifier_seen or age_group_qualifier_seen):
+                        continue
+                    cut_labels = {row["label"] for row in payload["top_cut_rows"]}
+                    if regional_qualifier_seen:
+                        self.assertTrue(
+                            any("Regional" in lbl for lbl in cut_labels),
+                            f"{g} {ag} has regional qualifiers but top_cut_rows has no "
+                            f"Regionals row. Inspector will show 'Regionals: —' for "
+                            f"non-qualifiers in this group. cut_labels={sorted(cut_labels)}",
+                        )
+                    if age_group_qualifier_seen:
+                        self.assertTrue(
+                            any("Age Group" in lbl for lbl in cut_labels),
+                            f"{g} {ag} has age-group qualifiers but top_cut_rows has no "
+                            f"Age Groups row. cut_labels={sorted(cut_labels)}",
+                        )
+                    return
         self.skipTest("No populated spreadsheet group with qualifier cells.")
 
     # -- bug 9: relays produce a complete optimal lineup ----------------
@@ -398,20 +402,24 @@ class RealHy3PipelineTests(unittest.TestCase):
         After importing real data, at least one combo should produce a
         full 4-leg optimal lineup — otherwise the page is empty cards.
         """
-        season_id = self.client.get("/club/fmc/api/spreadsheet/options").get_json()["seasons"][0]["id"]
+        season_ids = list(dict.fromkeys(
+            row["season_id"]
+            for row in self.client.get("/club/fmc/api/spreadsheet/options").get_json()["seasons"]
+        ))
         last_payloads = []
-        for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
-            for gender in ("F", "M"):
-                for ag in ("15-16", "17-18", "13-14"):
-                    payload = self.client.get(
-                        f"/club/fmc/api/relays?season_id={season_id}"
-                        f"&gender={gender}&age_group={ag}&relay_type={relay_type}"
-                    ).get_json()
-                    optimal = payload.get("optimal") or {}
-                    legs = optimal.get("legs") or optimal.get("swimmers") or []
-                    if len(legs) == 4:
-                        return  # success
-                    last_payloads.append((relay_type, gender, ag, optimal))
+        for season_id in season_ids:
+            for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
+                for gender in ("F", "M"):
+                    for ag in ("15-16", "17-18", "13-14"):
+                        payload = self.client.get(
+                            f"/club/fmc/api/relays?season_id={season_id}"
+                            f"&gender={gender}&age_group={ag}&relay_type={relay_type}"
+                        ).get_json()
+                        optimal = payload.get("optimal") or {}
+                        legs = optimal.get("legs") or optimal.get("swimmers") or []
+                        if len(legs) == 4:
+                            return
+                        last_payloads.append((relay_type, gender, ag, optimal))
 
         self.fail(
             "No relay/group combination produced a 4-leg optimal lineup. "

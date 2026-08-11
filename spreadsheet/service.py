@@ -12,10 +12,10 @@ from shared.constants import (
     SPREADSHEET_COURSE_CODE,
     SPREADSHEET_COURSE_LABELS,
 )
+from shared.season import roster_season_label
 from shared.time_utils import (
     age_group_for_age,
     illinois_age_label,
-    season_label,
     standards_age_group_for_coach_band,
     standards_event_name,
 )
@@ -88,9 +88,13 @@ def build_spreadsheet_payload(
     payload: dict = {
         "filters": {
             "season_id": season_id_value,
-            "season_label": season_label(season_id_value),
+            "season_label": roster_season_label(season_id_value, course_code),
             "previous_season_id": season_id_value - 1 if season_id_value is not None else None,
-            "previous_season_label": season_label(season_id_value - 1) if season_id_value is not None else "",
+            "previous_season_label": (
+                roster_season_label(season_id_value - 1, course_code)
+                if season_id_value is not None
+                else ""
+            ),
             "gender": gender,
             "age_group": selected_age_groups[0] if len(selected_age_groups) == 1 else "",
             "age_groups": list(selected_age_groups),

@@ -25,7 +25,7 @@
 <div class="content-page import-page" x-data="importCenter" data-dynamic-page-root="imports" data-dynamic-page-history="stay">
   <header class="hero import-hero">
     <div>
-      <h1>{% if selected_planned_meet %}Add results to {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
+      <h1>{% if selected_planned_meet %}{{ 'Update results for' if selected_planned_meet.imported_meet_count else 'Add results to' }} {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
       <p class="lede">Choose the meet result file (HY3). Club swimmers are matched automatically, unaffiliated swimmers require a decision the first time, and unrelated teams are left out.</p>
     </div>
   </header>
@@ -166,7 +166,7 @@
       </details>
     </section>
     {% endfor %}
-    <div class="import-confirm-actions" aria-live="polite"><button class="button-primary" type="submit" data-pending-label="Adding results…">Add results</button><a class="button-secondary" href="{{ url_for('hy3_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('hy3_upload') }}">Choose a different file</a></div>
+    <div class="import-confirm-actions" aria-live="polite"><button class="button-primary" type="submit" data-pending-label="{{ 'Updating' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Adding' }} results…">{{ 'Update results' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Add results' }}</button><a class="button-secondary" href="{{ url_for('hy3_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('hy3_upload') }}">Choose a different file</a></div>
   </form>
   {% endif %}
 

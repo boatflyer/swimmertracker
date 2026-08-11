@@ -21,11 +21,10 @@
             {% if can_edit_entries and planned_meets %}<button class="button-primary" type="button" x-show="!entryEditMode" @click="openMeetPicker()">Edit entries</button>{% endif %}
             <button class="button-secondary" type="button" x-show="entryEditMode" @click="cancelEntryEditing()" x-cloak>Cancel</button>
             <button class="button-primary" type="button" x-show="entryEditMode" @click="saveMeetEntries()" :disabled="entrySaving || !entrySheet?.can_edit" x-text="entrySaving ? 'Saving…' : 'Save and exit'" x-cloak></button>
-            <details class="split-menu export-menu" x-show="(sheet && !entryEditMode) || entryEditMode" x-cloak>
+            <button class="button-secondary" type="button" x-show="sheet && !entryEditMode" @click="openExportDialog()" x-cloak>Export</button>
+            <details class="split-menu export-menu" x-show="entryEditMode" x-cloak>
               <summary class="button-secondary">Export <span aria-hidden="true">▾</span></summary>
               <div class="split-menu-panel">
-                <form x-show="!entryEditMode" method="post" action="{{ url_for('spreadsheet_current_view_export', format_name='xlsx') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="season_id" :value="season"><input type="hidden" name="gender" :value="gender"><template x-for="age in ageGroupsSelected" :key="`xlsx-${age}`"><input type="hidden" name="age_group" :value="age"></template><input type="hidden" name="course" :value="courseFilter"><button type="submit"><strong>Excel workbook</strong><span>One worksheet per age and gender</span></button></form>
-                <form x-show="!entryEditMode" method="post" action="{{ url_for('spreadsheet_current_view_export', format_name='csv') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="season_id" :value="season"><input type="hidden" name="gender" :value="gender"><template x-for="age in ageGroupsSelected" :key="`csv-${age}`"><input type="hidden" name="age_group" :value="age"></template><input type="hidden" name="course" :value="courseFilter"><button type="submit"><strong>CSV file</strong><span>Current Group Times data</span></button></form>
                 <form x-show="entryEditMode" method="post" :action="entryExportUrl('xlsx')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="gender" :value="entryGender"><template x-for="age in entryAgeGroupsSelected" :key="`entry-xlsx-${age}`"><input type="hidden" name="age_group" :value="age"></template><button type="submit"><strong>Excel workbook</strong><span>Formatted entry sheet with X marks</span></button></form>
                 <form x-show="entryEditMode" method="post" :action="entryExportUrl('csv')"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><input type="hidden" name="gender" :value="entryGender"><template x-for="age in entryAgeGroupsSelected" :key="`entry-csv-${age}`"><input type="hidden" name="age_group" :value="age"></template><button type="submit"><strong>CSV file</strong><span>Entry sheet with X marks</span></button></form>
               </div>
@@ -39,6 +38,31 @@
             <form class="app-form" @submit.prevent="openSelectedMeet()">
               <label><span>Meet</span><select x-model="selectedPlannedMeetId" required><option value="">Select a meet</option><template x-for="meet in plannedMeets" :key="meet.planned_meet_id"><option :value="String(meet.planned_meet_id)" x-text="`${meet.start_date} · ${meet.name}`"></option></template></select></label>
               <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit">Start editing</button></div>
+            </form>
+          </div>
+        </dialog>
+
+        <dialog class="app-dialog group-export-dialog" x-ref="exportDialog">
+          <div class="app-dialog-card">
+            <div class="panel-head"><div><h2>Export Group Times</h2><p>Select every age-group and gender combination to include.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+            <form class="app-form" method="post">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="season_id" :value="selectedSeasonId">
+              <input type="hidden" name="course" :value="selectedCourseCode">
+              <input type="hidden" name="gender" :value="gender">
+              <template x-for="age in ageGroupsSelected" :key="`export-current-${age}`"><input type="hidden" name="age_group" :value="age"></template>
+              <div class="group-export-grid">
+                <div class="group-export-grid-head"><span>Age group</span><template x-for="genderRow in (options?.genders || [])" :key="`export-head-${genderRow.value}`"><strong x-text="genderRow.label"></strong></template></div>
+                <template x-for="age in (options?.age_groups || [])" :key="`export-row-${age}`">
+                  <div class="group-export-grid-row">
+                    <strong x-text="age"></strong>
+                    <template x-for="genderRow in (options?.genders || [])" :key="`export-${genderRow.value}-${age}`">
+                      <label><input type="checkbox" name="export_group" :value="`${genderRow.value}|${age}`" x-model="exportGroups"><span class="sr-only" x-text="`${genderRow.label} ${age}`"></span></label>
+                    </template>
+                  </div>
+                </template>
+              </div>
+              <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-secondary" type="submit" formaction="{{ url_for('spreadsheet_current_view_export', format_name='csv') }}" :disabled="!exportGroups.length">CSV tabs (.zip)</button><button class="button-primary" type="submit" formaction="{{ url_for('spreadsheet_current_view_export', format_name='xlsx') }}" :disabled="!exportGroups.length">Excel workbook</button></div>
             </form>
           </div>
         </dialog>
@@ -56,13 +80,12 @@
             <label><span>Season</span><select x-model="season" :class="{ 'is-placeholder': !season }" :disabled="loading" @change="handleFilterChange()"><option value="">Select season</option><template x-if="options"><template x-for="seasonRow in options.seasons" :key="seasonRow.id"><option :value="String(seasonRow.id)" x-text="seasonRow.label"></option></template></template></select></label>
             <label><span>Gender</span><select x-model="gender" :class="{ 'is-placeholder': !gender }" :disabled="loading" @change="handleFilterChange()"><option value="">Select gender</option><template x-if="options"><template x-for="genderRow in options.genders" :key="genderRow.value"><option :value="genderRow.value" x-text="genderRow.label"></option></template></template></select></label>
             <fieldset class="multi-filter sheet-age-filter" :disabled="loading"><legend>Age groups</legend><div><template x-for="age in (options?.age_groups || [])" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected" :disabled="loading" @change="handleFilterChange()"><span x-text="age"></span></label></template></div></fieldset>
-            <label><span>Course</span><select x-model="courseFilter" :class="{ 'is-placeholder': !courseFilter }" :disabled="loading" @change="handleFilterChange()"><option value="">Select course</option><template x-if="options"><template x-for="courseRow in (options.courses || [])" :key="courseRow.value"><option :value="courseRow.value" x-text="courseRow.label"></option></template></template></select></label>
           </form>
 
           <div x-show="!entryEditMode" class="sheet-results-workspace">
             <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
             <div x-show="loading" class="callout callout-info" x-cloak>Loading spreadsheet...</div>
-            <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak><h2>Choose a group</h2><p>Select the season, gender, age group, and course to compare swimmers by event.</p></div>
+            <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak><h2>Choose a group</h2><p>Select the season, gender, and age group to compare swimmers by event.</p></div>
             <div x-show="error" class="callout" x-text="error" x-cloak></div>
 
             <section class="sheet-standards-band" x-show="sheet" x-cloak>
@@ -70,7 +93,7 @@
               <div class="sheet-standards-wrap" x-ref="standardsWrap" :class="{ 'is-collapsed': standardsBandCollapsed }"><table class="sheet-standards-table"><thead x-ref="standardsHead"></thead><tbody x-ref="standardsBody"></tbody></table></div>
             </section>
 
-            <div x-show="sheet && !athleteCount" class="empty-state compact-empty" x-cloak><h2>No results for these choices yet</h2><p>The standards are shown above. Another season, group, or course may have swimmer results.</p></div>
+            <div x-show="sheet && !athleteCount" class="empty-state compact-empty" x-cloak><h2>No results for these choices yet</h2><p>The standards are shown above. Another season or group may have swimmer results.</p></div>
             <div x-show="sheet && athleteCount" x-cloak x-ref="sheetWrap" class="sheet-wrap" tabindex="0" aria-label="Results spreadsheet grid"><table class="sheet-table"><thead x-ref="sheetHead"></thead><tbody x-ref="sheetBody"></tbody></table></div>
             <button type="button" class="sheet-immersive-exit" x-show="sheet && immersive" x-cloak @click="exitImmersive()">Exit Immersive</button>
             <div class="sheet-keyboard-hint" x-show="sheet && showKeyboardHint && !isTouchDevice()" x-cloak><span>Hint: use ↑ ↓ ← → to move between spreadsheet cells.</span><button type="button" @click="dismissKeyboardHint()">Dismiss</button></div>
@@ -96,7 +119,7 @@
             <h3 class="cell-inspector-heading"><span class="cell-inspector-athlete" x-text="inspectorData.athleteName"></span><span class="cell-inspector-event" x-text="inspectorData.event"></span></h3>
             <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
             <a class="button-secondary" data-team-results-view="swimmers" :href="swimmerResultsUrl(inspectorData.swimmerId)">Open Swimmer Results</a>
-            <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified" x-cloak>Regionals ✓</span><span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified)" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" x-text="`${cut.label} ✓`"></span></template></div>
+            <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified && !inspectorData.ageGroupQualified" x-cloak>Regionals ✓</span><span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified && (item.style !== 'cutoff-regional' || !inspectorData.seniorCuts.some((candidate) => candidate.qualified && candidate.style === 'cutoff-age-group')))" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" x-text="`${cut.label} ✓`"></span></template></div>
             <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
             <p class="cell-inspector-detail accent-down" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>
             <dl class="cell-inspector-meta">
