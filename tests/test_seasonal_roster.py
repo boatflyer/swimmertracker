@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 import unittest
 from datetime import date
@@ -14,6 +15,7 @@ from seasonal_roster.repository import (
     fetch_swimmer_archive_status,
     list_archive_members,
     list_current_season_members,
+    list_season_members,
 )
 from seasonal_roster.service import (
     ArchivedIdentityError,
@@ -28,6 +30,7 @@ from shared.season import (
 )
 from shared.roster_scope import active_swimmer_filter_sql
 from swimmers.roster_file import RosterMember
+from swimmers.roster_file import parse_roster_file
 
 
 def _connection(path: str | Path = ":memory:", *, club_slug: str = "fmc") -> sqlite3.Connection:
@@ -82,6 +85,168 @@ def _member(first_name: str, last_name: str, usas_id: str, source_row: int = 2) 
 
 
 class SeasonalRosterTests(unittest.TestCase):
+    def test_copying_forward_does_not_archive_or_hide_source_roster_members(self) -> None:
+        connection = _connection()
+        _insert_swimmer(connection, 1, "Alice Example", "F", "ALICE12345678")
+        _insert_swimmer(connection, 2, "Beth Example", "F", "BETH12345678")
+        connection.execute(
+            """
+            INSERT INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES ('2025-2026 Long Course', 'seasonal', 29, 'long', 0,
+                      '2026-08-09', 'test', '2026-08-09', 'test')
+            """
+        )
+        source_roster_id = connection.execute(
+            "SELECT team_roster_id FROM team_rosters WHERE season_id = 29 AND course_type = 'long'"
+        ).fetchone()[0]
+        connection.executemany(
+            """
+            INSERT INTO team_roster_members (
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, 12, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            [(source_roster_id, 1), (source_roster_id, 2)],
+        )
+        connection.commit()
+
+        saved = save_current_season(
+            connection,
+            season_id=30,
+            course_type_value="short",
+            actor="coach@example.com",
+            mode="copy",
+            source_season_id=29,
+            source_course_type="long",
+            retained_swimmer_ids=(1,),
+            timestamp="2026-08-10T00:00:00+00:00",
+        )
+
+        self.assertEqual(saved["active_count"], 1)
+        self.assertEqual(saved["archived"], 0)
+        self.assertFalse(fetch_swimmer_archive_status(connection, 2))
+        self.assertEqual(
+            {row["swimmer_id"] for row in list_season_members(connection, 29, "long")},
+            {1, 2},
+        )
+        connection.close()
+
+    def test_migration_022_repairs_official_fmc_long_roster_without_changing_older_rosters(self) -> None:
+        connection = _connection()
+        official_members = [
+            member
+            for member in parse_roster_file(
+                Path("resources/FMC_LCM_2026_Roster.xlsx"),
+                swimmers_only=True,
+            )
+            if member.age is not None and 0 <= member.age <= 18
+        ]
+        self.assertEqual(len(official_members), 280)
+        for swimmer_id, member in enumerate(official_members, start=1):
+            _insert_swimmer(
+                connection,
+                swimmer_id,
+                member.full_name,
+                member.gender,
+                member.id_card_number,
+            )
+        _insert_swimmer(connection, 999, "Legacy Extra", "F", "LEGACY12345678")
+        connection.executemany(
+            """
+            INSERT INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            [
+                ("2024-2025 Short Course", 28, "short"),
+                ("2025-2026 Long Course", 29, "long"),
+                ("2026-2027 Short Course", 30, "short"),
+            ],
+        )
+        roster_ids = {
+            (int(row["season_id"]), str(row["course_type"])): int(row["team_roster_id"])
+            for row in connection.execute(
+                "SELECT team_roster_id, season_id, course_type FROM team_rosters WHERE roster_kind = 'seasonal'"
+            ).fetchall()
+        }
+        official_swimmer_ids = tuple(range(1, len(official_members) + 1))
+        connection.execute(
+            """
+            INSERT INTO team_roster_members (
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, 999, 12, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            (roster_ids[(28, "short")],),
+        )
+        connection.execute(
+            """
+            INSERT INTO team_roster_members (
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, 999, 12, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            (roster_ids[(29, "long")],),
+        )
+        connection.executemany(
+            """
+            INSERT INTO team_roster_members (
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, 12, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            [
+                (roster_ids[(30, "short")], swimmer_id)
+                for swimmer_id in (*official_swimmer_ids, 999)
+            ],
+        )
+        connection.execute(
+            """
+            INSERT INTO audit_logs (
+                occurred_at, level, category, action, description, club_slug,
+                actor_type, metadata_json
+            ) VALUES ('2026-08-09', 'info', 'membership', 'season.roster_saved',
+                      'Saved roster', 'fmc', 'coach', ?)
+            """,
+            (json.dumps({"season_id": 30, "active_count": 281, "archived": 0}),),
+        )
+        connection.execute("DELETE FROM schema_version WHERE version = 22")
+        connection.execute(
+            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster'"
+        )
+        connection.commit()
+
+        self.assertEqual(migrate_database(connection), 1)
+
+        long_ids = {
+            int(row[0])
+            for row in connection.execute(
+                "SELECT swimmer_id FROM team_roster_members WHERE team_roster_id = ?",
+                (roster_ids[(29, "long")],),
+            ).fetchall()
+        }
+        current_ids = {
+            int(row[0])
+            for row in connection.execute(
+                "SELECT swimmer_id FROM team_roster_members WHERE team_roster_id = ?",
+                (roster_ids[(30, "short")],),
+            ).fetchall()
+        }
+        self.assertEqual(long_ids, set(official_swimmer_ids))
+        self.assertEqual(current_ids, set(official_swimmer_ids))
+        self.assertEqual(
+            connection.execute(
+                "SELECT COUNT(*) FROM team_roster_members WHERE team_roster_id = ?",
+                (roster_ids[(28, "short")],),
+            ).fetchone()[0],
+            1,
+        )
+        self.assertFalse(fetch_swimmer_archive_status(connection, 999))
+        connection.close()
+
     def test_active_scope_uses_current_roster_or_latest_previous_roster(self) -> None:
         connection = _connection()
         for swimmer_id, name in ((1, "Alice Example"), (2, "Beth Example"), (3, "Cara Example")):

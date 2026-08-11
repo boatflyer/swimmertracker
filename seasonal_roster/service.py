@@ -382,15 +382,11 @@ def save_current_season(
     if mode in {"upload", "copy"} and existing_roster is not None:
         raise ValueError("The season ID is immutable after setup; edit the current season instead.")
 
-    if existing_roster is not None:
-        previous_active_ids = list_roster_member_ids(connection, int(existing_roster["team_roster_id"]))
-    else:
-        previous_roster = _previous_available_roster(connection, int(season_id), normalized_course_type)
-        previous_active_ids = (
-            list_roster_member_ids(connection, int(previous_roster["team_roster_id"]))
-            if previous_roster is not None
-            else set()
-        )
+    current_ids = (
+        list_roster_member_ids(connection, int(existing_roster["team_roster_id"]))
+        if existing_roster is not None
+        else set()
+    )
 
     connection.execute("BEGIN IMMEDIATE")
     try:
@@ -402,7 +398,6 @@ def save_current_season(
             timestamp=now,
             actor=actor,
         )
-        current_ids = previous_active_ids
         selected_ids: set[int] = set()
         eligibility_ages: dict[int, int] = {}
         seen_ids: set[str] = set()

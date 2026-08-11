@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -10,7 +11,7 @@ from shared.time_utils import age_on_date
 from .migrations import get_schema_version, read_schema_version, run_migrations
 
 
-LATEST_SCHEMA_VERSION = 21
+LATEST_SCHEMA_VERSION = 22
 SUPPORTED_UPGRADE_VERSION = 17
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations" / "results"
 TENANT_TABLES = (
@@ -166,10 +167,11 @@ def migrate_database(connection: sqlite3.Connection) -> int:
         _materialize_tenant_rosters(connection)
         _upgrade_tenant_roster_member_ages(connection)
         _backfill_tenant_hy3_roster_members(connection)
+        _repair_official_fmc_2025_2026_long_roster(connection)
         return 0
-    if current_version not in {0, SUPPORTED_UPGRADE_VERSION, 18, 19, LATEST_SCHEMA_VERSION - 1}:
+    if current_version not in {0, SUPPORTED_UPGRADE_VERSION, 18, 19, 20, LATEST_SCHEMA_VERSION - 1}:
         raise RuntimeError(
-            f"Unsupported database schema version {current_version}; expected a fresh database or version 17, 18, 19, or 20."
+            f"Unsupported database schema version {current_version}; expected a fresh database or version 17 through 21."
         )
 
     initialize_control_schema(connection)
@@ -182,6 +184,7 @@ def migrate_database(connection: sqlite3.Connection) -> int:
     _upgrade_tenant_course_season_rosters(connection)
     _upgrade_tenant_roster_member_ages(connection)
     _backfill_tenant_hy3_roster_members(connection)
+    _repair_official_fmc_2025_2026_long_roster(connection)
     return applied
 
 
@@ -201,6 +204,207 @@ def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:
 
 def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
+
+
+def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -> None:
+    from swimmers.roster_file import parse_roster_file
+
+    marker_name = "official-fmc-2025-2026-long-roster"
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS roster_data_migration_markers (
+            marker_name TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL,
+            status TEXT NOT NULL
+        )
+        """
+    )
+    if connection.execute(
+        "SELECT 1 FROM roster_data_migration_markers WHERE marker_name = ?",
+        (marker_name,),
+    ).fetchone() is not None:
+        return
+
+    def mark_skipped() -> None:
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO roster_data_migration_markers (marker_name, applied_at, status)
+            VALUES (?, ?, 'not-applicable')
+            """,
+            (marker_name, datetime.now(UTC).isoformat()),
+        )
+        connection.commit()
+
+    roster_path = Path(__file__).resolve().parents[1] / "resources" / "FMC_LCM_2026_Roster.xlsx"
+    if not roster_path.is_file():
+        return
+    tables = {
+        str(row[0])
+        for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    }
+    rosters_table = "club_fmc__team_rosters"
+    members_table = "club_fmc__team_roster_members"
+    swimmers_table = "club_fmc__swimmers"
+    if not {rosters_table, members_table, swimmers_table}.issubset(tables):
+        mark_skipped()
+        return
+    if "usaswimming_id" not in _table_columns(connection, swimmers_table):
+        mark_skipped()
+        return
+
+    official_members = [
+        member
+        for member in parse_roster_file(roster_path, swimmers_only=True)
+        if member.age is not None
+        and 0 <= member.age <= 18
+        and member.id_card_number.strip()
+    ]
+    if len(official_members) != 280:
+        raise RuntimeError("The official FMC 2025-2026 Long Course roster is not the expected 280 swimmers.")
+    official_by_id = {
+        "".join(member.id_card_number.split()).upper(): member
+        for member in official_members
+    }
+    if len(official_by_id) != len(official_members):
+        raise RuntimeError("The official FMC 2025-2026 Long Course roster contains duplicate IDs.")
+
+    placeholders = ", ".join("?" for _ in official_by_id)
+    swimmer_rows = connection.execute(
+        f"""
+        SELECT swimmer_id, UPPER(REPLACE(COALESCE(usaswimming_id, ''), ' ', '')) AS usaswimming_id
+        FROM {_quote_identifier(swimmers_table)}
+        WHERE UPPER(REPLACE(COALESCE(usaswimming_id, ''), ' ', '')) IN ({placeholders})
+        """,
+        tuple(official_by_id),
+    ).fetchall()
+    swimmer_by_id: dict[str, int] = {}
+    for row in swimmer_rows:
+        usaswimming_id = str(row[1])
+        if usaswimming_id in swimmer_by_id:
+            raise RuntimeError(f"FMC has duplicate swimmer identities for USA Swimming ID {usaswimming_id}.")
+        swimmer_by_id[usaswimming_id] = int(row[0])
+    if not swimmer_by_id:
+        mark_skipped()
+        return
+    if set(swimmer_by_id) != set(official_by_id):
+        missing_count = len(set(official_by_id) - set(swimmer_by_id))
+        raise RuntimeError(
+            f"FMC's official 2025-2026 Long Course roster is missing {missing_count} swimmer identities."
+        )
+
+    quoted_rosters = _quote_identifier(rosters_table)
+    quoted_members = _quote_identifier(members_table)
+    timestamp = "2026-08-11T00:00:00+00:00"
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            f"""
+            INSERT OR IGNORE INTO {quoted_rosters} (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES ('2025-2026 Long Course', 'seasonal', 29, 'long', 0,
+                      ?, 'migration-022-official-roster', ?, 'migration-022-official-roster')
+            """,
+            (timestamp, timestamp),
+        )
+        roster_row = connection.execute(
+            f"""
+            SELECT team_roster_id
+            FROM {quoted_rosters}
+            WHERE roster_kind = 'seasonal' AND season_id = 29 AND course_type = 'long'
+            """
+        ).fetchone()
+        if roster_row is None:
+            raise RuntimeError("The official FMC Long Course roster could not be created.")
+        roster_id = int(roster_row[0])
+        official_swimmer_ids = {swimmer_by_id[value] for value in official_by_id}
+        member_placeholders = ", ".join("?" for _ in official_swimmer_ids)
+        connection.execute(
+            f"""
+            DELETE FROM {quoted_members}
+            WHERE team_roster_id = ?
+              AND swimmer_id NOT IN ({member_placeholders})
+            """,
+            (roster_id, *sorted(official_swimmer_ids)),
+        )
+        for usaswimming_id, member in official_by_id.items():
+            swimmer_id = swimmer_by_id[usaswimming_id]
+            connection.execute(
+                f"""
+                INSERT OR IGNORE INTO {quoted_members} (
+                    team_roster_id, swimmer_id, eligibility_age,
+                    added_at, added_by, updated_at, updated_by
+                ) VALUES (?, ?, ?, ?, 'migration-022-official-roster',
+                          ?, 'migration-022-official-roster')
+                """,
+                (roster_id, swimmer_id, member.age, timestamp, timestamp),
+            )
+            connection.execute(
+                f"""
+                UPDATE {quoted_members}
+                SET eligibility_age = ?
+                WHERE team_roster_id = ? AND swimmer_id = ?
+                """,
+                (member.age, roster_id, swimmer_id),
+            )
+
+        current_row = connection.execute(
+            f"""
+            SELECT team_roster_id
+            FROM {quoted_rosters}
+            WHERE roster_kind = 'seasonal' AND season_id = 30 AND course_type = 'short'
+            """
+        ).fetchone()
+        if current_row is not None:
+            current_roster_id = int(current_row[0])
+            current_ids = {
+                int(row[0])
+                for row in connection.execute(
+                    f"SELECT swimmer_id FROM {quoted_members} WHERE team_roster_id = ?",
+                    (current_roster_id,),
+                ).fetchall()
+            }
+            legacy_copy_audit = False
+            if "audit_logs" in tables:
+                for row in connection.execute(
+                    """
+                    SELECT metadata_json
+                    FROM audit_logs
+                    WHERE action = 'season.roster_saved' AND club_slug = 'fmc'
+                    ORDER BY audit_log_id DESC
+                    """
+                ).fetchall():
+                    try:
+                        metadata = json.loads(str(row[0] or "{}"))
+                    except json.JSONDecodeError:
+                        continue
+                    if (
+                        int(metadata.get("season_id") or -1) == 30
+                        and int(metadata.get("active_count") or -1) == len(current_ids)
+                        and int(metadata.get("archived", -1)) == 0
+                    ):
+                        legacy_copy_audit = True
+                        break
+            if legacy_copy_audit and official_swimmer_ids < current_ids:
+                connection.execute(
+                    f"""
+                    DELETE FROM {quoted_members}
+                    WHERE team_roster_id = ?
+                      AND swimmer_id NOT IN ({member_placeholders})
+                    """,
+                    (current_roster_id, *sorted(official_swimmer_ids)),
+                )
+        connection.execute(
+            """
+            INSERT INTO roster_data_migration_markers (marker_name, applied_at, status)
+            VALUES (?, ?, 'applied')
+            """,
+            (marker_name, timestamp),
+        )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
 
 
 def _table_columns(connection: sqlite3.Connection, table_name: str) -> set[str]:

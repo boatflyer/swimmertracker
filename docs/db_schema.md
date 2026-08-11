@@ -144,7 +144,7 @@ CREATE TABLE team_roster_members (
 );
 ```
 
-The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies eligible swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row.
+The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies eligible swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row. Migration 022 installs FMC's official 2025-2026 Long Course membership, repairs the legacy copied 2026-2027 Short Course snapshot without archiving its removed extras, and leaves every other historical roster unchanged.
 
 ### `swimmer_meets`
 
