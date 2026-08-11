@@ -250,6 +250,7 @@ class WebAppTests(unittest.TestCase):
                 club_slug=slug,
                 is_active=1,
             )
+        self._configure_roster(season_id=29, course_type="long", swimmer_ids=(1,))
 
     def tearDown(self) -> None:
         self.tmpdir.cleanup()
@@ -331,6 +332,38 @@ class WebAppTests(unittest.TestCase):
             )
         connection.commit()
         connection.close()
+
+    def _add_roster_members(
+        self,
+        connection: sqlite3.Connection,
+        swimmer_ids: tuple[int, ...],
+        *,
+        season_id: int = 29,
+        course_type: str = "long",
+    ) -> None:
+        roster_id = connection.execute(
+            """
+            SELECT team_roster_id
+            FROM club_fmc__team_rosters
+            WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
+            """,
+            (season_id, course_type),
+        ).fetchone()[0]
+        for swimmer_id in swimmer_ids:
+            row = connection.execute(
+                "SELECT swimmer_age FROM club_fmc__swimmers WHERE swimmer_id = ?",
+                (swimmer_id,),
+            ).fetchone()
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO club_fmc__team_roster_members (
+                    team_roster_id, swimmer_id, eligibility_age,
+                    added_at, added_by, updated_at, updated_by
+                ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
+                """,
+                (roster_id, swimmer_id, row[0] if row is not None else None),
+            )
+        connection.commit()
 
     def test_login_rejects_missing_csrf_token(self) -> None:
         app = create_app(self.db_path)
@@ -467,6 +500,7 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-03-28T12:00:00+00:00",
         )
+        self._add_roster_members(connection, (3,))
         swimmers = fetch_swimmer_summaries(connection)
         connection.close()
         self.assertEqual([swimmer["name"] for swimmer in swimmers], ["Alice Example", "Empty Profile"])
@@ -506,6 +540,77 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(payload["filters"]["age_groups"], ["15-16", "17-18"])
         self.assertEqual([row["name"] for row in payload["athletes"]], ["Alice Example"])
 
+    def test_individual_times_and_spreadsheet_fall_back_to_latest_roster(self) -> None:
+        connection = connect_test_db(self.db_path)
+        upsert_swimmers(
+            connection,
+            [
+                Swimmer(
+                    swimmer_id=3,
+                    name="Historical Nonmember",
+                    gender="F",
+                    hometown="Naperville, IL",
+                    roster_page=1,
+                    roster_url="https://example.com/roster",
+                    swimmer_url="https://example.com/swimmer/3",
+                ),
+            ],
+            synced_at="2026-03-28T12:00:00+00:00",
+        )
+        replace_swimmer_results(
+            connection,
+            swimmer_id=3,
+            swimmer_age=15,
+            meets=[
+                MeetReference(
+                    swimmer_id=3,
+                    meet_id=30,
+                    meet_name="Historical Invite",
+                    meet_date="2026-04-02",
+                    meet_url="https://example.com/results/30",
+                    source_url="https://example.com/api",
+                )
+            ],
+            results=[
+                SwimResult(
+                    swimmer_id=3,
+                    meet_id=30,
+                    meet_name="Historical Invite",
+                    meet_date="2026-04-02",
+                    season_id=29,
+                    swimmer_age=15,
+                    event_age="15-16",
+                    event_id="1|100|Y|1",
+                    event_name="100 Y Free",
+                    event_course="Y",
+                    event_distance=100,
+                    event_stroke="1",
+                    num_legs=1,
+                    round_name="Finals",
+                    time_text="53.00",
+                    time_seconds=53.0,
+                    place_text="1",
+                    improvement_text=None,
+                    flags="PB",
+                    result_url="https://example.com/results/30/time/1",
+                    source_url="https://example.com/api",
+                ),
+            ],
+            synced_at="2026-04-02T12:00:00+00:00",
+        )
+        connection.close()
+
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+
+        swimmers = client.get("/club/fmc/api/swimmers").get_json()["swimmers"]
+        self.assertEqual([row["name"] for row in swimmers], ["Alice Example"])
+        spreadsheet = client.get(
+            "/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16&course=Y"
+        ).get_json()
+        self.assertEqual([row["name"] for row in spreadsheet["athletes"]], ["Alice Example"])
+
     def test_fetch_swimmer_detail_returns_standard_classification(self) -> None:
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
@@ -524,6 +629,7 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-03-28T12:00:00+00:00",
         )
+        self._add_roster_members(connection, (3,))
         detail = fetch_swimmer_detail(connection, 1)
         pb_detail = fetch_swimmer_detail(connection, 1, pb_only=True)
         empty_detail = fetch_swimmer_detail(connection, 3)
@@ -682,6 +788,7 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-03-28T12:00:00+00:00",
         )
+        self._add_roster_members(connection, (6,))
 
         short_course = build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16", course="Y")
         meter_course = build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16", course="M")
@@ -769,6 +876,7 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-03-28T12:00:00+00:00",
         )
+        self._add_roster_members(connection, (5,))
 
         payload = build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16")
         connection.close()
@@ -897,6 +1005,7 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-03-28T12:00:00+00:00",
         )
+        self._add_roster_members(connection, (3, 4))
         payload = build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16")
         male_payload = build_spreadsheet_payload(connection, season_id="29", gender="M", age_group="11-12")
         connection.close()
@@ -1015,6 +1124,7 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-03-28T12:00:00+00:00",
         )
+        self._add_roster_members(connection, (3, 4))
 
         payload = build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16")
         connection.close()
@@ -3094,7 +3204,7 @@ class WebAppTests(unittest.TestCase):
         )
         connection.execute(
             """
-            INSERT INTO club_fmc__team_rosters (
+            INSERT OR IGNORE INTO club_fmc__team_rosters (
                 name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES ('2025-2026 Short Course', 'seasonal', 29, 'short', 0,
@@ -3109,7 +3219,7 @@ class WebAppTests(unittest.TestCase):
         ).fetchone()[0]
         connection.executemany(
             """
-            INSERT INTO club_fmc__team_roster_members (
+            INSERT OR IGNORE INTO club_fmc__team_roster_members (
                 team_roster_id, swimmer_id, eligibility_age,
                 added_at, added_by, updated_at, updated_by
             ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -4163,6 +4273,7 @@ class WebAppTests(unittest.TestCase):
                 (6, 14, 29, 11, "11-12", "1|100|Y|1", "100 Y Free", "Y", 100, "1", "Prelims", "1:09.00", 69.0, "current-male-11"),
             )
             connection.commit()
+            self._add_roster_members(connection, (3, 4, 5, 6))
         finally:
             connection.close()
 

@@ -3,8 +3,6 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
-from shared.roster_scope import active_swimmer_filter_sql
-
 
 def fetch_identity_alias(connection: sqlite3.Connection, source_kind: str, source_key: str) -> dict[str, Any] | None:
     row = connection.execute(
@@ -62,20 +60,24 @@ def save_identity_alias(
 
 
 def list_identity_swimmers(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        f"""
+        """
         SELECT
             s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
             p.first_name, p.last_name, p.preferred_name, p.birth_date
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE s.last_error IS NULL
-          AND {active_sql}
+          AND NOT EXISTS (
+              SELECT 1
+              FROM team_roster_members archive_member
+              JOIN team_rosters archive_roster
+                ON archive_roster.team_roster_id = archive_member.team_roster_id
+              WHERE archive_roster.roster_kind = 'archive'
+                AND archive_member.swimmer_id = s.swimmer_id
+          )
         ORDER BY s.name COLLATE NOCASE
-        """
-        ,
-        tuple(active_params),
+        """,
     ).fetchall()
     return [dict(row) for row in rows]
 

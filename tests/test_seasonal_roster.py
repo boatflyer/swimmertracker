@@ -26,6 +26,7 @@ from shared.season import (
     dashboard_season_id_for_date,
     meet_season_id_for_date,
 )
+from shared.roster_scope import active_swimmer_filter_sql
 from swimmers.roster_file import RosterMember
 
 
@@ -81,6 +82,103 @@ def _member(first_name: str, last_name: str, usas_id: str, source_row: int = 2) 
 
 
 class SeasonalRosterTests(unittest.TestCase):
+    def test_active_scope_uses_current_roster_or_latest_previous_roster(self) -> None:
+        connection = _connection()
+        for swimmer_id, name in ((1, "Alice Example"), (2, "Beth Example"), (3, "Cara Example")):
+            _insert_swimmer(connection, swimmer_id, name, "F", f"SWIMMER{swimmer_id:07d}")
+
+        def add_roster(season_id: int, selected_course: str, swimmer_ids: tuple[int, ...]) -> None:
+            connection.execute(
+                """
+                INSERT INTO team_rosters (
+                    name, roster_kind, season_id, course_type, owner_only,
+                    created_at, created_by, updated_at, updated_by
+                ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-10', 'test', '2026-08-10', 'test')
+                """,
+                (f"{season_id} {selected_course}", season_id, selected_course),
+            )
+            roster_id = connection.execute(
+                """
+                SELECT team_roster_id
+                FROM team_rosters
+                WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
+                """,
+                (season_id, selected_course),
+            ).fetchone()[0]
+            connection.executemany(
+                """
+                INSERT INTO team_roster_members (
+                    team_roster_id, swimmer_id, eligibility_age,
+                    added_at, added_by, updated_at, updated_by
+                ) VALUES (?, ?, 12, '2026-08-10', 'test', '2026-08-10', 'test')
+                """,
+                [(roster_id, swimmer_id) for swimmer_id in swimmer_ids],
+            )
+
+        add_roster(29, "short", (1,))
+        add_roster(29, "long", (2,))
+        connection.commit()
+
+        active_sql, active_params = active_swimmer_filter_sql(
+            connection,
+            "s.swimmer_id",
+            season_id=30,
+            course_type="short",
+        )
+        fallback_ids = {
+            row[0]
+            for row in connection.execute(
+                f"SELECT s.swimmer_id FROM swimmers s WHERE {active_sql}",
+                active_params,
+            ).fetchall()
+        }
+        self.assertEqual(fallback_ids, {2})
+
+        add_roster(30, "short", (3,))
+        connection.commit()
+        active_sql, active_params = active_swimmer_filter_sql(
+            connection,
+            "s.swimmer_id",
+            season_id=30,
+            course_type="short",
+        )
+        current_ids = {
+            row[0]
+            for row in connection.execute(
+                f"SELECT s.swimmer_id FROM swimmers s WHERE {active_sql}",
+                active_params,
+            ).fetchall()
+        }
+        self.assertEqual(current_ids, {3})
+
+        active_sql, active_params = active_swimmer_filter_sql(
+            connection,
+            "s.swimmer_id",
+            season_id=29,
+        )
+        season_ids = {
+            row[0]
+            for row in connection.execute(
+                f"SELECT s.swimmer_id FROM swimmers s WHERE {active_sql}",
+                active_params,
+            ).fetchall()
+        }
+        self.assertEqual(season_ids, {1, 2})
+        connection.close()
+
+    def test_active_scope_is_empty_without_any_seasonal_roster(self) -> None:
+        connection = _connection()
+        _insert_swimmer(connection, 1, "Alice Example", "F", "ALICE12345678")
+        active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+        self.assertEqual(
+            connection.execute(
+                f"SELECT COUNT(*) FROM swimmers s WHERE {active_sql}",
+                active_params,
+            ).fetchone()[0],
+            0,
+        )
+        connection.close()
+
     def test_dashboard_and_meet_seasons_roll_over_on_different_dates(self) -> None:
         self.assertEqual(
             dashboard_season_id_for_date(date(2026, 7, 31)),

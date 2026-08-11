@@ -7,6 +7,7 @@ from typing import Iterable
 from infra.club_namespace import install_club_namespace
 from infra.database import configure_sqlite_runtime
 from infra.schema import migrate_database
+from shared.season import course_type, roster_season_label
 
 
 @dataclass(frozen=True)
@@ -129,6 +130,8 @@ def replace_swimmer_results(
     synced_at: str,
     error: str | None = None,
 ) -> None:
+    meet_rows = list(meets)
+    result_rows = list(results)
     connection.execute("DELETE FROM swimmer_meets WHERE swimmer_id = ?", (swimmer_id,))
     connection.execute("DELETE FROM results WHERE swimmer_id = ?", (swimmer_id,))
     connection.executemany(
@@ -138,7 +141,7 @@ def replace_swimmer_results(
         """,
         [
             (meet.swimmer_id, meet.meet_id, meet.meet_name, meet.meet_date, meet.meet_url, meet.source_url)
-            for meet in meets
+            for meet in meet_rows
         ],
     )
     connection.executemany(
@@ -172,9 +175,50 @@ def replace_swimmer_results(
                 result.result_url,
                 result.source_url,
             )
-            for result in results
+            for result in result_rows
         ],
     )
+    roster_ages: dict[tuple[int, str], int | None] = {}
+    for result in result_rows:
+        selected_course_type = course_type(result.event_course)
+        if result.season_id is None or selected_course_type is None:
+            continue
+        key = (int(result.season_id), selected_course_type)
+        if key not in roster_ages or roster_ages[key] is None:
+            roster_ages[key] = result.swimmer_age
+    for (season_id, selected_course_type), eligibility_age in roster_ages.items():
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES (?, 'seasonal', ?, ?, 0, ?, 'test fixture', ?, 'test fixture')
+            """,
+            (
+                roster_season_label(season_id, selected_course_type),
+                season_id,
+                selected_course_type,
+                synced_at,
+                synced_at,
+            ),
+        )
+        roster_id = connection.execute(
+            """
+            SELECT team_roster_id
+            FROM team_rosters
+            WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
+            """,
+            (season_id, selected_course_type),
+        ).fetchone()[0]
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO team_roster_members (
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, ?, ?, 'test fixture', ?, 'test fixture')
+            """,
+            (roster_id, swimmer_id, eligibility_age, synced_at, synced_at),
+        )
     connection.execute(
         "UPDATE swimmers SET swimmer_age = COALESCE(?, swimmer_age), last_synced_at = ?, last_error = ? WHERE swimmer_id = ?",
         (swimmer_age, synced_at, error, swimmer_id),
