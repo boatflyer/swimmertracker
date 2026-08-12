@@ -83,7 +83,7 @@ def roster_swimmers(
         eligibility_age = row.get("roster_swimmer_age") if not is_current else calculated_age
         if eligibility_age is None:
             eligibility_age = calculated_age if calculated_age is not None else imported_age
-        if eligibility_age is None or int(eligibility_age) < 0 or int(eligibility_age) > 18:
+        if eligibility_age is None or int(eligibility_age) < 0:
             continue
         if is_current:
             if calculated_age is not None:
@@ -162,8 +162,6 @@ def _validated_roster_form(form: Any) -> dict[str, Any]:
     swimmer_age = age_on_date(birth_date)
     if swimmer_age is None or swimmer_age < 0:
         raise ValueError("Choose a valid birth date.")
-    if swimmer_age > 18:
-        raise ValueError("Roster swimmers must be 18 or younger.")
     if not usaswimming_id:
         raise ValueError("USA Swimming ID is required.")
     display_name = f"{preferred_name or first_name} {last_name}".strip()
@@ -325,7 +323,7 @@ def fetch_swimmer_summaries(
     for summary in rows:
         historical_age = historical_age_by_id.get(int(summary["swimmer_id"]))
         if historical_age is not None:
-            if historical_age < 0 or historical_age > 18:
+            if historical_age < 0:
                 continue
             summary["swimmer_age"] = historical_age
             summary["_birth_date"] = None
@@ -404,7 +402,7 @@ def fetch_swimmer_detail(
         )
         if membership and membership.get("eligibility_age") is not None:
             historical_age = int(membership["eligibility_age"])
-            if historical_age < 0 or historical_age > 18:
+            if historical_age < 0:
                 return None
             swimmer["swimmer_age"] = historical_age
             swimmer["_birth_date"] = None

@@ -15,6 +15,7 @@ from seasonal_roster.repository import (
     fetch_swimmer_archive_status,
     list_archive_members,
     list_current_season_members,
+    list_known_season_rosters,
     list_season_members,
 )
 from seasonal_roster.service import (
@@ -134,32 +135,48 @@ class SeasonalRosterTests(unittest.TestCase):
         )
         connection.close()
 
-    def test_migration_024_repairs_official_fmc_and_untouched_current_copy(self) -> None:
+    def test_known_rosters_order_short_course_before_long_course_within_season(self) -> None:
         connection = _connection()
-        official_members = [
+        connection.executemany(
+            """
+            INSERT INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            [
+                ("2025-2026 Long Course", 29, "long"),
+                ("2025-2026 Short Course", 29, "short"),
+                ("2024-2025 Long Course", 28, "long"),
+            ],
+        )
+        connection.commit()
+
+        self.assertEqual(
+            [(row["season_id"], row["course_type"]) for row in list_known_season_rosters(connection)],
+            [(29, "short"), (29, "long"), (28, "long")],
+        )
+        connection.close()
+
+    def test_migration_025_restores_over_18_members_to_official_and_proven_copy(self) -> None:
+        connection = _connection()
+        workbook_members = [
             member
             for member in parse_roster_file(
                 Path("resources/FMC_LCM_2026_Roster.xlsx"),
                 swimmers_only=True,
             )
             if member.birthday
-            and member.roster.casefold() != "college"
-            and 0 <= age_on_date(member.birthday, date(2026, 7, 31)) <= 18
+            and member.id_card_number
         ]
-        self.assertEqual(len(official_members), 276)
-        excluded_member = next(
+        under_19_members = [
             member
-            for member in parse_roster_file(
-                Path("resources/FMC_LCM_2026_Roster.xlsx"),
-                swimmers_only=True,
-            )
-            if member.id_card_number
-            and (
-                member.roster.casefold() == "college"
-                or age_on_date(member.birthday, date(2026, 7, 31)) > 18
-            )
-        )
-        for swimmer_id, member in enumerate(official_members, start=1):
+            for member in workbook_members
+            if age_on_date(member.birthday, date(2026, 7, 31)) <= 18
+        ]
+        self.assertEqual(len(workbook_members), 284)
+        self.assertEqual(len(under_19_members), 276)
+        for swimmer_id, member in enumerate(workbook_members, start=1):
             _insert_swimmer(
                 connection,
                 swimmer_id,
@@ -167,13 +184,6 @@ class SeasonalRosterTests(unittest.TestCase):
                 member.gender,
                 member.id_card_number,
             )
-        _insert_swimmer(
-            connection,
-            999,
-            excluded_member.full_name,
-            excluded_member.gender,
-            excluded_member.id_card_number,
-        )
         connection.executemany(
             """
             INSERT INTO team_rosters (
@@ -193,24 +203,20 @@ class SeasonalRosterTests(unittest.TestCase):
                 "SELECT team_roster_id, season_id, course_type FROM team_rosters WHERE roster_kind = 'seasonal'"
             ).fetchall()
         }
-        official_swimmer_ids = tuple(range(1, len(official_members) + 1))
-        connection.execute(
-            """
-            INSERT INTO team_roster_members (
-                team_roster_id, swimmer_id, eligibility_age,
-                added_at, added_by, updated_at, updated_by
-            ) VALUES (?, 999, 12, '2026-08-09', 'test', '2026-08-09', 'test')
-            """,
-            (roster_ids[(28, "short")],),
+        workbook_swimmer_ids = tuple(range(1, len(workbook_members) + 1))
+        under_19_swimmer_ids = tuple(
+            swimmer_id
+            for swimmer_id, member in enumerate(workbook_members, start=1)
+            if age_on_date(member.birthday, date(2026, 7, 31)) <= 18
         )
         connection.execute(
             """
             INSERT INTO team_roster_members (
                 team_roster_id, swimmer_id, eligibility_age,
                 added_at, added_by, updated_at, updated_by
-            ) VALUES (?, 999, 12, '2026-08-09', 'test', '2026-08-09', 'test')
+            ) VALUES (?, ?, 12, '2026-08-09', 'test', '2026-08-09', 'test')
             """,
-            (roster_ids[(29, "long")],),
+            (roster_ids[(28, "short")], workbook_swimmer_ids[-1]),
         )
         connection.executemany(
             """
@@ -220,8 +226,11 @@ class SeasonalRosterTests(unittest.TestCase):
             ) VALUES (?, ?, 12, '2026-08-09', 'test', '2026-08-09', 'test')
             """,
             [
+                (roster_ids[(29, "long")], swimmer_id)
+                for swimmer_id in under_19_swimmer_ids
+            ] + [
                 (roster_ids[(30, "short")], swimmer_id)
-                for swimmer_id in (*official_swimmer_ids, 999)
+                for swimmer_id in under_19_swimmer_ids
             ],
         )
         connection.execute(
@@ -234,9 +243,9 @@ class SeasonalRosterTests(unittest.TestCase):
             """,
             (json.dumps({"season_id": 30, "active_count": 325, "archived": 0}),),
         )
-        connection.execute("DELETE FROM schema_version WHERE version = 24")
+        connection.execute("DELETE FROM schema_version WHERE version = 25")
         connection.execute(
-            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster-v3'"
+            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster-v4'"
         )
         connection.commit()
 
@@ -256,8 +265,8 @@ class SeasonalRosterTests(unittest.TestCase):
                 (roster_ids[(30, "short")],),
             ).fetchall()
         }
-        self.assertEqual(long_ids, set(official_swimmer_ids))
-        self.assertEqual(current_ids, set(official_swimmer_ids))
+        self.assertEqual(long_ids, set(workbook_swimmer_ids))
+        self.assertEqual(current_ids, set(workbook_swimmer_ids))
         self.assertEqual(
             connection.execute(
                 "SELECT COUNT(*) FROM team_roster_members WHERE team_roster_id = ?",
@@ -265,7 +274,72 @@ class SeasonalRosterTests(unittest.TestCase):
             ).fetchone()[0],
             1,
         )
-        self.assertFalse(fetch_swimmer_archive_status(connection, 999))
+        self.assertFalse(fetch_swimmer_archive_status(connection, workbook_swimmer_ids[-1]))
+        connection.close()
+
+    def test_migration_025_does_not_expand_a_modified_current_roster(self) -> None:
+        connection = _connection()
+        workbook_members = [
+            member
+            for member in parse_roster_file(
+                Path("resources/FMC_LCM_2026_Roster.xlsx"),
+                swimmers_only=True,
+            )
+            if member.birthday and member.id_card_number
+        ]
+        for swimmer_id, member in enumerate(workbook_members, start=1):
+            _insert_swimmer(connection, swimmer_id, member.full_name, member.gender, member.id_card_number)
+        connection.execute(
+            """
+            INSERT INTO team_rosters (
+                name, roster_kind, season_id, course_type, owner_only,
+                created_at, created_by, updated_at, updated_by
+            ) VALUES ('2026-2027 Short Course', 'seasonal', 30, 'short', 0,
+                      '2026-08-09', 'test', '2026-08-09', 'test')
+            """
+        )
+        current_roster_id = connection.execute(
+            "SELECT team_roster_id FROM team_rosters WHERE season_id = 30 AND course_type = 'short'"
+        ).fetchone()[0]
+        retained_ids = [
+            swimmer_id
+            for swimmer_id, member in enumerate(workbook_members, start=1)
+            if age_on_date(member.birthday, date(2026, 7, 31)) <= 18
+        ][:-1]
+        connection.executemany(
+            """
+            INSERT INTO team_roster_members (
+                team_roster_id, swimmer_id, eligibility_age,
+                added_at, added_by, updated_at, updated_by
+            ) VALUES (?, ?, 12, '2026-08-09', 'test', '2026-08-09', 'test')
+            """,
+            [(current_roster_id, swimmer_id) for swimmer_id in retained_ids],
+        )
+        connection.execute(
+            """
+            INSERT INTO audit_logs (
+                occurred_at, level, category, action, description, club_slug,
+                actor_type, metadata_json
+            ) VALUES ('2026-08-09', 'info', 'membership', 'season.roster_saved',
+                      'Saved roster', 'fmc', 'coach', ?)
+            """,
+            (json.dumps({"season_id": 30, "active_count": 325, "archived": 0}),),
+        )
+        connection.execute("DELETE FROM schema_version WHERE version = 25")
+        connection.execute(
+            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster-v4'"
+        )
+        connection.commit()
+
+        self.assertEqual(migrate_database(connection), 1)
+        current_ids = {
+            int(row[0])
+            for row in connection.execute(
+                "SELECT swimmer_id FROM team_roster_members WHERE team_roster_id = ?",
+                (current_roster_id,),
+            ).fetchall()
+        }
+        self.assertEqual(current_ids, set(retained_ids))
         connection.close()
 
     def test_active_scope_uses_current_roster_or_latest_previous_roster(self) -> None:

@@ -539,6 +539,40 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(swimmers[0]["name"], "Alice Example")
         self.assertEqual(no_matches, [])
 
+    def test_over_18_swimmers_are_kept_and_filterable(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            """
+            INSERT INTO swimmers (
+                swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                roster_url, swimmer_url, last_seen_at, last_synced_at, last_error,
+                usaswimming_id
+            ) VALUES (30, 'College Swimmer', 'F', NULL, 19, 0, '', '',
+                      '2026-08-09', NULL, NULL, 'COLLEGE1234567')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO swimmer_identity_profiles (
+                swimmer_id, first_name, last_name, preferred_name, birth_date, updated_at
+            ) VALUES (30, 'College', 'Swimmer', '', '2007-01-01', '2026-08-09')
+            """
+        )
+        self._add_roster_members(connection, (30,))
+        connection.commit()
+
+        swimmers = fetch_swimmer_summaries(connection, age_group=">18")
+        connection.close()
+        self.assertEqual([row["name"] for row in swimmers], ["College Swimmer"])
+        self.assertEqual(swimmers[0]["age_group"], ">18")
+
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        options = client.get("/club/fmc/api/spreadsheet/options").get_json()
+        self.assertIn(">18", options["age_groups"])
+
     def test_swimmer_and_spreadsheet_apis_accept_repeated_age_groups(self) -> None:
         app = create_app(self.db_path)
         client = app.test_client()
@@ -3315,7 +3349,7 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn("disabled", select_all.attrs)
         self.assertIsNotNone(soup.select_one(".roster-table-actions button.button-danger"))
 
-    def test_roster_can_show_previous_course_seasons_and_hides_aged_out_swimmers(self) -> None:
+    def test_roster_can_show_previous_course_seasons_and_keeps_over_18_swimmers(self) -> None:
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
@@ -3435,20 +3469,22 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(historical_response.status_code, 200)
         historical_soup = BeautifulSoup(historical_response.data, "html.parser")
         self.assertIn(b"2025-2026 Short Course", historical_response.data)
-        self.assertNotIn(b"Aged Out Swimmer", historical_response.data)
+        self.assertIn(b"Aged Out Swimmer", historical_response.data)
+        historical_payload = json.loads(historical_soup.select_one("#roster-page-data").string)
+        over_18 = next(row for row in historical_payload["swimmers"] if row["swimmer_id"] == 999)
+        self.assertEqual(over_18["age_group"], ">18")
         self.assertIsNone(historical_soup.select_one('[data-dialog-open="add-swimmer-dialog"]'))
-        payload = json.loads(historical_soup.select_one("#roster-page-data").string)
-        self.assertEqual([row["swimmer_id"] for row in payload["swimmers"]], [1])
-        self.assertEqual(payload["swimmers"][0]["swimmer_age"], 15)
-        self.assertEqual(payload["swimmers"][0]["age_group"], "15-16")
-        self.assertEqual(payload["swimmers"][0]["current_groups"], ["15-16"])
+        self.assertEqual([row["swimmer_id"] for row in historical_payload["swimmers"]], [1, 999])
+        self.assertEqual(historical_payload["swimmers"][0]["swimmer_age"], 15)
+        self.assertEqual(historical_payload["swimmers"][0]["age_group"], "15-16")
+        self.assertEqual(historical_payload["swimmers"][0]["current_groups"], ["15-16"])
 
         historical_results = client.get("/club/fmc/api/swimmers?season_key=29:short").get_json()["swimmers"]
-        self.assertEqual([row["swimmer_id"] for row in historical_results], [1])
+        self.assertEqual([row["swimmer_id"] for row in historical_results], [1, 999])
         self.assertEqual(historical_results[0]["swimmer_age"], 15)
         self.assertEqual(
             client.get("/club/fmc/api/swimmers/999?season_key=29:short").status_code,
-            404,
+            200,
         )
 
     def test_current_season_setup_requires_csrf_and_locks_season_id(self) -> None:

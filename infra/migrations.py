@@ -8,6 +8,27 @@ from pathlib import Path
 _VERSION_FILE_RE = re.compile(r"^(?P<version>\d+)_.*\.sql$")
 
 
+def migration_files(migrations_dir: Path) -> list[tuple[int, Path]]:
+    migrations_root = Path(migrations_dir)
+    if not migrations_root.exists() or not migrations_root.is_dir():
+        return []
+    files: list[tuple[int, Path]] = []
+    for path in migrations_root.glob("*.sql"):
+        match = _VERSION_FILE_RE.match(path.name)
+        if match:
+            files.append((int(match.group("version")), path))
+    files.sort(key=lambda item: item[0])
+    versions = [version for version, _path in files]
+    if len(versions) != len(set(versions)):
+        raise RuntimeError("Database migration versions must be unique.")
+    return files
+
+
+def latest_migration_version(migrations_dir: Path) -> int:
+    files = migration_files(migrations_dir)
+    return files[-1][0] if files else 0
+
+
 def read_schema_version(connection: sqlite3.Connection) -> int:
     exists = connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_version'"
@@ -77,22 +98,10 @@ def _execute_migration_sql(connection: sqlite3.Connection, sql_text: str) -> Non
 
 
 def run_migrations(connection: sqlite3.Connection, migrations_dir: Path) -> int:
-    migrations_root = Path(migrations_dir)
-    if not migrations_root.exists() or not migrations_root.is_dir():
-        return 0
-
-    migration_files: list[tuple[int, Path]] = []
-    for path in migrations_root.glob("*.sql"):
-        match = _VERSION_FILE_RE.match(path.name)
-        if not match:
-            continue
-        migration_files.append((int(match.group("version")), path))
-
-    migration_files.sort(key=lambda item: item[0])
     current_version = get_schema_version(connection)
     applied = 0
 
-    for version, path in migration_files:
+    for version, path in migration_files(migrations_dir):
         if version <= current_version:
             continue
         _execute_migration_sql(connection, path.read_text(encoding="utf-8"))

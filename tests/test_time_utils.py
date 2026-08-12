@@ -21,7 +21,7 @@ def test_coach_age_band_boundaries() -> None:
         18: "17-18",
     }
     assert {age: coach_age_band_for_age(age) for age in expected} == expected
-    assert coach_age_band_for_age(19) is None
+    assert coach_age_band_for_age(19) == ">18"
 
 
 def test_coach_bands_map_to_source_defined_standard_groups() -> None:
@@ -32,7 +32,7 @@ def test_coach_bands_map_to_source_defined_standard_groups() -> None:
     assert standards_age_group_for_coach_band("13") == "13-14"
     assert standards_age_group_for_coach_band("14") == "13-14"
     assert age_group_for_age(18) == "17-18"
-    assert age_group_for_age(19) is None
+    assert age_group_for_age(19) == ">18"
 
 
 def test_legacy_combined_scopes_and_senior_boundaries_remain_valid() -> None:
@@ -42,6 +42,9 @@ def test_legacy_combined_scopes_and_senior_boundaries_remain_valid() -> None:
     assert age_matches_group(17, "17-18")
     assert age_matches_group(18, "17-18")
     assert not age_matches_group(19, "17-18")
+    assert age_matches_group(19, ">18")
+    assert age_matches_group(26, ">18")
+    assert not age_matches_group(18, ">18")
     assert illinois_age_label(14) == "14"
     assert illinois_age_label(15) == "15-18"
     assert illinois_age_label(18) == "15-18"

@@ -140,6 +140,7 @@ document.addEventListener("alpine:init", () => {
     entryReturnUrl: "",
     meetEntries: {},
     originalMeetEntries: {},
+    initPromise: null,
 
     selectionStorageKey() {
       return `swimresults.sheetSelections:${window.SwimContext?.clubPrefix || "default"}`;
@@ -190,7 +191,12 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    async init() {
+    init() {
+      this.initPromise = this.initialize();
+      return this.initPromise;
+    },
+
+    async initialize() {
       this.initAbortController = new AbortController();
       const { signal } = this.initAbortController;
       const initialParams = new URLSearchParams(window.location.search);
@@ -315,6 +321,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async applyNavigationUrl(value) {
+      if (this.initPromise) await this.initPromise;
       const url = new URL(value, window.location.href);
       const params = url.searchParams;
       const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));

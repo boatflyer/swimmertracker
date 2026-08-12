@@ -99,6 +99,15 @@ class ChampionshipCalendarTests(unittest.TestCase):
         connection.close()
         self.assertEqual([row[0] for row in rows], [2])
 
+    def test_over_18_group_uses_age_filter_without_youth_championship_dates(self) -> None:
+        context = contexts_for_age_groups((">18",), course="Y", cycle_year=2026)[0]
+        self.assertIsNone(context.championship)
+        self.assertEqual(context.basis_kind, "imported_age")
+        self.assertEqual(group_metadata("2007-01-01", 19, (context,))["current_groups"], [">18"])
+        sql, params = age_filter_sql((context,))
+        self.assertIn("swimmer_age >= ?", sql)
+        self.assertEqual(params, [19])
+
 
 if __name__ == "__main__":
     unittest.main()

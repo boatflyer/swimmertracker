@@ -448,6 +448,48 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         browser.close()
 
 
+def test_individual_times_zero_result_swimmer_and_roster_navigation_are_isolated() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+
+        page.goto(f"{base_url}/team-results/swimmers")
+        empty_swimmer = page.locator(".swimmer-card").filter(has_text="Browser Swimmer 03")
+        expect(empty_swimmer).to_contain_text("0 results")
+        empty_swimmer.click()
+        expect(page.locator(".detail-header h2")).to_have_text("Browser Swimmer 03")
+
+        page.get_by_role("link", name="Roster", exact=True).click()
+        expect(page).to_have_url(re.compile(r"/roster(?:\?|$)"))
+        expect(page.locator(".profile-dialog")).not_to_be_visible()
+        assert "swimmer_id=" not in page.url
+        browser.close()
+
+
+def test_group_times_navigation_waits_for_options_before_restoring_gender() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers")
+
+        page.locator('.filters select[name="gender"]').select_option("F")
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        gender_select = page.locator('.sheet-filters select[x-model="gender"]')
+        expect(gender_select).to_have_value("F")
+        page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
+        expect(page.locator(".sheet-results-workspace")).to_be_visible()
+        expect(page.get_by_text("Loading spreadsheet...", exact=True)).not_to_be_visible()
+
+        page.locator('a[data-team-results-view="swimmers"]:visible').click()
+        expect(page.locator('[data-team-results-page="swimmers"]')).to_be_visible()
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        expect(gender_select).to_have_value("F")
+        expect(page.get_by_text("Loading spreadsheet...", exact=True)).not_to_be_visible()
+        browser.close()
+
+
 def test_group_times_export_is_available_before_generating_a_sheet() -> None:
     with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)

@@ -55,7 +55,8 @@ document.addEventListener("alpine:init", () => {
     },
 
     groupSheetUrl() {
-      const params = new URLSearchParams({ from_results: "1" });
+      const params = new URLSearchParams();
+      if (this.gender || this.ageGroupsSelected.length) params.set("from_results", "1");
       if (this.gender) params.set("gender", this.gender);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       const [seasonId, courseType] = String(this.seasonKeyFilter || "").split(":", 2);

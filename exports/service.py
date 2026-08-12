@@ -64,6 +64,8 @@ def _export_cut_rows(
     *,
     course: str,
 ) -> list[dict[str, object]]:
+    if swimmer_age > 18:
+        return []
     rows_by_label = {
         str(row.get("label") or ""): row
         for row in spreadsheet_cut_rows(swimmer_age, gender, columns, course=course)
@@ -114,7 +116,7 @@ def build_export_sheets(
             if context is None:
                 continue
             swimmer_age = age_for_context(spec.get("_birth_date"), spec.get("swimmer_age"), context)[0]
-            if swimmer_age is None or swimmer_age < 1 or swimmer_age > 18:
+            if swimmer_age is None or swimmer_age < 1:
                 continue
             tab_specs.setdefault(
                 (str(spec["gender"]), int(swimmer_age)),

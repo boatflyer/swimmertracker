@@ -51,8 +51,6 @@ def import_roster_profiles(
             raise ValueError(
                 f"Roster row {member.source_row} requires a date of birth and USA Swimming ID."
             )
-        if (age := age_on_date(member.birthday)) is not None and age > 18:
-            raise ValueError(f"Roster row {member.source_row} is older than 18 and cannot be added.")
         swimmer_rows += 1
         usaswimming_id = "".join(member.id_card_number.split()).upper()
         if usaswimming_id in seen_ids:

@@ -132,7 +132,7 @@ def season_setup_context(
             }
             for row in sorted(
                 known_rosters,
-                key=lambda row: (int(row["season_id"]), 1 if row["course_type"] == "long" else 0),
+                key=lambda row: (int(row["season_id"]), 1 if row["course_type"] == "short" else 0),
                 reverse=True,
             )
         ],
@@ -167,8 +167,6 @@ def _strict_identity_values(values: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError("Every swimmer must have a valid date of birth.") from exc
     if parsed_birth_date is None or parsed_birth_date < 0:
         raise ValueError("Every swimmer must have a valid date of birth.")
-    if parsed_birth_date > 18:
-        raise ValueError("Roster swimmers must be 18 or younger.")
     preferred_name = str(values.get("preferred_name") or "").strip()
     return {
         "first_name": first_name,
@@ -532,7 +530,7 @@ def add_meet_roster_members(
             FROM swimmers
             WHERE swimmer_id IN ({placeholders})
               AND last_error IS NULL
-              AND swimmer_age BETWEEN 0 AND 18
+              AND swimmer_age >= 0
             """,
             tuple(sorted(swimmer_ids)),
         ).fetchall()
@@ -655,7 +653,7 @@ def restore_archived_swimmer(
             ).fetchone()
             eligibility_age = (
                 int(row[0])
-                if row is not None and row[0] is not None and 0 <= int(row[0]) <= 18
+                if row is not None and row[0] is not None and int(row[0]) >= 0
                 else None
             )
             upsert_roster_member(

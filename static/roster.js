@@ -33,13 +33,15 @@ document.addEventListener("alpine:init", () => {
       for (const key of ["gender", "search", "ageGroupsSelected", "sortKey", "sortDirection"]) {
         this.$watch(key, () => this.saveFilters());
       }
-      const swimmerId = new URLSearchParams(window.location.search).get("swimmer_id");
-      const swimmer = this.swimmers.find((row) => String(row.swimmer_id) === String(swimmerId || ""));
-      if (swimmer) this.$nextTick(() => this.openProfile(swimmer, false));
+      const editSwimmerId = new URLSearchParams(window.location.search).get("edit_swimmer_id");
+      const editSwimmer = this.swimmers.find(
+        (row) => String(row.swimmer_id) === String(editSwimmerId || ""),
+      );
+      if (editSwimmer) this.$nextTick(() => this.openEdit(editSwimmer));
     },
 
     get ageGroups() {
-      const order = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18", "Unknown age"];
+      const order = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18", ">18", "Unknown age"];
       const found = new Set(
         this.swimmers.flatMap((swimmer) => (
           Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
@@ -202,7 +204,6 @@ document.addEventListener("alpine:init", () => {
     profileUrl(swimmerId) {
       const base = this.$root.dataset.rosterUrl || SwimLib.clubUrl("/roster");
       const url = new URL(base, window.location.origin);
-      url.searchParams.set("swimmer_id", swimmerId);
       return `${url.pathname}${url.search}`;
     },
 
@@ -241,17 +242,13 @@ document.addEventListener("alpine:init", () => {
       this.editForm = {};
     },
 
-    openProfile(swimmer, updateHistory = true) {
+    openProfile(swimmer) {
       this.selectedSwimmer = swimmer;
-      if (updateHistory) window.history.pushState({}, "", this.profileUrl(swimmer.swimmer_id));
       this.$nextTick(() => this.$refs.profileDialog?.showModal());
     },
 
     profileClosed() {
       if (!this.selectedSwimmer) return;
-      const url = new URL(window.location.href);
-      url.searchParams.delete("swimmer_id");
-      window.history.replaceState({}, "", `${url.pathname}${url.search}`);
       this.selectedSwimmer = null;
     },
 

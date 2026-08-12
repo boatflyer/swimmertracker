@@ -4,7 +4,7 @@ import re
 from typing import Any
 
 
-AGE_GROUPS = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18"]
+AGE_GROUPS = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18", ">18"]
 NATIONAL_AGE_GROUPS = ["10 & under", "11-12", "13-14", "15-16", "17-18"]
 STANDARD_LABEL_ORDER = ["B", "BB", "A", "AA", "AAA", "AAAA"]
 STANDARD_TIER_FILLS = {

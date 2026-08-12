@@ -221,7 +221,7 @@ def fetch_swimmer_result_seasons(connection: sqlite3.Connection, swimmer_id: int
               AND roster.season_id IS NOT NULL
               AND roster.course_type IN ('short', 'long')
         )
-        ORDER BY season_id DESC, course_type DESC
+        ORDER BY season_id DESC, CASE course_type WHEN 'short' THEN 0 ELSE 1 END
         """,
         (swimmer_id, swimmer_id),
     ).fetchall()

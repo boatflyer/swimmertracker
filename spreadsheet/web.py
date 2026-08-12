@@ -154,7 +154,11 @@ def register_spreadsheet_routes(
             }
             for season_id, course_code in sorted(
                 pairs,
-                key=lambda item: (item[0], item[1] == "Y", item[1] == "S"),
+                key=lambda item: (
+                    item[0],
+                    1 if item[1] in {"Y", "S"} else 0,
+                    1 if item[1] == "Y" else 0,
+                ),
                 reverse=True,
             )
         ]

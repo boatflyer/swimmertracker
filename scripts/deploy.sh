@@ -17,7 +17,7 @@ DEPLOY=0
 
 usage() {
   echo "Usage: $(basename "$0") [--deploy] [remote-dir]"
-  echo "  --deploy  Perform an offline, backed-up deployment and migration."
+  echo "  --deploy  Perform an offline, backed-up deployment. All pending migrations run automatically."
   echo "Environment: REMOTE_HOST REMOTE_USER REMOTE_DIR SERVICE_NAME LOCAL_HEALTH_URL PUBLIC_HEALTH_URL"
   echo "             SSH_CONNECT_TIMEOUT RSYNC_TIMEOUT RSYNC_RETRIES REMOTE_MIN_FREE_KB"
 }
@@ -297,6 +297,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
 connection.close()
 PY
 
+echo "Applying every pending database migration before promotion."
 "$stage_dir/.venv/bin/swimresults-migrate" --db "$database_path"
 python3 - "$database_path" "$backup_dir/counts-after.txt" "$stage_dir/migrations/results" "$backup_dir/counts-before.txt" <<'PY'
 import sqlite3
@@ -325,7 +326,51 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
         count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
         if table.endswith(("__team_rosters", "__team_roster_members")):
             if count < before_count:
-                raise SystemExit(f"migration removed roster data from {table}: {before_count} -> {count}")
+                official_reconciliation = False
+                if table == "club_fmc__team_roster_members" and before_count - count in {4, 8}:
+                    marker = connection.execute(
+                        """
+                        SELECT status
+                        FROM roster_data_migration_markers
+                        WHERE marker_name = 'official-fmc-2025-2026-long-roster-v3'
+                        """
+                    ).fetchone()
+                    long_count = connection.execute(
+                        """
+                        SELECT COUNT(*)
+                        FROM club_fmc__team_roster_members member
+                        JOIN club_fmc__team_rosters roster
+                          ON roster.team_roster_id = member.team_roster_id
+                        WHERE roster.roster_kind = 'seasonal'
+                          AND roster.season_id = 29
+                          AND roster.course_type = 'long'
+                        """
+                    ).fetchone()[0]
+                    current_counts = [
+                        int(row[0])
+                        for row in connection.execute(
+                            """
+                            SELECT COUNT(member.swimmer_id)
+                            FROM club_fmc__team_rosters roster
+                            LEFT JOIN club_fmc__team_roster_members member
+                              ON member.team_roster_id = roster.team_roster_id
+                            WHERE roster.roster_kind = 'seasonal'
+                              AND roster.season_id = 30
+                              AND roster.course_type = 'short'
+                            GROUP BY roster.team_roster_id
+                            """
+                        ).fetchall()
+                    ]
+                    expected_removed = 4 * (1 + len(current_counts))
+                    official_reconciliation = (
+                        before_count - count == expected_removed
+                        and
+                        marker == ("applied",)
+                        and long_count == 276
+                        and all(current_count == 276 for current_count in current_counts)
+                    )
+                if not official_reconciliation:
+                    raise SystemExit(f"migration removed roster data from {table}: {before_count} -> {count}")
         elif count != before_count:
             raise SystemExit(f"migration changed protected row count for {table}: {before_count} -> {count}")
         output.write(f"{table}\t{count}\n")

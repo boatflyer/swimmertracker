@@ -451,8 +451,8 @@ class Hy3ImportTests(unittest.TestCase):
             WHERE roster.season_id = 30 AND roster.course_type = 'short'
             """
         ).fetchall()
-        self.assertEqual(imported["roster_members_added"], {"long": 1})
-        self.assertEqual(len(long_members), 1)
+        self.assertEqual(imported["roster_members_added"], {"long": 2})
+        self.assertEqual(len(long_members), 2)
         self.assertEqual(current_members, [])
 
     def test_result_member_numbers_are_scoped_to_the_source_team(self) -> None:

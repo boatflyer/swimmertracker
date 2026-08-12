@@ -27,7 +27,7 @@ def age_on_date(birth_date: str | None, on_date: date | None = None) -> int | No
 
 
 def age_group_for_age(age: int | None) -> str | None:
-    if age is None or age < 0 or age > 18:
+    if age is None or age < 0:
         return None
     if age <= 10:
         return "10 & under"
@@ -37,11 +37,13 @@ def age_group_for_age(age: int | None) -> str | None:
         return "13-14"
     if age <= 16:
         return "15-16"
-    return "17-18"
+    if age <= 18:
+        return "17-18"
+    return ">18"
 
 
 def coach_age_band_for_age(age: int | None) -> str | None:
-    if age is None or age < 0 or age > 18:
+    if age is None or age < 0:
         return None
     if age <= 9:
         return "9 & under"
@@ -49,7 +51,9 @@ def coach_age_band_for_age(age: int | None) -> str | None:
         return str(age)
     if age <= 16:
         return "15-16"
-    return "17-18"
+    if age <= 18:
+        return "17-18"
+    return ">18"
 
 
 def standards_age_group_for_coach_band(age_band: str) -> str | None:
@@ -204,6 +208,8 @@ def age_group_bounds(age_group: str) -> tuple[int | None, int | None]:
         return 15, 16
     if normalized == "17-18":
         return 17, 18
+    if normalized == ">18":
+        return 19, None
     return None, None
 
 

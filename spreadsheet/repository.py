@@ -39,7 +39,9 @@ def fetch_spreadsheet_season_courses(connection: sqlite3.Connection) -> list[dic
               AND roster.course_type IN ('short', 'long')
         ) available
         WHERE course_code IN ('Y', 'S', 'L')
-        ORDER BY season_id DESC, course_code
+        ORDER BY season_id DESC,
+                 CASE WHEN course_code IN ('Y', 'S') THEN 0 ELSE 1 END,
+                 CASE course_code WHEN 'Y' THEN 0 WHEN 'S' THEN 1 ELSE 2 END
         """,
         tuple(active_params),
     ).fetchall()

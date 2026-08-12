@@ -37,7 +37,7 @@
                 <option value="F">Female</option>
               </select>
             </label>
-            <fieldset class="multi-filter results-age-filter"><legend>Age groups</legend><div>{% for age in ['9 & under', '10', '11', '12', '13', '14', '15-16', '17-18'] %}<label><input type="checkbox" value="{{ age }}" x-model="ageGroupsSelected" @change="loadSwimmers()"><span>{{ age }}</span></label>{% endfor %}</div><small>Leave all unchecked to include every age group.</small></fieldset>
+            <fieldset class="multi-filter results-age-filter"><legend>Age groups</legend><div>{% for age in ['9 & under', '10', '11', '12', '13', '14', '15-16', '17-18', '>18'] %}<label><input type="checkbox" value="{{ age }}" x-model="ageGroupsSelected" @change="loadSwimmers()"><span>{{ age }}</span></label>{% endfor %}</div><small>Leave all unchecked to include every age group.</small></fieldset>
           </form>
 
           <div class="swimmer-list">

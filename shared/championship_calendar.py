@@ -93,6 +93,8 @@ def championship_level_for_age_group(age_group: str) -> str | None:
     minimum, maximum = age_group_bounds(age_group)
     if minimum is None and maximum is None:
         return None
+    if minimum is not None and minimum > 18:
+        return None
     if maximum is not None and maximum <= 10:
         return "10u"
     if maximum is not None and maximum <= 14:
@@ -255,9 +257,20 @@ def contexts_for_age_groups(
     seen: set[str] = set()
     for age_group in age_groups:
         normalized = str(age_group or "").strip()
-        if not normalized or normalized in seen or championship_level_for_age_group(normalized) is None:
+        minimum, maximum = age_group_bounds(normalized)
+        if not normalized or normalized in seen or (minimum is None and maximum is None):
             continue
         seen.add(normalized)
+        if championship_level_for_age_group(normalized) is None:
+            contexts.append(
+                AgeGroupContext(
+                    age_group=normalized,
+                    championship=None,
+                    basis_kind="imported_age",
+                    basis_source=None,
+                )
+            )
+            continue
         contexts.append(
             resolve_age_group_context(
                 normalized,

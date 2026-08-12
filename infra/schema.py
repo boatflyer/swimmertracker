@@ -8,12 +8,12 @@ from pathlib import Path
 from shared.season import SEASON_EPOCH_YEAR, course_type, roster_season_label
 from shared.time_utils import age_on_date
 
-from .migrations import get_schema_version, read_schema_version, run_migrations
+from .migrations import get_schema_version, latest_migration_version, read_schema_version, run_migrations
 
 
-LATEST_SCHEMA_VERSION = 24
-SUPPORTED_UPGRADE_VERSION = 17
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations" / "results"
+LATEST_SCHEMA_VERSION = latest_migration_version(MIGRATIONS_DIR)
+SUPPORTED_UPGRADE_VERSION = 17
 TENANT_TABLES = (
     "swimmers",
     "swimmer_meets",
@@ -169,9 +169,10 @@ def migrate_database(connection: sqlite3.Connection) -> int:
         _backfill_tenant_hy3_roster_members(connection)
         _repair_official_fmc_2025_2026_long_roster(connection)
         return 0
-    if current_version not in {0, SUPPORTED_UPGRADE_VERSION, 18, 19, 20, LATEST_SCHEMA_VERSION - 1}:
+    if current_version != 0 and not SUPPORTED_UPGRADE_VERSION <= current_version < LATEST_SCHEMA_VERSION:
         raise RuntimeError(
-            f"Unsupported database schema version {current_version}; expected a fresh database or version 17 through 23."
+            f"Unsupported database schema version {current_version}; expected a fresh database or version "
+            f"{SUPPORTED_UPGRADE_VERSION} through {LATEST_SCHEMA_VERSION - 1}."
         )
 
     initialize_control_schema(connection)
@@ -209,7 +210,7 @@ def _quote_identifier(value: str) -> str:
 def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -> None:
     from swimmers.roster_file import parse_roster_file
 
-    marker_name = "official-fmc-2025-2026-long-roster-v3"
+    marker_name = "official-fmc-2025-2026-long-roster-v4"
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS roster_data_migration_markers (
@@ -258,16 +259,13 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
         for member in parse_roster_file(roster_path, swimmers_only=True)
         if member.birthday and member.id_card_number.strip()
     ]
-    official_members = [
-        member
-        for member in workbook_members
-        if member.birthday
-        and member.roster.casefold() != "college"
-        and 0 <= age_on_date(member.birthday, eligibility_date) <= 18
-        and member.id_card_number.strip()
-    ]
-    if len(official_members) != 276:
-        raise RuntimeError("The official FMC 2025-2026 Long Course roster is not the expected 276 swimmers.")
+    official_members = []
+    for member in workbook_members:
+        eligibility_age = age_on_date(member.birthday, eligibility_date)
+        if eligibility_age is not None and eligibility_age >= 0:
+            official_members.append(member)
+    if len(official_members) != 284:
+        raise RuntimeError("The official FMC 2025-2026 Long Course roster is not the expected 284 swimmers.")
     official_by_id = {
         "".join(member.id_card_number.split()).upper(): member
         for member in official_members
@@ -314,7 +312,7 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                 name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES ('2025-2026 Long Course', 'seasonal', 29, 'long', 0,
-                      ?, 'migration-023-roster-eligibility', ?, 'migration-023-roster-eligibility')
+                      ?, 'migration-025-restore-over-18', ?, 'migration-025-restore-over-18')
             """,
             (timestamp, timestamp),
         )
@@ -329,15 +327,11 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
             raise RuntimeError("The official FMC Long Course roster could not be created.")
         roster_id = int(roster_row[0])
         official_swimmer_ids = {swimmer_by_id[value] for value in official_by_id}
-        member_placeholders = ", ".join("?" for _ in official_swimmer_ids)
-        connection.execute(
-            f"""
-            DELETE FROM {quoted_members}
-            WHERE team_roster_id = ?
-              AND swimmer_id NOT IN ({member_placeholders})
-            """,
-            (roster_id, *sorted(official_swimmer_ids)),
-        )
+        legacy_eligible_swimmer_ids = {
+            swimmer_by_id[usaswimming_id]
+            for usaswimming_id, member in official_by_id.items()
+            if age_on_date(member.birthday, eligibility_date) <= 18
+        }
         for usaswimming_id, member in official_by_id.items():
             swimmer_id = swimmer_by_id[usaswimming_id]
             connection.execute(
@@ -345,8 +339,8 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                 INSERT OR IGNORE INTO {quoted_members} (
                     team_roster_id, swimmer_id, eligibility_age,
                     added_at, added_by, updated_at, updated_by
-                ) VALUES (?, ?, ?, ?, 'migration-023-roster-eligibility',
-                          ?, 'migration-023-roster-eligibility')
+                ) VALUES (?, ?, ?, ?, 'migration-025-restore-over-18',
+                          ?, 'migration-025-restore-over-18')
                 """,
                 (roster_id, swimmer_id, age_on_date(member.birthday, eligibility_date), timestamp, timestamp),
             )
@@ -411,17 +405,39 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                         break
             if (
                 legacy_copy_audit
-                and official_swimmer_ids < current_ids
+                and current_ids == legacy_eligible_swimmer_ids
                 and current_identity_ids <= workbook_ids
             ):
-                connection.execute(
-                    f"""
-                    DELETE FROM {quoted_members}
-                    WHERE team_roster_id = ?
-                      AND swimmer_id NOT IN ({member_placeholders})
-                    """,
-                    (current_roster_id, *sorted(official_swimmer_ids)),
-                )
+                for usaswimming_id, member in official_by_id.items():
+                    swimmer_id = swimmer_by_id[usaswimming_id]
+                    connection.execute(
+                        f"""
+                        INSERT OR IGNORE INTO {quoted_members} (
+                            team_roster_id, swimmer_id, eligibility_age,
+                            added_at, added_by, updated_at, updated_by
+                        ) VALUES (?, ?, ?, ?, 'migration-025-restore-over-18',
+                                  ?, 'migration-025-restore-over-18')
+                        """,
+                        (
+                            current_roster_id,
+                            swimmer_id,
+                            age_on_date(member.birthday, eligibility_date),
+                            timestamp,
+                            timestamp,
+                        ),
+                    )
+                    connection.execute(
+                        f"""
+                        UPDATE {quoted_members}
+                        SET eligibility_age = ?
+                        WHERE team_roster_id = ? AND swimmer_id = ?
+                        """,
+                        (
+                            age_on_date(member.birthday, eligibility_date),
+                            current_roster_id,
+                            swimmer_id,
+                        ),
+                    )
         connection.execute(
             """
             INSERT INTO roster_data_migration_markers (marker_name, applied_at, status)
@@ -497,7 +513,7 @@ def _upgrade_tenant_roster_member_ages(connection: sqlite3.Connection) -> None:
                          AND CASE WHEN result.event_course = 'L' THEN 'long' ELSE 'short' END = roster.course_type
                         WHERE roster.team_roster_id = member.team_roster_id
                           AND roster.roster_kind = 'seasonal'
-                          AND result.swimmer_age BETWEEN 0 AND 18
+                          AND result.swimmer_age >= 0
                     )
                     WHERE member.eligibility_age IS NULL
                     """
@@ -510,7 +526,7 @@ def _upgrade_tenant_roster_member_ages(connection: sqlite3.Connection) -> None:
                         SELECT swimmer.swimmer_age
                         FROM {quoted_swimmers} AS swimmer
                         WHERE swimmer.swimmer_id = member.swimmer_id
-                          AND swimmer.swimmer_age BETWEEN 0 AND 18
+                          AND swimmer.swimmer_age >= 0
                     )
                     WHERE member.eligibility_age IS NULL
                       AND EXISTS (
@@ -606,7 +622,7 @@ def _upgrade_tenant_roster_member_ages(connection: sqlite3.Connection) -> None:
                     eligibility_age = age_on_date(row[5], reference_date)
                     if eligibility_age is None and row[4] is not None:
                         eligibility_age = int(row[4])
-                    if eligibility_age is None or eligibility_age < 0 or eligibility_age > 18:
+                    if eligibility_age is None or eligibility_age < 0:
                         continue
                     connection.execute(
                         f"""
@@ -719,7 +735,7 @@ def _backfill_tenant_hy3_roster_members(connection: sqlite3.Connection) -> None:
                 for row in rows:
                     swimmer_id = int(row[0])
                     evidence_age = int(row[1]) if row[1] is not None else age_on_date(row[2], meet_date)
-                    if evidence_age is None or evidence_age < 0 or evidence_age > 18:
+                    if evidence_age is None or evidence_age < 0:
                         continue
                     evidence_ages.setdefault(swimmer_id, evidence_age)
                 if not evidence_ages:

@@ -59,6 +59,12 @@ def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
     assert 'with open(sys.argv[4], encoding="utf-8")' in script
     assert 'table.endswith(("__team_rosters", "__team_roster_members"))' in script
     assert 'migration removed roster data from' in script
+    assert 'official-fmc-2025-2026-long-roster-v3' in script
+    assert 'before_count - count in {4, 8}' in script
+    assert 'expected_removed = 4 * (1 + len(current_counts))' in script
+    assert 'long_count == 276' in script
+    assert 'all(current_count == 276 for current_count in current_counts)' in script
+    assert 'Applying every pending database migration before promotion.' in script
     assert 'cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"' not in script
     assert "flock -n 9" in script
     assert "RSYNC_RETRIES" in script

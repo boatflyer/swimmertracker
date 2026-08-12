@@ -29,7 +29,7 @@ CREATE TABLE schema_version (
 );
 ```
 
-Current head: **20**. Fresh databases are initialized directly at the production version-17 shape and then migrations 018–020 are applied. Existing version-17 through version-19 production databases are the supported upgrade sources.
+Current head is detected from the highest numbered file in `migrations/results/` (currently **25**). Fresh databases start from the version-16 base shape and apply every migration through the detected head. Existing databases from supported baseline version 17 through the version immediately before the detected head apply every pending migration in order.
 
 | Version | Change |
 | --- | --- |
@@ -144,7 +144,7 @@ CREATE TABLE team_roster_members (
 );
 ```
 
-The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies eligible swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row. Migration 022 installs FMC's official 2025-2026 Long Course membership. Migration 023 corrects that official membership to 276 eligible swimmers by excluding the College group and calculating age from DOB at the Long Course cutoff. Migration 024 reconciles a workbook-derived 2026-2027 Short Course copy to that same 276-person identity set when audit and identity evidence prove it is the untouched legacy copy. Every other historical roster remains unchanged.
+The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row. Migrations 022–024 installed and reconciled FMC's official 2025-2026 Long Course workbook and its proven current copy. Migration 025 restores all eight workbook swimmers older than 18 to both provenance-approved rosters, for 284 total members, while leaving every unrelated historical roster unchanged.
 
 ### `swimmer_meets`
 

@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from infra.club_namespace import install_club_namespace
 from infra.database import connect_results_db, configure_sqlite_runtime
-from infra.migrations import get_schema_version, set_schema_version
+from infra.migrations import get_schema_version, latest_migration_version, set_schema_version
 from infra.schema import (
     LATEST_SCHEMA_VERSION,
     TENANT_TABLES,
@@ -20,7 +20,7 @@ class InfraDatabaseTests(unittest.TestCase):
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
 
-        self.assertEqual(migrate_database(connection), 8)
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 16)
         self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
         tables = {
             row[0]
@@ -58,7 +58,7 @@ class InfraDatabaseTests(unittest.TestCase):
                 connection.execute(f'CREATE TABLE IF NOT EXISTS "{table_name}" (placeholder INTEGER)')
             connection.commit()
 
-            self.assertEqual(migrate_database(connection), 7)
+            self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 17)
             self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
             tables = {
                 row[0]
@@ -138,7 +138,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 5)
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 19)
         rosters = connection.execute(
             """
             SELECT team_roster_id, name, season_id, course_type
@@ -254,7 +254,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 4)
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 20)
         rows = connection.execute(
             """
             SELECT member.swimmer_id, member.eligibility_age
@@ -339,6 +339,20 @@ class InfraDatabaseTests(unittest.TestCase):
                 )
             finally:
                 connection.close()
+
+    def test_version_22_database_applies_every_pending_migration(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        configure_sqlite_runtime(connection)
+        initialize_control_schema(connection)
+        set_schema_version(connection, 22)
+
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 22)
+        self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
+        connection.close()
+
+    def test_latest_schema_version_is_detected_from_migration_files(self) -> None:
+        self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(Path("migrations/results")))
 
     def test_connect_results_db_rejects_unmigrated_database(self) -> None:
         with TemporaryDirectory() as tmpdir:

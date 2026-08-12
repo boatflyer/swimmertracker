@@ -82,7 +82,7 @@ def register_meet_routes(
                 }
                 for season_id, season_course_type in sorted(
                     season_keys,
-                    key=lambda item: (item[0], item[1] == "short"),
+                    key=lambda item: (item[0], 1 if item[1] == "short" else 0),
                     reverse=True,
                 )
             ],

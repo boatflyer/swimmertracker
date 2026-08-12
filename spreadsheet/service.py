@@ -75,9 +75,12 @@ def build_spreadsheet_payload(
             if (group := standards_age_group_for_coach_band(age_band))
         )
     )
+    column_age_groups = standards_age_groups
+    if ">18" in selected_age_groups and "17-18" not in column_age_groups:
+        column_age_groups = (*column_age_groups, "17-18")
     columns = list(dict.fromkeys(
         event
-        for standards_age_group in standards_age_groups
+        for standards_age_group in column_age_groups
         for event in spreadsheet_columns(standards_age_group, gender, course=course_label)
     ))
     standard_rows: list[dict] = []
