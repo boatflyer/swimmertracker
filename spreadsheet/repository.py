@@ -50,6 +50,7 @@ def fetch_spreadsheet_rows(
     connection: sqlite3.Connection,
     *,
     season_id: int,
+    course_type: str,
     gender: str,
     age_groups: tuple[str, ...],
     course_aliases: tuple[str, ...],
@@ -57,9 +58,12 @@ def fetch_spreadsheet_rows(
 ) -> list[dict[str, object]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[object] = [season_id, gender, *course_aliases]
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
-    selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
-
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=season_id,
+        course_type=course_type,
+    )
     query = f"""
         SELECT
             s.name,
@@ -95,6 +99,7 @@ def fetch_spreadsheet_rows(
           AND r.event_course IN ({course_placeholders})
           AND {active_sql}
     """
+    selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
     if selected_contexts:
         age_sql, age_params = age_filter_sql(selected_contexts)
         query += f" AND {age_sql}"
@@ -121,6 +126,7 @@ def fetch_previous_best_rows(
     connection: sqlite3.Connection,
     *,
     season_id: int,
+    course_type: str,
     gender: str,
     age_groups: tuple[str, ...],
     course_aliases: tuple[str, ...],
@@ -128,7 +134,12 @@ def fetch_previous_best_rows(
 ) -> list[dict[str, object]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[object] = [season_id - 1, gender, *course_aliases]
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=season_id,
+        course_type=course_type,
+    )
     selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
     age_sql = ""
     age_params: list[object] = []
@@ -187,12 +198,19 @@ def fetch_previous_best_rows(
 def fetch_spreadsheet_roster_rows(
     connection: sqlite3.Connection,
     *,
+    season_id: int,
+    course_type: str,
     gender: str,
     age_groups: tuple[str, ...],
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
     params: list[object] = [gender]
-    active_sql, active_params = active_swimmer_filter_sql(connection, "swimmers.swimmer_id")
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "swimmers.swimmer_id",
+        season_id=season_id,
+        course_type=course_type,
+    )
     selected_contexts = age_contexts or (contexts_for_age_groups(age_groups) if age_groups else ())
     query = f"""
         SELECT swimmers.swimmer_id, swimmers.name, swimmers.gender,

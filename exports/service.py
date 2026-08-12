@@ -94,6 +94,7 @@ def build_export_sheets(
         raise ValueError("Unsupported course.")
     course = SPREADSHEET_COURSE_LABELS[course_code]
     course_aliases = SPREADSHEET_COURSE_ALIASES[course_code]
+    roster_course_type = "long" if course_code == "L" else "short"
     previous_season_id = season_id - 1
     payload_cache: dict[tuple[str, str], dict[str, object]] = {}
     sheets: list[ExportSheet] = []
@@ -101,7 +102,12 @@ def build_export_sheets(
     cycle_year = 1996 + int(season_id) + 1
     contexts = contexts_for_age_groups(AGE_GROUPS, course=course_code, cycle_year=cycle_year)
     tab_specs: dict[tuple[str, int], dict[str, object]] = {}
-    for spec in fetch_export_tab_specs(connection, season_id=season_id, course_aliases=course_aliases):
+    for spec in fetch_export_tab_specs(
+        connection,
+        season_id=season_id,
+        course_type=roster_course_type,
+        course_aliases=course_aliases,
+    ):
         metadata = group_metadata(spec.get("_birth_date"), spec.get("swimmer_age"), contexts)
         for group in metadata["current_groups"]:
             context = next((item for item in contexts if item.age_group == group), None)

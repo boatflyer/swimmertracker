@@ -21,17 +21,6 @@ document.addEventListener("alpine:init", () => {
         this.swimmers = [];
       }
       const saved = this.savedFilters();
-      const seasonSelect = this.$root.querySelector('select[name="roster_key"]');
-      const currentRosterKey = seasonSelect instanceof HTMLSelectElement ? seasonSelect.value : "";
-      const availableRosterKeys = seasonSelect instanceof HTMLSelectElement
-        ? new Set([...seasonSelect.options].map((option) => option.value))
-        : new Set();
-      const url = new URL(window.location.href);
-      if (!url.searchParams.has("roster_key") && saved.rosterKey && saved.rosterKey !== currentRosterKey && availableRosterKeys.has(saved.rosterKey)) {
-        url.searchParams.set("roster_key", saved.rosterKey);
-        window.location.replace(`${url.pathname}${url.search}`);
-        return;
-      }
       this.gender = ["", "M", "F"].includes(saved.gender) ? saved.gender : "";
       this.search = typeof saved.search === "string" ? saved.search : "";
       this.sortKey = ["name", "birth_date", "usaswimming_id"].includes(saved.sortKey) ? saved.sortKey : "name";
@@ -40,7 +29,7 @@ document.addEventListener("alpine:init", () => {
       this.ageGroupsSelected = Array.isArray(saved.ageGroupsSelected)
         ? saved.ageGroupsSelected.filter((group) => availableAgeGroups.has(group))
         : [];
-      this.saveFilters({ rosterKey: currentRosterKey });
+      this.saveFilters();
       for (const key of ["gender", "search", "ageGroupsSelected", "sortKey", "sortDirection"]) {
         this.$watch(key, () => this.saveFilters());
       }
@@ -75,11 +64,8 @@ document.addEventListener("alpine:init", () => {
     },
 
     saveFilters(overrides = {}) {
-      const seasonSelect = this.$root.querySelector('select[name="roster_key"]');
-      const rosterKey = seasonSelect instanceof HTMLSelectElement ? seasonSelect.value : "";
       try {
         window.localStorage.setItem(this.filterStorageKey(), JSON.stringify({
-          rosterKey,
           gender: this.gender,
           search: this.search,
           ageGroupsSelected: this.ageGroupsSelected,
@@ -95,7 +81,6 @@ document.addEventListener("alpine:init", () => {
     rememberRosterSeason(event) {
       const select = event.currentTarget;
       if (!(select instanceof HTMLSelectElement)) return;
-      this.saveFilters({ rosterKey: select.value });
       select.form?.requestSubmit();
     },
 
@@ -113,16 +98,14 @@ document.addEventListener("alpine:init", () => {
       return filtered.sort((left, right) => this.compareSwimmers(left, right));
     },
 
-    isIncomplete(swimmer) {
-      return swimmer.identity_status !== "Complete";
-    },
-
     compareSwimmers(left, right) {
-      const incompleteDifference = Number(this.isIncomplete(right)) - Number(this.isIncomplete(left));
-      if (incompleteDifference) return incompleteDifference;
       const direction = this.sortDirection === "desc" ? -1 : 1;
-      const leftValue = String(left[this.sortKey] || "");
-      const rightValue = String(right[this.sortKey] || "");
+      const leftValue = this.sortKey === "name"
+        ? SwimLib.personNameSortKey(left.name).join("\u001f")
+        : String(left[this.sortKey] || "");
+      const rightValue = this.sortKey === "name"
+        ? SwimLib.personNameSortKey(right.name).join("\u001f")
+        : String(right[this.sortKey] || "");
       const primary = leftValue.localeCompare(rightValue, undefined, { numeric: true, sensitivity: "base" });
       if (primary) return primary * direction;
       return String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" });
@@ -217,9 +200,16 @@ document.addEventListener("alpine:init", () => {
     },
 
     profileUrl(swimmerId) {
-      const url = new URL(window.location.href);
+      const base = this.$root.dataset.rosterUrl || SwimLib.clubUrl("/roster");
+      const url = new URL(base, window.location.origin);
       url.searchParams.set("swimmer_id", swimmerId);
       return `${url.pathname}${url.search}`;
+    },
+
+    activateProfileLink(event, swimmer) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      this.openProfile(swimmer);
     },
 
     meta(swimmer) {

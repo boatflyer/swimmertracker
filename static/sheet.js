@@ -135,6 +135,9 @@ document.addEventListener("alpine:init", () => {
     entryEditMode: false,
     entryGender: "",
     entryAgeGroupsSelected: [],
+    entrySearch: "",
+    entryShowEnteredOnly: false,
+    entryReturnUrl: "",
     meetEntries: {},
     originalMeetEntries: {},
 
@@ -200,6 +203,18 @@ document.addEventListener("alpine:init", () => {
       }
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("keydown", this.onKeydown);
+      this.onBeforeUnload = (event) => {
+        if (!this.entryDirty) return;
+        event.preventDefault();
+        event.returnValue = "";
+      };
+      this.onBeforeNavigation = (event) => {
+        if (!this.entryDirty || window.confirm("Discard unsaved meet-entry changes?")) return;
+        event.preventDefault();
+      };
+      window.addEventListener("beforeunload", this.onBeforeUnload);
+      document.addEventListener("swimresults:before-navigation", this.onBeforeNavigation);
+      this.entryReturnUrl = String(this.$root.dataset.entryReturnUrl || "");
 
       const [optionsResult, standardsResult] = await Promise.allSettled([
         SwimLib.fetchJson(
@@ -252,6 +267,7 @@ document.addEventListener("alpine:init", () => {
       const requestedGender = initialParams.get("gender") || "";
       const requestedAgeGroups = initialParams.getAll("age_group").filter((group) => validAgeGroups.has(group));
       const requestedCourse = (initialParams.get("course") || "").toUpperCase();
+      const explicitResultFilters = initialParams.get("from_results") === "1";
       const courseAliases = { SCY: "Y", SCM: "S", S: "S", LCM: "L", L: "L", M: "S" };
       const normalizedCourse = courseAliases[requestedCourse] || requestedCourse;
       const seasonOptionForYear = (this.options?.seasons || []).find(
@@ -264,9 +280,13 @@ document.addEventListener("alpine:init", () => {
         ? String(this.options.default_season)
         : "";
 
-      this.season = savedSeason || requestedSeason || defaultSeason;
-      this.gender = savedGender || (validGenders.has(requestedGender) ? requestedGender : "");
-      this.ageGroupsSelected = savedAgeGroups.length ? [...new Set(savedAgeGroups)] : [...new Set(requestedAgeGroups)];
+      this.season = requestedSeason || savedSeason || defaultSeason;
+      this.gender = explicitResultFilters
+        ? (validGenders.has(requestedGender) ? requestedGender : "")
+        : (validGenders.has(requestedGender) ? requestedGender : savedGender);
+      this.ageGroupsSelected = explicitResultFilters
+        ? [...new Set(requestedAgeGroups)]
+        : (requestedAgeGroups.length ? [...new Set(requestedAgeGroups)] : [...new Set(savedAgeGroups)]);
       const savedEntryFilters = this.savedEntryFilters();
       this.entryGender = validGenders.has(String(savedEntryFilters.gender || "")) ? String(savedEntryFilters.gender) : "";
       this.entryAgeGroupsSelected = (Array.isArray(savedEntryFilters.ageGroups) ? savedEntryFilters.ageGroups : [])
@@ -283,12 +303,34 @@ document.addEventListener("alpine:init", () => {
     },
 
     swimmerResultsUrl(swimmerId = "") {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ from_group_times: "1" });
       if (this.gender) params.set("gender", this.gender);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
+      const [seasonId, courseCode] = String(this.season || "").split(":", 2);
+      const courseType = courseCode === "L" ? "long" : (["Y", "S", "M"].includes(courseCode) ? "short" : "");
+      if (seasonId && courseType) params.set("season_key", `${seasonId}:${courseType}`);
       if (swimmerId) params.set("swimmer_id", swimmerId);
       const query = params.toString();
       return SwimLib.clubUrl(`/team-results/swimmers${query ? `?${query}` : ""}`);
+    },
+
+    async applyNavigationUrl(value) {
+      const url = new URL(value, window.location.href);
+      const params = url.searchParams;
+      const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
+      const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
+      const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
+      const requestedSeason = params.get("season") || "";
+      this.season = validSeasons.has(requestedSeason) ? requestedSeason : this.season;
+      const requestedGender = params.get("gender") || "";
+      const explicitResultFilters = params.get("from_results") === "1";
+      this.gender = explicitResultFilters
+        ? (validGenders.has(requestedGender) ? requestedGender : "")
+        : (validGenders.has(requestedGender) ? requestedGender : this.gender);
+      const requestedAges = params.getAll("age_group").filter((group) => validAgeGroups.has(group));
+      if (explicitResultFilters || requestedAges.length) this.ageGroupsSelected = [...new Set(requestedAges)];
+      this.updateShareContext();
+      await this.generate();
     },
 
     async handleFilterChange() {
@@ -397,8 +439,13 @@ document.addEventListener("alpine:init", () => {
     },
 
     async cancelEntryEditing() {
+      if (this.entryDirty && !window.confirm("Discard unsaved meet-entry changes?")) return;
       this.meetEntries = { ...this.originalMeetEntries };
       this.exitEntryEditing();
+      if (this.entryReturnUrl) {
+        window.location.href = this.entryReturnUrl;
+        return;
+      }
       if (this.hasFilters) {
         await this.generate();
       }
@@ -435,6 +482,10 @@ document.addEventListener("alpine:init", () => {
         });
         this.originalMeetEntries = { ...this.meetEntries };
         this.exitEntryEditing();
+        if (this.entryReturnUrl) {
+          window.location.href = this.entryReturnUrl;
+          return;
+        }
         await this.generate({ force: true });
       } catch (error) {
         this.entryError = error.message || "Meet entries could not be saved.";
@@ -455,10 +506,13 @@ document.addEventListener("alpine:init", () => {
     clearEntryFilters() {
       this.entryGender = "";
       this.entryAgeGroupsSelected = [];
+      this.entrySearch = "";
+      this.entryShowEnteredOnly = false;
       this.handleEntryFilterChange();
     },
 
     openExportDialog() {
+      if (!this.selectedSeasonId || !this.selectedCourseCode) return;
       const selectedGenders = this.gender
         ? [this.gender]
         : (this.options?.genders || []).map((row) => row.value);
@@ -488,6 +542,8 @@ document.addEventListener("alpine:init", () => {
       if (this.onKeydown) {
         window.removeEventListener("keydown", this.onKeydown);
       }
+      window.removeEventListener("beforeunload", this.onBeforeUnload);
+      document.removeEventListener("swimresults:before-navigation", this.onBeforeNavigation);
       this.setImmersiveMode(false);
       this.resultsAbortController?.abort();
       this.entryAbortController?.abort();
@@ -502,7 +558,7 @@ document.addEventListener("alpine:init", () => {
 
     get title() {
       if (!this.sheet) {
-        return "Spreadsheet";
+        return "Group Times";
       }
       const filters = this.sheet.filters || {};
       const ages = (filters.age_groups || []).join(", ");
@@ -526,6 +582,18 @@ document.addEventListener("alpine:init", () => {
       return this.sheet.athletes.length;
     },
 
+    get populatedResultCellCount() {
+      const athletes = Array.isArray(this.sheet?.athletes) ? this.sheet.athletes : [];
+      let count = 0;
+      for (const athlete of athletes) {
+        count += Object.values(athlete?.previous_best || {}).filter((cell) => parseCellSeconds(cell) !== null).length;
+        for (const meet of (athlete?.meets || [])) {
+          count += Object.values(meet?.cells || {}).filter((cell) => parseCellSeconds(cell) !== null || cell?.entry_status === "entered").length;
+        }
+      }
+      return count;
+    },
+
     get eventCount() {
       if (!this.sheet || !Array.isArray(this.sheet.columns)) {
         return 0;
@@ -535,10 +603,19 @@ document.addEventListener("alpine:init", () => {
 
     get entryVisibleSwimmers() {
       const swimmers = Array.isArray(this.entrySheet?.swimmers) ? this.entrySheet.swimmers : [];
+      const query = this.entrySearch.trim().toLocaleLowerCase();
       return swimmers.filter((swimmer) => (
         (!this.entryGender || swimmer.gender === this.entryGender)
         && (!this.entryAgeGroupsSelected.length || this.entryAgeGroupsSelected.includes(String(swimmer.age_group || "")))
+        && (!query || String(swimmer.name || "").toLocaleLowerCase().includes(query))
+        && (!this.entryShowEnteredOnly || (this.entrySheet?.events || []).some((event) => this.hasMeetEntry(swimmer.swimmer_id, event.event_key)))
       ));
+    },
+
+    get entryDirty() {
+      const current = Object.keys(this.meetEntries).filter((key) => this.meetEntries[key]).sort();
+      const original = Object.keys(this.originalMeetEntries).filter((key) => this.originalMeetEntries[key]).sort();
+      return current.length !== original.length || current.some((key, index) => key !== original[index]);
     },
 
     get entryVisibleSwimmerCount() {
@@ -552,7 +629,8 @@ document.addEventListener("alpine:init", () => {
       const total = this.entrySheet.swimmers?.length || 0;
       const visible = this.entryVisibleSwimmerCount;
       const swimmerCount = visible === total ? String(visible) : `${visible} of ${total}`;
-      return `${swimmerCount} swimmers · ${this.entrySheet.events?.length || 0} events`;
+      const entryCount = Object.values(this.meetEntries).filter(Boolean).length;
+      return `${swimmerCount} swimmers · ${this.entrySheet.events?.length || 0} events · ${entryCount} entries`;
     },
 
     get course() {
@@ -970,9 +1048,12 @@ document.addEventListener("alpine:init", () => {
       `;
       tableBody.innerHTML = swimmers.map((swimmer, rowIndex) => {
         const swimmerName = swimmer.name || "Unknown swimmer";
+        const gender = String(swimmer.gender || "").toUpperCase();
+        const genderLabel = gender === "F" ? "Female" : gender === "M" ? "Male" : "Gender not set";
+        const genderClass = gender === "F" ? "is-female" : gender === "M" ? "is-male" : "is-unknown";
         return `
-          <tr class="sheet-entry-row">
-            <th class="sticky-col-1 sheet-athlete-name">${esc(swimmerName)}</th>
+          <tr class="sheet-entry-row ${genderClass}">
+            <th class="sticky-col-1 sheet-athlete-name"><span class="sheet-entry-name">${esc(swimmerName)}</span><span class="sheet-entry-gender ${genderClass}">${esc(genderLabel)}</span></th>
             ${events.map((event, colIndex) => {
               const eventKey = String(event.event_key || "");
               const entered = this.hasMeetEntry(swimmer.swimmer_id, eventKey);

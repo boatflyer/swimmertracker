@@ -1,6 +1,7 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("importCenter", () => ({
     dragging: false,
+    uploading: false,
     fileNames: [],
     reviewSearch: "",
     modes: {},
@@ -23,6 +24,10 @@ document.addEventListener("alpine:init", () => {
       if (!files?.length) return;
       this.$refs.fileInput.files = files;
       this.updateFiles(files);
+    },
+
+    startUpload() {
+      this.uploading = this.fileNames.length > 0;
     },
 
     matchesReview(value) {

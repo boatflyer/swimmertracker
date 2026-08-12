@@ -19,7 +19,7 @@
       <summary class="button-primary button-with-icon">{{ icon('plus') }}<span>Add a meet</span><span aria-hidden="true">▾</span></summary>
       <div class="split-menu-panel">
         <button type="button" data-dialog-open="create-meet-dialog" @click="$el.closest('details').removeAttribute('open')"><strong>Plan a future meet</strong><span>Enter the dates, course, and location before results are available.</span></button>
-        <a href="{{ url_for('hy3_upload', create_meet=1) }}"><strong>Add past meet results</strong><span>Upload a Hy-Tek file to create the meet and add its results.</span></a>
+        <a href="{{ url_for('hy3_upload', create_meet=1) }}"><strong>Add past meet results</strong><span>Upload an HY3 or Meet Manager file to create the meet and add its results.</span></a>
       </div>
     </details>
   </header>
@@ -132,7 +132,7 @@
       <div class="action-dialog-list">
         <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}?edit=1">Edit meet details</a>
         <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Mark entries manually</a>
-        <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add entries or results from HY3</a>
+        <a href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">Add results from HY3 or Meet Manager</a>
         <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
           <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? Imported results will remain.">Delete meet</button>

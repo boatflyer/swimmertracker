@@ -5,6 +5,13 @@
     return event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
   }
 
+  function navigationAllowed(url) {
+    return document.dispatchEvent(new CustomEvent("swimresults:before-navigation", {
+      cancelable: true,
+      detail: { url: String(url) },
+    }));
+  }
+
   function shouldHandleLink(link, event) {
     if (event.defaultPrevented || isModifiedClick(event)) return false;
     if (link.hasAttribute("download") || link.dataset.noDynamic !== undefined) return false;
@@ -171,7 +178,9 @@
     const target = new URL(responseUrl, location.href);
     const targetPath = `${target.pathname}${target.search}${target.hash}`;
     if (historyMode === "push") history.pushState({ appNavigation: true }, "", targetPath);
-    if (historyMode === "replace") history.replaceState({ appNavigation: true }, "", targetPath);
+    if (historyMode === "replace") {
+      history.replaceState({ appNavigation: Boolean(history.state?.appNavigation) }, "", targetPath);
+    }
     if (scrollState) {
       window.requestAnimationFrame(() => restoreScrollState(scrollState));
     } else if (target.hash) {
@@ -223,11 +232,20 @@
   document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
     const link = event.target.closest("a[href]");
+    if (link?.dataset.smartBack !== undefined && history.state?.appNavigation) {
+      event.preventDefault();
+      history.back();
+      return;
+    }
     if (link?.dataset.pending === "true") {
       event.preventDefault();
       return;
     }
     if (!link || !shouldHandleLink(link, event)) return;
+    if (!navigationAllowed(link.href)) {
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
 
     const restoreLink = markPendingLink(link);
@@ -263,6 +281,10 @@
       })
       .catch((error) => {
         resetPendingForm(form);
+        form.dispatchEvent(new CustomEvent("swimresults:form-complete", {
+          bubbles: true,
+          detail: { ok: false },
+        }));
         showNavigationError(error instanceof Error ? error.message : "That change could not be saved. Please try again.");
       });
   });

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from flask import Flask, Response, g, jsonify, render_template, request, session
+from flask import Flask, Response, g, jsonify, render_template, request, session, url_for
 from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
@@ -174,10 +174,23 @@ def register_spreadsheet_routes(
     @app.get("/team-results/group-sheet")
     @app.get("/spreadsheet")
     def spreadsheet() -> str:
+        connection = get_results_db()
+        planned_meets = list_planned_meets(connection) if meet_entry_edit_allowed() else []
+        planned_meet_id = request.args.get("planned_meet_id", type=int)
+        selected_planned_meet = next(
+            (meet for meet in planned_meets if int(meet["planned_meet_id"]) == planned_meet_id),
+            None,
+        )
         return render_template(
             "spreadsheet.html",
-            planned_meets=list_planned_meets(get_results_db()) if meet_entry_edit_allowed() else [],
-            planned_meet_id=request.args.get("planned_meet_id", type=int),
+            planned_meets=planned_meets,
+            planned_meet_id=planned_meet_id,
+            selected_planned_meet=selected_planned_meet,
+            entry_return_url=(
+                url_for("planned_meet_detail", planned_meet_id=planned_meet_id)
+                if selected_planned_meet is not None
+                else ""
+            ),
             can_edit_entries=meet_entry_edit_allowed(),
         )
 

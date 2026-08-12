@@ -10,10 +10,16 @@ def fetch_export_tab_specs(
     connection: sqlite3.Connection,
     *,
     season_id: int,
+    course_type: str,
     course_aliases: tuple[str, ...],
 ) -> list[dict[str, Any]]:
     placeholders = ", ".join("?" for _ in course_aliases)
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=season_id,
+        course_type=course_type,
+    )
     rows = connection.execute(
         f"""
         SELECT DISTINCT s.swimmer_id, s.gender, s.swimmer_age, p.birth_date AS _birth_date

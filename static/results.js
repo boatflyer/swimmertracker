@@ -13,8 +13,9 @@ document.addEventListener("alpine:init", () => {
     detailError: null,
 
     eventSearch: "",
-    courseFilter: "",
-    seasonFilter: "",
+    seasonKeyFilter: "",
+    selectedMeetIds: [],
+    meetMenuOpen: false,
     pbOnly: false,
 
     detailActive: false,
@@ -30,8 +31,8 @@ document.addEventListener("alpine:init", () => {
       const initialParams = new URLSearchParams(window.location.search);
       this.gender = initialParams.get("gender") || "";
       this.ageGroupsSelected = [...new Set(initialParams.getAll("age_group"))];
-      this.seasonFilter = initialParams.get("season_id") || "";
-      this.courseFilter = initialParams.get("course") || "";
+      this.seasonKeyFilter = initialParams.get("season_key") || "";
+      this.selectedMeetIds = [...new Set(initialParams.getAll("meet_id"))];
       const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
         const standards = await SwimLib.fetchJson(
@@ -54,11 +55,45 @@ document.addEventListener("alpine:init", () => {
     },
 
     groupSheetUrl() {
+      const params = new URLSearchParams({ from_results: "1" });
+      if (this.gender) params.set("gender", this.gender);
+      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
+      const [seasonId, courseType] = String(this.seasonKeyFilter || "").split(":", 2);
+      const courseCode = courseType === "long" ? "L" : (courseType === "short" ? "Y" : "");
+      if (seasonId && courseCode) params.set("season", `${seasonId}:${courseCode}`);
+      const query = params.toString();
+      return SwimLib.clubUrl(`/team-results/group-sheet${query ? `?${query}` : ""}`);
+    },
+
+    swimmerUrl(swimmerId) {
       const params = new URLSearchParams();
       if (this.gender) params.set("gender", this.gender);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      const query = params.toString();
-      return SwimLib.clubUrl(`/team-results/group-sheet${query ? `?${query}` : ""}`);
+      if (this.seasonKeyFilter) params.set("season_key", this.seasonKeyFilter);
+      params.set("swimmer_id", swimmerId);
+      return SwimLib.clubUrl(`/team-results/swimmers?${params.toString()}`);
+    },
+
+    activateSwimmerLink(event, swimmerId) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      this.selectSwimmer(swimmerId);
+      const url = new URL(this.swimmerUrl(swimmerId), window.location.origin);
+      window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}`);
+    },
+
+    async applyNavigationUrl(value) {
+      const url = new URL(value, window.location.href);
+      const params = url.searchParams;
+      this.gender = params.get("gender") || "";
+      this.ageGroupsSelected = [...new Set(params.getAll("age_group"))];
+      this.seasonKeyFilter = params.get("season_key") || "";
+      this.selectedMeetIds = [...new Set(params.getAll("meet_id"))];
+      const swimmerId = Number(params.get("swimmer_id") || 0);
+      await this.loadSwimmers();
+      if (swimmerId && this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId)) {
+        this.selectSwimmer(swimmerId);
+      }
     },
 
     updateShareContext() {
@@ -66,20 +101,29 @@ document.addEventListener("alpine:init", () => {
       if (this.gender) {
         parts.push(this.gender === "M" ? "Boys" : "Girls");
       }
-      if (this.ageGroupsSelected.length) {
-        parts.push(this.ageGroupsSelected.join(", "));
+      if (this.ageGroupsSelected.length === 1) {
+        parts.push(`age ${this.ageGroupsSelected[0]}`);
       }
+      const selectedName = this.swimmers.find((swimmer) => swimmer.swimmer_id === this.selectedId)?.name || "";
+      const exactFilter = Boolean(this.gender || this.ageGroupsSelected.length === 1);
       window.SwimShareContext = {
         page: "results",
         hasResultsFilters: Boolean(this.gender || this.ageGroupsSelected.length === 1),
         gender: this.gender,
         ageGroup: this.ageGroupsSelected.length === 1 ? this.ageGroupsSelected[0] : "",
-        scopeLabel: parts.length ? `Results · ${parts.join(" · ")}` : "Results Page",
+        scopeLabel: parts.length ? `Individual Times · ${parts.join(" · ")}` : "Individual Times · all swimmers",
+        scopeDescription: selectedName
+          ? `Shares the ${exactFilter ? "filtered" : "full"} swimmer roster, not only ${selectedName}.`
+          : `Shares the ${exactFilter ? "filtered" : "full"} swimmer roster.`,
       };
     },
 
     swimmerQuery() {
-      const params = new URLSearchParams({ search: this.search.trim(), gender: this.gender });
+      const params = new URLSearchParams({
+        search: this.search.trim(),
+        gender: this.gender,
+        season_key: this.seasonKeyFilter,
+      });
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       return SwimLib.clubUrl(`/api/swimmers?${params.toString()}`);
     },
@@ -114,8 +158,13 @@ document.addEventListener("alpine:init", () => {
     },
 
     selectSwimmer(id) {
+      if (this.selectedId !== Number(id)) {
+        this.selectedMeetIds = [];
+        this.meetMenuOpen = false;
+      }
       this.selectedId = Number(id);
       this.detailActive = true;
+      this.updateShareContext();
       void this.loadDetail();
     },
 
@@ -147,17 +196,47 @@ document.addEventListener("alpine:init", () => {
       this.detailError = null;
       this.detailActive = false;
       this.resultInsights = [];
+      this.selectedMeetIds = [];
+      this.meetMenuOpen = false;
+      this.updateShareContext();
     },
 
     detailQuery() {
       const params = new URLSearchParams({
         event_search: this.eventSearch.trim(),
-        course: this.courseFilter,
-        season_id: this.seasonFilter,
+        season_key: this.seasonKeyFilter,
         pb_only: this.pbOnly ? "1" : "",
       });
+      for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       return SwimLib.clubUrl(`/api/swimmers/${this.selectedId}?${params.toString()}`);
+    },
+
+    handleSeasonFilterChange() {
+      this.selectedMeetIds = [];
+      this.meetMenuOpen = false;
+      void this.loadSwimmers();
+    },
+
+    handleMeetFilterChange() {
+      void this.loadDetail();
+    },
+
+    clearMeetFilter() {
+      if (!this.selectedMeetIds.length) return;
+      this.selectedMeetIds = [];
+      void this.loadDetail();
+    },
+
+    meetFilterLabel() {
+      if (!this.selectedMeetIds.length) return "All meets";
+      if (this.selectedMeetIds.length === 1) {
+        const selected = this.availableMeets.find(
+          (meet) => String(meet.meet_id) === String(this.selectedMeetIds[0]),
+        );
+        return selected?.name || "1 meet selected";
+      }
+      return `${this.selectedMeetIds.length} meets selected`;
     },
 
     async loadDetail() {
@@ -179,13 +258,21 @@ document.addEventListener("alpine:init", () => {
         }
         this.detail = payload;
         this.rebuildResultInsights();
-        const availableCourses = payload.available_courses || [];
-        const availableSeasons = payload.available_seasons || [];
-        if (this.courseFilter && !availableCourses.includes(this.courseFilter)) {
-          this.courseFilter = "";
+        const seasonValues = new Set(
+          (payload.available_season_options || []).map((option) => String(option.value)),
+        );
+        if (this.seasonKeyFilter && !seasonValues.has(String(this.seasonKeyFilter))) {
+          this.seasonKeyFilter = "";
+          this.selectedMeetIds = [];
+          void this.loadSwimmers();
+          return;
         }
-        if (this.seasonFilter && !availableSeasons.map(String).includes(String(this.seasonFilter))) {
-          this.seasonFilter = "";
+        const meetValues = new Set((payload.available_meets || []).map((meet) => String(meet.meet_id)));
+        const validMeetIds = this.selectedMeetIds.filter((meetId) => meetValues.has(String(meetId)));
+        if (validMeetIds.length !== this.selectedMeetIds.length) {
+          this.selectedMeetIds = validMeetIds;
+          void this.loadDetail();
+          return;
         }
       } catch (error) {
         if (requestId !== this.pendingDetailRequestId || error?.name === "AbortError") {
@@ -215,6 +302,10 @@ document.addEventListener("alpine:init", () => {
 
     get results() {
       return this.detail?.results || [];
+    },
+
+    get displaySwimmers() {
+      return this.swimmers;
     },
 
     eventKey(result) {
@@ -353,19 +444,19 @@ document.addEventListener("alpine:init", () => {
       return descriptions[label] || descriptions.None;
     },
 
-    get availableCourses() {
-      return this.detail?.available_courses || [];
+    get availableSeasonOptions() {
+      return this.detail?.available_season_options || [];
     },
 
-    get availableSeasons() {
-      return this.detail?.available_seasons || [];
+    get availableMeets() {
+      return this.detail?.available_meets || [];
     },
 
     swimmerMeta(swimmer) {
       const groups = Array.isArray(swimmer?.current_groups) ? swimmer.current_groups : [];
       const parts = [swimmer?.gender, groups.join(", ") || swimmer?.age_group].filter(Boolean);
       if (swimmer?.last_synced_at) {
-        parts.push(SwimLib.formatDateTime(swimmer.last_synced_at));
+        parts.push(`Updated ${SwimLib.formatDateTime(swimmer.last_synced_at)}`);
       }
       return parts.join(" • ");
     },
@@ -403,8 +494,5 @@ document.addEventListener("alpine:init", () => {
       return SwimLib.formatDate(value);
     },
 
-    seasonLabel(value) {
-      return SwimLib.seasonLabel(value);
-    },
   }));
 });

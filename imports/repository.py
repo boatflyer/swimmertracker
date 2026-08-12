@@ -165,6 +165,22 @@ def list_import_runs(connection: sqlite3.Connection, *, limit: int = 50) -> list
     return [dict(row) for row in rows]
 
 
+def list_import_runs_for_planned_meet(
+    connection: sqlite3.Connection,
+    planned_meet_id: int,
+) -> list[dict[str, Any]]:
+    rows = connection.execute(
+        """
+        SELECT *
+        FROM import_runs
+        WHERE planned_meet_id = ? AND status = 'completed'
+        ORDER BY created_at DESC, import_run_id DESC
+        """,
+        (planned_meet_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def list_import_runs_by_ids(connection: sqlite3.Connection, import_run_ids: list[int]) -> list[dict[str, Any]]:
     if not import_run_ids:
         return []

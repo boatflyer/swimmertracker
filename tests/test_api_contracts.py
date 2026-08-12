@@ -163,7 +163,7 @@ class ApiContractTests(unittest.TestCase):
         payload = response.get_json()
         self.assertEqual(
             set(payload.keys()),
-            {"swimmer", "results", "available_courses", "available_seasons", "available_age_groups"},
+            {"swimmer", "results", "available_season_options", "available_meets", "available_age_groups", "filters"},
         )
 
         swimmer = payload["swimmer"]
@@ -224,12 +224,13 @@ class ApiContractTests(unittest.TestCase):
         )
         self.assertIsInstance(result["senior_cuts"], list)
 
-        self.assertIsInstance(payload["available_courses"], list)
-        self.assertTrue(all(isinstance(item, str) for item in payload["available_courses"]))
-        self.assertIsInstance(payload["available_seasons"], list)
-        self.assertTrue(all(isinstance(item, int) for item in payload["available_seasons"]))
+        self.assertIsInstance(payload["available_season_options"], list)
+        self.assertTrue(all(set(item) == {"value", "season_id", "course_type", "label"} for item in payload["available_season_options"]))
+        self.assertIsInstance(payload["available_meets"], list)
+        self.assertTrue(all(set(item) == {"meet_id", "name", "start_date"} for item in payload["available_meets"]))
         self.assertIsInstance(payload["available_age_groups"], list)
         self.assertTrue(all(isinstance(item, str) for item in payload["available_age_groups"]))
+        self.assertEqual(set(payload["filters"]), {"season_key", "meet_ids", "pb_only"})
 
     def test_swimmer_analysis_contract(self) -> None:
         self._coach_login()
@@ -473,7 +474,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_relays_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/relays?season_id=29&gender=F&age_group=15-16&relay_type=400_free")
+        response = self.client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(response.status_code, 200)
 
         payload = response.get_json()

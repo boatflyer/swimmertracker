@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import threading
 import time
 from contextlib import contextmanager
@@ -396,6 +397,74 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
         browser.close()
 
 
+def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        login(page, base_url)
+
+        page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
+        expect(page.locator("h1")).to_have_count(1)
+        assert page.locator("h1").evaluate("element => element.getBoundingClientRect().width") <= 1
+        expect(page.get_by_text("Has results", exact=True)).to_have_count(0)
+        expect(page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]')).to_be_visible()
+        expect(page.locator('.detail-toolbar select[x-model="courseFilter"]')).to_have_count(0)
+        page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]').select_option("29:short")
+        meet_trigger = page.locator(".results-meet-trigger")
+        meet_trigger.click()
+        expect(page.locator(".results-meet-menu")).to_be_visible()
+        expect(page.locator(".results-meet-options label")).to_have_count(1)
+        expect(page.locator(".results-meet-options label")).to_contain_text("Spring Invite")
+        page.locator(".results-meet-options input").check()
+        expect(meet_trigger).to_contain_text("Spring Invite")
+        page.locator(".detail-header h2").click()
+        expect(page.locator(".results-meet-menu")).not_to_be_visible()
+        page.get_by_text("Personal Bests", exact=True).locator("..").locator('input[type="checkbox"]').check()
+        expect(page.locator(".detail-view tbody tr")).to_have_count(2)
+
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        expect(page.locator('.sheet-filters select[x-model="season"]')).to_have_value("29:Y")
+        page.locator('a[data-team-results-view="swimmers"]:visible').click()
+        expect(page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]')).to_have_value("29:short")
+
+        page.goto(f"{base_url}/team-results/group-sheet?planned_meet_id={planned_meet_id}")
+        expect(page.locator(".sheet-entry-row").first).to_be_visible()
+        expect(page.locator(".sheet-entry-gender").first).to_be_visible()
+        expect(page.locator(".sheet-entry-name").first).to_have_text("Browser Swimmer 03")
+        assert page.locator(".sheet-entry-gender").first.evaluate("element => getComputedStyle(element).backgroundColor") != "rgba(0, 0, 0, 0)"
+
+        page.goto(f"{base_url}/meets/{planned_meet_id}")
+        page.get_by_role("link", name="Add results").first.click()
+        expect(page.locator(".import-dropzone-icon")).to_be_visible()
+        expect(page.locator(".visually-hidden-file")).to_be_attached()
+        back_button = page.locator("a.page-back-button[data-smart-back]")
+        expect(back_button).to_contain_text("Back to meet")
+        back_button.click()
+        expect(page.get_by_role("heading", name="Browser Future Meet")).to_be_visible()
+
+        assert page_errors == []
+        browser.close()
+
+
+def test_group_times_export_is_available_before_generating_a_sheet() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/group-sheet")
+
+        export_button = page.get_by_role("button", name="Export", exact=True)
+        expect(export_button).to_be_enabled()
+        expect(page.locator(".sheet-results-workspace .sheet-wrap")).not_to_be_visible()
+        export_button.click()
+        expect(page.locator(".group-export-dialog")).to_be_visible()
+        expect(page.locator('.group-export-dialog input[name="export_group"]:checked')).not_to_have_count(0)
+
+        browser.close()
+
+
 def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
     with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
@@ -403,7 +472,15 @@ def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         login(page, base_url)
+        page.evaluate(
+            """() => localStorage.setItem(
+              `swimresults.rosterFilters:${window.SwimContext.clubPrefix}`,
+              JSON.stringify({ rosterKey: '29:long' }),
+            )"""
+        )
         page.goto(f"{base_url}/roster")
+        assert "roster_key=" not in page.url
+        expect(page.locator('select[name="roster_key"]')).to_have_value("30:short")
 
         customizer = page.locator(".roster-customizer")
         table_panel = page.locator(".roster-table-panel")
@@ -417,6 +494,7 @@ def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
         assert table_scroll.evaluate("element => getComputedStyle(element).overflow") == "auto"
         expect(page.locator(".roster-table thead th")).to_have_count(5)
         expect(page.locator(".roster-table tbody tr:visible")).to_have_count(41)
+        expect(page.locator(".roster-table-name strong").first).to_have_text("Browser Swimmer 03")
         expect(page.locator(".roster-table-footer")).to_have_count(0)
         assert table_scroll.evaluate("element => element.scrollHeight > element.clientHeight")
         table_scroll.evaluate("element => { element.scrollTop = element.scrollHeight; }")
@@ -478,6 +556,73 @@ def test_mobile_team_results_switch_hides_previous_view() -> None:
         results_box = page.locator(".results-root").bounding_box()
         assert results_box is not None
         assert results_box["y"] < 100
+        browser.close()
+
+
+def test_filters_accessibility_and_mobile_results_survive_cached_view_switches() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers?gender=F&age_group=15-16")
+
+        expect(page.locator("main")).to_have_count(1)
+        expect(page.locator("h1")).to_have_count(1)
+        first_swimmer = page.locator(".swimmer-card").first
+        expect(first_swimmer).to_have_attribute("href", re.compile(r"swimmer_id="))
+        first_swimmer.focus()
+        page.keyboard.press("Enter")
+        expect(page.locator(".detail-view")).to_be_visible()
+        expect(page.locator(".results-mobile-cards")).to_be_visible()
+        expect(page.locator(".results-desktop-table")).not_to_be_visible()
+
+        page.get_by_role("button", name="Swimmer list").click()
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        expect(page.locator('.sheet-filters select[x-model="gender"]')).to_have_value("F")
+        expect(page.locator('.sheet-age-filter input[value="15-16"]')).to_be_checked()
+        page.wait_for_timeout(250)
+        if page.locator(".sheet-immersive-exit").is_visible():
+            page.locator(".sheet-immersive-exit").click()
+        page.locator('a[data-team-results-view="swimmers"]:visible').click()
+        expect(page.locator('select[name="gender"]')).to_have_value("F")
+        expect(page.locator('.results-age-filter input[value="15-16"]')).to_be_checked()
+
+        page.get_by_role("button", name="Open navigation").click()
+        expect(page.locator("#main-content")).to_have_attribute("inert", "inert")
+        expect(page.locator(".app-topnav")).to_have_attribute("inert", "inert")
+        page.get_by_role("button", name="Close navigation").click()
+        assert page_errors == []
+        browser.close()
+
+
+def test_entry_changes_warn_before_cancel_and_return_to_meet_context() -> None:
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/meets/{planned_meet_id}")
+        page.get_by_role("link", name="Mark entries").click()
+        expect(page.locator(".sheet-entry-return")).to_contain_text("Back to Browser Future Meet")
+        entry_cell = page.locator(".sheet-entry-cell").first
+        entry_cell.click()
+
+        page.once("dialog", lambda dialog: dialog.dismiss())
+        page.get_by_role("button", name="Cancel", exact=True).click()
+        expect(page.locator(".sheet-entry-workspace")).to_be_visible()
+
+        page.once("dialog", lambda dialog: dialog.accept())
+        page.get_by_role("button", name="Cancel", exact=True).click()
+        expect(page.get_by_role("heading", name="Browser Future Meet")).to_be_visible()
+
+        page.get_by_role("button", name=re.compile("More actions")).click()
+        action_dialog = page.locator("#meet-action-dialog")
+        expect(action_dialog).to_have_attribute("aria-labelledby", re.compile(r"app-dialog-title-"))
+        first_focusable = action_dialog.locator("button, a[href]").first
+        first_focusable.focus()
+        page.keyboard.press("Shift+Tab")
+        assert action_dialog.evaluate("dialog => dialog.contains(document.activeElement)")
         browser.close()
 
 

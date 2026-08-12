@@ -72,7 +72,6 @@ document.addEventListener("alpine:init", () => {
     season: "",
     gender: "",
     ageGroup: "",
-    course: "",
     relayType: "",
     loading: false,
     error: null,
@@ -107,7 +106,6 @@ document.addEventListener("alpine:init", () => {
           season: this.season,
           gender: this.gender,
           ageGroup: this.ageGroup,
-          course: this.course,
           relayType: this.relayType,
         }));
       } catch (error) {
@@ -133,24 +131,19 @@ document.addEventListener("alpine:init", () => {
       const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
       const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
-      const validCourses = new Set((this.options?.courses || []).map((row) => String(row.value)));
       const validRelayTypes = new Set(this.relayTypes.map((row) => row.key));
-      const defaultSeason = validSeasons.has(String(this.options?.default_season_id || ""))
-        ? String(this.options.default_season_id)
-        : "";
-      const defaultCourse = validCourses.has(String(this.options?.default_course || ""))
-        ? String(this.options.default_course)
+      const defaultSeason = validSeasons.has(String(this.options?.default_season || ""))
+        ? String(this.options.default_season)
         : "";
       this.season = validSeasons.has(String(saved.season || "")) ? String(saved.season) : defaultSeason;
       this.gender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
       this.ageGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
-      this.course = validCourses.has(String(saved.course || "")) ? String(saved.course) : defaultCourse;
       this.relayType = validRelayTypes.has(String(saved.relayType || "")) ? String(saved.relayType) : "";
       if (this.hasFilters) await this.generateRelay();
     },
 
     get hasFilters() {
-      return Boolean(this.season && this.gender && this.ageGroup && this.course && this.relayType);
+      return Boolean(this.season && this.gender && this.ageGroup && this.relayType);
     },
 
     get relayKind() {
@@ -167,10 +160,9 @@ document.addEventListener("alpine:init", () => {
 
     async fetchRelayPayload(seasonId, gender, ageGroup, relayType, signal) {
       const params = new URLSearchParams({
-        season_id: String(seasonId),
+        season: String(seasonId),
         gender: String(gender),
         age_group: String(ageGroup),
-        course: String(this.course),
         relay_type: String(relayType),
       });
       return SwimLib.fetchJson(

@@ -41,7 +41,8 @@ document.addEventListener("alpine:init", () => {
         const seasonValues = seasonSelect instanceof HTMLSelectElement
           ? new Set([...seasonSelect.options].map((option) => option.value))
           : new Set(["", this.defaultSeason]);
-        if (typeof saved.selectedSeason === "string" && seasonValues.has(saved.selectedSeason)) this.selectedSeason = saved.selectedSeason;
+        const sameDefaultSeason = String(saved.defaultSeason || "") === this.defaultSeason;
+        if (sameDefaultSeason && typeof saved.selectedSeason === "string" && seasonValues.has(saved.selectedSeason)) this.selectedSeason = saved.selectedSeason;
         if (["all", "past", "future"].includes(saved.range)) this.range = saved.range;
         if (["date", "name", "venue", "course", "status"].includes(saved.sortKey)) this.sortKey = saved.sortKey;
         if (["asc", "desc"].includes(saved.sortDirection)) this.sortDirection = saved.sortDirection;
@@ -55,6 +56,7 @@ document.addEventListener("alpine:init", () => {
       try {
         window.localStorage.setItem(this.filterStorageKey(), JSON.stringify({
           selectedSeason: this.selectedSeason,
+          defaultSeason: this.defaultSeason,
           search: this.search,
           range: this.range,
           sortKey: this.sortKey,

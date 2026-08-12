@@ -20,6 +20,7 @@ class SwimmerSummary(TypedDict):
 class SwimmerDetail(TypedDict):
     swimmer: dict[str, Any]
     results: list[dict[str, Any]]
-    available_courses: list[str]
-    available_seasons: list[int]
+    available_season_options: list[dict[str, Any]]
+    available_meets: list[dict[str, Any]]
     available_age_groups: list[str]
+    filters: dict[str, Any]

@@ -269,17 +269,17 @@ class RealHy3PipelineTests(unittest.TestCase):
         """Relay Manager should produce a non-empty lineup for at least
         one season/gender/age combo after a real meet is imported."""
         opts = self.client.get("/club/fmc/api/spreadsheet/options").get_json()
-        season_ids = list(dict.fromkeys(row["season_id"] for row in opts["seasons"]))
-        self.assertTrue(season_ids, "No seasons available after HY3 import.")
+        season_keys = list(dict.fromkeys(row["id"] for row in opts["seasons"]))
+        self.assertTrue(season_keys, "No seasons available after HY3 import.")
 
         found = None
         last_payload = None
-        for season_id in season_ids:
+        for season_key in season_keys:
             for gender in ("F", "M"):
                 for age_group in ("15-16", "13-14", "17-18"):
                     for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
                         response = self.client.get(
-                            f"/club/fmc/api/relays?season_id={season_id}"
+                            f"/club/fmc/api/relays?season={season_key}"
                             f"&gender={gender}&age_group={age_group}&relay_type={relay_type}"
                         )
                         if response.status_code != 200:
@@ -402,17 +402,17 @@ class RealHy3PipelineTests(unittest.TestCase):
         After importing real data, at least one combo should produce a
         full 4-leg optimal lineup — otherwise the page is empty cards.
         """
-        season_ids = list(dict.fromkeys(
-            row["season_id"]
+        season_keys = list(dict.fromkeys(
+            row["id"]
             for row in self.client.get("/club/fmc/api/spreadsheet/options").get_json()["seasons"]
         ))
         last_payloads = []
-        for season_id in season_ids:
+        for season_key in season_keys:
             for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
                 for gender in ("F", "M"):
                     for ag in ("15-16", "17-18", "13-14"):
                         payload = self.client.get(
-                            f"/club/fmc/api/relays?season_id={season_id}"
+                            f"/club/fmc/api/relays?season={season_key}"
                             f"&gender={gender}&age_group={ag}&relay_type={relay_type}"
                         ).get_json()
                         optimal = payload.get("optimal") or {}

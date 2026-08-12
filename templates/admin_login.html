@@ -5,23 +5,23 @@
 {% block content %}
 <section class="panel auth-panel">
   <p class="eyebrow">Swimresults · Admin</p>
-  <h1 style="font-size: 1.8rem; margin-bottom: 0.5rem;">Admin Sign In</h1>
+  <h1>Admin sign in</h1>
   <p class="lede">Sign in with the bootstrap owner credentials or an active coach account with the owner role.</p>
 
   {% if error %}
-  <div class="callout">{{ error }}</div>
+  <div class="callout" role="alert" tabindex="-1" data-focus-on-load>{{ error }}</div>
   {% endif %}
 
-  <form method="post" action="{{ url_for('admin_login') }}" class="auth-form top-gap">
+  <form method="post" action="{{ url_for('admin_login') }}" class="auth-form top-gap" x-data="passwordReveal">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="next" value="{{ next_target or '' }}">
     <label>
       <span>Email</span>
-      <input type="email" name="email" autocomplete="username" maxlength="254" required>
+      <input type="email" name="email" autocomplete="username" value="{{ default_email or '' }}" maxlength="254" required>
     </label>
     <label>
       <span>Password</span>
-      <input type="password" name="password" autocomplete="current-password" maxlength="128" required>
+      <span class="password-field"><input :type="visible ? 'text' : 'password'" name="password" autocomplete="current-password" maxlength="128" required><button type="button" @click="visible = !visible" :aria-pressed="visible.toString()" x-text="visible ? 'Hide' : 'Show'"></button></span>
     </label>
     <button type="submit" class="button-primary">Sign In</button>
   </form>

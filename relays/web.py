@@ -15,23 +15,25 @@ def register_relays_routes(app: Flask) -> None:
 
     @app.get("/api/relays")
     def relays_data() -> Any:
-        season_id_text = request.args.get("season_id", "").strip()
+        season_key = request.args.get("season", "").strip()
         gender = request.args.get("gender", "").strip()
         age_group = request.args.get("age_group", "").strip()
         relay_type = request.args.get("relay_type", "").strip()
-        course = request.args.get("course", "Y").strip()
         coach_scope = getattr(g, "coach_scope", None)
         if coach_scope:
             gender = str(coach_scope.get("allowed_gender") or "") or gender
             age_group = str(coach_scope.get("allowed_age_group") or "") or age_group
 
-        if not season_id_text or gender not in {"M", "F"} or not age_group or not relay_type:
-            return jsonify({"error": "season_id, gender, age_group, and relay_type are required"}), 400
+        if not season_key or gender not in {"M", "F"} or not age_group or not relay_type:
+            return jsonify({"error": "season, gender, age_group, and relay_type are required"}), 400
 
+        season_id_text, separator, course = season_key.partition(":")
         try:
             season_id = int(season_id_text)
         except ValueError:
-            return jsonify({"error": "season_id must be an integer"}), 400
+            return jsonify({"error": "Choose a valid season."}), 400
+        if separator != ":" or course not in {"Y", "S", "L"}:
+            return jsonify({"error": "Choose a valid season."}), 400
 
         try:
             payload = build_relay_payload(

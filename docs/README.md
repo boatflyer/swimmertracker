@@ -1,6 +1,6 @@
 # swimresults
 
-Flask website for multi-tenant swim clubs. Coaches upload Hy-Tek `.hy3` files, manage rosters and meets, and use Results, Group Times, Relays, and Analysis. Parents receive scoped read-only access through Family Access links.
+Flask website for multi-tenant swim clubs. Coaches upload Hy-Tek `.hy3` files or Meet Manager backups/databases, manage rosters and meets, and use Results, Group Times, Relays, and Analysis. Parents receive scoped read-only access through Family Access links.
 
 The site has no frontend build step. Interactive pages use Alpine.js 3.14.8 from the CDN and vanilla CSS/JavaScript under `static/`.
 
@@ -29,7 +29,7 @@ uv run python -m app.config --generate-hash
 
 - `results/swimresults.sqlite` is the single writable application database.
 - `standards/standards.sqlite` is the read-mostly standards database.
-- `results/hy3_uploads/<club>/` contains retained uploaded HY3 files.
+- `results/hy3_uploads/<club>/` contains retained HY3 and Meet Manager result files.
 - `mylogin.txt` contains bootstrap-owner credentials and may contain the production Flask secret key. It is gitignored and must remain private.
 
 Club-owned tables use the `club_<namespace>__<table>` naming convention. Global tables are `coach_accounts`, `coach_email_verifications`, `coach_password_resets`, `clubs`, `audit_logs`, and `schema_version`. Request connections install temporary tenant views so repository SQL remains domain-oriented while every operation is scoped to the selected club.
@@ -46,9 +46,9 @@ Unscoped tenant routes are not supported.
 
 ## HY3 imports
 
-HY3 parsing and persistence live in `hy3/`. The parser accepts the known source record layouts at the input boundary and normalizes courses to canonical `Y`, `S`, or `L` values before persistence. D1 swimmer context is retained while reading following E2 result rows; swimmer identity bytes must not be inferred from E2 place/seed fields.
+HY3 parsing and shared result persistence live in `hy3/`; the read-only Meet Manager Jet adapter lives in `meet_manager/`. Both parsers normalize courses to canonical `Y`, `S`, or `L` values before persistence. The HY3 parser retains D1 swimmer context while reading following E2 result rows; swimmer identity bytes must not be inferred from E2 place/seed fields.
 
-Uploads may contain individual `.hy3` files or zip archives. The import workflow previews teams and meet metadata, resolves swimmer identities, records import history, and links imported results to planned meets when requested.
+Uploads may contain individual `.hy3` files, HY3 zip archives, Meet Manager backup ZIPs, or direct `.mdb` databases. The import workflow previews teams and meet metadata, resolves swimmer identities, records import history, and links imported results to planned meets when requested.
 
 ## Authentication and security
 

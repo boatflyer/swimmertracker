@@ -11,7 +11,7 @@ from shared.time_utils import age_on_date
 from .migrations import get_schema_version, read_schema_version, run_migrations
 
 
-LATEST_SCHEMA_VERSION = 22
+LATEST_SCHEMA_VERSION = 24
 SUPPORTED_UPGRADE_VERSION = 17
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations" / "results"
 TENANT_TABLES = (
@@ -171,7 +171,7 @@ def migrate_database(connection: sqlite3.Connection) -> int:
         return 0
     if current_version not in {0, SUPPORTED_UPGRADE_VERSION, 18, 19, 20, LATEST_SCHEMA_VERSION - 1}:
         raise RuntimeError(
-            f"Unsupported database schema version {current_version}; expected a fresh database or version 17 through 21."
+            f"Unsupported database schema version {current_version}; expected a fresh database or version 17 through 23."
         )
 
     initialize_control_schema(connection)
@@ -209,7 +209,7 @@ def _quote_identifier(value: str) -> str:
 def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -> None:
     from swimmers.roster_file import parse_roster_file
 
-    marker_name = "official-fmc-2025-2026-long-roster"
+    marker_name = "official-fmc-2025-2026-long-roster-v3"
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS roster_data_migration_markers (
@@ -252,18 +252,29 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
         mark_skipped()
         return
 
-    official_members = [
+    eligibility_date = date(2026, 7, 31)
+    workbook_members = [
         member
         for member in parse_roster_file(roster_path, swimmers_only=True)
-        if member.age is not None
-        and 0 <= member.age <= 18
+        if member.birthday and member.id_card_number.strip()
+    ]
+    official_members = [
+        member
+        for member in workbook_members
+        if member.birthday
+        and member.roster.casefold() != "college"
+        and 0 <= age_on_date(member.birthday, eligibility_date) <= 18
         and member.id_card_number.strip()
     ]
-    if len(official_members) != 280:
-        raise RuntimeError("The official FMC 2025-2026 Long Course roster is not the expected 280 swimmers.")
+    if len(official_members) != 276:
+        raise RuntimeError("The official FMC 2025-2026 Long Course roster is not the expected 276 swimmers.")
     official_by_id = {
         "".join(member.id_card_number.split()).upper(): member
         for member in official_members
+    }
+    workbook_ids = {
+        "".join(member.id_card_number.split()).upper()
+        for member in workbook_members
     }
     if len(official_by_id) != len(official_members):
         raise RuntimeError("The official FMC 2025-2026 Long Course roster contains duplicate IDs.")
@@ -303,7 +314,7 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                 name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES ('2025-2026 Long Course', 'seasonal', 29, 'long', 0,
-                      ?, 'migration-022-official-roster', ?, 'migration-022-official-roster')
+                      ?, 'migration-023-roster-eligibility', ?, 'migration-023-roster-eligibility')
             """,
             (timestamp, timestamp),
         )
@@ -334,10 +345,10 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                 INSERT OR IGNORE INTO {quoted_members} (
                     team_roster_id, swimmer_id, eligibility_age,
                     added_at, added_by, updated_at, updated_by
-                ) VALUES (?, ?, ?, ?, 'migration-022-official-roster',
-                          ?, 'migration-022-official-roster')
+                ) VALUES (?, ?, ?, ?, 'migration-023-roster-eligibility',
+                          ?, 'migration-023-roster-eligibility')
                 """,
-                (roster_id, swimmer_id, member.age, timestamp, timestamp),
+                (roster_id, swimmer_id, age_on_date(member.birthday, eligibility_date), timestamp, timestamp),
             )
             connection.execute(
                 f"""
@@ -345,7 +356,7 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                 SET eligibility_age = ?
                 WHERE team_roster_id = ? AND swimmer_id = ?
                 """,
-                (member.age, roster_id, swimmer_id),
+                (age_on_date(member.birthday, eligibility_date), roster_id, swimmer_id),
             )
 
         current_row = connection.execute(
@@ -364,6 +375,19 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                     (current_roster_id,),
                 ).fetchall()
             }
+            current_identity_ids = {
+                str(row[0])
+                for row in connection.execute(
+                    f"""
+                    SELECT UPPER(REPLACE(COALESCE(s.usaswimming_id, ''), ' ', ''))
+                    FROM {_quote_identifier(swimmers_table)} s
+                    JOIN {quoted_members} member ON member.swimmer_id = s.swimmer_id
+                    WHERE member.team_roster_id = ?
+                    """,
+                    (current_roster_id,),
+                ).fetchall()
+                if str(row[0])
+            }
             legacy_copy_audit = False
             if "audit_logs" in tables:
                 for row in connection.execute(
@@ -380,12 +404,16 @@ def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -
                         continue
                     if (
                         int(metadata.get("season_id") or -1) == 30
-                        and int(metadata.get("active_count") or -1) == len(current_ids)
+                        and int(metadata.get("active_count") or -1) >= len(current_ids)
                         and int(metadata.get("archived", -1)) == 0
                     ):
                         legacy_copy_audit = True
                         break
-            if legacy_copy_audit and official_swimmer_ids < current_ids:
+            if (
+                legacy_copy_audit
+                and official_swimmer_ids < current_ids
+                and current_identity_ids <= workbook_ids
+            ):
                 connection.execute(
                     f"""
                     DELETE FROM {quoted_members}

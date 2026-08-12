@@ -10,6 +10,7 @@
     <meta name="swimresults-club-prefix" content="{{ club_url_prefix }}">
     <meta name="swimresults-is-coach" content="{{ '1' if is_coach else '0' }}">
     <script src="{{ url_for('static', filename='lib.js') }}"></script>
+    <script src="{{ url_for('static', filename='auth.js') }}"></script>
     <script src="{{ url_for('static', filename='nav.js') }}"></script>
     <script src="{{ url_for('static', filename='dynamic_pages.js') }}"></script>
     <script src="{{ url_for('static', filename='team_results.js') }}"></script>
@@ -40,7 +41,7 @@
       {% set parent_can_results = is_parent and parent_share_scope == 'results_page' %}
       {% set parent_can_spreadsheet = is_parent and parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
       {% set show_club_coach_nav = is_coach and club_url_prefix %}
-      <header class="app-topnav">
+      <header class="app-topnav" :inert="mobileOpen" :aria-hidden="mobileOpen.toString()">
         <button
           class="topnav-burger"
           type="button"
@@ -63,7 +64,7 @@
           {% elif parent_can_results %}
           <a class="topnav-link {% block nav_results %}{% endblock %}" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim else 'false' }}">Results</a>
           {% elif parent_can_spreadsheet %}
-          <a class="topnav-link {% block nav_spreadsheet %}{% endblock %}" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}">Spreadsheet</a>
+          <a class="topnav-link {% block nav_spreadsheet %}{% endblock %}" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}">Group Times</a>
           {% endif %}
           {% if show_club_coach_nav %}
           <details class="topnav-more">
@@ -129,7 +130,7 @@
         {% elif parent_can_results %}
         <a class="drawer-link {{ self.nav_results() }}" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="{{ 'page' if self.nav_results() | trim else 'false' }}" @click="closeMobile()">Results</a>
         {% elif parent_can_spreadsheet %}
-        <a class="drawer-link {{ self.nav_spreadsheet() }}" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}" @click="closeMobile()">Spreadsheet</a>
+        <a class="drawer-link {{ self.nav_spreadsheet() }}" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="{{ 'page' if self.nav_spreadsheet() | trim else 'false' }}" @click="closeMobile()">Group Times</a>
         {% endif %}
         {% if show_club_coach_nav %}
         <div class="drawer-section-label">More</div>
@@ -152,7 +153,7 @@
       </nav>
       {% endif %}
 
-      <main id="main-content" class="app-main" tabindex="-1">
+      <main id="main-content" class="app-main" tabindex="-1" {% if show_nav %}:inert="mobileOpen" :aria-hidden="mobileOpen.toString()"{% endif %}>
       {% block content %}{% endblock %}
       </main>
     </div>

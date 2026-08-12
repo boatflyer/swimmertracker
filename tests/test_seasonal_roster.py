@@ -29,6 +29,7 @@ from shared.season import (
     meet_season_id_for_date,
 )
 from shared.roster_scope import active_swimmer_filter_sql
+from shared.time_utils import age_on_date
 from swimmers.roster_file import RosterMember
 from swimmers.roster_file import parse_roster_file
 
@@ -133,7 +134,7 @@ class SeasonalRosterTests(unittest.TestCase):
         )
         connection.close()
 
-    def test_migration_022_repairs_official_fmc_long_roster_without_changing_older_rosters(self) -> None:
+    def test_migration_024_repairs_official_fmc_and_untouched_current_copy(self) -> None:
         connection = _connection()
         official_members = [
             member
@@ -141,9 +142,23 @@ class SeasonalRosterTests(unittest.TestCase):
                 Path("resources/FMC_LCM_2026_Roster.xlsx"),
                 swimmers_only=True,
             )
-            if member.age is not None and 0 <= member.age <= 18
+            if member.birthday
+            and member.roster.casefold() != "college"
+            and 0 <= age_on_date(member.birthday, date(2026, 7, 31)) <= 18
         ]
-        self.assertEqual(len(official_members), 280)
+        self.assertEqual(len(official_members), 276)
+        excluded_member = next(
+            member
+            for member in parse_roster_file(
+                Path("resources/FMC_LCM_2026_Roster.xlsx"),
+                swimmers_only=True,
+            )
+            if member.id_card_number
+            and (
+                member.roster.casefold() == "college"
+                or age_on_date(member.birthday, date(2026, 7, 31)) > 18
+            )
+        )
         for swimmer_id, member in enumerate(official_members, start=1):
             _insert_swimmer(
                 connection,
@@ -152,7 +167,13 @@ class SeasonalRosterTests(unittest.TestCase):
                 member.gender,
                 member.id_card_number,
             )
-        _insert_swimmer(connection, 999, "Legacy Extra", "F", "LEGACY12345678")
+        _insert_swimmer(
+            connection,
+            999,
+            excluded_member.full_name,
+            excluded_member.gender,
+            excluded_member.id_card_number,
+        )
         connection.executemany(
             """
             INSERT INTO team_rosters (
@@ -211,11 +232,11 @@ class SeasonalRosterTests(unittest.TestCase):
             ) VALUES ('2026-08-09', 'info', 'membership', 'season.roster_saved',
                       'Saved roster', 'fmc', 'coach', ?)
             """,
-            (json.dumps({"season_id": 30, "active_count": 281, "archived": 0}),),
+            (json.dumps({"season_id": 30, "active_count": 325, "archived": 0}),),
         )
-        connection.execute("DELETE FROM schema_version WHERE version = 22")
+        connection.execute("DELETE FROM schema_version WHERE version = 24")
         connection.execute(
-            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster'"
+            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster-v3'"
         )
         connection.commit()
 

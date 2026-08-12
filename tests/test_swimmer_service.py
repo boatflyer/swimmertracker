@@ -39,14 +39,29 @@ class SwimmerServiceTests(unittest.TestCase):
         self.assertEqual(results[0]["name"], "Alice")
         self.assertEqual(results[0]["courses"], ["L", "Y"])
 
+    @patch("swimmers.service.fetch_swimmer_summary_rows")
+    def test_fetch_swimmer_summaries_orders_by_last_name(self, mock_rows) -> None:
+        mock_rows.return_value = [
+            {"swimmer_id": 1, "name": "Amy Zebra", "swimmer_age": 15, "courses": "Y", "result_count": 1, "last_error": None},
+            {"swimmer_id": 2, "name": "Zoe Adams", "swimmer_age": 15, "courses": "Y", "result_count": 1, "last_error": None},
+            {"swimmer_id": 3, "name": "John Doe Jr.", "swimmer_age": 15, "courses": "Y", "result_count": 1, "last_error": None},
+        ]
+
+        results = fetch_swimmer_summaries(
+            connection=None,
+            compute_status_fn=lambda *, result_count, last_error: "ready",
+        )
+
+        self.assertEqual([row["name"] for row in results], ["Zoe Adams", "John Doe Jr.", "Amy Zebra"])
+
     @patch("swimmers.service.fetch_swimmer_detail_swimmer_row")
     @patch("swimmers.service.fetch_swimmer_detail_results")
-    @patch("swimmers.service.fetch_swimmer_available_courses")
-    @patch("swimmers.service.fetch_swimmer_available_seasons")
+    @patch("swimmers.service.fetch_swimmer_result_seasons")
+    @patch("swimmers.service.fetch_swimmer_result_meets")
     def test_fetch_swimmer_detail_returns_none_when_not_ready(
         self,
+        mock_meets,
         mock_seasons,
-        mock_courses,
         mock_results,
         mock_swimmer,
     ) -> None:
@@ -59,8 +74,8 @@ class SwimmerServiceTests(unittest.TestCase):
             "last_error": "err",
         }
         mock_results.return_value = []
-        mock_courses.return_value = []
         mock_seasons.return_value = []
+        mock_meets.return_value = []
 
         payload = fetch_swimmer_detail(
             connection=None,
@@ -75,12 +90,12 @@ class SwimmerServiceTests(unittest.TestCase):
 
     @patch("swimmers.service.fetch_swimmer_detail_swimmer_row")
     @patch("swimmers.service.fetch_swimmer_detail_results")
-    @patch("swimmers.service.fetch_swimmer_available_courses")
-    @patch("swimmers.service.fetch_swimmer_available_seasons")
+    @patch("swimmers.service.fetch_swimmer_result_seasons")
+    @patch("swimmers.service.fetch_swimmer_result_meets")
     def test_fetch_swimmer_detail_applies_classification_fields(
         self,
+        mock_meets,
         mock_seasons,
-        mock_courses,
         mock_results,
         mock_swimmer,
     ) -> None:
@@ -93,8 +108,8 @@ class SwimmerServiceTests(unittest.TestCase):
             "last_error": None,
         }
         mock_results.return_value = [{"event_name": "100 Y Free", "time_seconds": 52.1}]
-        mock_courses.return_value = ["Y"]
-        mock_seasons.return_value = [29]
+        mock_seasons.return_value = [{"season_id": 29, "course_type": "short"}]
+        mock_meets.return_value = [{"meet_id": 10, "name": "Test Meet", "start_date": "2026-01-01"}]
 
         payload = fetch_swimmer_detail(
             connection=None,
@@ -110,8 +125,8 @@ class SwimmerServiceTests(unittest.TestCase):
         self.assertEqual(payload["swimmer"]["age_group"], "15-16")
         self.assertEqual(payload["results"][0]["standard_label"], "AAA")
         self.assertTrue(payload["results"][0]["regional_qualified"])
-        self.assertEqual(payload["available_courses"], ["Y"])
-        self.assertEqual(payload["available_seasons"], [29])
+        self.assertEqual(payload["available_season_options"][0]["value"], "29:short")
+        self.assertEqual(payload["available_meets"][0]["meet_id"], 10)
 
 
 if __name__ == "__main__":

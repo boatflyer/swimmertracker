@@ -144,7 +144,7 @@ CREATE TABLE team_roster_members (
 );
 ```
 
-The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies eligible swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row. Migration 022 installs FMC's official 2025-2026 Long Course membership, repairs the legacy copied 2026-2027 Short Course snapshot without archiving its removed extras, and leaves every other historical roster unchanged.
+The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies eligible swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row. Migration 022 installs FMC's official 2025-2026 Long Course membership. Migration 023 corrects that official membership to 276 eligible swimmers by excluding the College group and calculating age from DOB at the Long Course cutoff. Migration 024 reconciles a workbook-derived 2026-2027 Short Course copy to that same 276-person identity set when audit and identity evidence prove it is the untouched legacy copy. Every other historical roster remains unchanged.
 
 ### `swimmer_meets`
 
@@ -164,7 +164,7 @@ CREATE TABLE swimmer_meets (
 
 ### `results`
 
-One row per recorded swim. The composite primary key tolerates re-imports of the same HY3 file (same row → REPLACE).
+One row per recorded swim. The composite primary key tolerates re-imports of the same result source (same row → REPLACE).
 
 ```sql
 CREATE TABLE results (

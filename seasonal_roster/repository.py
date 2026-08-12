@@ -87,7 +87,8 @@ def list_season_members(
             m.added_at AS roster_added_at,
             m.added_by AS roster_added_by,
             m.updated_at AS roster_updated_at,
-            m.updated_by AS roster_updated_by
+            m.updated_by AS roster_updated_by,
+            m.eligibility_age
         FROM team_rosters roster
         JOIN team_roster_members m ON m.team_roster_id = roster.team_roster_id
         JOIN swimmers s ON s.swimmer_id = m.swimmer_id

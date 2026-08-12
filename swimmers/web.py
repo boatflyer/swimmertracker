@@ -321,6 +321,7 @@ def register_swimmer_routes(
             gender=gender,
             age_groups=selected_age_groups,
             age_contexts=contexts_for_age_groups(selected_age_groups),
+            season_key=request.args.get("season_key", ""),
         )
         return jsonify({"swimmers": payload})
 
@@ -341,8 +342,8 @@ def register_swimmer_routes(
             get_results_db(),
             swimmer_id,
             event_search=request.args.get("event_search", ""),
-            course=request.args.get("course", ""),
-            season_id=request.args.get("season_id", ""),
+            season_key=request.args.get("season_key", ""),
+            meet_ids=tuple(dict.fromkeys(request.args.getlist("meet_id", type=int))),
             pb_only=request.args.get("pb_only", "").lower() in {"1", "true", "yes", "on"},
             age_contexts=contexts_for_age_groups(detail_age_groups),
         )

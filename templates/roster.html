@@ -10,7 +10,7 @@
   "swimmers": roster,
   "season_label": roster_settings.season_label
 } %}
-<div class="content-page roster-page" x-data="rosterPage">
+<div class="content-page roster-page" x-data="rosterPage" data-roster-url="{{ url_for('roster_page', roster_key=roster_settings.season_id ~ ':' ~ roster_settings.course_type) }}">
   <script id="roster-page-data" type="application/json">{{ roster_payload | tojson }}</script>
 
   <header class="hero roster-hero">
@@ -77,9 +77,9 @@
       <fieldset class="roster-gender-filter">
         <legend>Gender</legend>
         <div role="group" aria-label="Gender filter">
-          <button type="button" :class="{ 'is-active': gender === '' }" @click="setGender('')">All</button>
-          <button type="button" :class="{ 'is-active': gender === 'M' }" @click="setGender('M')">Male</button>
-          <button type="button" :class="{ 'is-active': gender === 'F' }" @click="setGender('F')">Female</button>
+          <button type="button" :class="{ 'is-active': gender === '' }" :aria-pressed="(gender === '').toString()" @click="setGender('')">All</button>
+          <button type="button" :class="{ 'is-active': gender === 'M' }" :aria-pressed="(gender === 'M').toString()" @click="setGender('M')">Male</button>
+          <button type="button" :class="{ 'is-active': gender === 'F' }" :aria-pressed="(gender === 'F').toString()" @click="setGender('F')">Female</button>
         </div>
       </fieldset>
 
@@ -90,6 +90,7 @@
             <label><input type="checkbox" :value="age" x-model="ageGroupsSelected"><span x-text="age"></span></label>
           </template>
         </div>
+        <small>Leave all unchecked to include every age group.</small>
       </fieldset>
 
       <label class="roster-search-field">
@@ -147,7 +148,7 @@
                   >
                 </td>
                 <td>
-                  <a class="roster-table-name roster-row-profile" :href="profileUrl(swimmer.swimmer_id)" @click.prevent="openProfile(swimmer)">
+                  <a class="roster-table-name roster-row-profile" :href="profileUrl(swimmer.swimmer_id)" data-no-dynamic @click="activateProfileLink($event, swimmer)">
                     <strong x-text="swimmer.name"></strong>
                     <small x-text="swimmer.gender === 'M' ? 'Male' : swimmer.gender === 'F' ? 'Female' : 'Gender not set'"></small>
                   </a>

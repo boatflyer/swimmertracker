@@ -61,7 +61,7 @@ def fetch_dashboard_snapshot(
                   AND season_id = ?
             ) AS upcoming_meet_count
         """,
-        (today, today, meet_season_id, now, club_slug, today, meet_season_id),
+        (today, today, meet_season_id, now, club_slug, today, dashboard_season_id),
     ).fetchone()
 
     upcoming_meets = connection.execute(
@@ -94,7 +94,7 @@ def fetch_dashboard_snapshot(
         WHERE m.start_date > ? AND m.status != 'cancelled' AND m.season_id = ?
         ORDER BY m.start_date ASC, m.name COLLATE NOCASE
         """,
-        (*active_params, *active_params, today, meet_season_id),
+        (*active_params, *active_params, today, dashboard_season_id),
     ).fetchall()
 
     past_meets = connection.execute(

@@ -20,7 +20,7 @@ class InfraDatabaseTests(unittest.TestCase):
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
 
-        self.assertEqual(migrate_database(connection), 6)
+        self.assertEqual(migrate_database(connection), 8)
         self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
         tables = {
             row[0]
@@ -58,7 +58,7 @@ class InfraDatabaseTests(unittest.TestCase):
                 connection.execute(f'CREATE TABLE IF NOT EXISTS "{table_name}" (placeholder INTEGER)')
             connection.commit()
 
-            self.assertEqual(migrate_database(connection), 5)
+            self.assertEqual(migrate_database(connection), 7)
             self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
             tables = {
                 row[0]
@@ -138,7 +138,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 3)
+        self.assertEqual(migrate_database(connection), 5)
         rosters = connection.execute(
             """
             SELECT team_roster_id, name, season_id, course_type
@@ -254,7 +254,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 2)
+        self.assertEqual(migrate_database(connection), 4)
         rows = connection.execute(
             """
             SELECT member.swimmer_id, member.eligibility_age

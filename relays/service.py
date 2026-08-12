@@ -14,6 +14,7 @@ from .models import RelayLeg, RelayLineup, RelayResult, RelayType
 from shared.constants import SPREADSHEET_COURSE_ALIASES, SPREADSHEET_COURSE_LABELS
 from shared.time_utils import season_label
 from shared.roster_scope import active_swimmer_filter_sql
+from shared.season import course_type
 
 
 RELAY_DEFINITIONS: dict[RelayType, dict[str, Any]] = {
@@ -97,7 +98,12 @@ def _fetch_relay_rows(
 ) -> list[dict[str, Any]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
     params: list[Any] = [season_id, gender, *course_aliases, distance]
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=season_id,
+        course_type=course_type(course_aliases[0]),
+    )
     has_profiles = connection.execute(
         """
         SELECT 1 FROM sqlite_temp_master

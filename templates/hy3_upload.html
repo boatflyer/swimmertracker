@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon %}
 {% block title %}Add Meet Results{% endblock %}
 {% block nav_upload %}{% if not selected_planned_meet %}active{% endif %}{% endblock %}
 {% block nav_meets %}{% if selected_planned_meet or create_meet %}active{% endif %}{% endblock %}
@@ -25,8 +26,9 @@
 <div class="content-page import-page" x-data="importCenter" data-dynamic-page-root="imports" data-dynamic-page-history="stay">
   <header class="hero import-hero">
     <div>
-      <h1>{% if selected_planned_meet %}{{ 'Update results for' if selected_planned_meet.imported_meet_count else 'Add results to' }} {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
-      <p class="lede">Choose the meet result file (HY3). Club swimmers are matched automatically, unaffiliated swimmers require a decision the first time, and unrelated teams are left out.</p>
+      <a class="page-back-button" data-smart-back href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) if selected_planned_meet else url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>{{ 'Back to meet' if selected_planned_meet else 'Back to meets' }}</span></a>
+      <h1>{% if reviewing_existing %}Review result upload{% elif selected_planned_meet %}{{ 'Update results for' if selected_planned_meet.imported_meet_count else 'Add results to' }} {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
+      <p class="lede">{% if reviewing_existing %}Inspect the saved file, its swimmer matches, and the decisions used when results were added.{% else %}Choose an HY3 file or a Meet Manager backup/database. Club swimmers are matched automatically, unaffiliated swimmers require a decision the first time, and unrelated teams are left out.{% endif %}</p>
     </div>
   </header>
 
@@ -53,31 +55,43 @@
     {% if selected_planned_meet %}
     <div class="import-meet-context"><span>Adding to</span><strong>{{ selected_planned_meet.start_date }} · {{ selected_planned_meet.name }}</strong></div>
     {% endif %}
-    <form class="upload-form" action="{{ url_for('hy3_upload') }}" method="post" enctype="multipart/form-data" data-pending-form data-dynamic-page-form>
+    <form class="upload-form import-upload-form" action="{{ url_for('hy3_upload') }}" method="post" enctype="multipart/form-data" data-pending-form data-dynamic-page-form @submit="startUpload()" @swimresults:form-complete="uploading = false">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
       {% if selected_planned_meet_id %}<input type="hidden" name="planned_meet_id" value="{{ selected_planned_meet_id }}">{% endif %}
       <label class="import-dropzone" :class="{ 'is-dragging': dragging }" @dragenter.prevent="dragging = true" @dragover.prevent @dragleave.prevent="dragging = false" @drop.prevent="acceptDrop($event)">
+        <span class="import-dropzone-icon">{{ icon('upload') }}</span>
         <span class="import-dropzone-title">Choose the result file</span>
-        <span class="muted">Drop an HY3 file or ZIP here, or browse your computer.</span>
-        <input x-ref="fileInput" type="file" name="hy3_files" accept=".hy3,.HY3,.zip,.ZIP" multiple required @change="updateFiles($event.target.files)">
+        <span class="muted">Drop an HY3, Meet Manager backup ZIP, or MDB file here, or browse your computer.</span>
+        <span class="import-browse-button">Browse files</span>
+        <input class="visually-hidden-file" x-ref="fileInput" type="file" name="hy3_files" accept=".hy3,.HY3,.mdb,.MDB,.zip,.ZIP" multiple required @change="updateFiles($event.target.files)">
       </label>
-      <template x-if="fileNames.length"><div class="import-file-list"><strong x-text="`${fileNames.length} file${fileNames.length === 1 ? '' : 's'} selected`"></strong><span x-text="fileNames.join(', ')"></span></div></template>
+      <template x-if="fileNames.length"><div class="import-file-list"><span class="import-file-list-icon">{{ icon('file') }}</span><span><strong x-text="`${fileNames.length} file${fileNames.length === 1 ? '' : 's'} selected`"></strong><small x-text="fileNames.join(', ')"></small></span></div></template>
       <div class="test-actions"><button type="submit" class="button-primary" data-pending-label="Reading meet file…">Continue</button></div>
+      <div class="import-upload-progress" x-show="uploading" x-cloak role="status" aria-live="polite">
+        <div class="import-upload-progress-copy"><span class="detail-spinner"></span><span><strong>Uploading and reading the meet file</strong><small>Keep this page open while the results are prepared.</small></span></div>
+        <div class="import-upload-progress-track"><span></span></div>
+      </div>
     </form>
   </section>
   {% endif %}
 
   {% if previews %}
+  {% if reviewing_existing %}
+  <section class="import-review-hero">
+    <span class="import-review-hero-icon">{{ icon('file') }}</span>
+    <div><span class="dashboard-kicker">Saved upload</span><strong>{{ previews[0].filename }}</strong><small>{% if selected_planned_meet %}Connected to {{ selected_planned_meet.name }}{% else %}Not connected to a planned meet{% endif %}</small></div>
+  </section>
+  {% endif %}
   <form method="post" action="{{ url_for('hy3_upload_confirm') }}" data-pending-form data-dynamic-page-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
     {% for preview in previews %}
     {% set preview_index = loop.index0 %}
     <input type="hidden" name="filenames" value="{{ preview.filename }}">
-    <section class="panel detail import-preview {% if not loop.first %}top-gap{% endif %}">
+    <section class="panel detail import-preview{% if reviewing_existing %} is-saved-review{% endif %} {% if not loop.first %}top-gap{% endif %}">
       <div class="panel-head">
-        <div><span class="dashboard-kicker">File ready</span><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2>{% if preview.meet and preview.meet.start_date %}<p class="muted">{{ preview.meet.start_date }}</p>{% endif %}</div>
+        <div><span class="dashboard-kicker">{{ preview.source_version or preview.source_label }} ready</span><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2>{% if preview.meet and preview.meet.start_date %}<p class="muted">{{ preview.meet.start_date }}</p>{% endif %}</div>
         <span class="status-pill cutoff-age-group">{{ preview.result_count }} results found</span>
       </div>
 
@@ -154,6 +168,7 @@
         <summary>File details</summary>
         <div class="import-summary-grid">
           <div><span>File</span><strong>{{ preview.filename }}</strong></div>
+          <div><span>Format</span><strong>{{ preview.source_version or preview.source_label }}</strong></div>
           <div><span>Swimmers</span><strong>{{ preview.swimmer_count }}</strong></div>
           <div><span>Results</span><strong>{{ preview.result_count }}</strong></div>
           <div><span>USA Swimming IDs</span><strong>{{ preview.id_count }}</strong></div>
@@ -166,7 +181,7 @@
       </details>
     </section>
     {% endfor %}
-    <div class="import-confirm-actions" aria-live="polite"><button class="button-primary" type="submit" data-pending-label="{{ 'Updating' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Adding' }} results…">{{ 'Update results' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Add results' }}</button><a class="button-secondary" href="{{ url_for('hy3_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('hy3_upload') }}">Choose a different file</a></div>
+    <div class="import-confirm-actions" aria-live="polite"><button class="button-primary" type="submit" data-pending-label="{{ 'Updating' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Adding' }} results…">{% if reviewing_existing %}Re-import corrected results{% else %}{{ 'Update results' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Add results' }}{% endif %}</button><a class="button-secondary" href="{{ url_for('hy3_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('hy3_upload') }}">Choose a different file</a></div>
   </form>
   {% endif %}
 

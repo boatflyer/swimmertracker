@@ -18,6 +18,7 @@ from shared.time_utils import age_on_date, coach_age_band_for_age, compute_statu
 from seasonal_roster.repository import (
     fetch_season_roster,
     list_known_season_rosters,
+    list_season_members,
     upsert_roster_member,
 )
 from seasonal_roster.service import (
@@ -32,10 +33,10 @@ from imports.service import normalized_name
 
 from .repository import (
     fetch_available_season_ids,
-    fetch_swimmer_available_courses,
-    fetch_swimmer_available_seasons,
     fetch_swimmer_detail_results,
     fetch_swimmer_detail_swimmer_row,
+    fetch_swimmer_result_meets,
+    fetch_swimmer_result_seasons,
     fetch_swimmer_summary_rows,
     create_manual_swimmer_row,
     list_roster_rows,
@@ -44,6 +45,13 @@ from .repository import (
 
 
 logger = logging.getLogger(__name__)
+
+
+def _selected_roster_scope(season_key: str) -> tuple[int | None, str | None]:
+    season_id, separator, selected_course_type = str(season_key).partition(":")
+    if not separator or not season_id.isdigit() or selected_course_type not in {"short", "long"}:
+        return None, None
+    return int(season_id), selected_course_type
 
 
 def roster_swimmers(
@@ -77,15 +85,30 @@ def roster_swimmers(
             eligibility_age = calculated_age if calculated_age is not None else imported_age
         if eligibility_age is None or int(eligibility_age) < 0 or int(eligibility_age) > 18:
             continue
-        if calculated_age is not None:
-            row["swimmer_age"] = calculated_age
-        metadata = group_metadata(row.get("birth_date"), imported_age, display_contexts)
-        row.update(metadata)
-        row["age_group"] = (
-            metadata["current_groups"][0]
-            if metadata["current_groups"]
-            else coach_age_band_for_age(row.get("swimmer_age")) or "Unknown age"
-        )
+        if is_current:
+            if calculated_age is not None:
+                row["swimmer_age"] = calculated_age
+            metadata = group_metadata(row.get("birth_date"), imported_age, display_contexts)
+            row.update(metadata)
+            row["age_group"] = (
+                metadata["current_groups"][0]
+                if metadata["current_groups"]
+                else coach_age_band_for_age(row.get("swimmer_age")) or "Unknown age"
+            )
+        else:
+            historical_age = int(eligibility_age)
+            historical_group = coach_age_band_for_age(historical_age) or "Unknown age"
+            row["swimmer_age"] = historical_age
+            row.update(
+                {
+                    "current_groups": [] if historical_group == "Unknown age" else [historical_group],
+                    "group_age": historical_age,
+                    "group_basis_date": None,
+                    "group_basis_kind": "roster_eligibility_age",
+                    "group_basis_source": None,
+                }
+            )
+            row["age_group"] = historical_group
         source_url = str(row.get("swimmer_url") or "")
         if source_url.startswith("manual://"):
             row["source"] = "Manual"
@@ -105,12 +128,7 @@ def roster_swimmers(
             else "Needs identity review"
         )
         prepared.append(row)
-    prepared.sort(
-        key=lambda row: (
-            row["identity_status"] == "Complete",
-            person_name_sort_key(row.get("name")),
-        )
-    )
+    prepared.sort(key=lambda row: person_name_sort_key(row.get("name")))
     return prepared
 
 
@@ -278,18 +296,39 @@ def fetch_swimmer_summaries(
     compute_status_fn: Callable[..., str] = compute_status,
     age_group_for_age_fn: Callable[[int | None], str | None] = coach_age_band_for_age,
     age_contexts: tuple[AgeGroupContext, ...] = (),
+    season_key: str = "",
 ) -> list[dict[str, Any]]:
     selected_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
     selected_contexts = age_contexts or contexts_for_age_groups(selected_age_groups)
     display_contexts = selected_contexts or contexts_for_age_groups(AGE_GROUPS)
+    selected_season_id, selected_course_type = _selected_roster_scope(season_key)
     rows = fetch_swimmer_summary_rows(
         connection,
         search=search,
         gender=gender,
         age_contexts=selected_contexts,
+        season_id=selected_season_id,
+        course_type=selected_course_type,
     )
+    historical_age_by_id: dict[int, int] = {}
+    if (
+        selected_season_id is not None
+        and selected_course_type is not None
+        and (selected_season_id, selected_course_type) != (current_season_id(), current_course_type())
+    ):
+        historical_age_by_id = {
+            int(row["swimmer_id"]): int(row["eligibility_age"])
+            for row in list_season_members(connection, selected_season_id, selected_course_type)
+            if row.get("eligibility_age") is not None
+        }
     summaries: list[dict[str, Any]] = []
     for summary in rows:
+        historical_age = historical_age_by_id.get(int(summary["swimmer_id"]))
+        if historical_age is not None:
+            if historical_age < 0 or historical_age > 18:
+                continue
+            summary["swimmer_age"] = historical_age
+            summary["_birth_date"] = None
         summary["courses"] = sorted(filter(None, (summary.get("courses") or "").split(",")))
         summary["status"] = compute_status_fn(result_count=summary["result_count"], last_error=summary["last_error"])
         if summary["status"] == "error":
@@ -307,6 +346,7 @@ def fetch_swimmer_summaries(
             summary.update(metadata)
         summary.pop("_birth_date", None)
         summaries.append(summary)
+    summaries.sort(key=lambda summary: person_name_sort_key(summary.get("name")))
     logger.info(
         "fetched swimmer summaries search=%r gender=%s age_groups=%s count=%s",
         search,
@@ -322,8 +362,8 @@ def fetch_swimmer_detail(
     swimmer_id: int,
     *,
     event_search: str = "",
-    course: str = "",
-    season_id: str = "",
+    season_key: str = "",
+    meet_ids: tuple[int, ...] = (),
     pb_only: bool = False,
     compute_status_fn: Callable[..., str] = compute_status,
     age_group_for_age_fn: Callable[[int | None], str | None] = coach_age_band_for_age,
@@ -331,22 +371,67 @@ def fetch_swimmer_detail(
     classify_illinois_qualifiers_fn: Callable[[dict[str, Any], str], dict[str, Any]] = classify_illinois_qualifiers,
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> dict[str, Any] | None:
-    swimmer = fetch_swimmer_detail_swimmer_row(connection, swimmer_id)
+    selected_contexts = age_contexts or contexts_for_age_groups(AGE_GROUPS)
+    scope_season_id, scope_course_type = _selected_roster_scope(season_key)
+    if scope_season_id is None or scope_course_type is None:
+        selected_season_id = ""
+        selected_course_type = ""
+        season_key = ""
+    else:
+        selected_season_id = str(scope_season_id)
+        selected_course_type = scope_course_type
+    swimmer = fetch_swimmer_detail_swimmer_row(
+        connection,
+        swimmer_id,
+        season_id=scope_season_id,
+        course_type=scope_course_type,
+    )
     if swimmer is None:
         logger.info("swimmer detail not found swimmer_id=%s", swimmer_id)
         return None
-
-    selected_contexts = age_contexts or contexts_for_age_groups(AGE_GROUPS)
+    if (
+        scope_season_id is not None
+        and scope_course_type is not None
+        and (scope_season_id, scope_course_type) != (current_season_id(), current_course_type())
+    ):
+        membership = next(
+            (
+                row
+                for row in list_season_members(connection, scope_season_id, scope_course_type)
+                if int(row["swimmer_id"]) == int(swimmer_id)
+            ),
+            None,
+        )
+        if membership and membership.get("eligibility_age") is not None:
+            historical_age = int(membership["eligibility_age"])
+            if historical_age < 0 or historical_age > 18:
+                return None
+            swimmer["swimmer_age"] = historical_age
+            swimmer["_birth_date"] = None
     results = fetch_swimmer_detail_results(
         connection,
         swimmer_id,
         event_search=event_search,
-        course=course,
-        season_id=season_id,
+        season_id=selected_season_id,
+        course_type=selected_course_type,
+        meet_ids=meet_ids,
         pb_only=pb_only,
     )
-    available_courses = fetch_swimmer_available_courses(connection, swimmer_id)
-    available_seasons = fetch_swimmer_available_seasons(connection, swimmer_id)
+    available_season_options = [
+        {
+            "value": f"{int(row['season_id'])}:{row['course_type']}",
+            "season_id": int(row["season_id"]),
+            "course_type": str(row["course_type"]),
+            "label": roster_season_label(int(row["season_id"]), str(row["course_type"])),
+        }
+        for row in fetch_swimmer_result_seasons(connection, swimmer_id)
+    ]
+    available_meets = fetch_swimmer_result_meets(
+        connection,
+        swimmer_id,
+        season_id=selected_season_id,
+        course_type=selected_course_type,
+    )
 
     swimmer["status"] = compute_status_fn(result_count=swimmer["result_count"], last_error=swimmer["last_error"])
     metadata = group_metadata(swimmer.get("_birth_date"), swimmer.get("swimmer_age"), selected_contexts)
@@ -382,6 +467,7 @@ def fetch_swimmer_detail(
         if age_contexts:
             result.update(result_metadata)
         result.pop("_birth_date", None)
+        result.pop("personal_best_seconds", None)
 
     if age_contexts:
         swimmer.update(metadata)
@@ -390,7 +476,12 @@ def fetch_swimmer_detail(
     return {
         "swimmer": swimmer,
         "results": results,
-        "available_courses": available_courses,
-        "available_seasons": available_seasons,
+        "available_season_options": available_season_options,
+        "available_meets": available_meets,
         "available_age_groups": AGE_GROUPS,
+        "filters": {
+            "season_key": season_key,
+            "meet_ids": list(meet_ids),
+            "pb_only": pb_only,
+        },
     }

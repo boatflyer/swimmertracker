@@ -440,7 +440,7 @@
 .sheet-entry-edit-banner { display: flex; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--rule); background: #fff4df; }
 .sheet-entry-edit-banner span { color: var(--ink-2); font-size: 13px; }
 .sheet-entry-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sheet-entry-filters { display: grid; grid-template-columns: minmax(10rem, .45fr) minmax(20rem, 1.55fr) auto; gap: 0.75rem; align-items: end; }
+.sheet-entry-filters { display: grid; grid-template-columns: minmax(11rem, .7fr) minmax(9rem, .4fr) minmax(18rem, 1.4fr) auto auto; gap: 0.75rem; align-items: end; }
 .sheet-entry-filters > label { display: grid; gap: 0.35rem; }
 .sheet-entry-filters > label > span,
 .sheet-entry-filters legend { color: var(--ink-3); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
@@ -449,6 +449,13 @@
 .sheet-entry-table { min-width: max-content; }
 .sheet-entry-table .sticky-col-1 { left: 0; }
 .sheet-entry-row .sheet-athlete-name { min-width: var(--fixed-col-1-width); background: var(--paper-raised); color: var(--ink); }
+.sheet-entry-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-entry-gender { display: inline-flex; align-items: center; min-height: 18px; margin-top: 4px; padding: 2px 6px; border-radius: 99px; font-size: 9px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.sheet-entry-gender.is-female { background: #f7e7ef; color: #8b365e; }
+.sheet-entry-gender.is-male { background: #e5eef7; color: #315f86; }
+.sheet-entry-gender.is-unknown { background: var(--paper-2); color: var(--ink-3); }
+.sheet-entry-row.is-female .sheet-athlete-name { box-shadow: inset 3px 0 0 #c96b97; }
+.sheet-entry-row.is-male .sheet-athlete-name { box-shadow: inset 3px 0 0 #5b8fbd; }
 .sheet-entry-row .sheet-athlete-name small { display: block; color: var(--ink-3); font-size: 0.68rem; font-weight: 500; margin-top: 0.15rem; }
 .sheet-entry-cell { min-width: 5rem; background: var(--paper); color: var(--ink); cursor: pointer; font-size: 16px; font-weight: 800; text-align: center; }
 .sheet-entry-cell:hover,

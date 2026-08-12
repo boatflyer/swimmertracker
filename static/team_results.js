@@ -81,6 +81,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (typeof data?.updateShareContext === "function") data.updateShareContext();
       if (typeof data?.renderStandardsBand === "function") data.renderStandardsBand();
       if (typeof data?.renderTable === "function") data.renderTable();
+      if (typeof data?.setImmersiveMode === "function") data.setImmersiveMode(false);
       window.dispatchEvent(new Event("resize"));
     });
   }
@@ -112,13 +113,21 @@ document.addEventListener("DOMContentLoaded", () => {
     const requestId = ++viewRequestId;
     const currentRoot = appMain.querySelector("[data-team-results-page]:not([hidden])");
     const currentView = currentRoot?.dataset.teamResultsPage || viewFromPath(location.pathname);
-    if (currentView === view && currentRoot) return;
+    if (currentView === view && currentRoot) {
+      const currentData = window.Alpine?.$data ? window.Alpine.$data(currentRoot) : null;
+      if (typeof currentData?.applyNavigationUrl === "function") {
+        await currentData.applyNavigationUrl(requestedUrl);
+      }
+      if (pushHistory) history.pushState({ teamResultsView: view }, "", requestedUrl);
+      refreshViewContext(cache.get(view) || { root: currentRoot });
+      return;
+    }
 
     const currentEntry = cache.get(currentView);
     if (currentEntry) currentEntry.url = location.href;
     const targetEntry = cache.get(view) || await loadView(view, requestedUrl);
     if (requestId !== viewRequestId || !targetEntry.root.isConnected) return;
-    const targetUrl = cache.has(view) && targetEntry.initialized ? targetEntry.url : requestedUrl;
+    const targetUrl = requestedUrl;
 
     updateNavigation(view);
     await animateOut(currentRoot);
@@ -133,6 +142,10 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!targetEntry.initialized && window.Alpine?.initTree) {
       window.Alpine.initTree(targetEntry.root);
       targetEntry.initialized = true;
+    }
+    const targetData = window.Alpine?.$data ? window.Alpine.$data(targetEntry.root) : null;
+    if (typeof targetData?.applyNavigationUrl === "function") {
+      await targetData.applyNavigationUrl(targetUrl);
     }
     targetEntry.root.hidden = false;
     refreshViewContext(targetEntry);
@@ -197,6 +210,14 @@ document.addEventListener("DOMContentLoaded", () => {
     if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     const view = link.dataset.teamResultsView || "swimmers";
     if (!views.has(view)) return;
+    const allowed = document.dispatchEvent(new CustomEvent("swimresults:before-navigation", {
+      cancelable: true,
+      detail: { url: link.href },
+    }));
+    if (!allowed) {
+      event.preventDefault();
+      return;
+    }
     event.preventDefault();
     showView(view, link.href).catch((error) => {
       if (error?.name === "AbortError") return;

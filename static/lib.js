@@ -71,6 +71,28 @@ document.addEventListener("click", async (event) => {
 });
 
 document.addEventListener("keydown", (event) => {
+  if (event.key === "Tab") {
+    const dialog = [...document.querySelectorAll("dialog[open]")].at(-1);
+    if (!(dialog instanceof HTMLDialogElement)) return;
+    const focusable = [...dialog.querySelectorAll(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter((node) => node instanceof HTMLElement && node.offsetParent !== null);
+    if (!focusable.length) {
+      event.preventDefault();
+      dialog.focus();
+      return;
+    }
+    const first = focusable[0];
+    const last = focusable.at(-1);
+    if (event.shiftKey && (document.activeElement === first || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (document.activeElement === last || !dialog.contains(document.activeElement))) {
+      event.preventDefault();
+      first.focus();
+    }
+    return;
+  }
   if (event.key !== "Escape") {
     return;
   }
@@ -90,12 +112,41 @@ function hydrateNativeTooltips(root = document) {
   }
 }
 
-document.addEventListener("DOMContentLoaded", () => hydrateNativeTooltips());
+let dialogLabelSequence = 0;
+
+function hydrateDialogs(root = document) {
+  const dialogs = root instanceof HTMLDialogElement
+    ? [root, ...root.querySelectorAll("dialog")]
+    : [...root.querySelectorAll("dialog")];
+  for (const dialog of dialogs) {
+    if (dialog.hasAttribute("aria-label") || dialog.hasAttribute("aria-labelledby")) continue;
+    const heading = dialog.querySelector("h1, h2, h3");
+    if (!heading) continue;
+    if (!heading.id) heading.id = `app-dialog-title-${++dialogLabelSequence}`;
+    dialog.setAttribute("aria-labelledby", heading.id);
+  }
+}
+
+function focusPageFeedback(root = document) {
+  const feedback = root.querySelector?.("[data-focus-on-load]");
+  if (feedback instanceof HTMLElement) window.requestAnimationFrame(() => feedback.focus());
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  hydrateNativeTooltips();
+  hydrateDialogs();
+  focusPageFeedback();
+});
+document.addEventListener("swimresults:navigation", () => {
+  hydrateDialogs();
+  focusPageFeedback();
+});
 new MutationObserver((mutations) => {
   for (const mutation of mutations) {
     for (const node of mutation.addedNodes) {
       if (node instanceof Element) {
         hydrateNativeTooltips(node);
+        hydrateDialogs(node);
       }
     }
   }
@@ -183,6 +234,21 @@ window.SwimLib = {
       .replaceAll(">", "&gt;")
       .replaceAll('"', "&quot;")
       .replaceAll("'", "&#39;");
+  },
+
+  personNameSortKey(value) {
+    const name = String(value || "").trim().replace(/\s+/g, " ");
+    if (!name) return ["", "", ""];
+    const suffixes = new Set(["ii", "iii", "iv", "jr", "jr.", "sr", "sr."]);
+    if (name.includes(",")) {
+      const [lastName, ...givenParts] = name.split(",");
+      return [lastName.trim().toLocaleLowerCase(), givenParts.join(",").trim().toLocaleLowerCase(), name.toLocaleLowerCase()];
+    }
+    const parts = name.split(" ");
+    const lastIndex = parts.length > 1 && suffixes.has(parts.at(-1).toLocaleLowerCase()) ? parts.length - 2 : parts.length - 1;
+    const lastName = parts[lastIndex] || "";
+    const givenNames = parts.filter((_part, index) => index !== lastIndex).join(" ");
+    return [lastName.toLocaleLowerCase(), givenNames.toLocaleLowerCase(), name.toLocaleLowerCase()];
   },
 
   async fetchJson(url, options = {}) {

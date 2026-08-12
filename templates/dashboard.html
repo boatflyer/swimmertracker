@@ -34,12 +34,12 @@
     <div class="panel dashboard-stat"><span class="dashboard-kicker">Upcoming</span><strong>{{ dashboard.counts.get('upcoming_meet_count', 0) }}</strong><small>meets in {{ dashboard.season_label }}</small></div>
   </section>
 
+  {% if dashboard.reminder %}
   <section class="panel dashboard-next-task">
     <span class="dashboard-kicker">Next action</span>
-    {% if dashboard.reminder %}
-      <h2>{{ dashboard.reminder.title }}</h2>
-      <p>{{ dashboard.reminder.text }}</p>
-      <div class="dashboard-task-actions">
+    <h2>{{ dashboard.reminder.title }}</h2>
+    <p>{{ dashboard.reminder.text }}</p>
+    <div class="dashboard-task-actions">
       {% if dashboard.reminder.kind == 'results_due' %}
         <a class="button-primary" href="{{ url_for('hy3_upload', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Add results</a>
         <a class="button-secondary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Open meet</a>
@@ -48,15 +48,9 @@
       {% elif dashboard.reminder.kind == 'coach_due' %}
         <a class="button-primary" href="{{ url_for('club_manage') }}">Review coach accounts</a>
       {% endif %}
-      </div>
-    {% elif dashboard.configured %}
-      <h2>{{ dashboard.season_label }} is ready</h2>
-      <p>No follow-up is needed right now. Use the shortcuts below to review results, meets, or family access.</p>
-    {% else %}
-      <h2>Start with the current-season roster</h2>
-      <p>Once setup is saved, this space will surface the most useful next coaching action.</p>
-    {% endif %}
+    </div>
   </section>
+  {% endif %}
 
   <section class="panel dashboard-recent">
     <div class="dashboard-section-head">
@@ -84,8 +78,9 @@
     <div class="dashboard-section-head"><div><span class="dashboard-kicker">Shortcuts</span><h2 id="dashboard-shortcuts-title">Go straight to</h2></div></div>
     <div class="dashboard-shortcut-grid">
       {% if can_plan %}<a class="dashboard-shortcut" href="{{ url_for('planned_meets') }}"><strong>Meets</strong><span>Plan dates, entries, and result follow-up.</span><b>Open meets →</b></a>{% endif %}
-      {% if can_view %}<a class="dashboard-shortcut" href="{{ url_for('results_page', season_id=dashboard.season_id, course=dashboard.default_course) }}"><strong>Team Results</strong><span>Browse swimmers, group times, and relay lineups.</span><b>View results →</b></a>{% endif %}
+      {% if can_view %}<a class="dashboard-shortcut" href="{{ url_for('results_page', season_key=dashboard.season_id ~ ':' ~ dashboard.course_type) }}"><strong>Team Results</strong><span>Browse swimmers, group times, and relay lineups.</span><b>View results →</b></a>{% endif %}
       {% if can_share %}<a class="dashboard-shortcut" href="{{ url_for('share_links') }}"><strong>Family Access</strong><span>Give families a read-only view of the right results.</span><b>Manage access →</b></a>{% endif %}
+      <a class="dashboard-shortcut" href="{{ url_for('help') }}"><strong>Quick Tour</strong><span>See the shortest path through meets, results, analysis, and sharing.</span><b>Open guide →</b></a>
     </div>
   </section>
 </div>

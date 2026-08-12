@@ -153,7 +153,7 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
         self._assert_no_dob(spreadsheet)
 
         relay = self.client.get(
-            "/club/fmc/api/relays?season_id=29&gender=F&age_group=11&relay_type=400_free&course=Y"
+            "/club/fmc/api/relays?season=29:Y&gender=F&age_group=11&relay_type=400_free"
         ).get_json()
         self.assertEqual([row["name"] for row in relay["available_swimmers"]], ["Alice Example"])
         self._assert_no_dob(relay)

@@ -214,7 +214,7 @@ class AuthMatrixTests(unittest.TestCase):
         if case_id == "spreadsheet_data_get":
             return client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
         if case_id == "relays_data_get":
-            return client.get("/club/fmc/api/relays?season_id=29&gender=F&age_group=15-16&relay_type=200_medley")
+            return client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
         if case_id == "spreadsheet_options_get":
             return client.get("/club/fmc/api/spreadsheet/options")
         if case_id == "national_standards_get":

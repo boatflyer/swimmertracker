@@ -39,8 +39,8 @@
 
   <section class="panel quick-tour-card" x-show="step === 2" x-transition.opacity x-cloak>
     <div class="quick-tour-number">03</div>
-    <div><span class="dashboard-card-area">Coach review</span><h2>Check swimmer results or the team sheet</h2></div>
-    <p>Use Swimmers for one athlete’s history and progress. Switch to Group Sheet when you need a whole age group arranged by event and meet.</p>
+    <div><span class="dashboard-card-area">Coach review</span><h2>Check Individual Times or Group Times</h2></div>
+    <p>Use Individual Times for one athlete’s history and progress. Choose Analyze from a swimmer or event to see trends and goals. Switch to Group Times when you need a whole age group arranged by event and meet.</p>
     {% if coach_can_view %}<a class="button-primary" href="{{ url_for('results_page') }}">Open team results</a>{% else %}<p class="callout callout-info">Your account does not currently include result viewing.</p>{% endif %}
   </section>
 

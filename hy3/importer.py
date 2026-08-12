@@ -15,7 +15,7 @@ from shared.season import meet_season_id_for_date
 
 STROKE_LETTER_TO_INT = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
 STROKE_LETTER_TO_CODE = {"A": "FR", "B": "BK", "C": "BR", "D": "FL", "E": "IM"}
-ROUND_LETTER_TO_NAME = {"P": "Prelims", "F": "Finals", "S": "Swim-off"}
+ROUND_LETTER_TO_NAME = {"P": "Prelims", "M": "Semifinals", "F": "Finals", "S": "Swim-off"}
 COURSE_LETTER_TO_CODE = {"Y": "Y", "S": "S", "L": "L", "M": "S"}
 UNAFFILIATED_TEAM_CODE = "UN0"
 
@@ -675,6 +675,7 @@ def write_meet_results(
     meet: Hy3MeetInfo,
     swimmer_ids_by_member: dict[tuple[str, str], int],
     hy3_results: Iterable[Hy3Result],
+    source_kind: str = "hy3",
 ) -> int:
     meet_id = build_meet_id(meet)
     season_id = derive_season_id(meet.start_date)
@@ -708,7 +709,7 @@ def write_meet_results(
         )
         time_text = format_time_text(result.time_seconds)
         round_name = ROUND_LETTER_TO_NAME[result.round_letter]
-        result_url = f"hy3://{swimmer_id}/{meet_id}/{event_id}/{round_name}"
+        result_url = f"{source_kind}://{swimmer_id}/{meet_id}/{event_id}/{round_name}"
 
         if swimmer_id not in swimmer_meet_seen:
             roster_connection.execute(
@@ -722,12 +723,20 @@ def write_meet_results(
                     meet_id,
                     meet.name or f"Meet {meet_id}",
                     meet.start_date or None,
-                    f"hy3://{meet_id}",
+                    f"{source_kind}://{meet_id}",
                     source_file,
                 ),
             )
             swimmer_meet_seen.add(swimmer_id)
 
+        roster_connection.execute(
+            """
+            DELETE FROM results
+            WHERE swimmer_id = ? AND meet_id = ? AND event_id = ? AND round_name = ?
+              AND ABS(COALESCE(time_seconds, -1) - ?) < 0.005
+            """,
+            (swimmer_id, meet_id, event_id, round_name, result.time_seconds),
+        )
         roster_connection.execute(
             """
             INSERT OR REPLACE INTO results (

@@ -47,17 +47,6 @@
             </select>
           </label>
           <label>
-            <span>Course</span>
-            <select x-model="course" :disabled="loading" @change="generateRelay()">
-              <option value="">Select course</option>
-              <template x-if="options">
-                <template x-for="courseRow in (options.courses || [])" :key="courseRow.value">
-                  <option :value="courseRow.value" x-text="courseRow.label"></option>
-                </template>
-              </template>
-            </select>
-          </label>
-          <label>
             <span>Relay</span>
             <select x-model="relayType" :disabled="loading" @change="generateRelay()">
               <option value="">Select relay</option>
@@ -73,7 +62,7 @@
 
         <div class="empty-state compact-empty" x-show="!loading && !card && !error" x-cloak>
           <h2>Choose a relay group</h2>
-          <p>Select the season, swimmers, course, and relay event above. The lineup will appear here.</p>
+          <p>Select the season, swimmers, and relay event above. The lineup will appear here.</p>
         </div>
 
         <article class="panel relay-card" x-show="card" x-cloak>

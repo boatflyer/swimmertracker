@@ -6,6 +6,7 @@ from typing import Any, Mapping
 
 from shared.time_utils import age_on_date, coach_age_band_for_age
 from shared.season import meet_season_id_for_date
+from shared.name_utils import person_name_sort_key
 from standards.service import individual_event_catalog
 
 from .repository import (
@@ -102,6 +103,7 @@ def build_meet_entry_sheet(connection: sqlite3.Connection, planned_meet_id: int)
         swimmer["age_group"] = coach_age_band_for_age(int(age)) if age is not None else "Unknown age"
         swimmer.pop("birth_date", None)
         swimmer["participated"] = bool(swimmer.get("has_entries") or swimmer.get("has_individual_result"))
+    roster.sort(key=lambda swimmer: person_name_sort_key(swimmer.get("name")))
     allowed_event_keys = {str(event["event_key"]) for event in selected_events}
     entries = [
         {"swimmer_id": swimmer_id, "event_key": event_key}

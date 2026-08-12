@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "swimresults"
 version = "0.1.0"
-description = "Multi-tenant swim results website"
+description = "Multi-tenant swim results website with HY3 and Meet Manager imports"
 readme = "docs/README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "access-parser>=0.0.6",
     "flask>=3.1.2",
     "flask-limiter>=4.1.1",
     "openpyxl>=3.1.5",
@@ -35,7 +36,7 @@ package = true
 
 [tool.setuptools]
 [tool.setuptools.packages.find]
-include = ["adminpanel*", "analysis*", "app*", "auditlog*", "auth*", "clubs*", "dashboard*", "exports*", "hy3*", "imports*", "infra*", "meets*", "notifications*", "relays*", "seasonal_roster*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
+include = ["adminpanel*", "analysis*", "app*", "auditlog*", "auth*", "clubs*", "dashboard*", "exports*", "hy3*", "imports*", "infra*", "meet_manager*", "meets*", "notifications*", "relays*", "seasonal_roster*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

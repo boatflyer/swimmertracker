@@ -57,6 +57,7 @@ def build_spreadsheet_payload(
         raise ValueError("Choose a valid course.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
+    roster_course_type = "long" if course_code == "L" else "short"
     requested_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
     selected_age_groups = tuple(group for group in AGE_GROUPS if group in requested_age_groups) + tuple(
         group for group in requested_age_groups if group not in AGE_GROUPS
@@ -112,6 +113,7 @@ def build_spreadsheet_payload(
     rows = fetch_spreadsheet_rows(
         connection,
         season_id=season_id_value,
+        course_type=roster_course_type,
         gender=gender,
         age_groups=selected_age_groups,
         course_aliases=course_aliases,
@@ -120,6 +122,7 @@ def build_spreadsheet_payload(
     previous_best_rows = fetch_previous_best_rows(
         connection,
         season_id=season_id_value,
+        course_type=roster_course_type,
         gender=gender,
         age_groups=selected_age_groups,
         course_aliases=course_aliases,
@@ -127,6 +130,8 @@ def build_spreadsheet_payload(
     )
     roster_rows = fetch_spreadsheet_roster_rows(
         connection,
+        season_id=season_id_value,
+        course_type=roster_course_type,
         gender=gender,
         age_groups=selected_age_groups,
         age_contexts=age_contexts,

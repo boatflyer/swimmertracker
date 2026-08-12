@@ -37,23 +37,28 @@ document.addEventListener("alpine:init", () => {
     label: "",
     expiresOption: "7d",
     scopeLabel: "Results Page",
+    scopeDescription: "Shares the full swimmer roster.",
     shareScope: "results_page",
     allowedSeasonId: "",
     allowedGender: "",
     allowedAgeGroup: "",
     createdLinkUrl: "",
     modalStyle: "",
+    trigger: null,
 
     openModal(event) {
       this.resolveContext();
+      this.trigger = event?.currentTarget || null;
       this.updateModalPosition(event?.currentTarget || null);
       this.error = "";
       this.createdLinkUrl = "";
       this.isOpen = true;
+      this.$nextTick(() => this.$refs.closeButton?.focus());
     },
 
     closeModal() {
       this.isOpen = false;
+      this.$nextTick(() => this.trigger?.focus());
     },
 
     updateModalPosition(anchor) {
@@ -75,18 +80,20 @@ document.addEventListener("alpine:init", () => {
         ? path.slice(clubPrefix.length) || "/"
         : path;
       const sheetContext = window.SwimShareContext || {};
-      if (routePath.startsWith("/spreadsheet")) {
+      if (routePath.startsWith("/spreadsheet") || routePath.startsWith("/team-results/group-sheet")) {
         if (sheetContext.hasFilters && sheetContext.seasonId && sheetContext.gender && sheetContext.ageGroup) {
           const genderLabel = sheetContext.gender === "M" ? "Boys" : "Girls";
           const courseLabel = { Y: "SCY", S: "SCM", L: "LCM" }[sheetContext.course] || "Course";
           this.shareScope = "spreadsheet_group";
-          this.scopeLabel = `Spreadsheet · ${sheetContext.ageGroup} ${genderLabel} ${courseLabel} ${sheetContext.seasonLabel || ""}`.trim();
+          this.scopeLabel = `Group Times · ${sheetContext.ageGroup} ${genderLabel} ${courseLabel} ${sheetContext.seasonLabel || ""}`.trim();
+          this.scopeDescription = "Shares only this season, gender, age group, and course.";
           this.allowedSeasonId = String(sheetContext.seasonId || "");
           this.allowedGender = String(sheetContext.gender || "");
           this.allowedAgeGroup = String(sheetContext.ageGroup || "");
         } else {
           this.shareScope = "spreadsheet_all";
-          this.scopeLabel = "Spreadsheet App";
+          this.scopeLabel = "Group Times · all available groups";
+          this.scopeDescription = "Lets the family choose among all available Group Times filters.";
           this.allowedSeasonId = "";
           this.allowedGender = "";
           this.allowedAgeGroup = "";
@@ -97,6 +104,7 @@ document.addEventListener("alpine:init", () => {
       if (sheetContext.page === "results") {
         this.shareScope = "results_page";
         this.scopeLabel = sheetContext.scopeLabel || "Results Page";
+        this.scopeDescription = sheetContext.scopeDescription || "Shares the filtered swimmer roster.";
         this.allowedSeasonId = "";
         this.allowedGender = String(sheetContext.gender || "");
         this.allowedAgeGroup = String(sheetContext.ageGroup || "");
@@ -105,6 +113,7 @@ document.addEventListener("alpine:init", () => {
 
       this.shareScope = "results_page";
       this.scopeLabel = "Results Page";
+      this.scopeDescription = "Shares the full swimmer roster.";
       this.allowedSeasonId = "";
       this.allowedGender = "";
       this.allowedAgeGroup = "";

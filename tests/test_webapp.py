@@ -377,6 +377,27 @@ class WebAppTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 400)
 
+    def test_auth_errors_preserve_email_and_explain_club_context(self) -> None:
+        app = create_app(self.db_path)
+        client = app.test_client()
+        csrf_token = self._csrf_token(client, "/club/fmc/login")
+
+        response = client.post(
+            "/club/fmc/login",
+            data={"csrf_token": csrf_token, "email": "Coach@Example.com", "password": "wrong"},
+        )
+        soup = BeautifulSoup(response.data, "html.parser")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(soup.select_one("h1").get_text(strip=True), "Sign in to FMC Swim")
+        self.assertEqual(soup.select_one('input[name="email"]')["value"], "coach@example.com")
+        self.assertIsNotNone(soup.select_one('[role="alert"][data-focus-on-load]'))
+        self.assertIsNotNone(soup.select_one(".password-field button"))
+
+        signup = client.get("/club/fmc/signup")
+        self.assertIn(b"@fmcaquatic.com", signup.data)
+        self.assertNotIn(b"@riseaquaticclub.com", signup.data)
+        self.assertIn(b"Change club", signup.data)
+
     def test_audit_log_uses_trusted_forwarded_client_ip(self) -> None:
         app = create_app(self.db_path)
         app.config["TRUST_PROXY_HEADERS"] = "1"
@@ -598,6 +619,21 @@ class WebAppTests(unittest.TestCase):
             ],
             synced_at="2026-04-02T12:00:00+00:00",
         )
+        short_roster_id = connection.execute(
+            """
+            SELECT team_roster_id
+            FROM team_rosters
+            WHERE roster_kind = 'seasonal' AND season_id = 29 AND course_type = 'short'
+            """
+        ).fetchone()[0]
+        connection.execute(
+            """
+            DELETE FROM team_roster_members
+            WHERE team_roster_id = ? AND swimmer_id = 3
+            """,
+            (short_roster_id,),
+        )
+        connection.commit()
         connection.close()
 
         app = create_app(self.db_path)
@@ -630,8 +666,28 @@ class WebAppTests(unittest.TestCase):
             synced_at="2026-03-28T12:00:00+00:00",
         )
         self._add_roster_members(connection, (3,))
+        connection.execute(
+            """
+            INSERT INTO swimmer_meets (swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url)
+            VALUES (1, 11, 'Earlier Invite', '2025-03-18', '', 'earlier')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, place_text, improvement_text,
+                flags, result_url, source_url
+            ) VALUES (1, 11, 28, 14, '13-14', '1|100|Y|1', '100 Y Free', 'Y',
+                      100, '1', 1, 'FIN', '51.00', 51.0, '1', NULL, NULL, '', 'earlier')
+            """
+        )
+        connection.commit()
         detail = fetch_swimmer_detail(connection, 1)
         pb_detail = fetch_swimmer_detail(connection, 1, pb_only=True)
+        scoped_detail = fetch_swimmer_detail(connection, 1, season_key="29:short", pb_only=True)
+        meet_detail = fetch_swimmer_detail(connection, 1, season_key="29:short", meet_ids=(10,))
         empty_detail = fetch_swimmer_detail(connection, 3)
         hidden = fetch_swimmer_detail(connection, 2)
         connection.close()
@@ -640,14 +696,23 @@ class WebAppTests(unittest.TestCase):
         assert empty_detail is not None
         self.assertEqual(detail["swimmer"]["status"], "ready")
         self.assertEqual(detail["swimmer"]["age_group"], "15-16")
-        self.assertEqual(len(detail["results"]), 2)
-        self.assertEqual(len(pb_detail["results"]), 1)
+        assert scoped_detail is not None
+        assert meet_detail is not None
+        self.assertEqual(len(detail["results"]), 3)
+        self.assertEqual(len(pb_detail["results"]), 2)
         self.assertEqual(empty_detail["swimmer"]["status"], "empty")
         self.assertEqual(empty_detail["results"], [])
         free_result = next(result for result in detail["results"] if result["event_name"] == "100 Y Free")
         self.assertEqual(free_result["standard_label"], "AAA")
         self.assertEqual(free_result["standard_class"], "standard-aaa")
-        self.assertEqual(pb_detail["results"][0]["flags"], "PB")
+        self.assertEqual({result["event_name"] for result in pb_detail["results"]}, {"100 Y Free", "100 Y Back"})
+        lifetime_free = next(result for result in pb_detail["results"] if result["event_name"] == "100 Y Free")
+        self.assertEqual(lifetime_free["time_seconds"], 51.0)
+        self.assertIsNone(lifetime_free["flags"])
+        scoped_free = next(result for result in scoped_detail["results"] if result["event_name"] == "100 Y Free")
+        self.assertEqual(scoped_free["time_seconds"], 52.1)
+        self.assertEqual([meet["meet_id"] for meet in scoped_detail["available_meets"]], [10])
+        self.assertEqual({result["meet_id"] for result in meet_detail["results"]}, {10})
         self.assertIsNone(hidden)
 
     def test_build_spreadsheet_payload(self) -> None:
@@ -1245,7 +1310,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(len(spreadsheet_response.get_json()["athletes"]), 1)
         relay_page = client.get("/club/fmc/relays")
         self.assertEqual(relay_page.status_code, 200)
-        relay_response = client.get("/club/fmc/api/relays?season_id=29&gender=F&age_group=15-16&relay_type=400_free")
+        relay_response = client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(relay_response.status_code, 200)
         self.assertIn("optimal", relay_response.get_json())
         detail_response = client.get("/club/fmc/api/swimmers/1")
@@ -1254,8 +1319,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(detail_response.get_json()["results"][0]["standard_class"], "standard-aaa")
         pb_response = client.get("/club/fmc/api/swimmers/1?pb_only=1")
         self.assertEqual(pb_response.status_code, 200)
-        self.assertEqual(len(pb_response.get_json()["results"]), 1)
-        self.assertEqual(pb_response.get_json()["results"][0]["flags"], "PB")
+        self.assertEqual(len(pb_response.get_json()["results"]), 2)
         missing_response = client.get("/club/fmc/api/swimmers/2")
         self.assertEqual(missing_response.status_code, 404)
 
@@ -1277,10 +1341,11 @@ class WebAppTests(unittest.TestCase):
         shortcut_titles = [heading.get_text(" ", strip=True) for heading in soup.select(".dashboard-shortcut strong")]
         self.assertEqual(
             shortcut_titles,
-            ["Meets", "Team Results", "Family Access"],
+            ["Meets", "Team Results", "Family Access", "Quick Tour"],
         )
         self.assertIsNone(soup.select_one("[data-dashboard-suggestion]"))
         self.assertIsNone(soup.select_one(".dashboard-filters"))
+        self.assertIsNone(soup.select_one(".dashboard-next-task"))
         primary_labels = [link.get_text(" ", strip=True) for link in soup.select(".topnav-links > a")]
         self.assertEqual(primary_labels, ["Home", "Meets", "Roster", "Team Results"])
 
@@ -1299,8 +1364,45 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(results_response.status_code, 200)
         self.assertIn(b"results-root", results_response.data)
         self.assertNotIn(b"dashboard-page", results_response.data)
+        results_soup = BeautifulSoup(results_response.data, "html.parser")
+        self.assertIsNotNone(results_soup.select_one('select[x-model="seasonKeyFilter"]'))
+        self.assertIsNone(results_soup.select_one('select[x-model="courseFilter"]'))
+        self.assertIsNotNone(results_soup.select_one(".results-meet-filter"))
+        self.assertIsNotNone(results_soup.select_one('.results-meet-options input[type="checkbox"]'))
+        self.assertEqual(len(results_soup.select("main")), 1)
+        self.assertIsNotNone(results_soup.select_one("h1"))
+        self.assertIsNotNone(results_soup.select_one('.sidebar[aria-label="Swimmer list and filters"]'))
+        self.assertIsNotNone(results_soup.select_one(".results-mobile-cards"))
 
         self.assertNotIn(b">Groups</a>", dashboard_response.data)
+
+    def test_dashboard_and_roster_share_the_current_roster_and_upcoming_season(self) -> None:
+        self._configure_roster(swimmer_ids=(1,))
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        csrf_token = self._csrf_token(client, "/club/fmc/meets")
+        client.post(
+            "/club/fmc/meets",
+            data={
+                "csrf_token": csrf_token,
+                "name": "September Opener",
+                "start_date": "2026-09-12",
+                "course": "Y",
+                "status": "draft",
+            },
+        )
+
+        dashboard = BeautifulSoup(client.get("/club/fmc/").data, "html.parser")
+        roster = BeautifulSoup(client.get("/club/fmc/roster").data, "html.parser")
+        roster_payload = json.loads(roster.select_one("#roster-page-data").string)
+        stat_values = {
+            node.select_one(".dashboard-kicker").get_text(strip=True): node.select_one("strong").get_text(strip=True)
+            for node in dashboard.select(".dashboard-stat")
+        }
+        self.assertEqual(stat_values["Active swimmers"], str(len(roster_payload["swimmers"])))
+        self.assertEqual(stat_values["Upcoming"], "1")
+        self.assertIn("2026-2027 Short Course", dashboard.get_text(" ", strip=True))
 
     def test_hy3_import_route(self) -> None:
         app = create_app(self.db_path)
@@ -2197,7 +2299,7 @@ class WebAppTests(unittest.TestCase):
         parent_spreadsheet_page = client.get("/club/fmc/spreadsheet")
         self.assertEqual(parent_spreadsheet_page.status_code, 200)
         self.assertIn(b"app-topnav", parent_spreadsheet_page.data)
-        self.assertIn(b">Spreadsheet</a>", parent_spreadsheet_page.data)
+        self.assertIn(b">Group Times</a>", parent_spreadsheet_page.data)
         self.assertIn(b">Quick Tour</a>", parent_spreadsheet_page.data)
         self.assertNotIn(b">Results</a>", parent_spreadsheet_page.data)
         self.assertNotIn(b">Relays</a>", parent_spreadsheet_page.data)
@@ -2296,7 +2398,7 @@ class WebAppTests(unittest.TestCase):
         spreadsheet_page = client.get("/club/fmc/spreadsheet")
         self.assertEqual(spreadsheet_page.status_code, 200)
         self.assertIn(b"app-topnav", spreadsheet_page.data)
-        self.assertIn(b">Spreadsheet</a>", spreadsheet_page.data)
+        self.assertIn(b">Group Times</a>", spreadsheet_page.data)
         self.assertIn(b">Quick Tour</a>", spreadsheet_page.data)
         self.assertNotIn(b">Results</a>", spreadsheet_page.data)
         self.assertNotIn(b">Relays</a>", spreadsheet_page.data)
@@ -2339,6 +2441,8 @@ class WebAppTests(unittest.TestCase):
             self.assertNotIn(b"/owner", admin_page.data)
             self.assertIn(b"Manage", admin_page.data)
             soup = BeautifulSoup(admin_page.data, "html.parser")
+            self.assertIsNotNone(soup.select_one(".admin-primary-club"))
+            self.assertIsNotNone(soup.select_one('a[aria-label="Open FMC Swim group times"]'))
             global_nav_links = {
                 str(anchor.get("href"))
                 for anchor in soup.select(".topnav-links a[href]")
@@ -3335,6 +3439,17 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNone(historical_soup.select_one('[data-dialog-open="add-swimmer-dialog"]'))
         payload = json.loads(historical_soup.select_one("#roster-page-data").string)
         self.assertEqual([row["swimmer_id"] for row in payload["swimmers"]], [1])
+        self.assertEqual(payload["swimmers"][0]["swimmer_age"], 15)
+        self.assertEqual(payload["swimmers"][0]["age_group"], "15-16")
+        self.assertEqual(payload["swimmers"][0]["current_groups"], ["15-16"])
+
+        historical_results = client.get("/club/fmc/api/swimmers?season_key=29:short").get_json()["swimmers"]
+        self.assertEqual([row["swimmer_id"] for row in historical_results], [1])
+        self.assertEqual(historical_results[0]["swimmer_age"], 15)
+        self.assertEqual(
+            client.get("/club/fmc/api/swimmers/999?season_key=29:short").status_code,
+            404,
+        )
 
     def test_current_season_setup_requires_csrf_and_locks_season_id(self) -> None:
         manager_email = "season-manager@fmcaquatic.com"
@@ -3598,21 +3713,34 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"Meet information", detail_response.data)
         self.assertIn(b"Add results", detail_response.data)
         self.assertIn(b"Mark entries", detail_response.data)
+        self.assertIsNotNone(detail_soup.select_one(".meet-detail-overview"))
+        self.assertEqual(len(detail_soup.select(".meet-detail-stat-grid article")), 4)
+        self.assertIsNotNone(detail_soup.select_one("a.quiet-action.meet-text-action"))
         self.assertIsNotNone(detail_soup.select_one('a.meet-back-link[href="/club/fmc/meets"]'))
+        self.assertIn("data-smart-back", detail_soup.select_one("a.meet-back-link").attrs)
         self.assertNotIn(b"Attendance", detail_response.data)
         self.assertIsNotNone(
             detail_soup.select_one(f'a[href="/club/fmc/spreadsheet?planned_meet_id={planned_meet_id}"]')
         )
+        entry_page = client.get(f"/club/fmc/spreadsheet?planned_meet_id={planned_meet_id}")
+        entry_soup = BeautifulSoup(entry_page.data, "html.parser")
+        self.assertEqual(
+            entry_soup.select_one(".sheet-root")["data-entry-return-url"],
+            f"/club/fmc/meets/{planned_meet_id}",
+        )
+        self.assertIn(b"Find swimmer", entry_page.data)
+        self.assertIn(b"Entered swimmers only", entry_page.data)
         self.assertIsNotNone(
             detail_soup.select_one(f'a[href="/club/fmc/upload/?planned_meet_id={planned_meet_id}"]')
         )
         contextual_upload = client.get(f"/club/fmc/upload/?planned_meet_id={planned_meet_id}")
         self.assertIn(b"Add results to Fall Kickoff", contextual_upload.data)
-        self.assertIsNotNone(
-            BeautifulSoup(contextual_upload.data, "html.parser").select_one(
-                f'input[name="planned_meet_id"][value="{planned_meet_id}"]'
-            )
-        )
+        contextual_upload_soup = BeautifulSoup(contextual_upload.data, "html.parser")
+        self.assertIsNotNone(contextual_upload_soup.select_one(f'input[name="planned_meet_id"][value="{planned_meet_id}"]'))
+        self.assertIsNotNone(contextual_upload_soup.select_one(".import-dropzone-icon svg"))
+        self.assertIsNotNone(contextual_upload_soup.select_one(".visually-hidden-file"))
+        self.assertIsNotNone(contextual_upload_soup.select_one(".import-upload-progress"))
+        self.assertIsNotNone(contextual_upload_soup.select_one('a.page-back-button[data-smart-back]'))
         preview_response = client.post(
             "/club/fmc/upload/",
             data={
@@ -4142,10 +4270,21 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in imported_rows], ["Alice Example", "Ben Sample", "Create Kid"])
         self.assertTrue(all(row["event_course"] == "Y" and row["event_id"] == "1|100|Y|1" for row in imported_rows))
         planned = connection.execute(
-            "SELECT course FROM club_fmc__planned_meets WHERE name = 'Multi Team Invite'"
+            "SELECT planned_meet_id, course FROM club_fmc__planned_meets WHERE name = 'Multi Team Invite'"
         ).fetchone()
         connection.close()
         self.assertEqual(planned["course"], "Y")
+
+        meet_detail = client.get(f"/club/fmc/meets/{planned['planned_meet_id']}")
+        meet_detail_soup = BeautifulSoup(meet_detail.data, "html.parser")
+        review_link = meet_detail_soup.select_one(".meet-result-file-list a")
+        self.assertIsNotNone(review_link)
+        self.assertIn(f"planned_meet_id={planned['planned_meet_id']}", review_link["href"])
+        meet_review = client.get(review_link["href"])
+        meet_review_soup = BeautifulSoup(meet_review.data, "html.parser")
+        self.assertEqual(meet_review_soup.select_one(".import-hero h1").get_text(strip=True), "Review result upload")
+        self.assertIsNotNone(meet_review_soup.select_one(".import-review-hero"))
+        self.assertIn(b"Connected to Multi Team Invite", meet_review.data)
 
         remembered_preview = client.get(f"/club/fmc/upload/review/{filename}")
         remembered_soup = BeautifulSoup(remembered_preview.data, "html.parser")
@@ -4342,7 +4481,7 @@ class WebAppTests(unittest.TestCase):
                 (6, 14, 29, 11, "11-12", "1|100|Y|1", "100 Y Free", "Y", 100, "1", "Prelims", "1:09.00", 69.0, "current-male-11"),
             )
             connection.commit()
-            self._add_roster_members(connection, (3, 4, 5, 6))
+            self._add_roster_members(connection, (3, 4, 5, 6), season_id=29, course_type="short")
         finally:
             connection.close()
 

@@ -6,12 +6,15 @@ from tempfile import TemporaryDirectory
 
 from tests._test_data import init_db as init_results_db
 from hy3.importer import (
+    Hy3MeetInfo,
+    Hy3Result,
     export_csv,
     import_hy3_paths,
     parse_d1_line,
     parse_hy3_file_full,
     parse_hy3_stream,
     replace_source_swimmers,
+    write_meet_results,
 )
 
 
@@ -111,6 +114,61 @@ def build_e2_line(*, course: str, time_seconds: float = 60.0, round_letter: str 
 
 
 class Hy3ImportTests(unittest.TestCase):
+    def test_logically_identical_cross_format_result_is_replaced(self) -> None:
+        with TemporaryDirectory() as directory:
+            connection = sqlite3.connect(Path(directory) / "results.sqlite")
+            init_full_db(connection)
+            connection.execute(
+                """
+                INSERT INTO swimmers (
+                    swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                    roster_url, swimmer_url, last_seen_at, last_synced_at, last_error
+                ) VALUES (1, 'Jane Doe', 'F', NULL, 14, 0, '', '', '', NULL, NULL)
+                """
+            )
+            meet = Hy3MeetInfo(
+                name="Cross-format Meet",
+                venue="Test Pool",
+                start_date="2026-03-14",
+                end_date="2026-03-14",
+                canonical_course="Y",
+            )
+            result = Hy3Result(
+                member_number="12345",
+                team_code="FMC",
+                distance=100,
+                stroke_letter="A",
+                course="Y",
+                round_letter="F",
+                time_seconds=60.25,
+                swimmer_age=14,
+            )
+            member_map = {("FMC", "12345"): 1}
+
+            write_meet_results(
+                connection,
+                source_file="/uploads/meet.hy3",
+                meet=meet,
+                swimmer_ids_by_member=member_map,
+                hy3_results=[result],
+            )
+            write_meet_results(
+                connection,
+                source_file="/uploads/meet.mdb",
+                meet=meet,
+                swimmer_ids_by_member=member_map,
+                hy3_results=[result],
+                source_kind="meet_manager",
+            )
+
+            rows = connection.execute("SELECT source_url, result_url FROM results").fetchall()
+            connection.close()
+
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0][0], "/uploads/meet.mdb")
+        self.assertTrue(rows[0][1].startswith("meet_manager://1/"))
+        self.assertTrue(rows[0][1].endswith("/1|100|Y|1/Finals"))
+
     def test_parse_d1_line_returns_swimmer(self) -> None:
         swimmer = parse_d1_line(
             build_d1_line(),

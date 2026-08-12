@@ -402,9 +402,8 @@ def register_auth_routes(
         mapping = current_app.config.get("COACH_EMAIL_DOMAIN_MAP") or coach_email_domain_map
         return mapping.get(domain)
 
-    def domain_rules_label() -> str:
-        mapping = current_app.config.get("COACH_EMAIL_DOMAIN_MAP") or coach_email_domain_map
-        domains = sorted(mapping.keys())
+    def tenant_domain_rules_label() -> str:
+        domains = sorted(current_tenant().coach_email_domains)
         return ", ".join(f"@{item}" for item in domains)
 
     def club_url_path(endpoint: str, **values: Any) -> str:
@@ -531,6 +530,7 @@ def register_auth_routes(
 
         error = ""
         message = ""
+        email = ""
         next_target = request.args.get("next", "")
         registered = request.args.get("registered", "")
         verified = request.args.get("verified", "")
@@ -555,6 +555,7 @@ def register_auth_routes(
                     error="Invalid request token.",
                     message=message,
                     next_target=next_target,
+                    default_email=request.form.get("email", "").strip().lower(),
                 ), 400
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
@@ -626,6 +627,7 @@ def register_auth_routes(
             error=error,
             message=message,
             next_target=next_target,
+            default_email=email,
         )
 
     @app.route("/forgot-password", methods=["GET", "POST"])
@@ -759,7 +761,8 @@ def register_auth_routes(
             return redirect(url_for("index"))
 
         error = ""
-        allowed_domains = domain_rules_label()
+        email = ""
+        allowed_domains = tenant_domain_rules_label() or "contact your club administrator"
         if request.method == "POST":
             if not is_valid_csrf():
                 return render_template(
@@ -768,6 +771,7 @@ def register_auth_routes(
                     club_slug=tenant.slug,
                     club_name=tenant.display_name,
                     allowed_domains=allowed_domains,
+                    email=request.form.get("email", "").strip().lower(),
                 ), 400
 
             email = request.form.get("email", "").strip().lower()
@@ -833,6 +837,7 @@ def register_auth_routes(
             club_slug=tenant.slug,
             club_name=tenant.display_name,
             allowed_domains=allowed_domains,
+            email=email,
         )
 
     @app.get("/verify-email/<token>")
@@ -888,6 +893,7 @@ def register_auth_routes(
         if is_admin_session():
             return redirect(url_for("admin_dashboard"))
         error = ""
+        email = ""
         next_target = request.args.get("next", "")
         if request.method == "POST":
             if not is_valid_csrf():
@@ -895,6 +901,7 @@ def register_auth_routes(
                     "admin_login.html",
                     error="Invalid request token.",
                     next_target=next_target,
+                    default_email=request.form.get("email", "").strip().lower(),
                 ), 400
             email = request.form.get("email", "").strip().lower()
             password = request.form.get("password", "")
@@ -965,7 +972,7 @@ def register_auth_routes(
                 return redirect(url_for("admin_dashboard"))
             error = "Invalid admin credentials."
 
-        return render_template("admin_login.html", error=error, next_target=next_target)
+        return render_template("admin_login.html", error=error, next_target=next_target, default_email=email)
 
     @app.get("/admin")
     @app.get("/admin/")
@@ -978,7 +985,8 @@ def register_auth_routes(
                     {
                         "slug": tenant.slug,
                         "name": tenant.display_name,
-                        "results_url": f"/club/{tenant.slug}/",
+                        "dashboard_url": f"/club/{tenant.slug}/",
+                        "results_url": f"/club/{tenant.slug}/team-results/swimmers",
                         "spreadsheet_url": f"/club/{tenant.slug}/spreadsheet",
                         "share_links_url": f"/club/{tenant.slug}/share-links",
                         "manage_url": f"/club/{tenant.slug}/manage",
@@ -995,12 +1003,23 @@ def register_auth_routes(
             row["approved_at_display"] = format_datetime_label(row.get("approved_at"))
         pending = [row for row in accounts if not row.get("is_active") and row.get("email_verified_at")]
         admins_in_file = admin_login_file_emails()
+        admin_email = str(session.get("admin_email") or "").strip().lower()
+        preferred_slug = next(
+            (
+                str(row.get("club_slug") or "")
+                for row in accounts
+                if str(row.get("email") or "").strip().lower() == admin_email
+            ),
+            "",
+        )
+        preferred_club = next((club for club in clubs if club["slug"] == preferred_slug), None)
         return render_template(
             "admin_dashboard.html",
             clubs=clubs,
             accounts=accounts,
             pending_count=len(pending),
             admins_in_file=admins_in_file,
+            preferred_club=preferred_club,
         )
 
     def _admin_writes_allowed_on(account: dict[str, Any]) -> bool:

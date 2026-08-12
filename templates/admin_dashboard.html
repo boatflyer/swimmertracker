@@ -15,6 +15,13 @@
   </div>
 </header>
 
+{% if preferred_club %}
+<section class="panel admin-primary-club">
+  <div><span class="eyebrow">Your club workspace</span><h2>{{ preferred_club.name }}</h2><p>Open the normal coach dashboard for meet planning, roster work, and team results.</p></div>
+  <a class="button-primary" href="{{ preferred_club.dashboard_url }}">Open {{ preferred_club.name }} dashboard</a>
+</section>
+{% endif %}
+
 <section class="panel detail">
   <h2>Clubs</h2>
   <div class="table-wrap top-gap">
@@ -28,11 +35,11 @@
           <td>{{ club.name }}</td>
           <td><code>{{ club.slug }}</code></td>
           <td>
-            <a class="button-secondary" href="{{ club.results_url }}">Results</a>
-            <a class="button-secondary" href="{{ club.spreadsheet_url }}">Spreadsheet</a>
-            <a class="button-secondary" href="{{ club.share_links_url }}">Family Access</a>
-            <a class="button-primary" href="{{ club.manage_url }}">Manage</a>
-            {% if is_owner %}<a class="button-secondary" href="{{ club.edit_url }}">Edit Club</a>{% endif %}
+            <a class="button-secondary" href="{{ club.results_url }}" aria-label="Open {{ club.name }} individual times">Individual Times</a>
+            <a class="button-secondary" href="{{ club.spreadsheet_url }}" aria-label="Open {{ club.name }} group times">Group Times</a>
+            <a class="button-secondary" href="{{ club.share_links_url }}" aria-label="Open {{ club.name }} family access">Family Access</a>
+            <a class="button-primary" href="{{ club.manage_url }}" aria-label="Manage {{ club.name }}">Manage</a>
+            {% if is_owner %}<a class="button-secondary" href="{{ club.edit_url }}" aria-label="Edit {{ club.name }} club settings">Edit Club</a>{% endif %}
           </td>
         </tr>
         {% endfor %}

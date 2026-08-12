@@ -22,8 +22,9 @@ infra/health.py         Read-only health route
 
 auth/                   Authentication, accounts, scopes, Family Access
 swimmers/               Roster, swimmer results, roster-file parsing
-hy3/                    HY3 parsing, preview, persistence, upload routes
+hy3/                    HY3 parsing, persistence, and shared result-upload routes
 imports/                Identity resolution and import-run records
+meet_manager/           Pure-Python read-only Meet Manager Jet/MDB parsing
 meets/                   Planned meets, programs, and entries
 spreadsheet/             Group Times payloads and editing
 relays/                  Relay candidate selection and solver

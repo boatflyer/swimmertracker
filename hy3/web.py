@@ -9,7 +9,12 @@ from flask import Flask, jsonify, redirect, render_template, request, session, u
 from auditlog.service import record_audit_event
 from infra.request_db import current_tenant, get_results_db
 from imports.repository import create_import_run, find_import_by_hash, list_import_runs, list_import_runs_by_ids
-from imports.service import preview_hy3, resolve_hy3_swimmer
+from imports.service import (
+    import_meet_manager_path,
+    preview_meet_file,
+    resolve_hy3_swimmer,
+    source_kind_for_path,
+)
 from hy3.importer import (
     UNAFFILIATED_TEAM_CODE,
     build_meet_id,
@@ -95,7 +100,7 @@ def register_hy3_routes(
             saved_path = tenant_upload_dir() / Path(str(item["source_file"])).name
             if saved_path.is_file():
                 try:
-                    completed_preview = preview_hy3(
+                    completed_preview = preview_meet_file(
                         saved_path,
                         get_results_db(),
                         allowed_team_codes=set(current_tenant().team_codes),
@@ -158,7 +163,7 @@ def register_hy3_routes(
                 stored_file_limit=hy3_stored_file_limit, storage_limit_bytes=hy3_storage_limit_bytes,
             )
             previews = [
-                preview_hy3(path, get_results_db(), allowed_team_codes=set(current_tenant().team_codes))
+                preview_meet_file(path, get_results_db(), allowed_team_codes=set(current_tenant().team_codes))
                 for path in paths
             ]
             for preview in previews:
@@ -167,7 +172,7 @@ def register_hy3_routes(
                     get_results_db(), preview.get("meet")
                 )
             record_audit_event(
-                "hy3.upload_previewed",
+                "meet_file.upload_previewed",
                 f"Prepared {len(previews)} meet file(s) for review.",
                 category="data_import",
                 metadata={"files": [preview["filename"] for preview in previews]},
@@ -175,8 +180,8 @@ def register_hy3_routes(
             return render_template("hy3_upload.html", **upload_context(previews=previews))
         except ValueError as error:
             message = str(error)
-            if not any(term in message for term in ("HY3", ".hy3", "ZIP", ".zip", "Upload", "archive")):
-                message = "We could not read that meet file. Export a fresh HY3 copy from Hy-Tek and try again."
+            if not any(term in message for term in ("HY3", "MDB", ".hy3", ".mdb", "ZIP", ".zip", "Upload", "archive", "Meet Manager")):
+                message = "We could not read that meet file. Export a fresh HY3 or Meet Manager backup and try again."
             return render_template("hy3_upload.html", **upload_context(errors=[message])), 400
         except OSError:
             return render_template(
@@ -209,12 +214,13 @@ def register_hy3_routes(
             filename = Path(raw_filename).name
             path = (tenant_upload_dir() / filename).resolve()
             upload_root = tenant_upload_dir().resolve()
-            if not path.is_relative_to(upload_root) or not path.is_file() or path.suffix.lower() != ".hy3":
+            if not path.is_relative_to(upload_root) or not path.is_file() or path.suffix.lower() not in {".hy3", ".mdb"}:
                 return render_template(
                     "hy3_upload.html",
                     **upload_context(errors=[f"The saved copy of {filename} is no longer available. Upload it again."]),
                 ), 400
-            preview = preview_hy3(path, results_connection, allowed_team_codes=set(current_tenant().team_codes))
+            preview = preview_meet_file(path, results_connection, allowed_team_codes=set(current_tenant().team_codes))
+            source_kind = source_kind_for_path(path)
             mode = str(request.form.get(f"mode_{index}") or preview["mode"])
             if mode not in {"club", "external"}:
                 mode = preview["mode"]
@@ -261,22 +267,32 @@ def register_hy3_routes(
             def resolver(connection: Any, swimmer: Any) -> tuple[int | None, str]:
                 resolution = resolve_hy3_swimmer(
                     connection, swimmer, mode=mode, decision=decisions.get(build_member_key(swimmer)),
-                    imported_at=timestamp, actor=actor_email(),
+                    imported_at=timestamp, actor=actor_email(), source_kind=source_kind,
                 )
                 return resolution.swimmer_id, resolution.status
 
             try:
-                imported = import_hy3_paths(
-                    results_connection, [path], roster_connection=results_connection,
-                    allowed_team_codes=selected_codes, include_all_teams=mode == "external",
-                    identity_resolver_fn=resolver,
-                )[0]
+                if source_kind == "meet_manager":
+                    imported = import_meet_manager_path(
+                        results_connection,
+                        path,
+                        imported_at=timestamp,
+                        allowed_team_codes=selected_codes,
+                        include_all_teams=mode == "external",
+                        identity_resolver_fn=resolver,
+                    )
+                else:
+                    imported = import_hy3_paths(
+                        results_connection, [path], roster_connection=results_connection,
+                        allowed_team_codes=selected_codes, include_all_teams=mode == "external",
+                        identity_resolver_fn=resolver,
+                    )[0]
             except (ValueError, OSError):
                 message = f"We could not finish importing {filename}. The saved file was kept so you can try again."
                 create_import_run(
                     results_connection,
                     {
-                        "source_kind": "hy3", "source_file": filename, "source_hash": preview["source_hash"],
+                        "source_kind": source_kind, "source_file": filename, "source_hash": preview["source_hash"],
                         "meet_name": preview["meet"].name if preview["meet"] else None,
                         "meet_start_date": preview["meet"].start_date if preview["meet"] else None,
                         "mode": mode, "status": "failed", "planned_meet_id": planned_meet_id,
@@ -295,7 +311,7 @@ def register_hy3_routes(
             import_run_ids.append(create_import_run(
                 results_connection,
                 {
-                    "source_kind": "hy3", "source_file": filename, "source_hash": preview["source_hash"],
+                    "source_kind": source_kind, "source_file": filename, "source_hash": preview["source_hash"],
                     "meet_name": preview["meet"].name if preview["meet"] else None,
                     "meet_start_date": preview["meet"].start_date if preview["meet"] else None,
                     "mode": mode, "status": "completed", "planned_meet_id": planned_meet_id,
@@ -310,7 +326,7 @@ def register_hy3_routes(
             imports.append(imported)
 
         record_audit_event(
-            "hy3.upload_imported",
+            "meet_file.upload_imported",
             f"Imported {len(imports)} meet file(s).",
             category="data_import",
             metadata={
@@ -336,13 +352,30 @@ def register_hy3_routes(
                 **upload_context(errors=["That saved meet file is no longer available. Upload a new copy to continue."]),
             ), 404
         try:
-            preview = preview_hy3(path, get_results_db(), allowed_team_codes=set(current_tenant().team_codes))
+            if path.suffix.lower() not in {".hy3", ".mdb"}:
+                raise ValueError("Unsupported saved meet file.")
+            preview = preview_meet_file(path, get_results_db(), allowed_team_codes=set(current_tenant().team_codes))
             preview["previous_import"] = find_import_by_hash(get_results_db(), preview["source_hash"])
-            return render_template("hy3_upload.html", **upload_context(previews=[preview]))
+            planned_meet_id = request.args.get("planned_meet_id", type=int)
+            if planned_meet_id is None and preview["previous_import"]:
+                planned_meet_id = preview["previous_import"].get("planned_meet_id")
+            planned_meet = (
+                fetch_planned_meet(get_results_db(), int(planned_meet_id))
+                if planned_meet_id is not None else None
+            )
+            return render_template(
+                "hy3_upload.html",
+                **upload_context(
+                    previews=[preview],
+                    reviewing_existing=True,
+                    selected_planned_meet_id=(int(planned_meet_id) if planned_meet else None),
+                    selected_planned_meet=planned_meet,
+                ),
+            )
         except (ValueError, OSError):
             return render_template(
                 "hy3_upload.html",
-                **upload_context(errors=["The saved meet file can no longer be read. Export and upload a fresh HY3 copy."]),
+                **upload_context(errors=["The saved meet file can no longer be read. Export and upload a fresh HY3 or Meet Manager copy."]),
             ), 400
 
     @app.post("/api/hy3/import")

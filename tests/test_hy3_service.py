@@ -55,7 +55,7 @@ def test_upload_rejects_file_count_empty_files_and_quota_overflow(tmp_path: Path
             storage_limit_bytes=6,
         )
     save_uploaded_hy3_files(upload_dir, [_upload("retained.hy3", b"1")])
-    with pytest.raises(ValueError, match="retained HY3 file limit"):
+    with pytest.raises(ValueError, match="retained meet-file limit"):
         save_uploaded_hy3_files(
             upload_dir,
             [_upload("too-many.hy3", b"2")],
@@ -72,7 +72,7 @@ def test_upload_accepts_zip_and_safely_flattens_member_paths(tmp_path: Path) -> 
         upload_dir,
         [
             _upload("direct.hy3", b"direct"),
-            _zip_upload({"school/one.hy3": b"one", "../../two.HY3": b"two", "notes.txt": b"ignored"}),
+            _zip_upload({"school/one.hy3": b"one", "other/two.HY3": b"two", "notes.txt": b"ignored"}),
         ],
     )
 
@@ -86,18 +86,20 @@ def test_upload_rejects_unsafe_or_unhelpful_zip_archives(tmp_path: Path, monkeyp
 
     with pytest.raises(ValueError, match="not a readable ZIP"):
         save_uploaded_hy3_files(upload_dir, [_upload("broken.zip", b"not a zip")])
-    with pytest.raises(ValueError, match="does not contain any .hy3"):
+    with pytest.raises(ValueError, match="does not contain HY3 files"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"notes.txt": b"nothing"})])
+    with pytest.raises(ValueError, match="unsafe paths"):
+        save_uploaded_hy3_files(upload_dir, [_zip_upload({"../../two.hy3": b"two"})])
     with pytest.raises(ValueError, match="cannot contain another ZIP"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"nested.zip": b"not opened"})])
     with pytest.raises(ValueError, match="including files inside ZIP"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"one.hy3": b"1", "two.hy3": b"2"})], max_files=1)
 
-    monkeypatch.setattr("hy3.service.MAX_HY3_ZIP_ENTRIES", 1)
+    monkeypatch.setattr("imports.upload.MAX_ZIP_ENTRIES", 1)
     with pytest.raises(ValueError, match="limited to 1 entries"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"one.hy3": b"1", "notes.txt": b"2"})])
-    monkeypatch.setattr("hy3.service.MAX_HY3_ZIP_ENTRIES", 100)
-    monkeypatch.setattr("hy3.service.MAX_HY3_ZIP_COMPRESSION_RATIO", 1)
+    monkeypatch.setattr("imports.upload.MAX_ZIP_ENTRIES", 100)
+    monkeypatch.setattr("imports.upload.MAX_ZIP_COMPRESSION_RATIO", 1)
     with pytest.raises(ValueError, match="unsafe compression ratio"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"large.hy3": b"A" * (2 * 1024 * 1024)})])
 
@@ -122,12 +124,12 @@ def test_upload_rejects_zip_symlinks(tmp_path: Path) -> None:
 def test_upload_rejects_zip_expansion_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     upload_dir = tmp_path / "hy3_uploads" / "fmc"
 
-    monkeypatch.setattr("hy3.service.MAX_HY3_ZIP_MEMBER_BYTES", 3)
+    monkeypatch.setattr("imports.upload.MAX_HY3_MEMBER_BYTES", 3)
     with pytest.raises(ValueError, match="16 MB safety limit"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"large.hy3": b"1234"})])
 
-    monkeypatch.setattr("hy3.service.MAX_HY3_ZIP_MEMBER_BYTES", 10)
-    monkeypatch.setattr("hy3.service.MAX_HY3_ZIP_UNCOMPRESSED_BYTES", 5)
+    monkeypatch.setattr("imports.upload.MAX_HY3_MEMBER_BYTES", 10)
+    monkeypatch.setattr("imports.upload.MAX_ZIP_UNCOMPRESSED_BYTES", 5)
     with pytest.raises(ValueError, match="64 MB safety limit"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"one.hy3": b"123", "two.hy3": b"456"})])
 

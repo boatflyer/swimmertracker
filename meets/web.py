@@ -4,6 +4,7 @@ from datetime import UTC, date, datetime
 from flask import Flask, Response, redirect, render_template, request, session, url_for
 
 from auditlog.service import record_audit_event
+from imports.repository import list_import_runs_for_planned_meet
 from infra.request_db import get_results_db
 from shared.season import (
     course_type,
@@ -119,6 +120,7 @@ def register_meet_routes(
         return render_template(
             "planned_meet_detail.html",
             meet=meet,
+            result_files=list_import_runs_for_planned_meet(connection, planned_meet_id),
             meet_statuses=MEET_STATUSES,
             meet_courses=MEET_COURSES,
             today=date.today().isoformat(),
