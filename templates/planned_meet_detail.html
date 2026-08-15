@@ -21,14 +21,14 @@
     </div>
     <div class="meet-workspace-actions">
       <a class="button-primary button-with-icon" href="{{ url_for('hy3_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>{{ 'Update results' if meet.imported_meet_count else 'Add results' }}</span></a>
-      <a class="quiet-action meet-text-action button-with-icon" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Mark entries</span></a>
+      <a class="button-secondary button-with-icon meet-entry-action" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Mark entries</span></a>
+      <button class="button-secondary button-with-icon" type="button" data-dialog-open="edit-meet-dialog">{{ icon('edit') }}<span>Edit meet</span></button>
       {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ url_for('results_page') }}">Open results</a>{% endif %}
       <button class="icon-menu-button" type="button" data-dialog-open="meet-action-dialog" aria-label="More actions for {{ meet.name }}">{{ icon('more') }}</button>
       <dialog id="meet-action-dialog" class="app-dialog action-dialog">
         <div class="app-dialog-card">
           <div class="panel-head"><div><h2>{{ meet.name }}</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
           <div class="action-dialog-list">
-          <button type="button" data-dialog-close data-dialog-open="edit-meet-dialog">Edit meet</button>
           <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? Imported results will remain.">Delete meet</button>
@@ -60,6 +60,19 @@
     </div>
   </section>
 
+  <section class="meet-detail-information" aria-labelledby="meet-information-heading">
+    <div class="meet-detail-section-head"><div><span class="eyebrow">Details</span><h2 id="meet-information-heading">Meet information</h2></div><button class="button-secondary" type="button" data-dialog-open="edit-meet-dialog">Edit details</button></div>
+    <dl class="meet-information-grid">
+      <div><dt>Dates</dt><dd>{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</dd></div>
+      <div><dt>Location</dt><dd>{{ meet.venue or 'Not added' }}</dd></div>
+      <div><dt>Course</dt><dd>{{ meet_course_label }}</dd></div>
+      <div><dt>Entry deadline</dt><dd>{{ meet.entry_deadline or 'Not added' }}</dd></div>
+      <div><dt>Meet status</dt><dd>{{ meet.status | replace('_', ' ') | title }}</dd></div>
+      <div><dt>Result status</dt><dd>{{ 'Added' if meet.imported_meet_count else 'Not added' }}</dd></div>
+      {% if meet.notes %}<div class="meet-information-notes"><dt>Coach notes</dt><dd>{{ meet.notes }}</dd></div>{% endif %}
+    </dl>
+  </section>
+
   {% if result_files %}
   <section class="meet-result-files" aria-labelledby="meet-result-files-heading">
     <div class="meet-detail-section-head"><div><span class="eyebrow">Results</span><h2 id="meet-result-files-heading">Uploaded result files</h2></div></div>
@@ -73,19 +86,6 @@
     </div>
   </section>
   {% endif %}
-
-  <section class="meet-detail-information" aria-labelledby="meet-information-heading">
-    <div class="meet-detail-section-head"><div><span class="eyebrow">Details</span><h2 id="meet-information-heading">Meet information</h2></div><button class="button-secondary" type="button" data-dialog-open="edit-meet-dialog">Edit details</button></div>
-    <dl class="meet-information-grid">
-      <div><dt>Dates</dt><dd>{{ meet.start_date }}{% if meet.end_date and meet.end_date != meet.start_date %} – {{ meet.end_date }}{% endif %}</dd></div>
-      <div><dt>Location</dt><dd>{{ meet.venue or 'Not added' }}</dd></div>
-      <div><dt>Course</dt><dd>{{ meet_course_label }}</dd></div>
-      <div><dt>Entry deadline</dt><dd>{{ meet.entry_deadline or 'Not added' }}</dd></div>
-      <div><dt>Meet status</dt><dd>{{ meet.status | replace('_', ' ') | title }}</dd></div>
-      <div><dt>Result status</dt><dd>{{ 'Added' if meet.imported_meet_count else 'Not added' }}</dd></div>
-      {% if meet.notes %}<div class="meet-information-notes"><dt>Coach notes</dt><dd>{{ meet.notes }}</dd></div>{% endif %}
-    </dl>
-  </section>
 
   <dialog id="edit-meet-dialog" class="app-dialog" x-ref="editDialog">
     <div class="app-dialog-card">

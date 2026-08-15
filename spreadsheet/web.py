@@ -23,7 +23,7 @@ from shared.constants import (
 )
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.roster_scope import active_swimmer_filter_sql
-from shared.season import course_label, roster_season_label
+from shared.season import course_label, roster_season_label, season_course_sort_key
 from shared.time_utils import age_matches_group, coach_age_band_for_age
 from shared.web_security import is_valid_csrf_request, request_json_object
 from meets.repository import list_planned_meets
@@ -137,6 +137,12 @@ def register_spreadsheet_routes(
                 "Y" if defaults["course_type"] == "short" else "L",
             )
         )
+        season_ids = {season_id for season_id, _course_code in pairs}
+        pairs.update(
+            (season_id, course_code)
+            for season_id in season_ids
+            for course_code in ("Y", "L")
+        )
         if allowed_season_id is not None:
             pairs = {pair for pair in pairs if pair[0] == allowed_season_id}
         labels = [roster_season_label(season_id, course_code) for season_id, course_code in pairs]
@@ -154,12 +160,7 @@ def register_spreadsheet_routes(
             }
             for season_id, course_code in sorted(
                 pairs,
-                key=lambda item: (
-                    item[0],
-                    1 if item[1] in {"Y", "S"} else 0,
-                    1 if item[1] == "Y" else 0,
-                ),
-                reverse=True,
+                key=lambda item: season_course_sort_key(item[0], item[1]),
             )
         ]
 

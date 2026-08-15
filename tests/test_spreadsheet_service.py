@@ -7,34 +7,63 @@ from io import BytesIO
 from openpyxl import load_workbook
 
 from exports.service import render_current_view_csv, render_meet_entries_csv, render_meet_entries_xlsx, render_xlsx_export
-from spreadsheet.builder import build_athletes_payload, filter_meets_without_participants
+from spreadsheet.builder import build_athletes_payload, filter_meets_for_age_groups, filter_meets_for_ages
 from spreadsheet.service import build_spreadsheet_payload
 
 
 class SpreadsheetServiceTests(unittest.TestCase):
-    def test_meets_without_any_displayed_participant_are_removed(self) -> None:
+    def test_meets_use_event_eligibility_with_participation_fallback(self) -> None:
         athletes = [
             {
                 "name": "Amy Zimmerman",
                 "meets": [
-                    {"meet_key": "planned:1", "meet_name": "Attended", "participated": True},
-                    {"meet_key": "planned:2", "meet_name": "Skipped", "participated": False},
+                    {
+                        "meet_key": "result:1",
+                        "meet_name": "11-12 Meet",
+                        "participated": False,
+                        "eligible_event_ages": ["11-12"],
+                    },
+                    {
+                        "meet_key": "result:2",
+                        "meet_name": "13-14 Meet",
+                        "participated": True,
+                        "eligible_event_ages": ["13-14"],
+                    },
+                    {"meet_key": "planned:3", "meet_name": "Legacy attended", "participated": True},
+                    {"meet_key": "planned:4", "meet_name": "Legacy skipped", "participated": False},
                 ],
             },
             {
                 "name": "Zoe Adams",
                 "meets": [
-                    {"meet_key": "planned:1", "meet_name": "Attended", "participated": False},
-                    {"meet_key": "planned:2", "meet_name": "Skipped", "participated": False},
+                    {
+                        "meet_key": "result:1",
+                        "meet_name": "11-12 Meet",
+                        "participated": False,
+                        "eligible_event_ages": ["11-12"],
+                    },
+                    {
+                        "meet_key": "result:2",
+                        "meet_name": "13-14 Meet",
+                        "participated": False,
+                        "eligible_event_ages": ["13-14"],
+                    },
+                    {"meet_key": "planned:3", "meet_name": "Legacy attended", "participated": False},
+                    {"meet_key": "planned:4", "meet_name": "Legacy skipped", "participated": False},
                 ],
             },
         ]
 
-        filtered = filter_meets_without_participants(athletes)
+        filtered_group = filter_meets_for_age_groups(athletes, ("11",))
+        filtered_age = filter_meets_for_ages(athletes, (13,))
 
         self.assertEqual(
-            [[meet["meet_name"] for meet in athlete["meets"]] for athlete in filtered],
-            [["Attended"], ["Attended"]],
+            [[meet["meet_name"] for meet in athlete["meets"]] for athlete in filtered_group],
+            [["11-12 Meet", "Legacy attended"], ["11-12 Meet", "Legacy attended"]],
+        )
+        self.assertEqual(
+            [[meet["meet_name"] for meet in athlete["meets"]] for athlete in filtered_age],
+            [["13-14 Meet", "Legacy attended"], ["13-14 Meet", "Legacy attended"]],
         )
 
     def test_build_spreadsheet_payload_returns_empty_without_required_filters(self) -> None:

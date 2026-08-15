@@ -14,7 +14,7 @@ from shared.championship_calendar import age_for_context, contexts_for_age_group
 from shared.constants import AGE_GROUPS, SPREADSHEET_COURSE_ALIASES, SPREADSHEET_COURSE_LABELS, STANDARD_TIER_FILLS
 from shared.name_utils import person_name_sort_key
 from shared.time_utils import age_group_for_age, season_label
-from spreadsheet.builder import filter_meets_without_participants
+from spreadsheet.builder import filter_meets_for_ages
 from spreadsheet.service import build_spreadsheet_payload
 from standards.service import spreadsheet_cut_rows
 
@@ -142,15 +142,17 @@ def build_export_sheets(
                 gender=gender,
                 age_group=age_group,
                 course=course_code,
+                include_meet_eligibility=True,
             )
         payload = payload_cache[cache_key]
         columns = list(payload.get("columns") or [])
-        athletes = filter_meets_without_participants(
+        athletes = filter_meets_for_ages(
             _people_by_last_name([
                 athlete
                 for athlete in list(payload.get("athletes") or [])
                 if _athlete_age(athlete) == swimmer_age
-            ])
+            ]),
+            (swimmer_age,),
         )
         if not columns or not athletes:
             continue

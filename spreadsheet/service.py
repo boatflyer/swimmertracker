@@ -26,8 +26,9 @@ from standards.service import (
     spreadsheet_standard_rows,
 )
 
-from .builder import build_athletes_payload, build_top_cut_rows, filter_meets_without_participants
+from .builder import build_athletes_payload, build_top_cut_rows, filter_meets_for_age_groups
 from .repository import (
+    fetch_spreadsheet_meet_eligibilities,
     fetch_spreadsheet_planned_entries,
     fetch_spreadsheet_planned_meets,
     fetch_previous_best_rows,
@@ -47,6 +48,7 @@ def build_spreadsheet_payload(
     age_group: str = "",
     age_groups: tuple[str, ...] = (),
     course: str = SPREADSHEET_COURSE_CODE,
+    include_meet_eligibility: bool = False,
 ) -> dict:
     started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
@@ -139,6 +141,13 @@ def build_spreadsheet_payload(
         age_groups=selected_age_groups,
         age_contexts=age_contexts,
     )
+    meet_eligibilities = fetch_spreadsheet_meet_eligibilities(
+        connection,
+        season_id=season_id_value,
+        course_type=roster_course_type,
+        gender=gender,
+        course_aliases=course_aliases,
+    )
 
     for row in (*rows, *previous_best_rows, *roster_rows):
         metadata = group_metadata(row.get("_birth_date"), row.get("current_swimmer_age"), age_contexts)
@@ -154,6 +163,7 @@ def build_spreadsheet_payload(
     planned_meets = fetch_spreadsheet_planned_meets(
         connection,
         season_id=season_id_value,
+        course_type=roster_course_type,
         course_aliases=course_aliases,
     )
     planned_meet_ids = tuple(int(row["planned_meet_id"]) for row in planned_meets)
@@ -162,20 +172,26 @@ def build_spreadsheet_payload(
         planned_meet_ids=planned_meet_ids,
     )
 
-    payload["athletes"] = filter_meets_without_participants(
+    payload["athletes"] = filter_meets_for_age_groups(
         build_athletes_payload(
             result_rows=rows,
             previous_best_rows=previous_best_rows,
             roster_rows=roster_rows,
             planned_meets=planned_meets,
             planned_entries=planned_entries,
+            meet_eligibilities=meet_eligibilities,
             columns=columns,
             gender=gender,
             age_group_for_age_fn=age_group_for_age,
             standards_event_name_fn=standards_event_name,
             spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
-        )
+        ),
+        selected_age_groups,
     )
+    if not include_meet_eligibility:
+        for athlete in payload["athletes"]:
+            for meet in athlete["meets"]:
+                meet.pop("eligible_event_ages", None)
 
     payload["top_cut_rows"] = build_top_cut_rows(
         athletes=payload["athletes"],

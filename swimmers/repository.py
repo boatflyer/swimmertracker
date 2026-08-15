@@ -6,6 +6,7 @@ from typing import Any
 from imports.repository import upsert_identity_profile
 from shared.championship_calendar import AgeGroupContext, age_filter_sql
 from shared.roster_scope import active_swimmer_filter_sql
+from shared.season import meet_course_type_for_date_sql
 
 
 def fetch_swimmer_summary_rows(
@@ -139,10 +140,9 @@ def fetch_swimmer_detail_results(
     if season_id:
         clauses.append("CAST(r.season_id AS TEXT) = ?")
         params.append(season_id)
-    if course_type == "short":
-        clauses.append("COALESCE(r.event_course, '') IN ('Y', 'S', 'M')")
-    elif course_type == "long":
-        clauses.append("COALESCE(r.event_course, '') = 'L'")
+    if course_type in {"short", "long"}:
+        clauses.append(f"({meet_course_type_for_date_sql('m.meet_date', 'r.event_course')}) = ?")
+        params.append(course_type)
     if meet_ids:
         placeholders = ", ".join("?" for _ in meet_ids)
         clauses.append(f"r.meet_id IN ({placeholders})")
@@ -201,14 +201,16 @@ def fetch_swimmer_detail_results(
 
 
 def fetch_swimmer_result_seasons(connection: sqlite3.Connection, swimmer_id: int) -> list[dict[str, Any]]:
+    result_course_type_sql = meet_course_type_for_date_sql("m.meet_date", "r.event_course")
     rows = connection.execute(
-        """
+        f"""
         SELECT season_id, course_type
         FROM (
             SELECT DISTINCT
                 r.season_id,
-                CASE WHEN r.event_course = 'L' THEN 'long' ELSE 'short' END AS course_type
+                {result_course_type_sql} AS course_type
             FROM results r
+            LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE r.swimmer_id = ?
               AND r.season_id IS NOT NULL
               AND r.event_course IS NOT NULL
@@ -225,7 +227,12 @@ def fetch_swimmer_result_seasons(connection: sqlite3.Connection, swimmer_id: int
         """,
         (swimmer_id, swimmer_id),
     ).fetchall()
-    return [dict(row) for row in rows]
+    season_ids = sorted({int(row["season_id"]) for row in rows}, reverse=True)
+    return [
+        {"season_id": season_id, "course_type": selected_course_type}
+        for season_id in season_ids
+        for selected_course_type in ("short", "long")
+    ]
 
 
 def fetch_swimmer_result_meets(
@@ -247,10 +254,9 @@ def fetch_swimmer_result_meets(
     if season_id:
         clauses.append("CAST(r.season_id AS TEXT) = ?")
         params.append(season_id)
-    if course_type == "short":
-        clauses.append("COALESCE(r.event_course, '') IN ('Y', 'S', 'M')")
-    elif course_type == "long":
-        clauses.append("COALESCE(r.event_course, '') = 'L'")
+    if course_type in {"short", "long"}:
+        clauses.append(f"({meet_course_type_for_date_sql('m.meet_date', 'r.event_course')}) = ?")
+        params.append(course_type)
     clauses.append(active_sql)
     params.extend(active_params)
     rows = connection.execute(

@@ -1,10 +1,41 @@
+from datetime import date
+
+from shared.season import meet_course_type_for_date, season_course_sort_key
 from shared.time_utils import (
     age_group_for_age,
     age_matches_group,
     coach_age_band_for_age,
+    event_age_bounds,
+    event_age_matches_groups,
     illinois_age_label,
     standards_age_group_for_coach_band,
 )
+
+
+def test_event_age_ranges_support_hy3_and_meet_manager_eligibility() -> None:
+    assert event_age_bounds("11-12") == (11, 12)
+    assert event_age_bounds("0-109") == (0, 109)
+    assert event_age_matches_groups("11-12", ("11",)) is True
+    assert event_age_matches_groups("11-12", ("13",)) is False
+    assert event_age_matches_groups("0-109", (">18",)) is True
+    assert event_age_matches_groups(None, ("11",)) is None
+
+
+def test_meet_course_seasons_follow_the_competition_calendar() -> None:
+    assert meet_course_type_for_date(date(2026, 3, 31)) == "short"
+    assert meet_course_type_for_date(date(2026, 4, 1)) == "long"
+    assert meet_course_type_for_date(date(2026, 8, 31)) == "long"
+    assert meet_course_type_for_date(date(2026, 9, 1)) == "short"
+
+
+def test_season_course_order_is_newest_year_then_short_before_long() -> None:
+    values = [(29, "long"), (30, "long"), (29, "short"), (30, "short")]
+    assert sorted(values, key=lambda row: season_course_sort_key(*row)) == [
+        (30, "short"),
+        (30, "long"),
+        (29, "short"),
+        (29, "long"),
+    ]
 
 
 def test_coach_age_band_boundaries() -> None:

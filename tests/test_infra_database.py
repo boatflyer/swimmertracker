@@ -10,6 +10,7 @@ from infra.migrations import get_schema_version, latest_migration_version, set_s
 from infra.schema import (
     LATEST_SCHEMA_VERSION,
     TENANT_TABLES,
+    _backfill_tenant_meet_event_eligibility,
     initialize_control_schema,
     migrate_database,
 )
@@ -349,6 +350,68 @@ class InfraDatabaseTests(unittest.TestCase):
 
         self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 22)
         self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
+        connection.close()
+
+    def test_retained_hy3_files_backfill_meet_event_eligibility(self) -> None:
+        source_file = Path("resources/Meet Results-2025 SC Illinois Senior Championships-06Mar2025-001.hy3").resolve()
+        connection = sqlite3.connect(":memory:")
+        configure_sqlite_runtime(connection)
+        migrate_database(connection)
+        connection.execute(
+            """
+            INSERT INTO clubs (
+                slug, namespace_slug, display_name, team_codes, coach_email_domains,
+                is_default, created_at, updated_at, created_by
+            ) VALUES ('fmc', 'fmc', 'FMC', 'FMC', '', 1, 'now', 'now', 'test')
+            """
+        )
+        connection.commit()
+        install_club_namespace(connection, "fmc", include_results_tables=True, include_hy3_tables=True)
+        connection.execute(
+            """
+            INSERT INTO swimmers (
+                swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                roster_url, swimmer_url, last_seen_at, last_synced_at, last_error
+            ) VALUES (1, 'Backfill Swimmer', 'F', NULL, 17, 0, '', '', 'now', NULL, NULL)
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO swimmer_meets (
+                swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url
+            ) VALUES (1, 10, 'Senior Championships', '2025-03-06', '', ?)
+            """,
+            (str(source_file),),
+        )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, place_text, improvement_text,
+                flags, result_url, source_url
+            ) VALUES (
+                1, 10, 28, 17, NULL, '1|100|Y|1', '100 FR', 'Y', 100, '1', 1,
+                'Finals', '50.00', 50.0, NULL, NULL, NULL, '', ?
+            )
+            """,
+            (str(source_file),),
+        )
+        connection.execute(
+            "DELETE FROM roster_data_migration_markers WHERE marker_name = 'imported-meet-event-eligibility-v1'"
+        )
+        connection.commit()
+
+        _backfill_tenant_meet_event_eligibility(connection)
+
+        rows = connection.execute(
+            """
+            SELECT gender, low_age, high_age
+            FROM club_fmc__imported_meet_event_eligibility
+            ORDER BY gender
+            """
+        ).fetchall()
+        self.assertEqual([tuple(row) for row in rows], [("F", 0, 109), ("M", 0, 109)])
         connection.close()
 
     def test_latest_schema_version_is_detected_from_migration_files(self) -> None:

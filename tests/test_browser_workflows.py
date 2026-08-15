@@ -17,7 +17,7 @@ from tests._test_data import connect_test_db
 
 
 @contextmanager
-def browser_app(*, configure_current: bool = False):
+def browser_app(*, configure_current: bool = False, include_summer_scy: bool = False):
     fixture = webapp_fixture.WebAppTests(methodName="runTest")
     fixture.setUp()
     connection = connect_test_db(fixture.db_path)
@@ -41,6 +41,29 @@ def browser_app(*, configure_current: bool = False):
                 "2026-08-04T12:00:00+00:00",
                 "2026-08-04T12:00:00+00:00",
             ),
+        )
+    if include_summer_scy:
+        connection.execute(
+            """
+            INSERT INTO swimmer_meets (
+                swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url
+            ) VALUES (1, 99, 'Browser Summer Yards', '2026-06-15', '', 'browser-summer-yards')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, place_text, improvement_text,
+                flags, result_url, source_url
+            ) VALUES (
+                1, 99, 29, 15, '15-16', '1|50|Y|1',
+                '50 Y Free', 'Y', 50, '1', 1,
+                'FIN', '24.50', 24.5, '2', NULL,
+                NULL, '', 'browser-summer-yards'
+            )
+            """
         )
     connection.commit()
     connection.close()
@@ -360,6 +383,9 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
         expect(page.locator('#meet-season-filter option[value="30:short"]')).to_have_text("2026-2027 Short Course")
         expect(page.locator('#meet-season-filter option[value="30:long"]')).to_have_text("2026-2027 Long Course")
         expect(page.locator('#meet-season-filter option[value="29:long"]')).to_have_text("2025-2026 Long Course")
+        assert page.locator("#meet-season-filter option").evaluate_all(
+            "options => options.slice(0, 2).map(option => option.value)"
+        ) == ["30:short", "30:long"]
         expect(page.locator("#meet-course-filter")).to_have_count(0)
         expect(page.get_by_role("link", name="Browser Future Meet")).to_be_visible()
         expect(page.get_by_role("link", name="Browser Past Meet")).not_to_be_visible()
@@ -410,6 +436,9 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         assert page.locator("h1").evaluate("element => element.getBoundingClientRect().width") <= 1
         expect(page.get_by_text("Has results", exact=True)).to_have_count(0)
         expect(page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]')).to_be_visible()
+        assert page.locator('.detail-toolbar select[x-model="seasonKeyFilter"] option').evaluate_all(
+            "options => options.filter(option => option.value).slice(0, 2).map(option => option.value)"
+        ) == ["30:short", "30:long"]
         expect(page.locator('.detail-toolbar select[x-model="courseFilter"]')).to_have_count(0)
         page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]').select_option("29:short")
         meet_trigger = page.locator(".results-meet-trigger")
@@ -426,6 +455,9 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
 
         page.locator('a[data-team-results-view="group-sheet"]:visible').click()
         expect(page.locator('.sheet-filters select[x-model="season"]')).to_have_value("29:Y")
+        assert page.locator('.sheet-filters select[x-model="season"] option').evaluate_all(
+            "options => options.filter(option => option.value).slice(0, 2).map(option => option.value)"
+        ) == ["30:Y", "30:L"]
         page.locator('a[data-team-results-view="swimmers"]:visible').click()
         expect(page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]')).to_have_value("29:short")
 
@@ -490,6 +522,23 @@ def test_group_times_navigation_waits_for_options_before_restoring_gender() -> N
         browser.close()
 
 
+def test_individual_times_all_seasons_applies_on_first_change() -> None:
+    with browser_app(configure_current=True, include_summer_scy=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers?season_key=29:short&swimmer_id=1")
+
+        season_select = page.locator('.detail-toolbar select[x-model="seasonKeyFilter"]')
+        expect(season_select).to_have_value("29:short")
+        expect(page.locator(".results-desktop-table tbody tr")).to_have_count(2)
+        season_select.select_option("")
+        expect(season_select).to_have_value("")
+        expect(page.locator(".results-desktop-table tbody tr")).to_have_count(3)
+
+        browser.close()
+
+
 def test_group_times_export_is_available_before_generating_a_sheet() -> None:
     with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
@@ -503,6 +552,15 @@ def test_group_times_export_is_available_before_generating_a_sheet() -> None:
         export_button.click()
         expect(page.locator(".group-export-dialog")).to_be_visible()
         expect(page.locator('.group-export-dialog input[name="export_group"]:checked')).not_to_have_count(0)
+        export_season = page.locator('.group-export-dialog select[x-model="exportSeason"]')
+        expect(export_season).to_have_value("30:Y")
+        assert export_season.locator("option").evaluate_all(
+            "options => options.slice(0, 2).map(option => option.value)"
+        ) == ["30:Y", "30:L"]
+        export_season.select_option("29:Y")
+        with page.expect_download() as download_info:
+            page.get_by_role("button", name="Excel workbook", exact=True).click()
+        assert download_info.value.suggested_filename.endswith(".xlsx")
 
         browser.close()
 

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import date
 from typing import Any
 
 from shared.roster_scope import active_swimmer_filter_sql
+from shared.season import meet_course_type_for_date
 
 
 def list_planned_meets(connection: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -109,7 +111,18 @@ def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) ->
 
 
 def list_meet_entry_swimmers(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
+    meet = connection.execute(
+        "SELECT season_id, start_date FROM planned_meets WHERE planned_meet_id = ?",
+        (planned_meet_id,),
+    ).fetchone()
+    if meet is None:
+        return []
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=int(meet["season_id"]) if meet["season_id"] is not None else None,
+        course_type=meet_course_type_for_date(date.fromisoformat(str(meet["start_date"]))),
+    )
     rows = connection.execute(
         f"""
         SELECT

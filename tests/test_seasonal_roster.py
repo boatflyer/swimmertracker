@@ -243,13 +243,13 @@ class SeasonalRosterTests(unittest.TestCase):
             """,
             (json.dumps({"season_id": 30, "active_count": 325, "archived": 0}),),
         )
-        connection.execute("DELETE FROM schema_version WHERE version = 25")
+        connection.execute("DELETE FROM schema_version WHERE version >= 25")
         connection.execute(
             "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster-v4'"
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 1)
+        self.assertEqual(migrate_database(connection), 2)
 
         long_ids = {
             int(row[0])
@@ -325,13 +325,13 @@ class SeasonalRosterTests(unittest.TestCase):
             """,
             (json.dumps({"season_id": 30, "active_count": 325, "archived": 0}),),
         )
-        connection.execute("DELETE FROM schema_version WHERE version = 25")
+        connection.execute("DELETE FROM schema_version WHERE version >= 25")
         connection.execute(
             "DELETE FROM roster_data_migration_markers WHERE marker_name = 'official-fmc-2025-2026-long-roster-v4'"
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 1)
+        self.assertEqual(migrate_database(connection), 2)
         current_ids = {
             int(row[0])
             for row in connection.execute(

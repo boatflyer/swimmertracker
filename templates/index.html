@@ -136,10 +136,10 @@
               </label>
               <label>
                 <span>Season</span>
-                <select x-model="seasonKeyFilter" @change="handleSeasonFilterChange()">
-                  <option value="">All seasons</option>
+                <select x-model="seasonKeyFilter" @change="handleSeasonFilterChange($event.target.value)">
+                  <option value="" :selected="!seasonKeyFilter">All seasons</option>
                   <template x-for="season in availableSeasonOptions" :key="season.value">
-                    <option :value="season.value" x-text="season.label"></option>
+                    <option :value="season.value" :selected="String(season.value) === String(seasonKeyFilter)" x-text="season.label"></option>
                   </template>
                 </select>
               </label>

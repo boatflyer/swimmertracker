@@ -46,7 +46,7 @@ Unscoped tenant routes are not supported.
 
 ## HY3 imports
 
-HY3 parsing and shared result persistence live in `hy3/`; the read-only Meet Manager Jet adapter lives in `meet_manager/`. Both parsers normalize courses to canonical `Y`, `S`, or `L` values before persistence. The HY3 parser retains D1 swimmer context while reading following E2 result rows; swimmer identity bytes must not be inferred from E2 place/seed fields.
+HY3 parsing and shared result persistence live in `hy3/`; the read-only Meet Manager Jet adapter lives in `meet_manager/`. Both parsers normalize courses to canonical `Y`, `S`, or `L` values before persistence and retain each individual event's low/high age eligibility for Group Times. The HY3 parser retains D1 swimmer context while reading following E2 result rows; swimmer identity bytes must not be inferred from E2 place/seed fields.
 
 Uploads may contain individual `.hy3` files, HY3 zip archives, Meet Manager backup ZIPs, or direct `.mdb` databases. The import workflow previews teams and meet metadata, resolves swimmer identities, records import history, and links imported results to planned meets when requested.
 

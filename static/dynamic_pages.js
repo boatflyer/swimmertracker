@@ -49,9 +49,15 @@
   }
 
   function requestForForm(form, submitter) {
-    const method = (form.getAttribute("method") || "get").toUpperCase();
+    const methodValue = submitter?.hasAttribute("formmethod")
+      ? submitter.getAttribute("formmethod")
+      : form.getAttribute("method");
+    const actionValue = submitter?.hasAttribute("formaction")
+      ? submitter.getAttribute("formaction")
+      : form.getAttribute("action");
+    const method = String(methodValue || "get").toUpperCase();
     const data = submitter ? new FormData(form, submitter) : new FormData(form);
-    const url = new URL(form.getAttribute("action") || location.href, location.href);
+    const url = new URL(actionValue || location.href, location.href);
     if (method === "GET") {
       url.search = new URLSearchParams(data).toString();
       return { url, options: { method: "GET" } };

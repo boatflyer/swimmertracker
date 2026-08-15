@@ -25,6 +25,7 @@ TENANT_TABLES = (
     "planned_meet_events",
     "planned_meet_entries",
     "planned_meet_result_links",
+    "imported_meet_event_eligibility",
     "share_links",
     "team_rosters",
     "team_roster_members",
@@ -167,6 +168,7 @@ def migrate_database(connection: sqlite3.Connection) -> int:
         _materialize_tenant_rosters(connection)
         _upgrade_tenant_roster_member_ages(connection)
         _backfill_tenant_hy3_roster_members(connection)
+        _backfill_tenant_meet_event_eligibility(connection)
         _repair_official_fmc_2025_2026_long_roster(connection)
         return 0
     if current_version != 0 and not SUPPORTED_UPGRADE_VERSION <= current_version < LATEST_SCHEMA_VERSION:
@@ -185,6 +187,7 @@ def migrate_database(connection: sqlite3.Connection) -> int:
     _upgrade_tenant_course_season_rosters(connection)
     _upgrade_tenant_roster_member_ages(connection)
     _backfill_tenant_hy3_roster_members(connection)
+    _backfill_tenant_meet_event_eligibility(connection)
     _repair_official_fmc_2025_2026_long_roster(connection)
     return applied
 
@@ -205,6 +208,76 @@ def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:
 
 def _quote_identifier(value: str) -> str:
     return '"' + value.replace('"', '""') + '"'
+
+
+def _backfill_tenant_meet_event_eligibility(connection: sqlite3.Connection) -> None:
+    from hy3.importer import parse_hy3_file_full
+    from meet_manager.parser import parse_meet_manager_file
+    from shared.time_utils import event_age_bounds
+
+    marker_name = "imported-meet-event-eligibility-v1"
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS roster_data_migration_markers (
+            marker_name TEXT PRIMARY KEY,
+            applied_at TEXT NOT NULL,
+            status TEXT NOT NULL
+        )
+        """
+    )
+    if connection.execute(
+        "SELECT 1 FROM roster_data_migration_markers WHERE marker_name = ?",
+        (marker_name,),
+    ).fetchone() is not None:
+        return
+
+    for row in connection.execute("SELECT namespace_slug FROM clubs ORDER BY club_id").fetchall():
+        namespace = str(row[0])
+        results_table = _quote_identifier(f"club_{namespace}__results")
+        eligibility_table = _quote_identifier(f"club_{namespace}__imported_meet_event_eligibility")
+        sources = connection.execute(
+            f"""
+            SELECT DISTINCT source_url, meet_id
+            FROM {results_table}
+            WHERE lower(source_url) LIKE '%.hy3' OR lower(source_url) LIKE '%.mdb'
+            """
+        ).fetchall()
+        for source_file, meet_id in sources:
+            path = Path(str(source_file))
+            if not path.is_file():
+                continue
+            try:
+                if path.suffix.lower() == ".mdb":
+                    _swimmers, _meet, parsed_results = parse_meet_manager_file(path)
+                else:
+                    _swimmers, _meet, parsed_results = parse_hy3_file_full(path)
+            except (OSError, ValueError):
+                continue
+            values = {
+                (str(result.gender), minimum, maximum)
+                for result in parsed_results
+                if result.gender in {"M", "F"}
+                and result.event_age is not None
+                and (bounds := event_age_bounds(result.event_age)) is not None
+                for minimum, maximum in (bounds,)
+            }
+            connection.executemany(
+                f"""
+                INSERT OR IGNORE INTO {eligibility_table} (
+                    source_file, meet_id, gender, low_age, high_age
+                ) VALUES (?, ?, ?, ?, ?)
+                """,
+                [(str(source_file), int(meet_id), gender, minimum, maximum) for gender, minimum, maximum in values],
+            )
+
+    connection.execute(
+        """
+        INSERT INTO roster_data_migration_markers (marker_name, applied_at, status)
+        VALUES (?, ?, 'applied')
+        """,
+        (marker_name, datetime.now(UTC).isoformat()),
+    )
+    connection.commit()
 
 
 def _repair_official_fmc_2025_2026_long_roster(connection: sqlite3.Connection) -> None:

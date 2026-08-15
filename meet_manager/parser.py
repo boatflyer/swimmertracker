@@ -20,6 +20,7 @@ from hy3.importer import (
     normalize_text,
     normalize_usaswimming_id,
 )
+from shared.time_utils import event_age_label
 
 
 REQUIRED_TABLE_COLUMNS = {
@@ -44,7 +45,7 @@ SELECTED_TABLE_COLUMNS = {
         "Reg_no",
         "Birth_date",
     },
-    "Event": {"Event_ptr", "Event_dist", "Event_stroke", "Ind_rel"},
+    "Event": {"Event_ptr", "Event_dist", "Event_stroke", "Ind_rel", "Low_age", "High_Age"},
     "Entry": {
         "Event_ptr",
         "Ath_no",
@@ -299,6 +300,11 @@ def parse_meet_manager_file(path: Path) -> tuple[list[Hy3Swimmer], Hy3MeetInfo, 
                     round_letter=round_letter,
                     time_seconds=time_seconds,
                     swimmer_age=swimmer.age,
+                    event_age=event_age_label(
+                        int(event["Low_age"]) if event.get("Low_age") is not None else None,
+                        int(event["High_Age"]) if event.get("High_Age") is not None else None,
+                    ),
+                    gender=swimmer.gender,
                 )
             )
 

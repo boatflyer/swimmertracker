@@ -95,12 +95,23 @@ def build_b1_line(
     return "".join(chars)
 
 
-def build_e1_line(*, member_number: str, distance: int = 100, stroke: str = "A") -> str:
+def build_e1_line(
+    *,
+    member_number: str,
+    distance: int = 100,
+    stroke: str = "A",
+    low_age: int = 11,
+    high_age: int = 12,
+    gender: str = "F",
+) -> str:
     chars = [" "] * 130
     chars[0:2] = list("E1")
+    chars[2:3] = list(gender[:1])
     chars[3:8] = list(member_number[:5].ljust(5))
     chars[15:21] = list(str(distance).rjust(6))
     chars[21:22] = list(stroke[:1])
+    chars[23:25] = list(str(low_age).rjust(2))
+    chars[25:28] = list(str(high_age).rjust(3))
     return "".join(chars)
 
 
@@ -357,14 +368,20 @@ class Hy3ImportTests(unittest.TestCase):
         assert meet is not None
         self.assertIsNone(meet.canonical_course)
         self.assertEqual([result.course for result in parsed_results], ["Y", "S", "S", "L"])
+        self.assertEqual({result.event_age for result in parsed_results}, {"11-12"})
         self.assertEqual(imported["results_written"], 4)
         stored = connection.execute(
-            "SELECT event_course, event_id FROM results ORDER BY event_distance"
+            "SELECT event_course, event_id, event_age FROM results ORDER BY event_distance"
         ).fetchall()
         self.assertEqual(
             [(row["event_course"], row["event_id"]) for row in stored],
             [("Y", "1|50|Y|1"), ("S", "1|100|S|1"), ("S", "1|150|S|1"), ("L", "1|200|L|1")],
         )
+        self.assertEqual({row["event_age"] for row in stored}, {"11-12"})
+        eligibility = connection.execute(
+            "SELECT gender, low_age, high_age FROM imported_meet_event_eligibility"
+        ).fetchall()
+        self.assertEqual([tuple(row) for row in eligibility], [("F", 11, 12)])
 
     def test_single_result_course_is_added_to_meet_info(self) -> None:
         with TemporaryDirectory() as temp_dir:
@@ -388,7 +405,7 @@ class Hy3ImportTests(unittest.TestCase):
         assert meet is not None
         self.assertEqual(meet.canonical_course, "S")
 
-    def test_meet_import_adds_only_to_matching_course_season_roster(self) -> None:
+    def test_meet_import_uses_date_based_course_season_without_changing_pool_course(self) -> None:
         connection = sqlite3.connect(":memory:")
         connection.row_factory = sqlite3.Row
         init_full_db(connection)
@@ -414,7 +431,7 @@ class Hy3ImportTests(unittest.TestCase):
                 usaswimming_id="LONG0012345678",
             ),
             build_e1_line(member_number="12345"),
-            build_e2_line(course="L", time_seconds=60.0),
+            build_e2_line(course="Y", time_seconds=60.0),
             build_d1_line(
                 hy3_member_number="54321",
                 last_name="Aged",
@@ -424,7 +441,7 @@ class Hy3ImportTests(unittest.TestCase):
                 usaswimming_id="AGED0012345678",
             ),
             build_e1_line(member_number="54321"),
-            build_e2_line(course="L", time_seconds=61.0),
+            build_e2_line(course="Y", time_seconds=61.0),
         ]
 
         with TemporaryDirectory() as temp_dir:
@@ -452,6 +469,10 @@ class Hy3ImportTests(unittest.TestCase):
             """
         ).fetchall()
         self.assertEqual(imported["roster_members_added"], {"long": 2})
+        self.assertEqual(
+            {row[0] for row in connection.execute("SELECT DISTINCT event_course FROM results").fetchall()},
+            {"Y"},
+        )
         self.assertEqual(len(long_members), 2)
         self.assertEqual(current_members, [])
 

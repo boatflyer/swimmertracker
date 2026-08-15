@@ -393,3 +393,16 @@ Here's a list of bugs I want you to fix:
 
 - [x] ~~Meet results can only be imported from HY3 files, not native Meet Manager backups or MDB databases.~~
   - Added secure HY3/MDB/ZIP classification, a size-bounded pure-Python read-only Jet parser for MM6-MM8-compatible schemas, shared identity review and planned-meet linking, HY3-equivalent legal individual-result persistence, cross-format duplicate replacement, saved-file review, and real MM8 fixture coverage. Relay, split, place, contact, and status data are deliberately excluded from this first release (`meet_manager/`, `imports/`, `hy3/`, `templates/hy3_upload.html`, `tests/test_meet_manager.py`, `docs/`).
+
+## Bugs 8/14
+
+- [x] ~~Season selectors can reverse Short/Long Course meaning, and Individual Times needs two attempts to activate All seasons.~~
+  - Replaced brittle reversed composite sorts with one explicit newest-year/Short-before-Long ordering key used by Meets, Group Times, exports, and roster setup; added rendered-selector assertions alongside the date-based season classification and first-change All seasons fix (`shared/season.py`, `swimmers/`, `meets/`, `spreadsheet/`, `seasonal_roster/`, `static/results.js`, `tests/`).
+- [x] ~~Summer SCY meets appear in the Short Course season and in Group Times spreadsheets.~~
+  - Meet imports and entry rosters now use the date-based competition season, while Group Times queries and exports reject course/date mismatches such as summer SCY without altering the stored SCY result; those swims remain visible in Individual Times under Long Course (`hy3/importer.py`, `imports/service.py`, `meets/repository.py`, `spreadsheet/`, `exports/repository.py`, `tests/`).
+- [x] ~~Edit meet is hard to find, Mark entries lacks a visible control treatment, and Meet information follows uploaded files.~~
+  - Promoted Edit meet and a strongly bordered Mark entries action into the meet header, retained destructive actions in the overflow menu, and moved Meet information above uploaded result files (`templates/planned_meet_detail.html`, `templates/_icons.html`, `static/app.css`, `tests/`, `docs/coach-guide.md`).
+- [x] ~~Group Times export cannot choose a season and its CSV/Excel buttons submit to a Method Not Allowed page.~~
+  - Added an export-specific season selector and taught progressive form navigation to honor the clicked submit button's `formaction`/`formmethod`, so both generated downloads post to the intended export endpoint (`templates/spreadsheet.html`, `static/sheet.js`, `static/dynamic_pages.js`, `tests/test_browser_workflows.py`, `docs/coach-guide.md`).
+- [x] ~~Group Times assigns meets to age groups from the currently displayed participants instead of the meet's event eligibility, and exports can drift from the browser.~~
+  - HY3 E1 imports now retain their low/high event ages, Meet Manager imports read `Event.Low_age`/`Event.High_Age`, migration 026 backfills retained source files into tenant-scoped meet eligibility, and Group Times filters meet rows by those ranges. Manual and legacy meets without event-age data retain participation fallback, while each exported exact-age worksheet reapplies the same eligibility rule (`migrations/results/026_imported_meet_event_eligibility.sql`, `infra/`, `hy3/importer.py`, `meet_manager/parser.py`, `shared/time_utils.py`, `spreadsheet/`, `exports/service.py`, `tests/`).

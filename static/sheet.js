@@ -96,6 +96,7 @@ document.addEventListener("alpine:init", () => {
     gender: "",
     ageGroupsSelected: [],
     exportGroups: [],
+    exportSeason: "",
 
     sheet: null,
     loading: false,
@@ -520,6 +521,7 @@ document.addEventListener("alpine:init", () => {
 
     openExportDialog() {
       if (!this.selectedSeasonId || !this.selectedCourseCode) return;
+      this.exportSeason = this.season;
       const selectedGenders = this.gender
         ? [this.gender]
         : (this.options?.genders || []).map((row) => row.value);
@@ -542,6 +544,18 @@ document.addEventListener("alpine:init", () => {
 
     get selectedCourseCode() {
       return this.selectedSeasonOption?.course || "";
+    },
+
+    get selectedExportSeasonOption() {
+      return (this.options?.seasons || []).find((row) => String(row.id) === String(this.exportSeason)) || null;
+    },
+
+    get exportSeasonId() {
+      return this.selectedExportSeasonOption?.season_id || "";
+    },
+
+    get exportCourseCode() {
+      return this.selectedExportSeasonOption?.course || "";
     },
 
     destroy() {

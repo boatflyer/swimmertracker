@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Callable, Iterable, TextIO
 
 from shared.season import meet_season_id_for_date
+from shared.time_utils import event_age_bounds, event_age_label
 
 
 STROKE_LETTER_TO_INT = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5}
@@ -35,6 +36,8 @@ class Hy3Event:
     team_code: str
     distance: int
     stroke_letter: str
+    event_age: str | None = None
+    gender: str = ""
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class Hy3Result:
     round_letter: str
     time_seconds: float
     swimmer_age: int | None
+    event_age: str | None = None
+    gender: str = ""
 
 
 CSV_HEADERS = [
@@ -218,11 +223,15 @@ def parse_e1_line(line: str, *, team_code: str = "") -> Hy3Event | None:
         return None
     if distance <= 0:
         return None
+    low_age = parse_age(padded[23:25])
+    high_age = parse_age(padded[25:28])
     return Hy3Event(
         member_number=member,
         team_code=normalize_team_code(team_code),
         distance=distance,
         stroke_letter=stroke,
+        event_age=event_age_label(low_age, high_age),
+        gender=normalize_text(padded[2:3]),
     )
 
 
@@ -253,6 +262,8 @@ def parse_e2_line(line: str, *, event: Hy3Event, swimmer_age: int | None = None)
         round_letter=round_letter,
         time_seconds=time_seconds,
         swimmer_age=swimmer_age,
+        event_age=event.event_age,
+        gender=event.gender,
     )
 
 
@@ -680,6 +691,30 @@ def write_meet_results(
     meet_id = build_meet_id(meet)
     season_id = derive_season_id(meet.start_date)
 
+    roster_connection.execute(
+        "DELETE FROM imported_meet_event_eligibility WHERE source_file = ? AND meet_id = ?",
+        (source_file, meet_id),
+    )
+    eligibility_rows = {
+        (result.gender, minimum, maximum)
+        for result in hy3_results
+        if result.gender in {"M", "F"}
+        and result.event_age is not None
+        and (bounds := event_age_bounds(result.event_age)) is not None
+        for minimum, maximum in (bounds,)
+    }
+    roster_connection.executemany(
+        """
+        INSERT INTO imported_meet_event_eligibility (
+            source_file, meet_id, gender, low_age, high_age
+        ) VALUES (?, ?, ?, ?, ?)
+        """,
+        [
+            (source_file, meet_id, gender, minimum, maximum)
+            for gender, minimum, maximum in eligibility_rows
+        ],
+    )
+
     # Refresh rows for this meet so re-imports produce a clean slate.
     roster_connection.execute(
         "DELETE FROM results WHERE meet_id = ? AND source_url = ?",
@@ -751,7 +786,7 @@ def write_meet_results(
                 meet_id,
                 season_id,
                 result.swimmer_age,
-                None,
+                result.event_age,
                 event_id,
                 event_name,
                 result.course,
@@ -819,28 +854,29 @@ def import_hy3_paths(
             season_id = derive_season_id(meet.start_date)
             if season_id is not None:
                 from seasonal_roster.service import add_meet_roster_members
-                from shared.season import course_type
+                from shared.season import course_type, meet_course_type_for_date_value
 
                 course_types = {
                     selected
                     for result in hy3_results
                     if (selected := course_type(result.course)) is not None
                 }
-                swimmer_ids_by_course_type: dict[str, set[int]] = {
-                    selected: set() for selected in course_types
-                }
+                selected_course_type = meet_course_type_for_date_value(meet.start_date)
+                date_scoped_swimmer_ids: set[int] = set()
                 if len(course_types) == 1:
-                    swimmer_ids_by_course_type[next(iter(course_types))].update(
-                        swimmer_ids_by_member.values()
-                    )
+                    date_scoped_swimmer_ids.update(swimmer_ids_by_member.values())
                 else:
                     for result in hy3_results:
                         swimmer_id = swimmer_ids_by_member.get(
                             (normalize_team_code(result.team_code), result.member_number)
                         )
-                        selected = course_type(result.course)
-                        if swimmer_id is not None and selected is not None:
-                            swimmer_ids_by_course_type.setdefault(selected, set()).add(swimmer_id)
+                        if swimmer_id is not None:
+                            date_scoped_swimmer_ids.add(swimmer_id)
+                swimmer_ids_by_course_type = (
+                    {selected_course_type: date_scoped_swimmer_ids}
+                    if selected_course_type is not None and date_scoped_swimmer_ids
+                    else {}
+                )
                 roster_members_added = add_meet_roster_members(
                     roster,
                     season_id=season_id,

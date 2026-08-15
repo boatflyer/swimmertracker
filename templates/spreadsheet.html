@@ -45,13 +45,14 @@
 
         <dialog class="app-dialog group-export-dialog" x-ref="exportDialog">
           <div class="app-dialog-card">
-            <div class="panel-head"><div><h2>Export Group Times</h2><p>Select every age-group and gender combination to include.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+            <div class="panel-head"><div><h2>Export Group Times</h2><p>Choose a season and every age-group and gender combination to include.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
             <form class="app-form" method="post">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-              <input type="hidden" name="season_id" :value="selectedSeasonId">
-              <input type="hidden" name="course" :value="selectedCourseCode">
+              <input type="hidden" name="season_id" :value="exportSeasonId">
+              <input type="hidden" name="course" :value="exportCourseCode">
               <input type="hidden" name="gender" :value="gender">
               <template x-for="age in ageGroupsSelected" :key="`export-current-${age}`"><input type="hidden" name="age_group" :value="age"></template>
+              <label><span>Season</span><select x-model="exportSeason" required><template x-for="seasonRow in (options?.seasons || [])" :key="`export-season-${seasonRow.id}`"><option :value="String(seasonRow.id)" x-text="seasonRow.label"></option></template></select></label>
               <div class="group-export-grid">
                 <div class="group-export-grid-head"><span>Age group</span><template x-for="genderRow in (options?.genders || [])" :key="`export-head-${genderRow.value}`"><strong x-text="genderRow.label"></strong></template></div>
                 <template x-for="age in (options?.age_groups || [])" :key="`export-row-${age}`">
@@ -63,7 +64,7 @@
                   </div>
                 </template>
               </div>
-              <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-secondary" type="submit" formaction="{{ url_for('spreadsheet_current_view_export', format_name='csv') }}" :disabled="!exportGroups.length">CSV tabs (.zip)</button><button class="button-primary" type="submit" formaction="{{ url_for('spreadsheet_current_view_export', format_name='xlsx') }}" :disabled="!exportGroups.length">Excel workbook</button></div>
+              <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-secondary" type="submit" formaction="{{ url_for('spreadsheet_current_view_export', format_name='csv') }}" :disabled="!exportSeasonId || !exportCourseCode || !exportGroups.length">CSV tabs (.zip)</button><button class="button-primary" type="submit" formaction="{{ url_for('spreadsheet_current_view_export', format_name='xlsx') }}" :disabled="!exportSeasonId || !exportCourseCode || !exportGroups.length">Excel workbook</button></div>
             </form>
           </div>
         </dialog>

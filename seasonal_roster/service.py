@@ -13,6 +13,7 @@ from shared.season import (
     dashboard_season_id_for_date,
     previous_roster_season,
     roster_season_label,
+    season_course_sort_key,
     season_year_label,
 )
 from shared.time_utils import age_on_date
@@ -132,8 +133,7 @@ def season_setup_context(
             }
             for row in sorted(
                 known_rosters,
-                key=lambda row: (int(row["season_id"]), 1 if row["course_type"] == "short" else 0),
-                reverse=True,
+                key=lambda row: season_course_sort_key(int(row["season_id"]), str(row["course_type"])),
             )
         ],
         "source_season_id": source_id,

@@ -54,6 +54,7 @@ def test_real_meet_manager_backup_parses_hy3_equivalent_results() -> None:
     assert sum(result.team_code == "FMC" for result in results) == 340
     assert all(result.time_seconds > 0 for result in results)
     assert {result.round_letter for result in results} == {"P", "F"}
+    assert {result.event_age for result in results} == {"11-12", "13-14"}
 
 
 @pytest.mark.skipif(not BACKUP_FIXTURE.exists(), reason="Meet Manager fixture not present")
@@ -156,8 +157,15 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
             "SELECT source_kind, results_written FROM club_fmc__import_runs ORDER BY import_run_id DESC LIMIT 1"
         ).fetchone()
         rows = connection.execute(
-            "SELECT place_text, flags, result_url FROM club_fmc__results WHERE source_url = ?",
+            "SELECT place_text, flags, result_url, event_age FROM club_fmc__results WHERE source_url = ?",
             (str(saved.resolve()),),
+        ).fetchall()
+        eligibility = connection.execute(
+            """
+            SELECT gender, low_age, high_age
+            FROM club_fmc__imported_meet_event_eligibility
+            ORDER BY gender, low_age, high_age
+            """
         ).fetchall()
     finally:
         connection.close()
@@ -166,3 +174,10 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
     assert len(rows) == 340
     assert all(row[0] is None and row[1] is None for row in rows)
     assert all(str(row[2]).startswith("meet_manager://") for row in rows)
+    assert {row[3] for row in rows} == {"11-12", "13-14"}
+    assert [tuple(row) for row in eligibility] == [
+        ("F", 11, 12),
+        ("F", 13, 14),
+        ("M", 11, 12),
+        ("M", 13, 14),
+    ]

@@ -412,7 +412,7 @@ def import_meet_manager_path(
     identity_resolver_fn: Callable[[sqlite3.Connection, Hy3Swimmer], tuple[int | None, str]],
 ) -> dict[str, object]:
     from seasonal_roster.service import add_meet_roster_members
-    from shared.season import course_type
+    from shared.season import meet_course_type_for_date_value
 
     swimmers, meet, meet_results = parse_meet_manager_file(path)
     allowed_codes = {
@@ -443,12 +443,17 @@ def import_meet_manager_path(
     roster_members_added: dict[str, int] = {}
     season_id = derive_season_id(meet.start_date)
     if season_id is not None and swimmer_ids:
-        swimmer_ids_by_course_type: dict[str, set[int]] = {}
+        selected_course_type = meet_course_type_for_date_value(meet.start_date)
+        date_scoped_swimmer_ids: set[int] = set()
         for result in meet_results:
             swimmer_id = swimmer_ids.get((normalize_team_code(result.team_code), result.member_number))
-            selected = course_type(result.course)
-            if swimmer_id is not None and selected is not None:
-                swimmer_ids_by_course_type.setdefault(selected, set()).add(swimmer_id)
+            if swimmer_id is not None:
+                date_scoped_swimmer_ids.add(swimmer_id)
+        swimmer_ids_by_course_type = (
+            {selected_course_type: date_scoped_swimmer_ids}
+            if selected_course_type is not None and date_scoped_swimmer_ids
+            else {}
+        )
         roster_members_added = add_meet_roster_members(
             connection,
             season_id=season_id,

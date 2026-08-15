@@ -31,6 +31,7 @@ _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
 from app.factory import create_app
+from exports.service import build_export_sheets
 from spreadsheet.service import build_spreadsheet_payload
 from standards.service import (
     classify_illinois_qualifiers,
@@ -749,6 +750,100 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual({result["meet_id"] for result in meet_detail["results"]}, {10})
         self.assertIsNone(hidden)
 
+    def test_date_based_course_seasons_keep_summer_scy_out_of_group_times(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            """
+            INSERT INTO swimmer_meets (
+                swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url
+            ) VALUES (1, 12, 'Summer Yards Invite', '2026-06-15', '', 'summer-yards')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, place_text, improvement_text,
+                flags, result_url, source_url
+            ) VALUES (
+                1, 12, 29, 15, '15-16', '1|50|Y|1',
+                '50 Y Free', 'Y', 50, '1', 1,
+                'FIN', '24.50', 24.5, '2', NULL,
+                NULL, '', 'summer-yards'
+            )
+            """
+        )
+        connection.commit()
+
+        all_detail = fetch_swimmer_detail(connection, 1)
+        short_detail = fetch_swimmer_detail(connection, 1, season_key="29:short")
+        long_detail = fetch_swimmer_detail(connection, 1, season_key="29:long")
+        spreadsheet = build_spreadsheet_payload(
+            connection,
+            season_id="29",
+            gender="F",
+            age_group="15-16",
+            course="Y",
+        )
+        export_sheets = build_export_sheets(connection, season_id=29, course_code="Y")
+        connection.close()
+
+        assert all_detail is not None
+        assert short_detail is not None
+        assert long_detail is not None
+        self.assertEqual({result["meet_id"] for result in all_detail["results"]}, {10, 12})
+        self.assertEqual({result["meet_id"] for result in short_detail["results"]}, {10})
+        self.assertEqual({result["meet_id"] for result in long_detail["results"]}, {12})
+        season_values = [
+            row["value"]
+            for row in all_detail["available_season_options"]
+            if row["season_id"] == 29
+        ]
+        self.assertEqual(season_values, ["29:short", "29:long"])
+        self.assertNotIn(
+            12,
+            {
+                meet.get("meet_id")
+                for athlete in spreadsheet["athletes"]
+                for meet in athlete["meets"]
+            },
+        )
+        self.assertNotIn(
+            12,
+            {
+                meet.get("meet_id")
+                for sheet in export_sheets
+                for athlete in sheet["athletes"]
+                for meet in athlete["meets"]
+            },
+        )
+
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        csrf_token = self._csrf_token(client, "/club/fmc/meets")
+        response = client.post(
+            "/club/fmc/meets",
+            data={
+                "csrf_token": csrf_token,
+                "name": "Planned Summer Yards",
+                "start_date": "2026-06-20",
+                "course": "Y",
+                "status": "draft",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        meets_page = client.get("/club/fmc/meets")
+        meets_soup = BeautifulSoup(meets_page.data, "html.parser")
+        meets_payload = json.loads(meets_soup.select_one("#planned-meets-list-data").string)
+        summer_meet = next(meet for meet in meets_payload if meet["name"] == "Planned Summer Yards")
+        self.assertEqual(summer_meet["course"], "Y")
+        self.assertEqual(summer_meet["course_type"], "long")
+        season_values = [option.get("value") for option in meets_soup.select("#meet-season-filter option")]
+        self.assertLess(season_values.index("29:short"), season_values.index("29:long"))
+
     def test_build_spreadsheet_payload(self) -> None:
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
@@ -855,7 +950,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=6,
                     meet_id=60,
                     meet_name="SCM Invite",
-                    meet_date="2026-06-12",
+                    meet_date="2026-01-12",
                     meet_url="https://example.com/results/60",
                     source_url="https://example.com/api",
                 )
@@ -865,7 +960,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=6,
                     meet_id=60,
                     meet_name="Long Course Invite",
-                    meet_date="2026-06-12",
+                    meet_date="2026-01-12",
                     season_id=29,
                     swimmer_age=15,
                     event_age="15-16",
@@ -956,7 +1051,7 @@ class WebAppTests(unittest.TestCase):
                     meet_date="2026-01-09",
                     season_id=29,
                     swimmer_age=13,
-                    event_age="13-14",
+                    event_age="0-109",
                     event_id="1|100|Y|1",
                     event_name="100 Y Free",
                     event_course="Y",
@@ -1031,7 +1126,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=3,
                     meet_id=20,
                     meet_name="April Invite",
-                    meet_date="2026-04-02",
+                    meet_date="2026-03-20",
                     meet_url="https://example.com/results/20",
                     source_url="https://example.com/api",
                 )
@@ -1041,7 +1136,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=3,
                     meet_id=20,
                     meet_name="April Invite",
-                    meet_date="2026-04-02",
+                    meet_date="2026-03-20",
                     season_id=29,
                     swimmer_age=15,
                     event_age="15-16",
@@ -1146,7 +1241,7 @@ class WebAppTests(unittest.TestCase):
             swimmer_id=3,
             meet_id=20,
             meet_name="Spring Team Invite",
-            meet_date="2026-04-02",
+            meet_date="2026-03-02",
             meet_url="https://example.com/results/20",
             source_url="https://example.com/api",
         )
@@ -1160,7 +1255,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=3,
                     meet_id=20,
                     meet_name="Spring Team Invite",
-                    meet_date="2026-04-02",
+                    meet_date="2026-03-02",
                     season_id=29,
                     swimmer_age=15,
                     event_age="15-16",
@@ -1191,7 +1286,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=4,
                     meet_id=20,
                     meet_name="Spring Team Invite",
-                    meet_date="2026-04-02",
+                    meet_date="2026-03-02",
                     meet_url="https://example.com/results/20",
                     source_url="https://example.com/api",
                 )
@@ -1201,7 +1296,7 @@ class WebAppTests(unittest.TestCase):
                     swimmer_id=4,
                     meet_id=20,
                     meet_name="Spring Team Invite",
-                    meet_date="2026-04-02",
+                    meet_date="2026-03-02",
                     season_id=29,
                     swimmer_age=15,
                     event_age="15-16",
@@ -1230,6 +1325,59 @@ class WebAppTests(unittest.TestCase):
 
         self.assertEqual([athlete["name"] for athlete in payload["athletes"]], ["Alice Example", "Cara Team", "Dana Team"])
         self.assertEqual({meet["meet_id"] for athlete in payload["athletes"] for meet in athlete["meets"]}, {10, 20})
+
+    def test_spreadsheet_and_workbook_use_event_age_eligibility_for_meets(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            """
+            INSERT INTO swimmer_meets (
+                swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url
+            ) VALUES (1, 41, 'Younger Age Meet', '2026-02-15', '', 'younger-age-meet')
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, place_text, improvement_text,
+                flags, result_url, source_url
+            ) VALUES (
+                1, 41, 29, 15, '11-12', '1|50|Y|1',
+                '50 Y Free', 'Y', 50, '1', 1,
+                'FIN', '24.90', 24.9, '1', NULL,
+                NULL, '', 'younger-age-meet'
+            )
+            """
+        )
+        connection.commit()
+
+        payload = build_spreadsheet_payload(
+            connection,
+            season_id="29",
+            gender="F",
+            age_group="15-16",
+            course="Y",
+        )
+        workbook_sheets = build_export_sheets(connection, season_id=29, course_code="Y")
+        connection.close()
+
+        payload_meets = {
+            meet["meet_id"]
+            for athlete in payload["athletes"]
+            for meet in athlete["meets"]
+        }
+        girls_15 = next(sheet for sheet in workbook_sheets if sheet["title"] == "Girls 15")
+        export_meets = {
+            meet["meet_id"]
+            for athlete in girls_15["athletes"]
+            for meet in athlete["meets"]
+        }
+        self.assertIn(10, payload_meets)
+        self.assertNotIn(41, payload_meets)
+        self.assertIn(10, export_meets)
+        self.assertNotIn(41, export_meets)
 
     def test_classify_illinois_qualifiers(self) -> None:
         result = {
@@ -1324,7 +1472,7 @@ class WebAppTests(unittest.TestCase):
         spreadsheet_soup = BeautifulSoup(spreadsheet_page.data, "html.parser")
         self.assertIsNone(spreadsheet_soup.select_one('.sheet-filters select[x-model="courseFilter"]'))
         self.assertIsNotNone(spreadsheet_soup.select_one(".group-export-dialog"))
-        self.assertIn("Select every age-group and gender combination", spreadsheet_page.get_data(as_text=True))
+        self.assertIn("Choose a season and every age-group and gender combination", spreadsheet_page.get_data(as_text=True))
         swimmers_response = client.get("/club/fmc/api/swimmers?search=Alice&gender=F&age_group=15-16")
         self.assertEqual(swimmers_response.status_code, 200)
         self.assertEqual(len(swimmers_response.get_json()["swimmers"]), 1)
@@ -1333,10 +1481,13 @@ class WebAppTests(unittest.TestCase):
         self.assertGreater(len(standards_response.get_json()["standards"]), 0)
         options_response = client.get("/club/fmc/api/spreadsheet/options")
         self.assertEqual(options_response.status_code, 200)
+        option_seasons = options_response.get_json()["seasons"]
         self.assertIn(
             "2025-2026 Short Course",
-            [row["label"] for row in options_response.get_json()["seasons"]],
+            [row["label"] for row in option_seasons],
         )
+        season_29 = [row["id"] for row in option_seasons if row["season_id"] == 29]
+        self.assertLess(season_29.index("29:Y"), season_29.index("29:L"))
         self.assertIn("private", options_response.headers.get("Cache-Control", ""))
         self.assertNotIn("public", options_response.headers.get("Cache-Control", ""))
         spreadsheet_response = client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
@@ -3734,6 +3885,10 @@ class WebAppTests(unittest.TestCase):
             meets_soup.select_one('#meet-season-filter option[value="30:long"]').get_text(strip=True),
             "2026-2027 Long Course",
         )
+        self.assertEqual(
+            [option.get("value") for option in meets_soup.select("#meet-season-filter option")[:2]],
+            ["30:short", "30:long"],
+        )
         self.assertIsNone(meets_soup.select_one("#meet-course-filter"))
         self.assertIsNone(meets_soup.select_one(".meet-table-footer"))
         self.assertEqual(len(meets_soup.select(".meet-table .table-sort-button")), 5)
@@ -3751,7 +3906,10 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"Mark entries", detail_response.data)
         self.assertIsNotNone(detail_soup.select_one(".meet-detail-overview"))
         self.assertEqual(len(detail_soup.select(".meet-detail-stat-grid article")), 4)
-        self.assertIsNotNone(detail_soup.select_one("a.quiet-action.meet-text-action"))
+        self.assertIsNotNone(detail_soup.select_one("a.button-secondary.meet-entry-action"))
+        self.assertIsNotNone(detail_soup.select_one('button[data-dialog-open="edit-meet-dialog"]'))
+        information = detail_soup.select_one(".meet-detail-information")
+        self.assertIsNotNone(information)
         self.assertIsNotNone(detail_soup.select_one('a.meet-back-link[href="/club/fmc/meets"]'))
         self.assertIn("data-smart-back", detail_soup.select_one("a.meet-back-link").attrs)
         self.assertNotIn(b"Attendance", detail_response.data)
@@ -3970,7 +4128,7 @@ class WebAppTests(unittest.TestCase):
             data={
                 "csrf_token": csrf_token,
                 "name": "Filtered Entry Meet",
-                "start_date": "2026-08-08",
+                "start_date": "2026-09-08",
                 "course": "Y",
                 "status": "draft",
             },
@@ -4616,7 +4774,7 @@ class WebAppTests(unittest.TestCase):
             "Age Eleven Only",
             [row[1].value for row in workbook["Boys 11"].iter_rows()],
         )
-        self.assertNotIn(
+        self.assertIn(
             "Age Eleven Only",
             [row[1].value for row in workbook["Boys 12"].iter_rows()],
         )

@@ -40,6 +40,31 @@ def course_type_for_date(value: date) -> str:
     return "short" if value.month >= 8 else "long"
 
 
+def meet_course_type_for_date(value: date) -> str:
+    return "long" if 4 <= value.month <= 8 else "short"
+
+
+def meet_course_type_for_date_value(value: date | str | None) -> str | None:
+    if isinstance(value, date):
+        return meet_course_type_for_date(value)
+    try:
+        parsed = date.fromisoformat(str(value or "")[:10])
+    except ValueError:
+        return None
+    return meet_course_type_for_date(parsed)
+
+
+def meet_course_type_for_date_sql(date_expression: str, fallback_course_expression: str = "NULL") -> str:
+    return f"""
+        CASE
+            WHEN {date_expression} IS NOT NULL AND length({date_expression}) >= 7
+                THEN CASE WHEN CAST(substr({date_expression}, 6, 2) AS INTEGER) BETWEEN 4 AND 8 THEN 'long' ELSE 'short' END
+            WHEN {fallback_course_expression} = 'L' THEN 'long'
+            ELSE 'short'
+        END
+    """
+
+
 def course_code(value: str | None) -> str | None:
     normalized = str(value or "").strip().upper()
     aliases = {"Y": "Y", "SCY": "Y", "S": "S", "SCM": "S", "M": "S", "L": "L", "LCM": "L"}
@@ -72,6 +97,14 @@ def roster_season_label(season_id: int | str | None, value: str | None) -> str:
     year = season_year_label(season_id)
     label = course_type_label(value)
     return " ".join(part for part in (year, label) if part)
+
+
+def season_course_sort_key(season_id: int | str, value: str | None) -> tuple[int, int, int]:
+    code = course_code(value)
+    normalized = course_type(value)
+    course_rank = 0 if normalized == "short" else 1
+    short_course_rank = 0 if code in {None, "Y"} else 1
+    return -int(season_id), course_rank, short_course_rank
 
 
 def previous_roster_season(season_id: int, value: str) -> tuple[int, str]:

@@ -172,7 +172,7 @@ CREATE TABLE results (
     meet_id           INTEGER NOT NULL,
     season_id         INTEGER,
     swimmer_age       INTEGER,                       -- D1 age at meet time (post-bug-fix)
-    event_age         TEXT,
+    event_age         TEXT,                          -- imported event eligibility, e.g. "11-12" or "0-109"
     event_id          TEXT NOT NULL,                 -- "{stroke}|{distance}|{course}|{num_legs}"
     event_name        TEXT NOT NULL,                 -- e.g. "100 FR"
     event_course      TEXT,                          -- "Y" / "L" / "M" / "S"
@@ -234,7 +234,7 @@ The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMA
 
 These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
 
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import.
+`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. `imported_meet_event_eligibility` stores the distinct low/high ages and gender allowed by the imported event program, including programs backfilled from retained HY3 and Meet Manager files.
 
 ### `coach_email_verifications`
 
@@ -370,6 +370,7 @@ To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
 | `planned_meet_events` | `club_fmc__planned_meet_events` | `club_rise__planned_meet_events` |
 | `planned_meet_entries` | `club_fmc__planned_meet_entries` | `club_rise__planned_meet_entries` |
 | `planned_meet_result_links` | `club_fmc__planned_meet_result_links` | `club_rise__planned_meet_result_links` |
+| `imported_meet_event_eligibility` | `club_fmc__imported_meet_event_eligibility` | `club_rise__imported_meet_event_eligibility` |
 | `team_rosters` | `club_fmc__team_rosters` | `club_rise__team_rosters` |
 | `team_roster_members` | `club_fmc__team_roster_members` | `club_rise__team_roster_members` |
 

@@ -213,7 +213,8 @@ document.addEventListener("alpine:init", () => {
       return SwimLib.clubUrl(`/api/swimmers/${this.selectedId}?${params.toString()}`);
     },
 
-    handleSeasonFilterChange() {
+    handleSeasonFilterChange(value = this.seasonKeyFilter) {
+      this.seasonKeyFilter = String(value || "");
       this.selectedMeetIds = [];
       this.meetMenuOpen = false;
       void this.loadSwimmers();

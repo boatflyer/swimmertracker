@@ -315,6 +315,26 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         pk_columns=("planned_meet_id", "imported_meet_id", "source_file"),
     ),
     TableSpec(
+        base_name="imported_meet_event_eligibility",
+        columns=("source_file", "meet_id", "gender", "low_age", "high_age"),
+        create_sql=(
+            """
+            CREATE TABLE IF NOT EXISTS {table} (
+                source_file TEXT NOT NULL,
+                meet_id INTEGER NOT NULL,
+                gender TEXT NOT NULL,
+                low_age INTEGER NOT NULL,
+                high_age INTEGER NOT NULL,
+                PRIMARY KEY (source_file, meet_id, gender, low_age, high_age),
+                CHECK (gender IN ('M', 'F')),
+                CHECK (low_age BETWEEN 0 AND 109),
+                CHECK (high_age BETWEEN low_age AND 109)
+            )
+            """
+        ),
+        pk_columns=("source_file", "meet_id", "gender", "low_age", "high_age"),
+    ),
+    TableSpec(
         base_name="share_links",
         columns=(
             "share_link_id",

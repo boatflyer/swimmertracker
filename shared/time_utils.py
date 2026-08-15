@@ -83,7 +83,75 @@ def age_group_for_event_age(event_age: str | None) -> str | None:
         "1516": "15-16",
         "1718": "17-18",
     }
-    return mapping.get((event_age or "").upper())
+    normalized = (event_age or "").upper()
+    mapped = mapping.get(normalized)
+    if mapped is not None:
+        return mapped
+    bounds = event_age_bounds(event_age)
+    if bounds is None:
+        return None
+    minimum, maximum = bounds
+    if minimum <= 10 and maximum <= 10:
+        return "10 & under"
+    if minimum >= 11 and maximum <= 12:
+        return "11-12"
+    if minimum >= 13 and maximum <= 14:
+        return "13-14"
+    if minimum >= 15 and maximum <= 16:
+        return "15-16"
+    if minimum >= 17 and maximum <= 18:
+        return "17-18"
+    return None
+
+
+def event_age_label(low_age: int | None, high_age: int | None) -> str | None:
+    if low_age is None or high_age is None or low_age < 0 or high_age < low_age:
+        return None
+    return f"{low_age}-{high_age}"
+
+
+def event_age_bounds(event_age: str | None) -> tuple[int, int] | None:
+    normalized = " ".join(str(event_age or "").upper().replace("&", " ").split())
+    if not normalized:
+        return None
+    compact = re.sub(r"[^A-Z0-9]", "", normalized)
+    aliases = {
+        "OPEN": (0, 109),
+        "SENIOR": (0, 109),
+        "UN08": (0, 8),
+        "0910": (9, 10),
+        "10U": (0, 10),
+        "1112": (11, 12),
+        "UN12": (0, 12),
+        "1314": (13, 14),
+        "UN14": (0, 14),
+        "1516": (15, 16),
+        "1718": (17, 18),
+    }
+    if compact in aliases:
+        return aliases[compact]
+    numbers = [int(value) for value in re.findall(r"\d+", normalized)]
+    if len(numbers) == 2 and 0 <= numbers[0] <= numbers[1] <= 109:
+        return numbers[0], numbers[1]
+    if len(numbers) == 1 and normalized.endswith(("U", "UNDER")):
+        return 0, numbers[0]
+    return None
+
+
+def event_age_matches_groups(event_age: str | None, age_groups: tuple[str, ...] | list[str]) -> bool | None:
+    event_bounds = event_age_bounds(event_age)
+    if event_bounds is None:
+        return None
+    event_minimum, event_maximum = event_bounds
+    for age_group in age_groups:
+        group_minimum, group_maximum = age_group_bounds(age_group)
+        if group_minimum is None and group_maximum is None:
+            continue
+        effective_minimum = 0 if group_minimum is None else group_minimum
+        effective_maximum = 109 if group_maximum is None else group_maximum
+        if effective_minimum <= event_maximum and event_minimum <= effective_maximum:
+            return True
+    return False
 
 
 def standards_gender(gender: str) -> str | None:

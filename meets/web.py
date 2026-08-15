@@ -7,10 +7,11 @@ from auditlog.service import record_audit_event
 from imports.repository import list_import_runs_for_planned_meet
 from infra.request_db import get_results_db
 from shared.season import (
-    course_type,
     course_type_for_date,
     dashboard_season_id_for_date,
+    meet_course_type_for_date,
     roster_season_label,
+    season_course_sort_key,
 )
 from shared.web_security import is_valid_csrf_request
 from .repository import (
@@ -58,9 +59,7 @@ def register_meet_routes(
         meets = list_planned_meets(get_results_db())
         for meet in meets:
             meet["date_label"] = _meet_date_label(str(meet["start_date"]), meet.get("end_date"))
-            meet["course_type"] = course_type(str(meet.get("course") or "")) or course_type_for_date(
-                date.fromisoformat(str(meet["start_date"]))
-            )
+            meet["course_type"] = meet_course_type_for_date(date.fromisoformat(str(meet["start_date"])))
         default_season_id = dashboard_season_id_for_date(today_value)
         default_course_type = course_type_for_date(today_value)
         default_season_key = f"{default_season_id}:{default_course_type}"
@@ -82,8 +81,7 @@ def register_meet_routes(
                 }
                 for season_id, season_course_type in sorted(
                     season_keys,
-                    key=lambda item: (item[0], 1 if item[1] == "short" else 0),
-                    reverse=True,
+                    key=lambda item: season_course_sort_key(item[0], item[1]),
                 )
             ],
             "error": error,
