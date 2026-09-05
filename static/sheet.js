@@ -310,12 +310,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     swimmerResultsUrl(swimmerId = "") {
-      const params = new URLSearchParams({ from_group_times: "1" });
-      if (this.gender) params.set("gender", this.gender);
-      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      const [seasonId, courseCode] = String(this.season || "").split(":", 2);
-      const courseType = courseCode === "L" ? "long" : (["Y", "S", "M"].includes(courseCode) ? "short" : "");
-      if (seasonId && courseType) params.set("season_key", `${seasonId}:${courseType}`);
+      const params = new URLSearchParams();
       if (swimmerId) params.set("swimmer_id", swimmerId);
       const query = params.toString();
       return SwimLib.clubUrl(`/team-results/swimmers${query ? `?${query}` : ""}`);
@@ -329,14 +324,14 @@ document.addEventListener("alpine:init", () => {
       const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
       const requestedSeason = params.get("season") || "";
-      this.season = validSeasons.has(requestedSeason) ? requestedSeason : this.season;
+      const defaultSeason = validSeasons.has(String(this.options?.default_season || ""))
+        ? String(this.options.default_season)
+        : "";
+      this.season = validSeasons.has(requestedSeason) ? requestedSeason : defaultSeason;
       const requestedGender = params.get("gender") || "";
-      const explicitResultFilters = params.get("from_results") === "1";
-      this.gender = explicitResultFilters
-        ? (validGenders.has(requestedGender) ? requestedGender : "")
-        : (validGenders.has(requestedGender) ? requestedGender : this.gender);
+      this.gender = validGenders.has(requestedGender) ? requestedGender : "";
       const requestedAges = params.getAll("age_group").filter((group) => validAgeGroups.has(group));
-      if (explicitResultFilters || requestedAges.length) this.ageGroupsSelected = [...new Set(requestedAges)];
+      this.ageGroupsSelected = [...new Set(requestedAges)];
       this.updateShareContext();
       await this.generate();
     },

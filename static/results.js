@@ -7,13 +7,16 @@ document.addEventListener("alpine:init", () => {
     search: "",
     gender: "",
     ageGroupsSelected: [],
+    rosterSeasonOptions: [],
+    defaultRosterSeasonKey: "",
+    rosterSeasonKey: "",
 
     detail: null,
     detailLoading: false,
     detailError: null,
 
     eventSearch: "",
-    seasonKeyFilter: "",
+    resultSeasonKey: "",
     selectedMeetIds: [],
     meetMenuOpen: false,
     pbOnly: false,
@@ -29,9 +32,23 @@ document.addEventListener("alpine:init", () => {
       this.initAbortController = new AbortController();
       const { signal } = this.initAbortController;
       const initialParams = new URLSearchParams(window.location.search);
+      const pageDataNode = document.getElementById("results-page-data");
+      try {
+        const pageData = JSON.parse(pageDataNode?.textContent || "{}");
+        this.rosterSeasonOptions = Array.isArray(pageData.roster_seasons) ? pageData.roster_seasons : [];
+        this.defaultRosterSeasonKey = String(pageData.default_roster_season_key || "");
+      } catch (_error) {
+        this.rosterSeasonOptions = [];
+        this.defaultRosterSeasonKey = "";
+      }
       this.gender = initialParams.get("gender") || "";
       this.ageGroupsSelected = [...new Set(initialParams.getAll("age_group"))];
-      this.seasonKeyFilter = initialParams.get("season_key") || "";
+      const requestedRosterKey = initialParams.get("roster_key") || "";
+      const validRosterKeys = new Set(this.rosterSeasonOptions.map((option) => String(option.value)));
+      this.rosterSeasonKey = validRosterKeys.has(requestedRosterKey)
+        ? requestedRosterKey
+        : this.defaultRosterSeasonKey;
+      this.resultSeasonKey = initialParams.get("result_season_key") || "";
       this.selectedMeetIds = [...new Set(initialParams.getAll("meet_id"))];
       const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
@@ -55,22 +72,15 @@ document.addEventListener("alpine:init", () => {
     },
 
     groupSheetUrl() {
-      const params = new URLSearchParams();
-      if (this.gender || this.ageGroupsSelected.length) params.set("from_results", "1");
-      if (this.gender) params.set("gender", this.gender);
-      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      const [seasonId, courseType] = String(this.seasonKeyFilter || "").split(":", 2);
-      const courseCode = courseType === "long" ? "L" : (courseType === "short" ? "Y" : "");
-      if (seasonId && courseCode) params.set("season", `${seasonId}:${courseCode}`);
-      const query = params.toString();
-      return SwimLib.clubUrl(`/team-results/group-sheet${query ? `?${query}` : ""}`);
+      return SwimLib.clubUrl("/team-results/group-sheet");
     },
 
     swimmerUrl(swimmerId) {
       const params = new URLSearchParams();
       if (this.gender) params.set("gender", this.gender);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      if (this.seasonKeyFilter) params.set("season_key", this.seasonKeyFilter);
+      if (this.rosterSeasonKey) params.set("roster_key", this.rosterSeasonKey);
+      if (this.resultSeasonKey) params.set("result_season_key", this.resultSeasonKey);
       params.set("swimmer_id", swimmerId);
       return SwimLib.clubUrl(`/team-results/swimmers?${params.toString()}`);
     },
@@ -86,11 +96,20 @@ document.addEventListener("alpine:init", () => {
     async applyNavigationUrl(value) {
       const url = new URL(value, window.location.href);
       const params = url.searchParams;
+      this.search = "";
       this.gender = params.get("gender") || "";
       this.ageGroupsSelected = [...new Set(params.getAll("age_group"))];
-      this.seasonKeyFilter = params.get("season_key") || "";
+      const requestedRosterKey = params.get("roster_key") || "";
+      const validRosterKeys = new Set(this.rosterSeasonOptions.map((option) => String(option.value)));
+      this.rosterSeasonKey = validRosterKeys.has(requestedRosterKey)
+        ? requestedRosterKey
+        : this.defaultRosterSeasonKey;
+      this.resultSeasonKey = params.get("result_season_key") || "";
       this.selectedMeetIds = [...new Set(params.getAll("meet_id"))];
+      this.eventSearch = "";
+      this.pbOnly = false;
       const swimmerId = Number(params.get("swimmer_id") || 0);
+      if (!swimmerId) this.closeSwimmer();
       await this.loadSwimmers();
       if (swimmerId && this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId)) {
         this.selectSwimmer(swimmerId);
@@ -123,7 +142,7 @@ document.addEventListener("alpine:init", () => {
       const params = new URLSearchParams({
         search: this.search.trim(),
         gender: this.gender,
-        season_key: this.seasonKeyFilter,
+        roster_key: this.rosterSeasonKey,
       });
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       return SwimLib.clubUrl(`/api/swimmers?${params.toString()}`);
@@ -205,7 +224,8 @@ document.addEventListener("alpine:init", () => {
     detailQuery() {
       const params = new URLSearchParams({
         event_search: this.eventSearch.trim(),
-        season_key: this.seasonKeyFilter,
+        roster_key: this.rosterSeasonKey,
+        season_key: this.resultSeasonKey,
         pb_only: this.pbOnly ? "1" : "",
       });
       for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
@@ -213,11 +233,32 @@ document.addEventListener("alpine:init", () => {
       return SwimLib.clubUrl(`/api/swimmers/${this.selectedId}?${params.toString()}`);
     },
 
-    handleSeasonFilterChange(value = this.seasonKeyFilter) {
-      this.seasonKeyFilter = String(value || "");
+    handleRosterSeasonChange() {
+      this.selectedId = null;
+      this.detail = null;
+      this.detailActive = false;
+      this.selectedMeetIds = [];
+      this.replacePageUrl();
+      void this.loadSwimmers();
+    },
+
+    handleResultSeasonChange(value = this.resultSeasonKey) {
+      this.resultSeasonKey = String(value || "");
       this.selectedMeetIds = [];
       this.meetMenuOpen = false;
-      void this.loadSwimmers();
+      this.replacePageUrl();
+      void this.loadDetail();
+    },
+
+    replacePageUrl() {
+      const params = new URLSearchParams();
+      if (this.rosterSeasonKey) params.set("roster_key", this.rosterSeasonKey);
+      if (this.resultSeasonKey) params.set("result_season_key", this.resultSeasonKey);
+      if (this.gender) params.set("gender", this.gender);
+      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
+      if (this.selectedId) params.set("swimmer_id", this.selectedId);
+      const query = params.toString();
+      window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
     },
 
     handleMeetFilterChange() {
@@ -263,10 +304,11 @@ document.addEventListener("alpine:init", () => {
         const seasonValues = new Set(
           (payload.available_season_options || []).map((option) => String(option.value)),
         );
-        if (this.seasonKeyFilter && !seasonValues.has(String(this.seasonKeyFilter))) {
-          this.seasonKeyFilter = "";
+        if (this.resultSeasonKey && !seasonValues.has(String(this.resultSeasonKey))) {
+          this.resultSeasonKey = "";
           this.selectedMeetIds = [];
-          void this.loadSwimmers();
+          this.replacePageUrl();
+          void this.loadDetail();
           return;
         }
         const meetValues = new Set((payload.available_meets || []).map((meet) => String(meet.meet_id)));

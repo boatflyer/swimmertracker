@@ -3,35 +3,14 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from shared.name_utils import person_name_sort_key
-from shared.time_utils import event_age_bounds, event_age_matches_groups
 
 
-def _eligible_meet_keys(
-    athletes: list[dict[str, Any]],
-    *,
-    age_groups: tuple[str, ...] = (),
-    ages: tuple[int, ...] = (),
-) -> set[str]:
-    meet_rows: dict[str, list[dict[str, Any]]] = {}
+def _participated_meet_keys(athletes: list[dict[str, Any]]) -> set[str]:
+    included: set[str] = set()
     for athlete in athletes:
         for meet in list(athlete.get("meets") or []):
-            meet_rows.setdefault(str(meet.get("meet_key") or ""), []).append(meet)
-    included: set[str] = set()
-    for meet_key, rows in meet_rows.items():
-        event_ages = {
-            str(event_age)
-            for row in rows
-            for event_age in list(row.get("eligible_event_ages") or [])
-            if event_age_bounds(str(event_age)) is not None
-        }
-        if event_ages:
-            bounds = [value for event_age in event_ages if (value := event_age_bounds(event_age)) is not None]
-            if ages and any(minimum <= age <= maximum for minimum, maximum in bounds for age in ages):
-                included.add(meet_key)
-            elif age_groups and any(event_age_matches_groups(event_age, age_groups) for event_age in event_ages):
-                included.add(meet_key)
-        elif any(row.get("participated") for row in rows):
-            included.add(meet_key)
+            if meet.get("participated"):
+                included.add(str(meet.get("meet_key") or ""))
     return included
 
 
@@ -49,18 +28,8 @@ def _filter_meets(athletes: list[dict[str, Any]], included_meet_keys: set[str]) 
     ]
 
 
-def filter_meets_for_age_groups(
-    athletes: list[dict[str, Any]],
-    age_groups: tuple[str, ...],
-) -> list[dict[str, Any]]:
-    return _filter_meets(athletes, _eligible_meet_keys(athletes, age_groups=age_groups))
-
-
-def filter_meets_for_ages(
-    athletes: list[dict[str, Any]],
-    ages: tuple[int, ...],
-) -> list[dict[str, Any]]:
-    return _filter_meets(athletes, _eligible_meet_keys(athletes, ages=ages))
+def filter_meets_for_group_participation(athletes: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return _filter_meets(athletes, _participated_meet_keys(athletes))
 
 
 def build_athletes_payload(
@@ -70,7 +39,6 @@ def build_athletes_payload(
     roster_rows: list[dict[str, Any]],
     planned_meets: list[dict[str, Any]],
     planned_entries: list[dict[str, Any]],
-    meet_eligibilities: tuple[dict[str, Any], ...] | list[dict[str, Any]] = (),
     columns: list[str],
     gender: str,
     age_group_for_age_fn: Callable[[int | None], str | None],
@@ -84,25 +52,24 @@ def build_athletes_payload(
     def standards_age(row: dict[str, Any]) -> int | None:
         return row.get("group_age") if row.get("group_age") is not None else row.get("current_swimmer_age")
 
-    if planned_meets:
-        for row in roster_rows:
-            current_age = row.get("current_swimmer_age")
-            athletes[int(row["swimmer_id"])] = {
-                "swimmer_id": int(row["swimmer_id"]),
-                "name": row["name"],
-                "swimmer_age": current_age,
-                "current_swimmer_age": current_age,
-                "illinois_ages": set(),
-                "age_group": age_group_for_age_fn(standards_age(row)),
-                "current_groups": list(row.get("current_groups") or []),
-                "group_age": row.get("group_age"),
-                "group_basis_date": row.get("group_basis_date"),
-                "group_basis_kind": row.get("group_basis_kind"),
-                "group_basis_source": row.get("group_basis_source"),
-                "previous_best": {},
-                "meets": {},
-                "participated_meet_keys": set(),
-            }
+    for row in roster_rows:
+        current_age = row.get("current_swimmer_age")
+        athletes[int(row["swimmer_id"])] = {
+            "swimmer_id": int(row["swimmer_id"]),
+            "name": row["name"],
+            "swimmer_age": current_age,
+            "current_swimmer_age": current_age,
+            "illinois_ages": set(),
+            "age_group": age_group_for_age_fn(standards_age(row)),
+            "current_groups": list(row.get("current_groups") or []),
+            "group_age": row.get("group_age"),
+            "group_basis_date": row.get("group_basis_date"),
+            "group_basis_kind": row.get("group_basis_kind"),
+            "group_basis_source": row.get("group_basis_source"),
+            "previous_best": {},
+            "meets": {},
+            "participated_meet_keys": set(),
+        }
 
     for meet in planned_meets:
         meet_key = f"planned:{int(meet['planned_meet_id'])}"
@@ -113,23 +80,7 @@ def build_athletes_payload(
             "meet_name": meet.get("meet_name"),
             "meet_date": meet.get("meet_date"),
             "is_planned": True,
-            "eligible_event_ages": set(),
         }
-
-    for row in meet_eligibilities:
-        planned_meet_id = row.get("planned_meet_id")
-        meet_key = f"planned:{int(planned_meet_id)}" if planned_meet_id is not None else f"result:{int(row['meet_id'])}"
-        meet = season_meets.setdefault(meet_key, {
-            "meet_key": meet_key,
-            "meet_id": row.get("meet_id"),
-            "planned_meet_id": int(planned_meet_id) if planned_meet_id is not None else None,
-            "meet_name": row.get("meet_name"),
-            "meet_date": row.get("meet_date"),
-            "is_planned": planned_meet_id is not None,
-            "eligible_event_ages": set(),
-        })
-        if row.get("event_age"):
-            meet["eligible_event_ages"].add(str(row["event_age"]))
 
     for row in previous_best_rows:
         current_age_group = age_group_for_age_fn(standards_age(row))
@@ -199,10 +150,7 @@ def build_athletes_payload(
             "meet_name": row["meet_name"],
             "meet_date": row["meet_date"],
             "is_planned": planned_meet_id is not None,
-            "eligible_event_ages": set(),
         })
-        if row.get("event_age"):
-            meet_meta["eligible_event_ages"].add(str(row["event_age"]))
 
         event = standards_event_name_fn(row)
         if event not in column_set:
@@ -273,41 +221,33 @@ def build_athletes_payload(
     for athlete in athletes.values():
         athlete_meets: list[dict[str, Any]] = []
         for meet in sorted_season_meets:
-            public_meet = {
-                **meet,
-                "eligible_event_ages": sorted(meet.get("eligible_event_ages") or []),
-            }
             athlete_meet = athlete["meets"].get(
                 meet["meet_key"],
                 {
-                    **public_meet,
+                    **meet,
                     "cells": {},
                     "participated": False,
                 },
             )
-            athlete_meet.update({
-                "eligible_event_ages": public_meet["eligible_event_ages"],
-            })
             athlete_meet["participated"] = meet["meet_key"] in athlete["participated_meet_keys"]
             athlete_meets.append(athlete_meet)
-        if athlete["previous_best"] or athlete_meets:
-            athlete_rows.append(
-                {
-                    "swimmer_id": athlete["swimmer_id"],
-                    "name": athlete["name"],
-                    "swimmer_age": athlete["swimmer_age"],
-                    "current_swimmer_age": athlete["current_swimmer_age"],
-                    "illinois_ages": sorted(athlete["illinois_ages"]),
-                    "age_group": athlete["age_group"],
-                    "current_groups": athlete["current_groups"],
-                    "group_age": athlete["group_age"],
-                    "group_basis_date": athlete["group_basis_date"],
-                    "group_basis_kind": athlete["group_basis_kind"],
-                    "group_basis_source": athlete["group_basis_source"],
-                    "previous_best": athlete["previous_best"],
-                    "meets": athlete_meets,
-                }
-            )
+        athlete_rows.append(
+            {
+                "swimmer_id": athlete["swimmer_id"],
+                "name": athlete["name"],
+                "swimmer_age": athlete["swimmer_age"],
+                "current_swimmer_age": athlete["current_swimmer_age"],
+                "illinois_ages": sorted(athlete["illinois_ages"]),
+                "age_group": athlete["age_group"],
+                "current_groups": athlete["current_groups"],
+                "group_age": athlete["group_age"],
+                "group_basis_date": athlete["group_basis_date"],
+                "group_basis_kind": athlete["group_basis_kind"],
+                "group_basis_source": athlete["group_basis_source"],
+                "previous_best": athlete["previous_best"],
+                "meets": athlete_meets,
+            }
+        )
     athlete_rows.sort(key=lambda athlete: person_name_sort_key(athlete["name"]))
     return athlete_rows
 

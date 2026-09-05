@@ -136,7 +136,14 @@ def register_meet_routes(
         try:
             values = validate_meet_form(request.form, timestamp=now(), actor=actor_email())
         except ValueError as exc:
-            return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message=str(exc)))
+            return redirect(
+                url_for(
+                    "planned_meet_detail",
+                    planned_meet_id=planned_meet_id,
+                    edit="1",
+                    message=str(exc),
+                )
+            )
         update_planned_meet(connection, planned_meet_id, values)
         record_audit_event(
             "meet.updated",

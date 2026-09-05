@@ -1932,21 +1932,57 @@ body.admin-shell-body { overflow: auto; }
 
 .import-review-hero {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr);
-  gap: 14px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 12px;
   align-items: center;
-  margin-bottom: 14px;
-  padding: 16px 18px;
-  border: 1px solid rgb(181 67 35 / 24%);
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--accent-soft), var(--paper-raised));
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--rule));
+  border-radius: 11px;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent-soft) 70%, var(--paper-raised)), var(--paper-raised));
 }
-.import-review-hero-icon { display: grid; place-items: center; width: 54px; height: 54px; border-radius: 10px; background: var(--paper-raised); color: var(--accent); box-shadow: 0 8px 20px rgb(36 31 27 / 8%); }
-.import-review-hero-icon .ui-icon { width: 25px; height: 25px; }
+.import-review-hero-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--rule)); border-radius: 9px; background: var(--paper-raised); color: var(--accent); box-shadow: 0 5px 14px rgb(36 31 27 / 7%); }
+.import-review-hero-icon .ui-icon { width: 21px; height: 21px; }
 .import-review-hero > div { display: grid; gap: 3px; min-width: 0; }
-.import-review-hero strong { overflow: hidden; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+.import-review-hero strong { overflow: hidden; font-size: 0.95rem; text-overflow: ellipsis; white-space: nowrap; }
 .import-review-hero small { color: var(--ink-3); }
 .import-preview.is-saved-review { border-top: 3px solid var(--accent); }
+
+.import-review-form {
+  position: relative;
+  isolation: isolate;
+  padding-bottom: 104px;
+}
+
+.import-preview {
+  border-color: var(--rule-strong);
+  border-radius: 12px;
+  background: var(--paper-raised);
+  box-shadow: 0 8px 24px rgb(36 31 27 / 5%);
+}
+
+.import-preview > .panel-head {
+  margin: -2px -2px 0;
+  padding: 2px 2px 13px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.import-preview > .panel-head h2 { font-size: clamp(1.1rem, 2vw, 1.35rem); }
+
+.import-review-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 12px;
+  padding: 10px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 18%, var(--rule));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent-soft) 45%, var(--paper-raised));
+}
+.import-review-progress > div { display: grid; gap: 3px; }
+.import-review-progress > div strong { font-size: 14px; }
+.import-review-progress > span { padding: 5px 9px; border-radius: 99px; background: var(--paper-raised); color: var(--ink-3); font-size: 11px; font-weight: 600; }
 
 .meet-result-files { display: grid; gap: 14px; }
 .meet-result-file-list { display: grid; gap: 10px; }
@@ -2101,24 +2137,35 @@ body.admin-shell-body { overflow: auto; }
 }
 
 .import-confirm-actions {
+  position: sticky;
+  z-index: 30;
+  bottom: 12px;
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
   margin-top: 16px;
-  padding: 14px;
-  background: var(--paper-2);
-  border: 1px solid var(--rule);
+  padding: 11px;
+  background: var(--paper-raised);
+  border: 1px solid var(--rule-strong);
+  border-radius: 11px;
+  box-shadow: 0 12px 32px rgb(36 31 27 / 16%), 0 2px 8px rgb(36 31 27 / 8%);
 }
+
+.import-review-navigation,
+.import-review-submit-actions { display: flex; align-items: center; gap: 10px; }
+.import-review-navigation .ui-icon { width: 16px; height: 16px; }
 
 .import-hero h1 { margin-top: 8px; }
 
 .import-meet-context {
   display: grid;
   gap: 3px;
-  margin-bottom: 16px;
-  padding: 13px 15px;
-  border-left: 3px solid var(--accent);
-  background: var(--paper-2);
+  margin: 14px 0;
+  padding: 11px 13px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--rule));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent-soft) 38%, var(--paper-raised));
 }
 
 .import-meet-context span {
@@ -2128,26 +2175,26 @@ body.admin-shell-body { overflow: auto; }
 
 .import-outcome-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin: 18px 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
 }
 
 .import-outcome-grid > div {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 15px;
+  display: grid;
+  gap: 3px;
+  padding: 10px 11px;
   border: 1px solid var(--rule);
-  background: var(--paper-2);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--paper-2) 72%, var(--paper-raised));
 }
 
-.import-outcome-grid strong { font-size: 24px; }
-.import-outcome-grid span { color: var(--ink-3); font-size: 12px; }
+.import-outcome-grid strong { font-size: 18px; line-height: 1.1; }
+.import-outcome-grid span { color: var(--ink-3); font-size: 11px; line-height: 1.35; }
 .import-outcome-grid .needs-attention { border-color: color-mix(in srgb, var(--accent) 50%, var(--rule)); }
 
-.import-meet-choice { max-width: 620px; margin: 16px 0; }
-.import-attention { border-left: 3px solid var(--accent); }
+.import-meet-choice { max-width: 620px; margin: 14px 0; }
+.import-attention { border-color: color-mix(in srgb, var(--accent) 30%, var(--rule)); border-radius: 9px; background: color-mix(in srgb, var(--accent-soft) 18%, var(--paper-raised)); }
 .import-no-attention { margin-top: 18px; }
 
 .import-automatic,
@@ -2190,6 +2237,13 @@ a.is-pending[aria-busy="true"] {
 
   .import-result-list > div { align-items: flex-start; flex-direction: column; }
   .import-result-list span { text-align: left; }
+  .import-review-progress,
+  .import-confirm-actions { align-items: stretch; flex-direction: column; }
+  .import-review-form { padding-bottom: 174px; }
+  .import-review-navigation,
+  .import-review-submit-actions { width: 100%; }
+  .import-review-navigation > *,
+  .import-review-submit-actions > * { flex: 1; }
 }
 
 .btn,

@@ -109,9 +109,13 @@ class RealHy3PipelineTests(unittest.TestCase):
             for gender in ("F", "M"):
                 for age_group in ("15-16", "13-14", "11-12", "17-18", "10 & under"):
                     payload = self._spreadsheet(season["season_id"], gender, age_group, season["course"])
-                    if payload["athletes"]:
+                    if any(
+                        cell and cell.get("time_seconds") not in (None, 0)
+                        for athlete in payload["athletes"]
+                        for _, cell in self._athlete_result_cells(athlete)
+                    ):
                         return season["season_id"], gender, age_group, payload
-        self.fail("No populated spreadsheet group found from imported HY3 data.")
+        self.fail("No spreadsheet group with a timed result cell found from imported HY3 data.")
 
     @staticmethod
     def _athlete_result_cells(athlete: dict):
@@ -165,17 +169,19 @@ class RealHy3PipelineTests(unittest.TestCase):
         }
 
         gender_label = {"F": "Female", "M": "Male"}[gender]
-        athlete = payload["athletes"][0]
-        athlete_age_group = athlete.get("age_group") or age_group
-
         unmatched = []
-        for event, cell in self._athlete_result_cells(athlete):
-            if not cell or not cell.get("time_seconds"):
-                continue
-            key = (athlete_age_group, gender_label, event, "SCY")
-            if key not in standards_keys:
-                unmatched.append(key)
+        checked = []
+        for athlete in payload["athletes"]:
+            athlete_age_group = athlete.get("age_group") or age_group
+            for event, cell in self._athlete_result_cells(athlete):
+                if not cell or not cell.get("time_seconds"):
+                    continue
+                key = (athlete_age_group, gender_label, event, "SCY")
+                checked.append(key)
+                if key not in standards_keys:
+                    unmatched.append(key)
 
+        self.assertGreater(len(checked), 0, "No timed spreadsheet cells were available for inspector lookup validation.")
         self.assertEqual(
             unmatched,
             [],

@@ -37,7 +37,7 @@ def season_year_label(season_id: int | str | None) -> str:
 
 
 def course_type_for_date(value: date) -> str:
-    return "short" if value.month >= 8 else "long"
+    return "long" if 3 <= value.month <= 7 else "short"
 
 
 def meet_course_type_for_date(value: date) -> str:
@@ -102,7 +102,7 @@ def roster_season_label(season_id: int | str | None, value: str | None) -> str:
 def season_course_sort_key(season_id: int | str, value: str | None) -> tuple[int, int, int]:
     code = course_code(value)
     normalized = course_type(value)
-    course_rank = 0 if normalized == "short" else 1
+    course_rank = 0 if normalized == "long" else 1
     short_course_rank = 0 if code in {None, "Y"} else 1
     return -int(season_id), course_rank, short_course_rank
 

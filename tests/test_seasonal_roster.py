@@ -23,6 +23,7 @@ from seasonal_roster.service import (
     archive_swimmer,
     current_course_type,
     current_season_id,
+    remove_current_roster_swimmers,
     save_current_season,
 )
 from shared.season import (
@@ -127,7 +128,7 @@ class SeasonalRosterTests(unittest.TestCase):
         )
 
         self.assertEqual(saved["active_count"], 1)
-        self.assertEqual(saved["archived"], 0)
+        self.assertEqual(saved["removed"], 0)
         self.assertFalse(fetch_swimmer_archive_status(connection, 2))
         self.assertEqual(
             {row["swimmer_id"] for row in list_season_members(connection, 29, "long")},
@@ -135,7 +136,7 @@ class SeasonalRosterTests(unittest.TestCase):
         )
         connection.close()
 
-    def test_known_rosters_order_short_course_before_long_course_within_season(self) -> None:
+    def test_known_rosters_order_long_course_before_short_course_within_season(self) -> None:
         connection = _connection()
         connection.executemany(
             """
@@ -154,7 +155,7 @@ class SeasonalRosterTests(unittest.TestCase):
 
         self.assertEqual(
             [(row["season_id"], row["course_type"]) for row in list_known_season_rosters(connection)],
-            [(29, "short"), (29, "long"), (28, "long")],
+            [(29, "long"), (29, "short"), (28, "long")],
         )
         connection.close()
 
@@ -490,12 +491,79 @@ class SeasonalRosterTests(unittest.TestCase):
         )
 
         self.assertEqual(saved["active_count"], 1)
-        self.assertEqual(saved["archived"], 0)
+        self.assertEqual(saved["removed"], 0)
         self.assertIsNotNone(fetch_season_roster(connection, season_id, "short"))
         self.assertEqual([row["swimmer_id"] for row in list_current_season_members(connection)], [1])
         self.assertFalse(fetch_swimmer_archive_status(connection, 2))
         self.assertEqual(connection.execute("SELECT COUNT(*) FROM results WHERE swimmer_id = 2").fetchone()[0], 1)
         self.assertEqual(list_archive_members(connection), [])
+        connection.close()
+
+    def test_remove_swimmer_changes_only_current_roster_membership_and_can_be_readded(self) -> None:
+        connection = _connection()
+        _insert_swimmer(connection, 1, "Alice Example", "F", "ALICE12345678")
+        for season_id, selected_course in ((30, "short"), (29, "long")):
+            connection.execute(
+                """
+                INSERT INTO team_rosters (
+                    name, roster_kind, season_id, course_type, owner_only,
+                    created_at, created_by, updated_at, updated_by
+                ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-10', 'test', '2026-08-10', 'test')
+                """,
+                (f"{season_id} {selected_course}", season_id, selected_course),
+            )
+            roster_id = connection.execute(
+                "SELECT team_roster_id FROM team_rosters WHERE season_id = ? AND course_type = ?",
+                (season_id, selected_course),
+            ).fetchone()[0]
+            connection.execute(
+                """
+                INSERT INTO team_roster_members (
+                    team_roster_id, swimmer_id, eligibility_age,
+                    added_at, added_by, updated_at, updated_by
+                ) VALUES (?, 1, 12, '2026-08-10', 'test', '2026-08-10', 'test')
+                """,
+                (roster_id,),
+            )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, result_url, source_url
+            ) VALUES (1, 7, 29, 12, '11-12', '1|50|L|1', '50 L Free', 'L', 50,
+                      '1', 1, 'Finals', '30.00', 30.0, 'hy3://result', '/tmp/result.hy3')
+            """
+        )
+        connection.commit()
+
+        self.assertEqual(remove_current_roster_swimmers(connection, {1}), {1})
+        self.assertEqual(list_season_members(connection, 30, "short"), [])
+        self.assertEqual([row["swimmer_id"] for row in list_season_members(connection, 29, "long")], [1])
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM results WHERE swimmer_id = 1").fetchone()[0], 1)
+        self.assertFalse(fetch_swimmer_archive_status(connection, 1))
+
+        saved = save_current_season(
+            connection,
+            season_id=30,
+            course_type_value="short",
+            actor="coach@example.com",
+            mode="edit",
+            additions=[
+                {
+                    "first_name": "Alice",
+                    "last_name": "Example",
+                    "preferred_name": "",
+                    "birth_date": "2013-01-01",
+                    "gender": "F",
+                    "usaswimming_id": "ALICE12345678",
+                }
+            ],
+            timestamp="2026-08-11T00:00:00+00:00",
+        )
+        self.assertEqual(saved["active_count"], 1)
+        self.assertEqual([row["swimmer_id"] for row in list_season_members(connection, 30, "short")], [1])
+        self.assertFalse(fetch_swimmer_archive_status(connection, 1))
         connection.close()
 
     def test_setup_rolls_back_profiles_and_memberships_on_identity_conflict(self) -> None:

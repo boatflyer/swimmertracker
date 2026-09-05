@@ -30,6 +30,7 @@ from infra.club_routing import TenantRoutes, register_tenant_routing
 from infra.database import connect_results_db
 from infra.health import register_health_routes
 from infra.request_db import register_db_teardown
+from infra.upload_throttle import UploadThrottleMiddleware
 from shared.web_security import request_client_ip, safe_request_path
 from standards.loader import ensure_standards_db, set_active_standards_db_path
 from standards.web import register_standards_routes
@@ -220,11 +221,14 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(413)
     def request_too_large(_error: Any) -> Any:
         path = request.path or ""
-        max_upload_mb = int(app.config.get("MAX_CONTENT_LENGTH", 0)) // (1024 * 1024)
+        max_upload_mb = int(app.config.get("MAX_UPLOAD_BYTES", app.config.get("MAX_CONTENT_LENGTH", 0))) // (1024 * 1024)
         if request.environ.get("swimresults.club_slug") and "/api/" in path:
             from flask import jsonify
 
-            return jsonify({"error": "Upload is too large", "max_upload_mb": max_upload_mb}), 413
+            return jsonify({
+                "error": f"Upload cannot be imported because it exceeds the {max_upload_mb} MB limit.",
+                "max_upload_mb": max_upload_mb,
+            }), 413
         return_endpoint = "club_manage" if "/manage/" in path else "hy3_upload"
         return render_template(
             "413.html",
@@ -235,6 +239,12 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(404)
     def page_not_found(_error: Any) -> tuple[str, int]:
         path = request.path or ""
+        if not request.environ.get("swimresults.club_slug"):
+            path_parts = path.split("/", 3)
+            registry = app.config.get("TENANT_REGISTRY")
+            path_slug = path_parts[2] if len(path_parts) > 2 and path_parts[1] == "club" else ""
+            if registry is not None and registry.lookup(path_slug) is not None:
+                request.environ["swimresults.club_slug"] = path_slug
         if not request.environ.get("swimresults.club_slug"):
             return "Not found", 404
         if request.environ.get("swimresults.club_slug") and "/api/" in path:
@@ -309,6 +319,8 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         tenant_routes,
         hy3_upload_dir=Path(app.config["HY3_UPLOAD_DIR"]),
         max_hy3_files=int(app.config["MAX_HY3_FILES"]),
+        max_upload_bytes=int(app.config["MAX_UPLOAD_BYTES"]),
+        upload_bytes_per_second=int(app.config["UPLOAD_RATE_BYTES_PER_SECOND"]),
         hy3_stored_file_limit=int(app.config["HY3_STORED_FILE_LIMIT"]),
         hy3_storage_limit_bytes=int(app.config["HY3_STORAGE_LIMIT_BYTES"]),
         limiter=limiter,
@@ -401,6 +413,10 @@ def create_app(
     app.config.setdefault("HY3_UPLOAD_RATE_LIMIT", "30/hour")
     app.config.setdefault("HY3_API_IMPORT_RATE_LIMIT", "60/hour")
     configure_audit_defaults(app)
+    app.wsgi_app = UploadThrottleMiddleware(
+        app.wsgi_app,
+        bytes_per_second=int(app.config["UPLOAD_RATE_BYTES_PER_SECOND"]),
+    )
 
     if not app.logger.handlers:
         logging.basicConfig(level=logging.INFO)

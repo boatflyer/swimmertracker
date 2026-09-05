@@ -46,7 +46,7 @@ def list_known_season_rosters(connection: sqlite3.Connection) -> list[dict[str, 
         WHERE roster_kind = 'seasonal'
           AND season_id IS NOT NULL
           AND course_type IN ('short', 'long')
-        ORDER BY season_id DESC, CASE course_type WHEN 'short' THEN 0 ELSE 1 END
+        ORDER BY season_id DESC, CASE course_type WHEN 'long' THEN 0 ELSE 1 END
         """
     ).fetchall()
     return [dict(row) for row in rows]

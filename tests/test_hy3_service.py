@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import pytest
 from werkzeug.datastructures import FileStorage
 
-from hy3.service import save_uploaded_hy3_files
+from hy3.service import MAX_HY3_FILES_PER_UPLOAD, save_uploaded_hy3_files
 
 
 def _upload(name: str, contents: bytes) -> FileStorage:
@@ -40,7 +40,7 @@ def test_uploads_are_private_and_same_names_do_not_collide(tmp_path: Path) -> No
 def test_upload_rejects_file_count_empty_files_and_quota_overflow(tmp_path: Path) -> None:
     upload_dir = tmp_path / "hy3_uploads" / "fmc"
 
-    with pytest.raises(ValueError, match="no more than 1"):
+    with pytest.raises(ValueError, match="contains 2 selected files; the limit is 1"):
         save_uploaded_hy3_files(
             upload_dir,
             [_upload("one.hy3", b"1"), _upload("two.hy3", b"2")],
@@ -54,6 +54,12 @@ def test_upload_rejects_file_count_empty_files_and_quota_overflow(tmp_path: Path
             [_upload("one.hy3", b"1234"), _upload("two.hy3", b"5678")],
             storage_limit_bytes=6,
         )
+    with pytest.raises(ValueError, match="selected files total .* the limit is 0 MB"):
+        save_uploaded_hy3_files(
+            upload_dir,
+            [_upload("one.hy3", b"1234"), _upload("two.hy3", b"5678")],
+            max_batch_bytes=6,
+        )
     save_uploaded_hy3_files(upload_dir, [_upload("retained.hy3", b"1")])
     with pytest.raises(ValueError, match="retained meet-file limit"):
         save_uploaded_hy3_files(
@@ -63,6 +69,21 @@ def test_upload_rejects_file_count_empty_files_and_quota_overflow(tmp_path: Path
         )
 
     assert [path.read_bytes() for path in upload_dir.glob("*.hy3")] == [b"1"]
+
+
+def test_upload_default_accepts_100_files_and_rejects_101(tmp_path: Path) -> None:
+    upload_dir = tmp_path / "hy3_uploads" / "fmc"
+    uploads = [_upload(f"meet-{index:03d}.hy3", b"1") for index in range(100)]
+
+    saved = save_uploaded_hy3_files(upload_dir, uploads)
+
+    assert MAX_HY3_FILES_PER_UPLOAD == 100
+    assert len(saved) == 100
+    with pytest.raises(ValueError, match="contains 101 selected files; the limit is 100"):
+        save_uploaded_hy3_files(
+            upload_dir,
+            [_upload(f"next-{index:03d}.hy3", b"1") for index in range(101)],
+        )
 
 
 def test_upload_accepts_zip_and_safely_flattens_member_paths(tmp_path: Path) -> None:
@@ -130,7 +151,7 @@ def test_upload_rejects_zip_expansion_limits(tmp_path: Path, monkeypatch: pytest
 
     monkeypatch.setattr("imports.upload.MAX_HY3_MEMBER_BYTES", 10)
     monkeypatch.setattr("imports.upload.MAX_ZIP_UNCOMPRESSED_BYTES", 5)
-    with pytest.raises(ValueError, match="64 MB safety limit"):
+    with pytest.raises(ValueError, match="ZIP expands beyond the 5 bytes limit"):
         save_uploaded_hy3_files(upload_dir, [_zip_upload({"one.hy3": b"123", "two.hy3": b"456"})])
 
     assert not list(upload_dir.glob("*.hy3"))

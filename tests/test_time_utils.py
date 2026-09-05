@@ -1,6 +1,6 @@
 from datetime import date
 
-from shared.season import meet_course_type_for_date, season_course_sort_key
+from shared.season import course_type_for_date, meet_course_type_for_date, season_course_sort_key
 from shared.time_utils import (
     age_group_for_age,
     age_matches_group,
@@ -28,14 +28,21 @@ def test_meet_course_seasons_follow_the_competition_calendar() -> None:
     assert meet_course_type_for_date(date(2026, 9, 1)) == "short"
 
 
-def test_season_course_order_is_newest_year_then_short_before_long() -> None:
+def test_season_course_order_is_newest_year_then_long_before_short() -> None:
     values = [(29, "long"), (30, "long"), (29, "short"), (30, "short")]
     assert sorted(values, key=lambda row: season_course_sort_key(*row)) == [
-        (30, "short"),
         (30, "long"),
-        (29, "short"),
+        (30, "short"),
         (29, "long"),
+        (29, "short"),
     ]
+
+
+def test_roster_course_becomes_current_one_month_before_competition_starts() -> None:
+    assert course_type_for_date(date(2026, 2, 28)) == "short"
+    assert course_type_for_date(date(2026, 3, 1)) == "long"
+    assert course_type_for_date(date(2026, 7, 31)) == "long"
+    assert course_type_for_date(date(2026, 8, 1)) == "short"
 
 
 def test_coach_age_band_boundaries() -> None:

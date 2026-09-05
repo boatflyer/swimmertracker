@@ -20,7 +20,7 @@ from tests._test_data import (
     upsert_swimmers,
 )
 from openpyxl import load_workbook
-from shared.constants import STANDARD_TIER_FILLS
+from shared.constants import AGE_GROUPS, STANDARD_TIER_FILLS
 from werkzeug.security import generate_password_hash
 
 from tests._test_auth_helpers import insert_coach_account, write_admin_login_file
@@ -31,6 +31,7 @@ _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
 from app.factory import create_app
+from infra.club_namespace import install_club_namespace
 from exports.service import build_export_sheets
 from spreadsheet.service import build_spreadsheet_payload
 from standards.service import (
@@ -39,7 +40,7 @@ from standards.service import (
     spreadsheet_cell_payload,
     spreadsheet_cut_rows,
 )
-from seasonal_roster.service import current_season_defaults, current_season_id
+from seasonal_roster.service import archive_swimmer, current_season_defaults, current_season_id
 from swimmers.service import fetch_swimmer_detail, fetch_swimmer_summaries
 
 
@@ -801,7 +802,7 @@ class WebAppTests(unittest.TestCase):
             for row in all_detail["available_season_options"]
             if row["season_id"] == 29
         ]
-        self.assertEqual(season_values, ["29:short", "29:long"])
+        self.assertEqual(season_values, ["29:long", "29:short"])
         self.assertNotIn(
             12,
             {
@@ -819,6 +820,20 @@ class WebAppTests(unittest.TestCase):
                 for meet in athlete["meets"]
             },
         )
+
+    def test_swimmer_profile_lists_only_course_seasons_with_results_or_membership(self) -> None:
+        self._configure_roster(season_id=30, course_type="short", swimmer_ids=(1,))
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        detail = fetch_swimmer_detail(connection, 1, roster_key="30:short")
+        connection.close()
+
+        assert detail is not None
+        self.assertEqual(
+            [option["value"] for option in detail["available_season_options"]],
+            ["30:short", "29:long", "29:short"],
+        )
+        self.assertNotIn("30:long", {option["value"] for option in detail["available_season_options"]})
 
         app = create_app(self.db_path)
         client = app.test_client()
@@ -842,7 +857,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(summer_meet["course"], "Y")
         self.assertEqual(summer_meet["course_type"], "long")
         season_values = [option.get("value") for option in meets_soup.select("#meet-season-filter option")]
-        self.assertLess(season_values.index("29:short"), season_values.index("29:long"))
+        self.assertLess(season_values.index("29:long"), season_values.index("29:short"))
 
     def test_build_spreadsheet_payload(self) -> None:
         connection = connect_test_db(self.db_path)
@@ -989,7 +1004,10 @@ class WebAppTests(unittest.TestCase):
 
         self.assertEqual(short_course["filters"]["course"], "SCY")
         self.assertEqual(short_course["filters"]["course_code"], "Y")
-        self.assertNotIn("Maya Meters", [athlete["name"] for athlete in short_course["athletes"]])
+        short_maya = next(athlete for athlete in short_course["athletes"] if athlete["name"] == "Maya Meters")
+        self.assertEqual([meet["meet_id"] for meet in short_maya["meets"]], [10])
+        self.assertFalse(short_maya["meets"][0]["participated"])
+        self.assertEqual(short_maya["meets"][0]["cells"], {})
         self.assertEqual(meter_course["filters"]["course"], "SCM")
         self.assertEqual(meter_course["filters"]["course_code"], "S")
         self.assertIn("100 FR", meter_course["columns"])
@@ -1326,7 +1344,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual([athlete["name"] for athlete in payload["athletes"]], ["Alice Example", "Cara Team", "Dana Team"])
         self.assertEqual({meet["meet_id"] for athlete in payload["athletes"] for meet in athlete["meets"]}, {10, 20})
 
-    def test_spreadsheet_and_workbook_use_event_age_eligibility_for_meets(self) -> None:
+    def test_spreadsheet_and_workbook_keep_a_meet_when_a_selected_group_swimmer_participated(self) -> None:
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
         connection.execute(
@@ -1375,9 +1393,154 @@ class WebAppTests(unittest.TestCase):
             for meet in athlete["meets"]
         }
         self.assertIn(10, payload_meets)
-        self.assertNotIn(41, payload_meets)
+        self.assertIn(41, payload_meets)
         self.assertIn(10, export_meets)
-        self.assertNotIn(41, export_meets)
+        self.assertIn(41, export_meets)
+
+    def test_spreadsheet_meets_follow_group_participation_not_event_age_labels(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        upsert_swimmers(
+            connection,
+            [
+                Swimmer(3, "Eleven Participant", "M", None, 1, "test://roster", "test://swimmer/3"),
+                Swimmer(4, "Twelve Teammate", "M", None, 1, "test://roster", "test://swimmer/4"),
+                Swimmer(5, "Senior Participant", "M", None, 1, "test://roster", "test://swimmer/5"),
+                Swimmer(6, "Senior Teammate", "M", None, 1, "test://roster", "test://swimmer/6"),
+            ],
+            synced_at="2026-08-16T12:00:00+00:00",
+        )
+        connection.execute("UPDATE swimmers SET swimmer_age = 12 WHERE swimmer_id IN (3, 4)")
+        connection.execute("UPDATE swimmers SET swimmer_age = 16 WHERE swimmer_id IN (5, 6)")
+        replace_swimmer_results(
+            connection,
+            swimmer_id=3,
+            swimmer_age=12,
+            meets=[MeetReference(3, 51, "Age Group Meet", "2026-01-10", "", "age-group-meet")],
+            results=[
+                SwimResult(
+                    3, 51, "Age Group Meet", "2026-01-10", 29, 12, "15-18",
+                    "1|25|Y|1|age-group", "25 Y Free", "Y", 25, "1", 1,
+                    "FIN", "58.10", 58.1, "1", None, None, "", "age-group-meet",
+                )
+            ],
+            synced_at="2026-08-16T12:00:00+00:00",
+        )
+        replace_swimmer_results(
+            connection,
+            swimmer_id=5,
+            swimmer_age=16,
+            meets=[MeetReference(5, 52, "Senior Meet", "2026-01-20", "", "senior-meet")],
+            results=[
+                SwimResult(
+                    5, 52, "Senior Meet", "2026-01-20", 29, 16, "11-12",
+                    "1|100|Y|1|senior", "100 Y Free", "Y", 100, "1", 1,
+                    "FIN", "52.10", 52.1, "1", None, None, "", "senior-meet",
+                )
+            ],
+            synced_at="2026-08-16T12:00:00+00:00",
+        )
+        connection.commit()
+        connection.close()
+        self._configure_roster(season_id=29, course_type="short", swimmer_ids=(3, 4, 5, 6))
+
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        age_group_response = client.get(
+            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=11-12&course=Y"
+        )
+        senior_response = client.get(
+            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=15-16&course=Y"
+        )
+        self.assertEqual(age_group_response.status_code, 200)
+        self.assertEqual(senior_response.status_code, 200)
+        age_group_payload = age_group_response.get_json()
+        senior_payload = senior_response.get_json()
+
+        self.assertEqual(
+            [athlete["name"] for athlete in age_group_payload["athletes"]],
+            ["Eleven Participant", "Twelve Teammate"],
+        )
+        self.assertEqual(
+            [athlete["name"] for athlete in senior_payload["athletes"]],
+            ["Senior Participant", "Senior Teammate"],
+        )
+        self.assertEqual(
+            [[meet["meet_id"] for meet in athlete["meets"]] for athlete in age_group_payload["athletes"]],
+            [[51], [51]],
+        )
+        self.assertEqual(
+            [[meet["meet_id"] for meet in athlete["meets"]] for athlete in senior_payload["athletes"]],
+            [[52], [52]],
+        )
+        self.assertEqual(
+            [[meet["participated"] for meet in athlete["meets"]] for athlete in age_group_payload["athletes"]],
+            [[True], [False]],
+        )
+        self.assertEqual(
+            [[meet["cells"] for meet in athlete["meets"]] for athlete in age_group_payload["athletes"]],
+            [[{}], [{}]],
+        )
+        self.assertEqual(
+            [[meet["participated"] for meet in athlete["meets"]] for athlete in senior_payload["athletes"]],
+            [[True], [False]],
+        )
+
+    def test_aged_up_swimmer_brings_past_meet_into_current_group_only(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        upsert_swimmers(
+            connection,
+            [
+                Swimmer(7, "Avery Aged Up", "M", None, 1, "test://roster", "test://swimmer/7"),
+                Swimmer(8, "Taylor Teammate", "M", None, 1, "test://roster", "test://swimmer/8"),
+            ],
+            synced_at="2026-08-16T12:00:00+00:00",
+        )
+        connection.execute("UPDATE swimmers SET swimmer_age = 14 WHERE swimmer_id = 8")
+        replace_swimmer_results(
+            connection,
+            swimmer_id=7,
+            swimmer_age=13,
+            meets=[MeetReference(7, 53, "Before Age Up", "2026-02-01", "", "before-age-up")],
+            results=[
+                SwimResult(
+                    7, 53, "Before Age Up", "2026-02-01", 29, 12, "11-12",
+                    "1|100|Y|1|before-age-up", "100 Y Free", "Y", 100, "1", 1,
+                    "FIN", "59.10", 59.1, "1", None, None, "", "before-age-up",
+                )
+            ],
+            synced_at="2026-08-16T12:00:00+00:00",
+        )
+        connection.commit()
+        connection.close()
+        self._configure_roster(season_id=29, course_type="short", swimmer_ids=(7, 8))
+
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        current_group_response = client.get(
+            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=13-14&course=Y"
+        )
+        former_group_response = client.get(
+            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=11-12&course=Y"
+        )
+        self.assertEqual(current_group_response.status_code, 200)
+        self.assertEqual(former_group_response.status_code, 200)
+        current_group = current_group_response.get_json()
+        former_group = former_group_response.get_json()
+
+        self.assertEqual([athlete["name"] for athlete in current_group["athletes"]], ["Taylor Teammate", "Avery Aged Up"])
+        self.assertEqual(
+            [[meet["meet_id"] for meet in athlete["meets"]] for athlete in current_group["athletes"]],
+            [[53], [53]],
+        )
+        self.assertEqual(
+            [[meet["participated"] for meet in athlete["meets"]] for athlete in current_group["athletes"]],
+            [[False], [True]],
+        )
+        self.assertEqual(former_group["athletes"], [])
 
     def test_classify_illinois_qualifiers(self) -> None:
         result = {
@@ -1487,12 +1650,29 @@ class WebAppTests(unittest.TestCase):
             [row["label"] for row in option_seasons],
         )
         season_29 = [row["id"] for row in option_seasons if row["season_id"] == 29]
-        self.assertLess(season_29.index("29:Y"), season_29.index("29:L"))
+        self.assertLess(season_29.index("29:L"), season_29.index("29:Y"))
         self.assertIn("private", options_response.headers.get("Cache-Control", ""))
         self.assertNotIn("public", options_response.headers.get("Cache-Control", ""))
         spreadsheet_response = client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(spreadsheet_response.status_code, 200)
         self.assertEqual(len(spreadsheet_response.get_json()["athletes"]), 1)
+
+    def test_coach_age_group_controls_always_show_the_canonical_list(self) -> None:
+        self._configure_roster(swimmer_ids=(1,))
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+
+        roster_soup = BeautifulSoup(client.get("/club/fmc/roster").data, "html.parser")
+        roster_payload = json.loads(roster_soup.select_one("#roster-page-data").string)
+        self.assertEqual(roster_payload["age_groups"], list(AGE_GROUPS))
+
+        results_soup = BeautifulSoup(client.get("/club/fmc/team-results/swimmers").data, "html.parser")
+        self.assertEqual(
+            [node.get("value") for node in results_soup.select(".results-age-filter input")],
+            list(AGE_GROUPS),
+        )
+        self.assertEqual(client.get("/club/fmc/api/spreadsheet/options").get_json()["age_groups"], list(AGE_GROUPS))
         relay_page = client.get("/club/fmc/relays")
         self.assertEqual(relay_page.status_code, 200)
         relay_response = client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
@@ -1550,7 +1730,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"results-root", results_response.data)
         self.assertNotIn(b"dashboard-page", results_response.data)
         results_soup = BeautifulSoup(results_response.data, "html.parser")
-        self.assertIsNotNone(results_soup.select_one('select[x-model="seasonKeyFilter"]'))
+        self.assertIsNotNone(results_soup.select_one('select[x-model="resultSeasonKey"]'))
         self.assertIsNone(results_soup.select_one('select[x-model="courseFilter"]'))
         self.assertIsNotNone(results_soup.select_one(".results-meet-filter"))
         self.assertIsNotNone(results_soup.select_one('.results-meet-options input[type="checkbox"]'))
@@ -1717,6 +1897,7 @@ class WebAppTests(unittest.TestCase):
 
         self.assertEqual(upload_response.status_code, 200)
         self.assertIn(b"Add results", upload_response.data)
+        self.assertNotIn(b"Past result files", upload_response.data)
         preview_soup = BeautifulSoup(upload_response.data, "html.parser")
         self.assertIsNone(preview_soup.select_one(".import-team-codes"))
         saved_filename = preview_soup.select_one('input[name="filenames"]')["value"]
@@ -1781,7 +1962,26 @@ class WebAppTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 413)
-        self.assertIn(b"That file is too large", response.data)
+        self.assertIn(b"That upload is too large", response.data)
+        self.assertIn(b"cannot be imported because", response.data)
+
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        csrf_token = self._csrf_token(client, "/club/fmc/upload/")
+        too_many_response = client.post(
+            "/club/fmc/upload/",
+            data={
+                "csrf_token": csrf_token,
+                "hy3_files": [
+                    (io.BytesIO(b"1"), f"meet-{index:03d}.hy3")
+                    for index in range(101)
+                ],
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(too_many_response.status_code, 400)
+        self.assertIn(b"contains 101 selected files; the limit is 100", too_many_response.data)
 
     def test_club_prefix_routes_and_urls(self) -> None:
         app = create_app(self.db_path)
@@ -2500,8 +2700,8 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(
             options_payload["seasons"],
             [
-                {"id": "29:Y", "season_id": 29, "course": "Y", "label": "2025-2026 Short Course"},
                 {"id": "29:L", "season_id": 29, "course": "L", "label": "2025-2026 Long Course"},
+                {"id": "29:Y", "season_id": 29, "course": "Y", "label": "2025-2026 Short Course"},
             ],
         )
         self.assertEqual(options_payload["genders"], [{"value": "M", "label": "Male"}])
@@ -3251,6 +3451,115 @@ class WebAppTests(unittest.TestCase):
         connection.close()
         self.assertIsNone(row)
 
+    def test_roster_import_updates_name_for_same_usa_id_without_conflict(self) -> None:
+        manager_email = "identity-manager@fmcaquatic.com"
+        manager_password = "IdentityManager123!"
+        insert_coach_account(
+            self.db_path,
+            email=manager_email,
+            password_hash=generate_password_hash(manager_password),
+            club_slug="fmc",
+            is_active=1,
+            role="admin",
+        )
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
+
+        for first_name in ("Pinpoint", "Precise"):
+            csrf_token = self._csrf_token(client, "/club/fmc/roster")
+            csv_body = "\n".join(
+                [
+                    "First Name,Last Name,DOB,Gender,USA Swimming ID",
+                    f"{first_name},Import,2013-02-03,F,PINPOINT123456",
+                ]
+            )
+            response = client.post(
+                "/club/fmc/roster/import",
+                data={
+                    "csrf_token": csrf_token,
+                    "roster_file": (io.BytesIO(csv_body.encode("utf-8")), f"{first_name.lower()}.csv"),
+                },
+                content_type="multipart/form-data",
+                follow_redirects=True,
+            )
+            self.assertEqual(response.status_code, 200)
+
+        self.assertIn(b"1 updated", response.data)
+        self.assertNotIn(b"conflicts with the existing swimmer identity", response.data)
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        swimmer = connection.execute(
+            """
+            SELECT s.name, s.usaswimming_id, p.first_name, p.last_name, p.birth_date
+            FROM club_fmc__swimmers s
+            JOIN club_fmc__swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            WHERE s.usaswimming_id = 'PINPOINT123456'
+            """
+        ).fetchone()
+        connection.close()
+        self.assertEqual(
+            dict(swimmer),
+            {
+                "name": "Precise Import",
+                "usaswimming_id": "PINPOINT123456",
+                "first_name": "Precise",
+                "last_name": "Import",
+                "birth_date": "2013-02-03",
+            },
+        )
+
+    def test_roster_import_same_id_still_rejects_dob_or_gender_conflict(self) -> None:
+        manager_email = "conflict-manager@fmcaquatic.com"
+        manager_password = "ConflictManager123!"
+        insert_coach_account(
+            self.db_path,
+            email=manager_email,
+            password_hash=generate_password_hash(manager_password),
+            club_slug="fmc",
+            is_active=1,
+            role="admin",
+        )
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
+
+        def import_identity(*, birthday: str, gender: str) -> Any:
+            csrf_token = self._csrf_token(client, "/club/fmc/roster")
+            csv_body = "\n".join(
+                [
+                    "First Name,Last Name,DOB,Gender,USA Swimming ID",
+                    f"Pinpoint,Conflict,{birthday},{gender},CONFLICT123456",
+                ]
+            )
+            return client.post(
+                "/club/fmc/roster/import",
+                data={
+                    "csrf_token": csrf_token,
+                    "roster_file": (io.BytesIO(csv_body.encode("utf-8")), "conflict.csv"),
+                },
+                content_type="multipart/form-data",
+                follow_redirects=True,
+            )
+
+        first_response = import_identity(birthday="2013-02-03", gender="F")
+        self.assertIn(b"1 created", first_response.data)
+        conflict_response = import_identity(birthday="2012-02-03", gender="M")
+        self.assertIn(b"USA Swimming ID CONFLICT123456 conflicts with the existing swimmer identity", conflict_response.data)
+
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        swimmer = connection.execute(
+            """
+            SELECT s.name, s.gender, p.birth_date
+            FROM club_fmc__swimmers s
+            JOIN club_fmc__swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            WHERE s.usaswimming_id = 'CONFLICT123456'
+            """
+        ).fetchone()
+        connection.close()
+        self.assertEqual(dict(swimmer), {"name": "Pinpoint Conflict", "gender": "F", "birth_date": "2013-02-03"})
+
     def test_roster_supports_manual_swimmer_creation_and_editing(self) -> None:
         manager_email = "roster-manager@fmcaquatic.com"
         manager_password = "RosterManager123!"
@@ -3335,26 +3644,29 @@ class WebAppTests(unittest.TestCase):
         hy3_connection.commit()
         hy3_connection.close()
 
-        archive_response = client.post(
-            f"/club/fmc/roster/swimmers/{swimmer_id}/archive",
+        remove_response = client.post(
+            f"/club/fmc/roster/swimmers/{swimmer_id}/remove",
             data={"csrf_token": csrf_token},
             follow_redirects=True,
         )
-        self.assertEqual(archive_response.status_code, 200)
-        self.assertIn(b"Swimmer moved to Archive", archive_response.data)
+        self.assertEqual(remove_response.status_code, 200)
+        self.assertIn(b"Swimmer removed from the current roster", remove_response.data)
         connection = connect_test_db(self.db_path)
-        archived = connection.execute(
+        roster_memberships = connection.execute(
             """
-            SELECT s.name, s.usaswimming_id, m.swimmer_id
-            FROM club_fmc__swimmers s
-            JOIN club_fmc__team_roster_members m ON m.swimmer_id = s.swimmer_id
-            JOIN club_fmc__team_rosters r ON r.team_roster_id = m.team_roster_id
-            WHERE s.swimmer_id = ? AND r.roster_kind = 'archive'
+            SELECT COUNT(*)
+            FROM club_fmc__team_roster_members m
+            WHERE m.swimmer_id = ?
             """,
             (swimmer_id,),
         ).fetchone()
+        identity = connection.execute(
+            "SELECT name, usaswimming_id FROM club_fmc__swimmers WHERE swimmer_id = ?",
+            (swimmer_id,),
+        ).fetchone()
         connection.close()
-        self.assertEqual(archived, ("Jordy Manual", "JORDAN12345679", swimmer_id))
+        self.assertEqual(roster_memberships[0], 0)
+        self.assertEqual(identity, ("Jordy Manual", "JORDAN12345679"))
         hy3_connection = connect_test_db(self.hy3_db_path)
         hy3_link = hy3_connection.execute(
             "SELECT fmc_swimmer_id, fmc_name FROM club_fmc__hy3_members WHERE member_key = ?",
@@ -3370,7 +3682,7 @@ class WebAppTests(unittest.TestCase):
             404,
         )
 
-    def test_roster_table_and_bulk_archive_selected_swimmers(self) -> None:
+    def test_roster_table_and_bulk_remove_selected_swimmers(self) -> None:
         manager_email = "bulk-roster@fmcaquatic.com"
         manager_password = "BulkRoster123!"
         insert_coach_account(
@@ -3422,14 +3734,14 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(soup.select_one(".roster-age-filter"))
         self.assertIsNone(soup.select_one(".roster-context-field"))
         self.assertIsNone(soup.select_one(".roster-table-footer"))
-        self.assertIsNone(soup.select_one("#import-roster-dialog"))
-        self.assertNotIn("Import roster", roster_response.get_data(as_text=True))
+        self.assertIsNotNone(soup.select_one("#import-roster-dialog"))
+        self.assertIn("Import roster", roster_response.get_data(as_text=True))
         self.assertEqual(
             [button.get_text(" ", strip=True) for button in soup.select(".roster-gender-filter button")],
             ["All", "Male", "Female"],
         )
         self.assertEqual(len(soup.select(".roster-table .table-sort-button")), 3)
-        self.assertIsNotNone(soup.select_one('form[action$="/roster/swimmers/archive-selected"]'))
+        self.assertIsNotNone(soup.select_one('form[action$="/roster/swimmers/remove-selected"]'))
         self.assertIsNone(soup.select_one(".roster-pagination"))
         self.assertIsNone(soup.select_one(".roster-page-size"))
         self.assertNotIn("Table customizer", roster_response.get_data(as_text=True))
@@ -3437,40 +3749,37 @@ class WebAppTests(unittest.TestCase):
 
         self.assertEqual(
             client.post(
-                "/club/fmc/roster/swimmers/archive-selected",
+                "/club/fmc/roster/swimmers/remove-selected",
                 data={"swimmer_id": [str(value) for value in selected_ids]},
             ).status_code,
             400,
         )
-        archive_response = client.post(
-            "/club/fmc/roster/swimmers/archive-selected",
+        remove_response = client.post(
+            "/club/fmc/roster/swimmers/remove-selected",
             data={"csrf_token": csrf_token, "swimmer_id": [str(value) for value in selected_ids]},
             follow_redirects=True,
         )
-        self.assertEqual(archive_response.status_code, 200)
-        self.assertIn(b"2 swimmers moved to Archive", archive_response.data)
+        self.assertEqual(remove_response.status_code, 200)
+        self.assertIn(b"2 swimmers removed from the current roster", remove_response.data)
 
         connection = connect_test_db(self.db_path)
-        archived_ids = {
+        remaining_ids = {
             row[0]
             for row in connection.execute(
                 """
                 SELECT member.swimmer_id
                 FROM club_fmc__team_roster_members member
-                JOIN club_fmc__team_rosters roster
-                  ON roster.team_roster_id = member.team_roster_id
-                WHERE roster.roster_kind = 'archive'
-                  AND member.swimmer_id IN (?, ?)
+                WHERE member.swimmer_id IN (?, ?)
                 """,
                 tuple(selected_ids),
             ).fetchall()
         }
         audit = connection.execute(
-            "SELECT action, metadata_json FROM audit_logs WHERE action = 'member.bulk_archived' ORDER BY audit_log_id DESC LIMIT 1"
+            "SELECT action, metadata_json FROM audit_logs WHERE action = 'member.roster_bulk_removed' ORDER BY audit_log_id DESC LIMIT 1"
         ).fetchone()
         connection.close()
-        self.assertEqual(archived_ids, set(selected_ids))
-        self.assertEqual(audit[0], "member.bulk_archived")
+        self.assertEqual(remaining_ids, set())
+        self.assertEqual(audit[0], "member.roster_bulk_removed")
         metadata = json.loads(audit[1])
         self.assertEqual([int(value) for value in metadata["swimmer_ids"]], selected_ids)
         self.assertEqual(metadata["swimmer_names"], ["First Bulk", "Second Bulk"])
@@ -3630,11 +3939,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(historical_payload["swimmers"][0]["age_group"], "15-16")
         self.assertEqual(historical_payload["swimmers"][0]["current_groups"], ["15-16"])
 
-        historical_results = client.get("/club/fmc/api/swimmers?season_key=29:short").get_json()["swimmers"]
+        historical_results = client.get("/club/fmc/api/swimmers?roster_key=29:short").get_json()["swimmers"]
         self.assertEqual([row["swimmer_id"] for row in historical_results], [1, 999])
         self.assertEqual(historical_results[0]["swimmer_age"], 15)
         self.assertEqual(
-            client.get("/club/fmc/api/swimmers/999?season_key=29:short").status_code,
+            client.get("/club/fmc/api/swimmers/999?roster_key=29:short&season_key=29:short").status_code,
             200,
         )
 
@@ -3803,12 +4112,11 @@ class WebAppTests(unittest.TestCase):
         self._coach_login(client)
         csrf_token = self._csrf_token(client, "/club/fmc/roster")
 
-        archive_response = client.post(
-            "/club/fmc/roster/swimmers/1/archive",
-            data={"csrf_token": csrf_token},
-            follow_redirects=True,
-        )
-        self.assertEqual(archive_response.status_code, 200)
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        install_club_namespace(connection, "fmc", include_results_tables=True, include_hy3_tables=True)
+        self.assertTrue(archive_swimmer(connection, 1, actor="owner@example.com"))
+        connection.close()
         self.assertEqual(client.get("/club/fmc/current-season/archive").status_code, 403)
         self.assertEqual(
             client.post(
@@ -3887,7 +4195,7 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(
             [option.get("value") for option in meets_soup.select("#meet-season-filter option")[:2]],
-            ["30:short", "30:long"],
+            ["30:long", "30:short"],
         )
         self.assertIsNone(meets_soup.select_one("#meet-course-filter"))
         self.assertIsNone(meets_soup.select_one(".meet-table-footer"))
@@ -3953,6 +4261,120 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(
             preview_soup.select_one(f'input[name="planned_meet_id_0"][value="{planned_meet_id}"]')
         )
+
+    def test_multi_file_review_keeps_each_meet_target_independent(self) -> None:
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        csrf_token = self._csrf_token(client, "/club/fmc/meets")
+
+        planned_meet_ids: list[int] = []
+        for name, start_date in (("Winter Invite", "2026-02-14"), ("Spring Invite", "2026-03-21")):
+            response = client.post(
+                "/club/fmc/meets",
+                data={
+                    "csrf_token": csrf_token,
+                    "name": name,
+                    "start_date": start_date,
+                    "course": "Y",
+                    "status": "open",
+                },
+                follow_redirects=False,
+            )
+            planned_meet_ids.append(int(response.headers["Location"].rsplit("/", 1)[-1]))
+
+        files = []
+        for index, (name, hy3_date) in enumerate(
+            (("Winter Invite", "02142026"), ("Spring Invite", "03212026")),
+            start=1,
+        ):
+            contents = "\n".join(
+                [
+                    build_b1_line(name=name, start_date=hy3_date, end_date=hy3_date),
+                    *build_result_swimmer_lines(
+                        team_code="FMC",
+                        member_number=f"1000{index}",
+                        last_name="Example",
+                        first_name="Alice",
+                        usaswimming_id="ABCDEF12345678",
+                        time_seconds=60.0 - index,
+                    ),
+                ]
+            ).encode("latin-1")
+            files.append((io.BytesIO(contents), f"meet-{index}.hy3"))
+
+        preview_response = client.post(
+            "/club/fmc/upload/",
+            data={
+                "csrf_token": csrf_token,
+                "planned_meet_id": str(planned_meet_ids[0]),
+                "hy3_files": files,
+            },
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(preview_response.status_code, 200)
+        soup = BeautifulSoup(preview_response.data, "html.parser")
+        self.assertEqual(soup.select_one(".import-hero h1").get_text(strip=True), "Review meet results")
+        self.assertEqual(soup.select_one(".import-page")["data-review-count"], "2")
+        self.assertEqual(soup.select_one(".import-page")["data-max-upload-files"], "100")
+        self.assertEqual(soup.select_one(".import-page")["data-max-upload-bytes"], str(100 * 1024 * 1024))
+        self.assertEqual(len(soup.select(".import-preview")), 2)
+        self.assertIsNone(soup.select_one(".import-history"))
+        self.assertIsNone(soup.select_one('input[name="planned_meet_id_0"]'))
+        self.assertIsNone(soup.select_one('input[name="planned_meet_id_1"]'))
+        selected_meet_ids = [
+            int(select.select_one("option[selected]")["value"])
+            for select in soup.select('select[name^="planned_meet_id_"]')
+        ]
+        self.assertEqual(selected_meet_ids, planned_meet_ids)
+        self.assertEqual(
+            [button.get_text(" ", strip=True) for button in soup.select(".import-review-navigation button")],
+            ["Previous Meet", "Next Meet"],
+        )
+        self.assertEqual(
+            soup.select_one('.import-confirm-actions button[type="submit"]').get_text(strip=True),
+            "Add results for this meet",
+        )
+        self.assertEqual(
+            soup.select_one(".import-confirm-actions").get("aria-live"),
+            "polite",
+        )
+        self.assertEqual(
+            soup.select_one("a.page-back-button")["data-confirm-leave"],
+            "Leave this review? Your work is unsaved.",
+        )
+        self.assertEqual(
+            soup.select_one(".import-review-submit-actions a")["data-confirm-leave"],
+            "Leave this review? Your work is unsaved.",
+        )
+
+        filenames = [node["value"] for node in soup.select('input[name="filenames"]')]
+        confirm_response = client.post(
+            "/club/fmc/upload/confirm",
+            data={
+                "csrf_token": csrf_token,
+                "filenames": filenames,
+                "mode_0": "club",
+                "mode_1": "club",
+                "planned_meet_id_0": str(planned_meet_ids[0]),
+                "planned_meet_id_1": str(planned_meet_ids[1]),
+            },
+            follow_redirects=False,
+        )
+        self.assertEqual(confirm_response.status_code, 302)
+        connection = connect_test_db(self.db_path)
+        links = connection.execute(
+            """
+            SELECT planned_meet_id, COUNT(*)
+            FROM club_fmc__planned_meet_result_links
+            WHERE planned_meet_id IN (?, ?)
+            GROUP BY planned_meet_id
+            ORDER BY planned_meet_id
+            """,
+            planned_meet_ids,
+        ).fetchall()
+        connection.close()
+        self.assertEqual([(row[0], row[1]) for row in links], [(planned_meet_ids[0], 1), (planned_meet_ids[1], 1)])
 
     def test_planned_meet_entries_are_always_editable_and_export_current_state(self) -> None:
         manager_email = "entry-manager@fmcaquatic.com"
@@ -4330,6 +4752,63 @@ class WebAppTests(unittest.TestCase):
             [("Legacy Meter Meet", "S"), ("Mixed Course Meet", "L"), ("Mixed Course Meet", "Y")],
         )
 
+    def test_linked_hy3_import_populates_past_meet_entries_without_duplicates(self) -> None:
+        self._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
+        app = create_app(self.db_path)
+        client = app.test_client()
+        self._coach_login(client)
+        csrf_token = self._csrf_token(client, "/club/fmc/meets")
+        create_response = client.post(
+            "/club/fmc/meets",
+            data={
+                "csrf_token": csrf_token,
+                "name": "Historical Entry Meet",
+                "start_date": "2026-02-14",
+                "course": "Y",
+                "status": "draft",
+            },
+            follow_redirects=False,
+        )
+        planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
+        lines = [
+            build_b1_line(name="Historical Entry Meet", start_date="02142026", end_date="02142026"),
+            build_c1_line("FMC"),
+            build_d1_line(
+                hy3_member_number="30001",
+                last_name="Example",
+                first_name="Alice",
+                preferred_name="",
+                usaswimming_id="",
+            ),
+            build_e1_line(member_number="30001", distance=100, stroke="A"),
+            build_e2_line(course="Y", time_seconds=59.5),
+        ]
+        preview = client.post(
+            "/club/fmc/upload/",
+            data={
+                "csrf_token": csrf_token,
+                "planned_meet_id": str(planned_meet_id),
+                "hy3_files": (io.BytesIO("\n".join(lines).encode("latin-1")), "historical-entry.hy3"),
+            },
+            content_type="multipart/form-data",
+        )
+        saved_filename = BeautifulSoup(preview.data, "html.parser").select_one('input[name="filenames"]')["value"]
+        confirm_data = {
+            "csrf_token": csrf_token,
+            "filenames": saved_filename,
+            "mode_0": "club",
+            "planned_meet_id_0": str(planned_meet_id),
+        }
+        for _ in range(2):
+            response = client.post("/club/fmc/upload/confirm", data=confirm_data, follow_redirects=False)
+            self.assertEqual(response.status_code, 302)
+
+        sheet = client.get(f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}").get_json()
+        self.assertEqual(
+            [entry for entry in sheet["entries"] if entry["swimmer_id"] == 1],
+            [{"swimmer_id": 1, "event_key": "100 FR"}],
+        )
+
     def test_multiteam_hy3_requires_unaffiliated_decisions_and_ignores_other_teams(self) -> None:
         connection = connect_test_db(self.db_path)
         connection.execute(
@@ -4478,6 +4957,11 @@ class WebAppTests(unittest.TestCase):
         meet_review_soup = BeautifulSoup(meet_review.data, "html.parser")
         self.assertEqual(meet_review_soup.select_one(".import-hero h1").get_text(strip=True), "Review result upload")
         self.assertIsNotNone(meet_review_soup.select_one(".import-review-hero"))
+        self.assertIsNone(meet_review_soup.select_one(".import-history"))
+        self.assertEqual(
+            meet_review_soup.select_one("a.page-back-button")["data-confirm-leave"],
+            "Leave this review? Your work is unsaved.",
+        )
         self.assertIn(b"Connected to Multi Team Invite", meet_review.data)
 
         remembered_preview = client.get(f"/club/fmc/upload/review/{filename}")

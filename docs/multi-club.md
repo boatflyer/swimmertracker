@@ -1,106 +1,130 @@
-# Multi-Club Model
+# Multi-club model
 
-Last updated: 2026-08-01
-
-Swim Results serves multiple clubs from one Flask application. Each public page is under `/club/<club-web-address>/...`; for example, `/club/fmc/spreadsheet`.
+One Flask process and one writable SQLite file serve every club. Isolation comes from explicit club URLs, session binding, stable namespace-prefixed tables, private namespace upload directories, and integration tests.
 
 ## Club identity
 
-Each row in the global `clubs` table has:
+Each global `clubs` row contains three different kinds of identity:
 
-- `display_name` — the name coaches and families see;
-- `slug` — the short name used in the public web address;
-- `namespace_slug` — the stable internal name used by database tables and uploaded-file directories;
-- `team_codes` — Hy-Tek codes accepted during import;
-- `coach_email_domains` — email domains allowed to sign up for that club;
-- `is_default` — marks the primary club.
+| Field | Can change? | Used for |
+| --- | --- | --- |
+| `display_name` | Yes | Visible club branding |
+| `slug` | Yes | `/club/<slug>/...`, `coach_accounts.club_slug` |
+| `namespace_slug` | No through the UI | `club_<namespace>__*` tables and upload directory |
 
-Owners can change the display name or public web address. The internal namespace does not change, so swimmer, result, share-link, group, HY3, and uploaded-file data stays in place. Old bookmarks and share links containing the previous public address stop working.
+It also stores accepted `team_codes`, allowed `coach_email_domains`, and the one `is_default` flag.
+
+Changing a public slug updates club account rows but deliberately does not rename data tables or upload storage. Existing bookmarks and share URLs containing the old slug stop working; newly rendered URLs use the new slug.
+
+## Bootstrap and persisted configuration
+
+At app creation, environment settings provide bootstrap club definitions. `seed_clubs()` inserts only missing rows. The runtime registry is then rebuilt from the persisted `clubs` table, which becomes authoritative.
+
+Without explicit bootstrap variables the app seeds FMC and RISE. Useful environment inputs are:
+
+```text
+SWIMRESULTS_DEFAULT_TENANT=fmc
+SWIMRESULTS_DEFAULT_TENANT_LABEL=FMC Swim
+SWIMRESULTS_CLUBS=fmc:FMC Swim,rise:Rise Aquatic Club
+SWIMRESULTS_COACH_EMAIL_DOMAINS=fmcaquatic.com:fmc,riseaquaticclub.com:rise
+```
+
+Owner club create/edit/delete operations refresh `TENANT_REGISTRY` and `COACH_EMAIL_DOMAIN_MAP` immediately; a process restart is not required.
+
+## Routing
+
+`infra.club_routing.TenantRoutes` registers normal domain rules as `/club/<club_slug><rule>`. The URL-value preprocessor removes `club_slug` from the view arguments and records a normalized value in the request environment. `infra.request_db.current_tenant()` resolves that value against the runtime registry and returns 404 for an unknown explicit slug.
+
+Canonical route families:
+
+- `/` — public club chooser or authenticated landing redirect.
+- `/club/<slug>/...` — tenant auth, pages, APIs, uploads, share access, and help.
+- `/admin/...` — global owner console and diagnostics.
+- `/health`, `/robots.txt` — public operational endpoints.
+- `/logout` and `/club/<slug>/logout` — deliberate dual route.
+
+There are no bare tenant page/API aliases. A request such as `/api/swimmers` is not registered, even when the session contains a club. Browser code constructs tenant requests with `SwimLib.clubUrl()` using the current page's meta-rendered prefix, preventing one tab from silently following another tab's session club.
+
+Host/subdomain resolution exists as a fallback when no explicit slug is present, but tenant endpoints still require an explicit club URL through the auth chokepoint. Do not make implicit session or host state the authority for a tenant mutation.
 
 ## Data isolation
 
-Tenant data lives in prefixed tables such as:
+Persistent tenant tables are named, for example:
 
 ```text
 club_fmc__swimmers
 club_fmc__results
+club_fmc__planned_meets
 club_fmc__share_links
+
 club_rise__swimmers
 club_rise__results
+club_rise__planned_meets
 club_rise__share_links
 ```
 
-`infra/club_namespace.py` installs temporary views and triggers so domain repositories can use the base table names while the active request is routed to the correct tenant tables.
+`get_results_db()` opens a new request connection with the selected `namespace_slug`. `install_club_namespace()` materializes any missing tenant tables and installs connection-local temp views/triggers for all base names. Repository SQL remains `SELECT ... FROM swimmers`, while SQLite directs it to that one namespace.
 
-New clubs always start with empty tenant tables. Persistent unprefixed tenant tables were removed by migration 018.
+Global unprefixed tables are:
 
-Global control tables are not prefixed:
-
+- `schema_version`
+- `roster_data_migration_markers`
 - `clubs`
 - `coach_accounts`
 - `coach_email_verifications`
 - `coach_password_resets`
 - `audit_logs`
-- `schema_version`
 
-Every club-level account operation must filter `coach_accounts` by `club_slug`.
+Because `coach_accounts` is global, every club-level account query/write must include `club_slug`.
 
-## Routing and sessions
+Uploaded meet files use `results/hy3_uploads/<namespace_slug>/`. Renaming a public slug therefore does not strand retained imports.
 
-`ClubPathPrefixMiddleware` resolves the club before Flask dispatch. Frontend requests use the prefix rendered into the current browser tab through `SwimLib.clubUrl()`; do not send tenant API requests to bare `/api/...` paths.
+## Session isolation
 
-Coach sessions include `tenant_slug`. A coach cannot use the same session to access another club's protected pages. Global owner sessions can inspect all clubs through the Admin Console.
+Coach sessions store `tenant_slug`. A normal coach/admin session is valid only when it matches the current club. A request under a different club is unauthenticated/forbidden without destroying the valid original-club session.
 
-Parent sessions are created by a tenant-scoped share link and cannot cross into another club.
+Global owner sessions use `auth_role=admin` and can open any configured club plus `/admin/`. Database-backed owner privileges are refreshed from the account table; file-backed bootstrap owners are refreshed against the current bootstrap owner list.
 
-## Creating and editing clubs
+Family sessions store the tenant slug, share-link ID, scope, and allowed filters. Each protected request reloads the tenant share-link row and checks expiry/revocation before authorizing the endpoint. A family session cannot cross clubs or open coach mutations.
 
-Owners use the Admin Console to create a club. Creation:
+## Signup and account ownership
 
-1. validates the public web address, team codes, and email domains;
-2. creates empty result and HY3 namespaces without copying another club's data;
-3. stores the global club row;
-4. refreshes the in-memory tenant registry immediately.
+Signup happens on a club URL and accepts only domains configured on that club. Accounts are unique by `(email, club_slug)`, so the same address may exist independently in multiple clubs when domain rules permit it.
 
-Editing the public web address updates matching `coach_accounts.club_slug` rows in the same transaction. The stable namespace remains unchanged.
+After email verification an inactive account can sign in read-only. A club admin/owner may approve it and assign view/share/upload/meet permissions plus optional gender/age scope. Global owners can manage clubs and inspect all club account queues.
 
-## Deleting clubs
+## Club lifecycle
 
-Only an owner can delete a club, and the form requires the exact display name plus a CSRF token. The primary club cannot be deleted.
+### Create
 
-Deletion removes:
+Owner-only creation validates:
 
-- the `clubs` row;
-- coach accounts assigned to the club;
-- those accounts' email-verification and password-reset tokens.
+- slug length/normalization and uniqueness;
+- display name;
+- 2–12 character alphanumeric team codes;
+- valid, non-conflicting email domains.
 
-Deletion retains:
+The new `namespace_slug` starts equal to the normalized slug. Tenant tables are created lazily on the first tenant connection; they start empty.
 
-- tenant-prefixed swimmer, result, group, share-link, and HY3 tables;
-- uploaded HY3 source files;
-- audit history.
+### Edit
 
-This makes an accidental deletion recoverable. Recreating the club with its original web address reconnects the same namespace only when that address matches the retained namespace; otherwise an operator should restore the configuration directly from backup.
+Owners may change slug, display name, team codes, and signup domains. `namespace_slug` and primary-club status are not editable. A slug change updates `coach_accounts.club_slug` in the same transaction.
 
-## Signup and email
+### Delete
 
-Coach signup is club-specific and limited to the email domains configured for that club. The account starts inactive and unverified.
+Deletion is owner-only, POST-only, CSRF-protected, requires exact display-name confirmation, and refuses the primary club. It removes the club row, matching coach accounts, and their verification/reset tokens.
 
-After the coach follows the verification email:
+It intentionally retains tenant-prefixed data tables, share-link rows, uploads, and audit history for recovery. Because the deleted registry no longer exposes that namespace, restoring a club should use the original namespace configuration from backup/operations rather than assuming an arbitrary new slug reconnects it.
 
-- the account can sign in with read-only access;
-- the request appears on the club's Manage page;
-- an administrator can approve broader permissions.
+## Adding tenant-owned data
 
-Unverified accounts are not shown in approval queues and cannot be approved through the endpoint directly.
+For a new table or column:
 
-Password resets are also club-specific. The app stores only a hash of the one-time token, expires it after one hour, and does not reveal whether the requested email has an eligible account.
+1. Decide whether it is genuinely tenant-owned; global control data should not be hidden behind aliases.
+2. Add the next migration.
+3. Add/update the `TableSpec` in `infra/club_namespace.py`, including every selected column and the real primary key.
+4. Add indexes and any default data materialization.
+5. Use the base table name only inside the domain repository.
+6. Add tests proving the same operation produces independent FMC and RISE rows and that bare APIs remain unavailable.
 
-## Adding tenant tables
-
-When a new tenant-owned table or column is added:
-
-1. add the schema migration;
-2. update the corresponding `TableSpec` and column list in `infra/club_namespace.py`;
-3. use the base table name in the domain repository;
-4. add integration coverage proving FMC and RISE rows do not cross.
+Never build table names from request input inside a repository. Namespace interpolation is centralized and normalized in infrastructure.

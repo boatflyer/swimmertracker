@@ -69,17 +69,43 @@ def import_roster_profiles(
             existing_id = int(existing_by_id["swimmer_id"])
             if fetch_swimmer_archive_status(connection, existing_id):
                 raise ValueError("An archived swimmer must be restored by an owner from Archive before re-adding them.")
-            existing_name = normalized_name(
-                f"{existing_by_id['first_name'] or ''} {existing_by_id['last_name'] or ''}"
-            ) or normalized_name(str(existing_by_id["name"] or ""))
             if (
                 existing_by_id["gender"] not in {None, member.gender}
                 or (existing_by_id["birth_date"] and str(existing_by_id["birth_date"]) != member.birthday)
-                or (existing_name and existing_name != normalized_name(member.full_name))
             ):
                 raise ValueError(
                     f"USA Swimming ID {usaswimming_id} conflicts with the existing swimmer identity."
                 )
+            existing_name = normalized_name(
+                f"{existing_by_id['first_name'] or ''} {existing_by_id['last_name'] or ''}"
+            ) or normalized_name(str(existing_by_id["name"] or ""))
+            identity_changed = (
+                existing_name != normalized_name(member.full_name)
+                or str(existing_by_id["first_name"] or "") != member.first_name
+                or str(existing_by_id["last_name"] or "") != member.last_name
+                or str(existing_by_id["birth_date"] or "") != member.birthday
+                or str(existing_by_id["gender"] or "") != member.gender
+            )
+            connection.execute(
+                """
+                UPDATE swimmers
+                SET name = ?,
+                    gender = ?,
+                    swimmer_age = COALESCE(?, swimmer_age),
+                    last_seen_at = ?,
+                    last_synced_at = ?,
+                    last_error = NULL
+                WHERE swimmer_id = ?
+                """,
+                (
+                    member.full_name,
+                    member.gender,
+                    member.age,
+                    imported_at,
+                    imported_at,
+                    existing_id,
+                ),
+            )
             upsert_identity_profile(
                 connection,
                 existing_id,
@@ -97,7 +123,10 @@ def import_roster_profiles(
                     timestamp=imported_at,
                     actor=source_label,
                 )
-            existing += 1
+            if identity_changed:
+                updated += 1
+            else:
+                existing += 1
             continue
 
         possible_rows = connection.execute(

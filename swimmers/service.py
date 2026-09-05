@@ -21,12 +21,7 @@ from seasonal_roster.repository import (
     list_season_members,
     upsert_roster_member,
 )
-from seasonal_roster.service import (
-    archive_swimmer,
-    archive_swimmers,
-    current_course_type,
-    current_season_id,
-)
+from seasonal_roster.service import current_course_type, current_season_id, remove_current_roster_swimmers
 from standards.service import classify_illinois_qualifiers, classify_standard
 
 from imports.service import normalized_name
@@ -245,34 +240,8 @@ def update_roster_swimmer(connection: sqlite3.Connection, swimmer_id: int, form:
     return update_roster_swimmer_row(connection, swimmer_id, **values, timestamp=timestamp)
 
 
-def archive_roster_swimmer(
-    connection: sqlite3.Connection,
-    swimmer_id: int,
-    *,
-    actor: str,
-    timestamp: str,
-) -> bool:
-    return archive_swimmer(
-        connection,
-        swimmer_id,
-        actor=actor,
-        timestamp=timestamp,
-    )
-
-
-def archive_roster_swimmers(
-    connection: sqlite3.Connection,
-    swimmer_ids: set[int],
-    *,
-    actor: str,
-    timestamp: str,
-) -> set[int]:
-    return archive_swimmers(
-        connection,
-        swimmer_ids,
-        actor=actor,
-        timestamp=timestamp,
-    )
+def remove_roster_swimmers(connection: sqlite3.Connection, swimmer_ids: set[int]) -> set[int]:
+    return remove_current_roster_swimmers(connection, swimmer_ids)
 
 
 def available_seasons(
@@ -360,6 +329,7 @@ def fetch_swimmer_detail(
     swimmer_id: int,
     *,
     event_search: str = "",
+    roster_key: str = "",
     season_key: str = "",
     meet_ids: tuple[int, ...] = (),
     pb_only: bool = False,
@@ -370,32 +340,33 @@ def fetch_swimmer_detail(
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> dict[str, Any] | None:
     selected_contexts = age_contexts or contexts_for_age_groups(AGE_GROUPS)
-    scope_season_id, scope_course_type = _selected_roster_scope(season_key)
-    if scope_season_id is None or scope_course_type is None:
+    roster_season_id, roster_course_type = _selected_roster_scope(roster_key)
+    result_season_id, result_course_type = _selected_roster_scope(season_key)
+    if result_season_id is None or result_course_type is None:
         selected_season_id = ""
         selected_course_type = ""
         season_key = ""
     else:
-        selected_season_id = str(scope_season_id)
-        selected_course_type = scope_course_type
+        selected_season_id = str(result_season_id)
+        selected_course_type = result_course_type
     swimmer = fetch_swimmer_detail_swimmer_row(
         connection,
         swimmer_id,
-        season_id=scope_season_id,
-        course_type=scope_course_type,
+        season_id=roster_season_id,
+        course_type=roster_course_type,
     )
     if swimmer is None:
         logger.info("swimmer detail not found swimmer_id=%s", swimmer_id)
         return None
     if (
-        scope_season_id is not None
-        and scope_course_type is not None
-        and (scope_season_id, scope_course_type) != (current_season_id(), current_course_type())
+        roster_season_id is not None
+        and roster_course_type is not None
+        and (roster_season_id, roster_course_type) != (current_season_id(), current_course_type())
     ):
         membership = next(
             (
                 row
-                for row in list_season_members(connection, scope_season_id, scope_course_type)
+                for row in list_season_members(connection, roster_season_id, roster_course_type)
                 if int(row["swimmer_id"]) == int(swimmer_id)
             ),
             None,

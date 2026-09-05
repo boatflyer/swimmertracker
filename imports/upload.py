@@ -14,18 +14,27 @@ from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
 
 from werkzeug.utils import secure_filename
 
+from shared.upload_limits import MAX_MEET_FILES_PER_UPLOAD, MAX_MEET_UPLOAD_BYTES
+
 
 logger = logging.getLogger(__name__)
-MAX_FILES_PER_UPLOAD = 20
+MAX_FILES_PER_UPLOAD = MAX_MEET_FILES_PER_UPLOAD
+MAX_BATCH_UPLOAD_BYTES = MAX_MEET_UPLOAD_BYTES
 DEFAULT_STORED_FILE_LIMIT = 2_000
 DEFAULT_STORAGE_LIMIT_BYTES = 512 * 1024 * 1024
 MAX_ZIP_ENTRIES = 100
 MAX_HY3_MEMBER_BYTES = 16 * 1024 * 1024
 MAX_MDB_MEMBER_BYTES = 64 * 1024 * 1024
-MAX_ZIP_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
+MAX_ZIP_UNCOMPRESSED_BYTES = MAX_BATCH_UPLOAD_BYTES
 MAX_ZIP_COMPRESSION_RATIO = 250
 _COPY_CHUNK_BYTES = 1024 * 1024
 _UPLOAD_LOCK = threading.Lock()
+
+
+def _byte_limit_label(value: int) -> str:
+    if value < 1024 * 1024:
+        return f"{value} bytes"
+    return f"{value / (1024 * 1024):g} MB"
 
 
 def _archive_version(archive: ZipFile) -> str | None:
@@ -76,7 +85,10 @@ def _safe_archive_entries(archive: ZipFile) -> tuple[str, list[ZipInfo], str | N
             raise ValueError(f"Archived meet file '{entry.filename}' expands beyond the {label} safety limit.")
         total_size += int(entry.file_size)
         if total_size > MAX_ZIP_UNCOMPRESSED_BYTES:
-            raise ValueError("ZIP archive expands beyond the 64 MB safety limit.")
+            raise ValueError(
+                "Upload cannot be imported because the ZIP expands beyond the "
+                f"{_byte_limit_label(MAX_ZIP_UNCOMPRESSED_BYTES)} limit."
+            )
         if entry.file_size >= 2 * 1024 * 1024 and entry.file_size / max(1, entry.compress_size) > MAX_ZIP_COMPRESSION_RATIO:
             raise ValueError("ZIP archive has an unsafe compression ratio.")
         (mdb_entries if suffix == ".mdb" else hy3_entries).append(entry)
@@ -96,6 +108,7 @@ def save_uploaded_meet_files(
     uploaded_files: list[Any],
     *,
     max_files: int = MAX_FILES_PER_UPLOAD,
+    max_batch_bytes: int = MAX_BATCH_UPLOAD_BYTES,
     stored_file_limit: int = DEFAULT_STORED_FILE_LIMIT,
     storage_limit_bytes: int = DEFAULT_STORAGE_LIMIT_BYTES,
 ) -> list[Path]:
@@ -103,7 +116,27 @@ def save_uploaded_meet_files(
     archives: list[ZipFile] = []
     named_uploads = [item for item in uploaded_files if (item.filename or "").strip()]
     if len(named_uploads) > max_files:
-        raise ValueError(f"Upload no more than {max_files} meet files or ZIP archives at a time.")
+        raise ValueError(
+            f"Upload cannot be imported because it contains {len(named_uploads)} selected files; "
+            f"the limit is {max_files}."
+        )
+    uploaded_bytes = 0
+    for uploaded_file in named_uploads:
+        stream = getattr(uploaded_file, "stream", uploaded_file)
+        try:
+            position = stream.tell()
+            stream.seek(0, os.SEEK_END)
+            uploaded_bytes += int(stream.tell())
+            stream.seek(position)
+        except (AttributeError, OSError, ValueError):
+            continue
+    if uploaded_bytes > max_batch_bytes:
+        uploaded_mb = uploaded_bytes / (1024 * 1024)
+        limit_mb = max_batch_bytes // (1024 * 1024)
+        raise ValueError(
+            f"Upload cannot be imported because the selected files total {uploaded_mb:.1f} MB; "
+            f"the limit is {limit_mb} MB."
+        )
     try:
         for uploaded_file in named_uploads:
             original_name = (uploaded_file.filename or "").strip()
@@ -135,7 +168,10 @@ def save_uploaded_meet_files(
         if not candidates:
             raise ValueError("Choose at least one HY3, MDB, or ZIP meet file.")
         if len(candidates) > max_files:
-            raise ValueError(f"Upload no more than {max_files} meet files at a time, including files inside ZIP archives.")
+            raise ValueError(
+                f"Upload cannot be imported because it expands to {len(candidates)} meet files; "
+                f"the limit is {max_files}, including files inside ZIP archives."
+            )
 
         saved_paths: list[Path] = []
         with _UPLOAD_LOCK:
@@ -174,8 +210,16 @@ def save_uploaded_meet_files(
                                     if source_kind == "archive":
                                         archive_bytes = archive_written_bytes.get(archive, 0) + len(chunk)
                                         if archive_bytes > MAX_ZIP_UNCOMPRESSED_BYTES:
-                                            raise ValueError("ZIP archive expands beyond the 64 MB safety limit.")
+                                            raise ValueError(
+                                                "Upload cannot be imported because the ZIP expands beyond the "
+                                                f"{_byte_limit_label(MAX_ZIP_UNCOMPRESSED_BYTES)} limit."
+                                            )
                                         archive_written_bytes[archive] = archive_bytes
+                                    if batch_bytes + written > max_batch_bytes:
+                                        limit_mb = max_batch_bytes // (1024 * 1024)
+                                        raise ValueError(
+                                            f"Upload cannot be imported because extracted meet files exceed the {limit_mb} MB batch limit."
+                                        )
                                     if existing_bytes + batch_bytes + written > storage_limit_bytes:
                                         raise ValueError("This club's meet-file storage limit has been reached.")
                                     output.write(chunk)

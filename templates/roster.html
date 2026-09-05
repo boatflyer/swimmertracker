@@ -8,7 +8,8 @@
 {% set can_manage_roster = roster_settings.is_current and current_season_configured %}
 {% set roster_payload = {
   "swimmers": roster,
-  "season_label": roster_settings.season_label
+  "season_label": roster_settings.season_label,
+  "age_groups": age_groups
 } %}
 <div class="content-page roster-page" x-data="rosterPage" data-roster-url="{{ url_for('roster_page', roster_key=roster_settings.season_id ~ ':' ~ roster_settings.course_type) }}">
   <script id="roster-page-data" type="application/json">{{ roster_payload | tojson }}</script>
@@ -39,6 +40,17 @@
         <label><span>Date of birth</span><input name="birth_date" type="date" required></label>
         <label><span>USA Swimming ID</span><input name="usaswimming_id" maxlength="32" autocomplete="off" required></label>
         <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit">Add swimmer</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="import-roster-dialog" class="app-dialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><div><h2>Import roster</h2><p class="muted">Upload a CSV or Excel roster with complete swimmer identity fields.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <form class="app-form" method="post" action="{{ url_for('roster_import') }}" enctype="multipart/form-data" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label><span>Roster file</span><input name="roster_file" type="file" accept=".csv,.xlsx" required></label>
+        <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit" data-pending-label="Importing…">Import roster</button></div>
       </form>
     </div>
   </dialog>
@@ -108,7 +120,8 @@
         <div class="roster-table-actions">
           {% if can_manage_roster %}
           <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
-          <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkArchive()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
+          <button class="button-secondary" type="button" data-dialog-open="import-roster-dialog">Import roster</button>
+          <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkRemove()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
           {% endif %}
           {% if can_open_roster_setup %}<a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>{% endif %}
           {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Archive</a>{% endif %}
@@ -184,20 +197,20 @@
         <button type="button" @click="$refs.actionDialog.close(); openProfile(selectedSwimmer)">View profile</button>
         <a :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">View individual times</a>
         {% if can_manage_roster %}<button type="button" @click="$refs.actionDialog.close(); startEdit(selectedSwimmer)">Edit swimmer</button>{% endif %}
-        {% if can_manage_roster %}<form method="post" :action="archiveAction"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger-action" type="submit" data-confirm="Move this swimmer to Archive? Their identity and history will be preserved.">Move to Archive</button></form>{% endif %}
+        {% if can_manage_roster %}<form method="post" :action="removeAction"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger-action" type="submit" data-confirm="Remove this swimmer from the current roster? Their identity and history will be preserved.">Remove from roster</button></form>{% endif %}
       </div>
     </div>
   </dialog>
 
   {% if can_manage_roster %}
-  <dialog class="app-dialog action-dialog roster-bulk-dialog" x-ref="bulkArchiveDialog">
+  <dialog class="app-dialog action-dialog roster-bulk-dialog" x-ref="bulkRemoveDialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><span class="dashboard-kicker">Confirm removal</span><h2>Remove selected swimmers?</h2></div><button class="dialog-close" type="button" @click="closeBulkArchive()" aria-label="Close">×</button></div>
-      <p class="roster-bulk-copy"><strong x-text="selectedCount"></strong> selected <span x-text="selectedCount === 1 ? 'swimmer will' : 'swimmers will'"></span> move to Archive. Their identities and history will be preserved.</p>
-      <form method="post" action="{{ url_for('roster_swimmers_archive_selected') }}" data-pending-form>
+      <div class="panel-head"><div><span class="dashboard-kicker">Confirm removal</span><h2>Remove selected swimmers?</h2></div><button class="dialog-close" type="button" @click="closeBulkRemove()" aria-label="Close">×</button></div>
+      <p class="roster-bulk-copy"><strong x-text="selectedCount"></strong> selected <span x-text="selectedCount === 1 ? 'swimmer will' : 'swimmers will'"></span> be removed from the current roster. Their identities and history will be preserved.</p>
+      <form method="post" action="{{ url_for('roster_swimmers_remove_selected') }}" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <template x-for="swimmerId in selectedIds" :key="swimmerId"><input type="hidden" name="swimmer_id" :value="swimmerId"></template>
-        <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeBulkArchive()">Cancel</button><button class="button-danger" type="submit" data-pending-label="Removing…">Remove selected</button></div>
+        <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeBulkRemove()">Cancel</button><button class="button-danger" type="submit" data-pending-label="Removing…">Remove selected</button></div>
       </form>
     </div>
   </dialog>

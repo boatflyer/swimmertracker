@@ -179,7 +179,6 @@
     const replacement = document.importNode(nextShell, true);
     currentShell.replaceWith(replacement);
     updateDocumentMetadata(nextDocument);
-    if (window.Alpine?.initTree) window.Alpine.initTree(replacement);
 
     const target = new URL(responseUrl, location.href);
     const targetPath = `${target.pathname}${target.search}${target.hash}`;
@@ -187,6 +186,7 @@
     if (historyMode === "replace") {
       history.replaceState({ appNavigation: Boolean(history.state?.appNavigation) }, "", targetPath);
     }
+    if (window.Alpine?.initTree) window.Alpine.initTree(replacement);
     if (scrollState) {
       window.requestAnimationFrame(() => restoreScrollState(scrollState));
     } else if (target.hash) {
@@ -238,6 +238,11 @@
   document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
     const link = event.target.closest("a[href]");
+    const leaveMessage = link?.dataset.confirmLeave;
+    if (leaveMessage !== undefined && !window.confirm(leaveMessage || "Leave this page? Your work is unsaved.")) {
+      event.preventDefault();
+      return;
+    }
     if (link?.dataset.smartBack !== undefined && history.state?.appNavigation) {
       event.preventDefault();
       history.back();

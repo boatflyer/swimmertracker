@@ -223,15 +223,13 @@ def fetch_swimmer_result_seasons(connection: sqlite3.Connection, swimmer_id: int
               AND roster.season_id IS NOT NULL
               AND roster.course_type IN ('short', 'long')
         )
-        ORDER BY season_id DESC, CASE course_type WHEN 'short' THEN 0 ELSE 1 END
+        ORDER BY season_id DESC, CASE course_type WHEN 'long' THEN 0 ELSE 1 END
         """,
         (swimmer_id, swimmer_id),
     ).fetchall()
-    season_ids = sorted({int(row["season_id"]) for row in rows}, reverse=True)
     return [
-        {"season_id": season_id, "course_type": selected_course_type}
-        for season_id in season_ids
-        for selected_course_type in ("short", "long")
+        {"season_id": int(row["season_id"]), "course_type": str(row["course_type"])}
+        for row in rows
     ]
 
 

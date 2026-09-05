@@ -1,379 +1,344 @@
-# Database Schema
+# Database schema
 
-The website uses one writable SQLite database plus one read-mostly standards database:
+Swimresults uses two SQLite databases:
 
-| File | Purpose |
+| Database | Role |
 | --- | --- |
-| `results/swimresults.sqlite` | All club, roster, result, HY3, import, meet, access-link, account, club, and audit data |
-| `standards/standards.sqlite` | National and Illinois time standards |
+| `results/swimresults.sqlite` | Writable control, tenant, roster, meet, result, auth, import, share, and audit data |
+| `standards/standards.sqlite` | Read-mostly national and Illinois time standards |
 
-## Multi-tenant tables
+The authoritative application schema is split between `infra/schema.py`, `infra/club_namespace.py`, and `migrations/results/`. This document is the human-readable map; update it when those sources change.
 
-Every table in the **Swimmer-data**, **Share-link**, and **HY3** sections below has two runtime forms:
+## Versioning and migration policy
 
-1. A **per-tenant table** named `club_<namespace>__<base_name>` (for example `club_fmc__swimmers` or `club_rise__results`) that stores the club's actual data.
-2. A connection-local `temp.<base_name>` view plus `INSTEAD OF` triggers, installed by `infra/club_namespace.py`, that maps repository SQL to the selected tenant table.
-
-There are no persistent bare tenant tables after migration 019.
-
-The `coach_accounts`, account-token tables, `clubs`, and `audit_logs` tables are **global** (not per-tenant). Club rows keep an editable public slug separate from the stable namespace used by tenant-prefixed data tables.
-
-## Schema version
-
-Migrations live in `migrations/results/NNN_*.sql` and are applied only by the offline `swimresults-migrate` command. Application connections require the current version and never change schema.
+`schema_version` records every applied migration. The application calculates its required head from the largest `NNN_*.sql` filename; the current repository head is **26**.
 
 ```sql
 CREATE TABLE schema_version (
-    version INTEGER NOT NULL,
+    version    INTEGER NOT NULL,
     applied_at TEXT NOT NULL
 );
 ```
 
-Current head is detected from the highest numbered file in `migrations/results/` (currently **25**). Fresh databases start from the version-16 base shape and apply every migration through the detected head. Existing databases from supported baseline version 17 through the version immediately before the detected head apply every pending migration in order.
+Only `uv run swimresults-migrate` may change schema. `connect_results_db()` rejects any database whose maximum version does not equal the detected head. Fresh version-0 databases and existing versions 17 through 25 are accepted migration inputs; older nonzero shapes are unsupported.
 
-| Version | Change |
+The SQL files are intentionally small for changes whose table materialization/backfill is implemented safely in Python:
+
+| Version | Purpose |
 | --- | --- |
-| 017 | Current-schema baseline for fresh databases; schema definitions are centralized in `infra/schema.py` and `infra/club_namespace.py` |
-| 018 | Verifies obsolete bare tenant tables are empty, then drops them while preserving all tenant-prefixed and global data |
-| 019 | Removes any empty bare roster tables; materializes seasonal roster tables and the owner-only Archive for every known tenant |
-| 020 | Splits roster identity into school year plus Short/Long Course, preserves configured memberships, and backfills historical rosters from results and planned-meet entries |
+| 017 | Current-schema baseline; canonical definitions moved into `infra/schema.py`/`infra/club_namespace.py` |
+| 018 | Refuse populated legacy bare tenant tables, then remove empty bare tables |
+| 019 | Materialize tenant seasonal roster tables and the system Archive |
+| 020 | Split rosters by school year and Short/Long Course; backfill historical membership |
+| 021 | Persist roster eligibility age and supplement membership from retained HY3 evidence |
+| 022 | Preserve the official historical Long Course roster with a guarded data marker |
+| 023 | Correct official eligibility by DOB/cutoff and exclude non-swimmer groups |
+| 024 | Reconcile a provenance-proven copied roster without changing unrelated rosters |
+| 025 | Restore official over-18 members only to proven affected rosters |
+| 026 | Materialize/backfill imported meet event-age eligibility from retained HY3/MDB files |
 
-## Global administration tables
+`roster_data_migration_markers(marker_name, applied_at, status)` makes guarded data repairs idempotent. It is a global internal table, not a feature API.
+
+## Tenant namespace model
+
+Actual club data lives in persistent tables named:
+
+```text
+club_<namespace_slug>__<base_name>
+```
+
+For each request connection, `infra/club_namespace.py` creates `temp.<base_name>` views plus `INSTEAD OF INSERT/UPDATE/DELETE` triggers pointing to the selected club's persistent tables. Domain repositories therefore issue SQL against `swimmers`, `results`, `planned_meets`, and similar base names without interpolating a tenant identifier.
+
+There are no persistent bare tenant tables in the supported schema. New tenant columns must be added to the matching `TableSpec.columns`; new tenant tables need a `TableSpec`, migration/materialization path, indexes, and cross-tenant tests.
+
+The editable public `clubs.slug` and stable `clubs.namespace_slug` are deliberately separate. Renaming a public slug changes routes and account rows but does not rename or move stored club tables.
+
+## Global control tables
 
 ### `clubs`
 
-The public `slug` may change without renaming data tables. `namespace_slug` is stable and is used for `club_<namespace_slug>__*` storage.
+One row per configured club.
 
-```sql
-CREATE TABLE clubs (
-    club_id               INTEGER PRIMARY KEY AUTOINCREMENT,
-    slug                  TEXT NOT NULL UNIQUE,
-    namespace_slug        TEXT NOT NULL UNIQUE,
-    display_name          TEXT NOT NULL,
-    team_codes            TEXT NOT NULL DEFAULT '',
-    coach_email_domains   TEXT NOT NULL DEFAULT '',
-    is_default            INTEGER NOT NULL DEFAULT 0,
-    created_at            TEXT NOT NULL,
-    updated_at            TEXT NOT NULL,
-    created_by            TEXT NOT NULL
-);
-```
-
-### `audit_logs`
-
-One structured row per major action or unhandled request exception. Sensitive request bodies, credentials, and share tokens are not stored.
-
-```sql
-CREATE TABLE audit_logs (
-    audit_log_id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    occurred_at       TEXT NOT NULL,
-    level             TEXT NOT NULL,
-    category          TEXT NOT NULL,
-    action            TEXT NOT NULL,
-    description       TEXT NOT NULL,
-    club_slug         TEXT,
-    actor_type        TEXT NOT NULL,
-    actor_id          TEXT,
-    actor_email       TEXT,
-    ip_address        TEXT,
-    user_agent        TEXT,
-    request_id        TEXT,
-    method            TEXT,
-    path              TEXT,
-    status_code       INTEGER,
-    metadata_json     TEXT NOT NULL DEFAULT '{}',
-    exception_type    TEXT,
-    traceback_text    TEXT
-);
-```
-
-## Swimmer-data tables
-
-### `swimmers`
-
-Master roster row, one per swimmer per club. USA Swimming IDs remain the strongest identity key. Current-season roster entry and regular roster imports require a USA Swimming ID and date of birth; HY3 ingestion may create an incomplete provisional profile until a coach reviews it.
-
-```sql
-CREATE TABLE swimmers (
-    swimmer_id      INTEGER PRIMARY KEY,
-    name            TEXT NOT NULL,
-    gender          TEXT NOT NULL,
-    hometown        TEXT,
-    swimmer_age     INTEGER,
-    roster_page     INTEGER NOT NULL,
-    roster_url      TEXT NOT NULL,
-    swimmer_url     TEXT NOT NULL,
-    last_seen_at    TEXT NOT NULL,
-    last_synced_at  TEXT,
-    last_error      TEXT,
-    usaswimming_id  TEXT
-);
-CREATE INDEX        idx_swimmers_gender_age
-    ON swimmers (gender, swimmer_age, swimmer_id);
-CREATE UNIQUE INDEX idx_swimmers_usaswimming_id
-    ON swimmers (usaswimming_id) WHERE usaswimming_id IS NOT NULL;
-```
-
-### `team_rosters` and `team_roster_members`
-
-Seasonal membership is separate from the durable swimmer identity. Each tenant can have one Short Course and one Long Course roster per school year, plus one system roster named `Archive`. SCY and SCM meets use the Short Course roster; LCM meets use the Long Course roster. Archive membership hides a swimmer from normal current-season coach, parent, meet-entry, spreadsheet, relay, analysis, export, and search surfaces without deleting the swimmer or related history. Historical roster pages retain their saved membership.
-
-```sql
-CREATE TABLE team_rosters (
-    team_roster_id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name           TEXT NOT NULL, -- e.g. '2025-2026 Short Course'
-    roster_kind    TEXT NOT NULL, -- 'seasonal' | 'archive'
-    season_id      INTEGER,
-    course_type    TEXT,          -- 'short' | 'long'
-    owner_only     INTEGER NOT NULL DEFAULT 0,
-    created_at     TEXT NOT NULL,
-    created_by     TEXT NOT NULL,
-    updated_at     TEXT NOT NULL,
-    updated_by     TEXT NOT NULL
-);
-
-CREATE TABLE team_roster_members (
-    team_roster_id INTEGER NOT NULL,
-    swimmer_id     INTEGER NOT NULL,
-    eligibility_age INTEGER,
-    added_at       TEXT NOT NULL,
-    added_by       TEXT NOT NULL,
-    updated_at     TEXT NOT NULL,
-    updated_by     TEXT NOT NULL,
-    PRIMARY KEY (team_roster_id, swimmer_id)
-);
-```
-
-The dashboard season rolls over on August 1. HY3 and planned-meet `season_id` attribution continues to roll over on September 1. An unconfigured current season has no members until a coach uploads/copies a roster or a matching meet import supplies swimmers. Migration 021 records the swimmer's eligibility age with the membership and supplements historical result/entry evidence with retained single-course HY3 D1 records, including resolved swimmers who had no result row. Migrations 022–024 installed and reconciled FMC's official 2025-2026 Long Course workbook and its proven current copy. Migration 025 restores all eight workbook swimmers older than 18 to both provenance-approved rosters, for 284 total members, while leaving every unrelated historical roster unchanged.
-
-### `swimmer_meets`
-
-A row per (swimmer, meet) participation — used so the spreadsheet/relay views can list every meet a swimmer attended even before per-event rows exist.
-
-```sql
-CREATE TABLE swimmer_meets (
-    swimmer_id  INTEGER NOT NULL,
-    meet_id     INTEGER NOT NULL,
-    meet_name   TEXT NOT NULL,
-    meet_date   TEXT,
-    meet_url    TEXT NOT NULL,
-    source_url  TEXT NOT NULL,
-    PRIMARY KEY (swimmer_id, meet_id)
-);
-```
-
-### `results`
-
-One row per recorded swim. The composite primary key tolerates re-imports of the same result source (same row → REPLACE).
-
-```sql
-CREATE TABLE results (
-    swimmer_id        INTEGER NOT NULL,
-    meet_id           INTEGER NOT NULL,
-    season_id         INTEGER,
-    swimmer_age       INTEGER,                       -- D1 age at meet time (post-bug-fix)
-    event_age         TEXT,                          -- imported event eligibility, e.g. "11-12" or "0-109"
-    event_id          TEXT NOT NULL,                 -- "{stroke}|{distance}|{course}|{num_legs}"
-    event_name        TEXT NOT NULL,                 -- e.g. "100 FR"
-    event_course      TEXT,                          -- "Y" / "L" / "M" / "S"
-    event_distance    INTEGER,
-    event_stroke      TEXT,                          -- 1=FR 2=BK 3=BR 4=FL 5=IM
-    num_legs          INTEGER,
-    round_name        TEXT,                          -- "Prelims" / "Finals" / "Swim-off"
-    time_text         TEXT NOT NULL,                 -- "1:05.93"
-    time_seconds      REAL,
-    place_text        TEXT,
-    improvement_text  TEXT,
-    flags             TEXT,                          -- "PB", "DQ", etc.
-    result_url        TEXT,
-    source_url        TEXT NOT NULL,
-    PRIMARY KEY (swimmer_id, meet_id, event_id, round_name, time_text, result_url)
-);
-CREATE INDEX idx_results_season_swimmer
-    ON results (season_id, swimmer_id, event_course);
-```
-
-## Authentication tables
+| Column | Meaning |
+| --- | --- |
+| `club_id` | Integer primary key |
+| `slug` | Unique public route slug |
+| `namespace_slug` | Unique stable data/upload namespace |
+| `display_name` | User-visible club name |
+| `team_codes` | Comma-separated accepted HY3/MDB team abbreviations |
+| `coach_email_domains` | Comma-separated signup domains |
+| `is_default` | Partial-unique primary-club flag |
+| `created_at`, `updated_at`, `created_by` | Audit metadata |
 
 ### `coach_accounts`
 
-Global table. `role` decides what UI an approved sign-in unlocks. An inactive account may sign in only after email verification, and then receives a read-only session until approval.
+Accounts are global rows scoped by `club_slug`; tenant account operations must always include that club filter.
 
-```sql
-CREATE TABLE coach_accounts (
-    coach_account_id  INTEGER PRIMARY KEY AUTOINCREMENT,
-    email             TEXT NOT NULL,
-    club_slug         TEXT NOT NULL,
-    password_hash     TEXT NOT NULL,
-    created_at        TEXT NOT NULL,
-    approved_at       TEXT,
-    is_active         INTEGER NOT NULL DEFAULT 0,    -- 0 until an admin approves
-    role              TEXT NOT NULL DEFAULT 'coach', -- 'coach' | 'admin' | 'owner'
-    scope_can_view    INTEGER NOT NULL DEFAULT 1,
-    scope_can_share   INTEGER NOT NULL DEFAULT 1,
-    scope_can_upload  INTEGER NOT NULL DEFAULT 1,
-    scope_can_manage_meets INTEGER NOT NULL DEFAULT 1,
-    scope_gender      TEXT NOT NULL DEFAULT '',
-    scope_age_group   TEXT NOT NULL DEFAULT '',
-    email_verified_at TEXT,
-    UNIQUE(email, club_slug)
-);
-CREATE INDEX idx_coach_accounts_club_email ON coach_accounts (club_slug, email);
-CREATE INDEX idx_coach_accounts_role       ON coach_accounts (role);
-```
+| Column group | Meaning |
+| --- | --- |
+| `coach_account_id` | Integer primary key |
+| `email`, `club_slug`, `password_hash` | Unique login identity within a club |
+| `created_at`, `approved_at`, `email_verified_at` | Lifecycle timestamps |
+| `is_active` | Approved/full-permission flag |
+| `role` | `coach`, `admin`, or `owner` |
+| `scope_can_view`, `scope_can_share`, `scope_can_upload`, `scope_can_manage_meets` | Coach feature permissions |
+| `scope_gender`, `scope_age_group` | Optional data subset |
 
-Roles:
-
-- **coach** — tenant-scoped UI access (results, spreadsheet, relays, upload, links). Cannot manage other accounts.
-- **admin** — same as coach plus **club-level** admin (`/club/<slug>/manage`): approve / deny pending coach signups, set per-coach scope flags.
-- **owner** — same as admin plus **global** admin (`/admin/`): manage every club's coaches, promote/demote admins, grant/revoke owner.
-
-The bootstrap owner is sourced from `mylogin.txt` (or the `SWIMRESULTS_ADMIN_EMAIL`/`SWIMRESULTS_ADMIN_PASSWORD_HASH` env pair). On first admin login through that path, a `coach_accounts` row with `role='owner'` is materialized so the same identity exists in the DB and can be referenced from the admin UI.
-
-## Import identity and meet-planning tables
-
-These tables are tenant-scoped. `swimmer_identity_profiles` holds restricted structured identity fields, including birth date, separately from the public roster row. `swimmer_identity_aliases` remembers a reviewed match or “not our swimmer” decision for a stable source key. `import_runs` records duplicate hashes, outcome counts, failures, and the planned meet selected during import.
-
-`planned_meets` stores preseason meet details without pretending the meet already has results. `planned_meet_events` stores an optional custom event program and display order; when it is empty, the full course catalog is available. `planned_meet_entries` stores a swimmer's entered events independently from later result rows. `planned_meet_result_links` connects one planned meet to the meet IDs and source files created by a later results import. `imported_meet_event_eligibility` stores the distinct low/high ages and gender allowed by the imported event program, including programs backfilled from retained HY3 and Meet Manager files.
+An email-verified but inactive account may sign in with forced read-only coach scope. Protected requests refresh the account row so deletion, demotion, and scope changes affect existing sessions immediately.
 
 ### `coach_email_verifications`
 
-Single-use signup verification tokens. The plaintext token appears only in the email; the database stores its SHA-256 hash. A pending signup appears in an admin's access-request queue only after `email_verified_at` is set.
+`verification_id`, `coach_account_id`, unique `token_hash`, `created_at`, `expires_at`, and `consumed_at`. Tokens are one-time, club-bound by lookup context, and expire after 24 hours.
 
 ### `coach_password_resets`
 
-Single-use password-reset tokens. Creating a new reset removes any older unused reset for that account. A successful reset consumes every outstanding reset for the account.
+`reset_id`, `coach_account_id`, unique `token_hash`, `created_at`, `expires_at`, and `consumed_at`. Reset tokens are one-time and expire after one hour; a successful reset consumes all outstanding resets for that account.
 
-```sql
-CREATE TABLE coach_password_resets (
-    reset_id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    coach_account_id    INTEGER NOT NULL,
-    token_hash          TEXT UNIQUE NOT NULL,
-    created_at          TEXT NOT NULL,
-    expires_at          TEXT NOT NULL,
-    consumed_at         TEXT,
-    FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
-);
-CREATE INDEX idx_coach_password_resets_account
-    ON coach_password_resets (coach_account_id);
+### `audit_logs`
+
+Structured owner-visible operational/audit history:
+
+```text
+audit_log_id, occurred_at, level, category, action, description,
+club_slug, actor_type, actor_id, actor_email, ip_address, user_agent,
+request_id, method, path, status_code, metadata_json,
+exception_type, traceback_text
 ```
 
-### `share_links`
+Audit metadata is filtered before insertion. Request bodies, credentials, bearer tokens, cookies, authorization headers, and CSRF values are not stored. Retention defaults to 90 days.
 
-Parent share-link tokens. `token_hash` is SHA-256 of the plaintext token (the lookup key on `/share/access/<token>`); `token_plaintext` is **populated at creation** so Family Access can re-display the URL on later visits. Trade-off: anyone with read access to the SQLite file can read live tokens — acceptable here since the file lives on the same host as the secret key. To rotate, revoke and recreate.
+## Tenant tables
 
-```sql
-CREATE TABLE share_links (
-    share_link_id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    token_hash         TEXT UNIQUE NOT NULL,
-    token_plaintext    TEXT,                                 -- populated for new rows; legacy NULL rows show "URL not stored"
-    label              TEXT NOT NULL,
-    created_by         TEXT NOT NULL,
-    created_at         TEXT NOT NULL,
-    expires_at         TEXT NOT NULL,
-    last_used_at       TEXT,
-    share_scope        TEXT NOT NULL DEFAULT 'results_page', -- results_page | spreadsheet_all | spreadsheet_group
-    allowed_season_id  INTEGER,
-    allowed_gender     TEXT,
-    allowed_age_group  TEXT,
-    revoked_at         TEXT
-);
-CREATE INDEX idx_share_links_expires ON share_links (expires_at);
+Every table in this section exists once per namespace and is accessed through a temporary base-name alias.
+
+### Durable swimmer and result data
+
+#### `swimmers`
+
+One durable public-facing identity per swimmer:
+
+```text
+swimmer_id (PK), name, gender, hometown, swimmer_age,
+roster_page, roster_url, swimmer_url,
+last_seen_at, last_synced_at, last_error, usaswimming_id
 ```
 
-## HY3 ingest tables
+`usaswimming_id` has a partial unique index when non-null. `last_error IS NULL` is the normal ready-profile condition. Historical results are not deleted when a swimmer leaves a current roster.
 
-### `hy3_imports`
+#### `swimmer_identity_profiles`
 
-Bookkeeping row per imported HY3 file.
+Restricted structured identity fields kept out of public result payloads:
 
-```sql
-CREATE TABLE hy3_imports (
-    source_file  TEXT PRIMARY KEY,
-    imported_at  TEXT NOT NULL,
-    row_count    INTEGER NOT NULL
-);
+```text
+swimmer_id (PK), first_name, last_name, preferred_name, birth_date, updated_at
 ```
 
-### `hy3_members`
+#### `swimmer_meets`
 
-Aggregated USA Swimming member profiles built across all HY3 imports. Keyed by `member_key` (a stable hash). `fmc_swimmer_id` links to the matching `swimmers.swimmer_id` row when the USA Swimming ID could be matched.
+Participation summary keyed by `(swimmer_id, meet_id)`:
 
-```sql
-CREATE TABLE hy3_members (
-    member_key        TEXT PRIMARY KEY,
-    usaswimming_id    TEXT,
-    fmc_swimmer_id    INTEGER,
-    fmc_name          TEXT,
-    gender            TEXT NOT NULL,
-    last_name         TEXT NOT NULL,
-    first_name        TEXT NOT NULL,
-    preferred_name    TEXT NOT NULL,
-    middle_initial    TEXT NOT NULL,
-    dob               TEXT,
-    latest_age        INTEGER,
-    latest_team_code  TEXT NOT NULL,
-    last_imported_at  TEXT NOT NULL
-);
-CREATE UNIQUE INDEX idx_hy3_members_usaswimming_id
-    ON hy3_members (usaswimming_id) WHERE usaswimming_id IS NOT NULL;
-CREATE INDEX        idx_hy3_members_name
-    ON hy3_members (last_name, first_name);
+```text
+swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url
 ```
 
-### `hy3_swimmer_records`
+This supports meet lists even when a swimmer has no legal individual result row for an event.
 
-Raw per-D1-line records from each HY3 import. Replaced wholesale on every re-import of the same file (`DELETE WHERE source_file = ?`).
+#### `results`
 
-```sql
-CREATE TABLE hy3_swimmer_records (
-    source_file        TEXT NOT NULL,
-    line_number        INTEGER NOT NULL,
-    member_key         TEXT NOT NULL,
-    usaswimming_id     TEXT,
-    fmc_swimmer_id     INTEGER,
-    hy3_member_number  TEXT NOT NULL,        -- 5-digit per-team ID on the D1 line
-    gender             TEXT NOT NULL,
-    last_name          TEXT NOT NULL,
-    first_name         TEXT NOT NULL,
-    preferred_name     TEXT NOT NULL,
-    middle_initial     TEXT NOT NULL,
-    age                INTEGER,
-    dob                TEXT,
-    team_code          TEXT NOT NULL,
-    raw_record         TEXT NOT NULL,        -- original 130-char line
-    imported_at        TEXT NOT NULL,
-    PRIMARY KEY (source_file, line_number)
-);
-CREATE INDEX idx_hy3_swimmer_records_member_key     ON hy3_swimmer_records (member_key);
-CREATE INDEX idx_hy3_swimmer_records_usaswimming_id ON hy3_swimmer_records (usaswimming_id);
-CREATE INDEX idx_hy3_swimmer_records_name           ON hy3_swimmer_records (last_name, first_name);
+One normalized individual swim/round:
+
+```text
+swimmer_id, meet_id, season_id, swimmer_age, event_age,
+event_id, event_name, event_course, event_distance, event_stroke,
+num_legs, round_name, time_text, time_seconds, place_text,
+improvement_text, flags, result_url, source_url
 ```
 
-## Per-tenant table mapping
+Primary key:
 
-To find a tenant's actual rows, prefix the table name with `club_<slug>__`:
+```text
+(swimmer_id, meet_id, event_id, round_name, time_text, result_url)
+```
 
-| Base table | FMC table | RISE table |
-| --- | --- | --- |
-| `swimmers` | `club_fmc__swimmers` | `club_rise__swimmers` |
-| `swimmer_meets` | `club_fmc__swimmer_meets` | `club_rise__swimmer_meets` |
-| `results` | `club_fmc__results` | `club_rise__results` |
-| `share_links` | `club_fmc__share_links` | `club_rise__share_links` |
-| `hy3_imports` | `club_fmc__hy3_imports` | `club_rise__hy3_imports` |
-| `hy3_members` | `club_fmc__hy3_members` | `club_rise__hy3_members` |
-| `hy3_swimmer_records` | `club_fmc__hy3_swimmer_records` | `club_rise__hy3_swimmer_records` |
-| `swimmer_identity_profiles` | `club_fmc__swimmer_identity_profiles` | `club_rise__swimmer_identity_profiles` |
-| `swimmer_identity_aliases` | `club_fmc__swimmer_identity_aliases` | `club_rise__swimmer_identity_aliases` |
-| `import_runs` | `club_fmc__import_runs` | `club_rise__import_runs` |
-| `planned_meets` | `club_fmc__planned_meets` | `club_rise__planned_meets` |
-| `planned_meet_events` | `club_fmc__planned_meet_events` | `club_rise__planned_meet_events` |
-| `planned_meet_entries` | `club_fmc__planned_meet_entries` | `club_rise__planned_meet_entries` |
-| `planned_meet_result_links` | `club_fmc__planned_meet_result_links` | `club_rise__planned_meet_result_links` |
-| `imported_meet_event_eligibility` | `club_fmc__imported_meet_event_eligibility` | `club_rise__imported_meet_event_eligibility` |
-| `team_rosters` | `club_fmc__team_rosters` | `club_rise__team_rosters` |
-| `team_roster_members` | `club_fmc__team_roster_members` | `club_rise__team_roster_members` |
+New imports use canonical courses `Y` (SCY), `S` (SCM), and `L` (LCM); readers still accept legacy `M` as SCM. `event_id` is built as stroke/distance/course/leg count. `event_age` preserves the source event's eligibility label; `swimmer_age` is the athlete's age at the imported meet.
 
-The tenant's per-tenant indexes follow the same prefix (e.g. `idx_fmc_results_season_swimmer_course`).
+### Seasonal rosters and Archive
 
-`coach_accounts`, `coach_email_verifications`, `coach_password_resets`, `clubs`, `audit_logs`, and `schema_version` are globally shared.
+#### `team_rosters`
+
+```text
+team_roster_id (PK), name,
+roster_kind ('seasonal' | 'archive'),
+season_id, course_type ('short' | 'long' | NULL), owner_only,
+created_at, created_by, updated_at, updated_by
+```
+
+There is at most one seasonal row per `(season_id, course_type)` and one Archive row per tenant.
+
+#### `team_roster_members`
+
+```text
+team_roster_id, swimmer_id, eligibility_age,
+added_at, added_by, updated_at, updated_by
+```
+
+Primary key: `(team_roster_id, swimmer_id)`. `eligibility_age` freezes the relevant saved roster age so historical membership does not drift with today's date.
+
+Archive membership hides a durable identity from active coach/parent/results/entry/relay/export surfaces while retaining profiles, results, aliases, and historical rosters.
+
+### Identity resolution and import history
+
+#### `swimmer_identity_aliases`
+
+Reviewed source-to-swimmer decision:
+
+```text
+alias_id (PK), source_kind, source_key, decision,
+swimmer_id, source_name, source_gender, source_birth_date,
+source_team_code, created_at, created_by
+```
+
+`(source_kind, source_key)` is unique. `decision` is normally `match` or `ignore`.
+
+#### `import_runs`
+
+One import attempt/summary:
+
+```text
+import_run_id (PK), source_kind, source_file, source_hash,
+meet_name, meet_start_date, mode, status, planned_meet_id,
+swimmer_rows, matched_rows, created_profiles, excluded_rows,
+results_written, error_message, created_at, created_by, completed_at
+```
+
+Hashes support duplicate warnings without storing file contents in audit metadata.
+
+### Planned meets and entry programs
+
+#### `planned_meets`
+
+```text
+planned_meet_id (PK), name, start_date, end_date, venue, course,
+entry_deadline, notes, status, season_id,
+created_at, created_by, updated_at
+```
+
+Planning data is independent from imported meet IDs/results.
+
+#### `planned_meet_events`
+
+```text
+planned_meet_id, event_key, event_distance, event_stroke,
+course, is_relay, sort_order
+```
+
+Primary key: `(planned_meet_id, event_key)`. No rows means the full course event catalog; rows define the selected program and order.
+
+#### `planned_meet_entries`
+
+```text
+planned_meet_id, swimmer_id, event_key, entry_status,
+seed_time, notes, updated_at, updated_by
+```
+
+Primary key: `(planned_meet_id, swimmer_id, event_key)`.
+
+#### `planned_meet_result_links`
+
+```text
+planned_meet_id, imported_meet_id, source_file, linked_at, linked_by
+```
+
+Primary key: `(planned_meet_id, imported_meet_id, source_file)`. A planned meet may link to multiple imported sources/meet IDs.
+
+#### `imported_meet_event_eligibility`
+
+Distinct source event-program eligibility used by Group Times and exports:
+
+```text
+source_file, meet_id, gender, low_age, high_age
+```
+
+Primary key covers all five fields. Gender is `M`/`F`; ages are constrained to `0..109` with `high_age >= low_age`. When no imported program is available, spreadsheet code uses participation fallback for legacy/manual meets.
+
+### Family Access
+
+#### `share_links`
+
+```text
+share_link_id (PK), token_hash, token_plaintext,
+label, created_by, created_at, expires_at, last_used_at,
+share_scope, allowed_season_id, allowed_gender, allowed_age_group,
+revoked_at
+```
+
+Scopes are `results_page`, `spreadsheet_all`, and `spreadsheet_group`. `token_hash` is the lookup key. New rows also retain plaintext so authorized coaches can copy an existing live URL; legacy rows may have `NULL` plaintext.
+
+### Retained HY3 evidence
+
+The `hy3_*` names remain for historical compatibility even though the overall upload flow also supports Meet Manager.
+
+#### `hy3_imports`
+
+`source_file` primary key plus `imported_at` and `row_count`.
+
+#### `hy3_members`
+
+Latest merged D1 identity per source member:
+
+```text
+member_key (PK), usaswimming_id,
+fmc_swimmer_id, fmc_name,
+gender, last_name, first_name, preferred_name, middle_initial,
+dob, latest_age, latest_team_code, last_imported_at
+```
+
+The `fmc_*` column names are legacy names; under a tenant alias they refer to that tenant's swimmer mapping.
+
+#### `hy3_swimmer_records`
+
+Raw retained D1 evidence keyed by `(source_file, line_number)`:
+
+```text
+source_file, line_number, member_key, usaswimming_id,
+fmc_swimmer_id, hy3_member_number, gender,
+last_name, first_name, preferred_name, middle_initial,
+age, dob, team_code, raw_record, imported_at
+```
+
+This supports import inspection and historical roster backfills. Do not expose `raw_record` or DOB through public result APIs.
+
+## Standards database
+
+`standards/standards.sqlite` is built by `uv run export-standards` and loaded through cached functions in `standards/loader.py`.
+
+### `national_standards`
+
+```text
+source, source_url, source_season,
+age_group, gender, event, course, standard, time, seconds
+```
+
+Lookup index: `(age_group, gender, event, course, seconds)`. Standards are B, BB, A, AA, AAA, and AAAA.
+
+### `illinois_standards`
+
+```text
+source, source_url, source_season, meet_level,
+gender, section, age_group, event, event_normalized,
+course, time, seconds
+```
+
+Lookup index: `(age_group, gender, event_normalized, course, meet_level, seconds)`. `meet_level` distinguishes age-group/senior regional and championship rows.
+
+The server requires this database file to exist but does not download or rebuild standards at startup.
+
+## Schema-change checklist
+
+1. Add the next numbered SQL migration.
+2. Update `infra/schema.py` for global tables/data backfills or `infra/club_namespace.py` for tenant tables.
+3. Update every tenant `TableSpec.columns`, primary key, and insert expressions affected by a column change.
+4. Add indexes/constraints and migration tests using real SQLite.
+5. Verify both existing-version upgrade and fresh-database creation.
+6. Add FMC/RISE isolation coverage for tenant data.
+7. Update this document and any deployment row-count exception only when the data migration truly requires it.

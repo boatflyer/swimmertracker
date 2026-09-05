@@ -4,8 +4,8 @@
 {% block content %}
 <section class="panel auth-panel">
   <p class="eyebrow">Upload limit</p>
-  <h1>That file is too large</h1>
-  <p class="lede">Uploads are limited to {{ max_upload_mb }} MB per request.</p>
+  <h1>That upload is too large</h1>
+  <p class="lede">It cannot be imported because the selected files exceed the {{ max_upload_mb }} MB upload limit.</p>
   <a class="button-primary top-gap" href="{{ url_for(return_endpoint) }}">Return to upload</a>
 </section>
 {% endblock %}

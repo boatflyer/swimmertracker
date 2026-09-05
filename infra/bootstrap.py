@@ -7,6 +7,14 @@ from typing import Callable
 
 from flask import Flask
 
+from shared.upload_limits import (
+    MAX_MEET_FILES_PER_UPLOAD,
+    MAX_MEET_UPLOAD_BYTES,
+    MEBIBYTE,
+    UPLOAD_MULTIPART_OVERHEAD_BYTES,
+    UPLOAD_THROTTLE_BYTES_PER_SECOND,
+)
+
 
 _DEV_SECRET_FALLBACK = "swimresults-local-dev-secret"
 _SECRET_KEY_LINE = 4  # 1-indexed line in mylogin.txt that holds the Flask secret key
@@ -126,14 +134,22 @@ def configure_runtime_app(
     app.config["RESULTS_DB_PATH"] = str(db_path)
     app.config["STANDARDS_DB_PATH"] = str(standards_db_path)
     try:
-        max_upload_mb = max(1, int(os.getenv("SWIMRESULTS_MAX_UPLOAD_MB", "25")))
+        max_upload_mb = max(1, min(100, int(os.getenv("SWIMRESULTS_MAX_UPLOAD_MB", "100"))))
     except ValueError:
-        max_upload_mb = 25
-    app.config["MAX_CONTENT_LENGTH"] = max_upload_mb * 1024 * 1024
+        max_upload_mb = MAX_MEET_UPLOAD_BYTES // MEBIBYTE
+    app.config["MAX_UPLOAD_BYTES"] = max_upload_mb * MEBIBYTE
+    app.config["MAX_CONTENT_LENGTH"] = app.config["MAX_UPLOAD_BYTES"] + UPLOAD_MULTIPART_OVERHEAD_BYTES
     try:
-        max_hy3_files = max(1, min(100, int(os.getenv("SWIMRESULTS_MAX_HY3_FILES", "20"))))
+        max_hy3_files = max(
+            1,
+            min(MAX_MEET_FILES_PER_UPLOAD, int(os.getenv("SWIMRESULTS_MAX_HY3_FILES", "100"))),
+        )
     except ValueError:
-        max_hy3_files = 20
+        max_hy3_files = MAX_MEET_FILES_PER_UPLOAD
+    try:
+        upload_rate_mbps = max(1, min(5, int(os.getenv("SWIMRESULTS_UPLOAD_RATE_MBPS", "5"))))
+    except ValueError:
+        upload_rate_mbps = UPLOAD_THROTTLE_BYTES_PER_SECOND // MEBIBYTE
     try:
         hy3_storage_mb = max(1, int(os.getenv("SWIMRESULTS_HY3_STORAGE_MB", "512")))
     except ValueError:
@@ -143,6 +159,7 @@ def configure_runtime_app(
     except ValueError:
         hy3_stored_file_limit = 2_000
     app.config["MAX_HY3_FILES"] = max_hy3_files
+    app.config["UPLOAD_RATE_BYTES_PER_SECOND"] = upload_rate_mbps * MEBIBYTE
     app.config["HY3_STORED_FILE_LIMIT"] = hy3_stored_file_limit
     app.config["HY3_STORAGE_LIMIT_BYTES"] = hy3_storage_mb * 1024 * 1024
 

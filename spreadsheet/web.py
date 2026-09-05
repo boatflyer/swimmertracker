@@ -21,10 +21,8 @@ from shared.constants import (
     NATIONAL_AGE_GROUPS,
     PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
 )
-from shared.championship_calendar import contexts_for_age_groups, group_metadata
-from shared.roster_scope import active_swimmer_filter_sql
 from shared.season import course_label, roster_season_label, season_course_sort_key
-from shared.time_utils import age_matches_group, coach_age_band_for_age
+from shared.time_utils import age_matches_group
 from shared.web_security import is_valid_csrf_request, request_json_object
 from meets.repository import list_planned_meets
 from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
@@ -39,31 +37,7 @@ def available_age_groups_for_results(
     age_groups: tuple[str, ...],
     gender: str = "",
 ) -> list[str]:
-    params: list[Any] = []
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
-    query = """
-        SELECT s.swimmer_age, p.birth_date AS _birth_date
-        FROM swimmers s
-        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        WHERE s.last_error IS NULL
-    """
-    if gender in {"M", "F"}:
-        query += " AND s.gender = ?"
-        params.append(gender)
-    query += f" AND {active_sql}"
-    params.extend(active_params)
-
-    contexts = contexts_for_age_groups(age_groups)
-    found: set[str] = set()
-    for row in connection.execute(query, tuple(params)).fetchall():
-        metadata = group_metadata(row["_birth_date"], row["swimmer_age"], contexts)
-        found.update(str(group) for group in metadata["current_groups"])
-        if not metadata["current_groups"] and row["swimmer_age"] is not None:
-            fallback = coach_age_band_for_age(int(row["swimmer_age"]))
-            if fallback:
-                found.add(fallback)
-    ordered = [group for group in age_groups if group in found]
-    return ordered or list(age_groups)
+    return list(age_groups)
 
 
 def register_spreadsheet_routes(

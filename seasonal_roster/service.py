@@ -146,8 +146,8 @@ def season_setup_context(
             course_type=selected_course_type,
         ),
         "course_types": [
-            {"value": "short", "label": "Short Course"},
             {"value": "long", "label": "Long Course"},
+            {"value": "short", "label": "Short Course"},
         ],
     }
 
@@ -333,25 +333,6 @@ def _mapping_from_existing_row(row: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _archive_swimmer(
-    connection: sqlite3.Connection,
-    *,
-    swimmer_id: int,
-    archive_roster_id: int,
-    timestamp: str,
-    actor: str,
-    current_roster_id: int,
-) -> None:
-    remove_roster_member(connection, team_roster_id=current_roster_id, swimmer_id=swimmer_id)
-    upsert_roster_member(
-        connection,
-        team_roster_id=archive_roster_id,
-        swimmer_id=swimmer_id,
-        timestamp=timestamp,
-        actor=actor,
-    )
-
-
 def save_current_season(
     connection: sqlite3.Connection,
     *,
@@ -388,7 +369,6 @@ def save_current_season(
 
     connection.execute("BEGIN IMMEDIATE")
     try:
-        archive_id = ensure_archive_roster(connection, timestamp=now, actor=actor)
         roster_id = create_or_update_season_roster(
             connection,
             season_id=int(season_id),
@@ -396,6 +376,7 @@ def save_current_season(
             timestamp=now,
             actor=actor,
         )
+        archive = fetch_archive_roster(connection)
         selected_ids: set[int] = set()
         eligibility_ages: dict[int, int] = {}
         seen_ids: set[str] = set()
@@ -469,19 +450,18 @@ def save_current_season(
                 eligibility_ages[selected_id] = int(values["swimmer_age"])
 
         for swimmer_id in current_ids - selected_ids:
-            _archive_swimmer(
+            remove_roster_member(
                 connection,
+                team_roster_id=roster_id,
                 swimmer_id=swimmer_id,
-                archive_roster_id=archive_id,
-                timestamp=now,
-                actor=actor,
-                current_roster_id=roster_id,
             )
         for swimmer_id in selected_ids:
-            connection.execute(
-                "DELETE FROM team_roster_members WHERE team_roster_id = ? AND swimmer_id = ?",
-                (archive_id, swimmer_id),
-            )
+            if archive is not None:
+                remove_roster_member(
+                    connection,
+                    team_roster_id=int(archive["team_roster_id"]),
+                    swimmer_id=swimmer_id,
+                )
             upsert_roster_member(
                 connection,
                 team_roster_id=roster_id,
@@ -503,8 +483,36 @@ def save_current_season(
         "created": created,
         "updated": updated,
         "restored": restored,
-        "archived": len(current_ids - selected_ids),
+        "removed": len(current_ids - selected_ids),
     }
+
+
+def remove_current_roster_swimmers(
+    connection: sqlite3.Connection,
+    swimmer_ids: Iterable[int],
+) -> set[int]:
+    requested_ids = {int(value) for value in swimmer_ids}
+    if not requested_ids:
+        return set()
+    roster = fetch_season_roster(connection, current_season_id(), current_course_type())
+    if roster is None:
+        return set()
+    roster_id = int(roster["team_roster_id"])
+    existing_ids = list_roster_member_ids(connection, roster_id)
+    removable_ids = requested_ids & existing_ids
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        for swimmer_id in removable_ids:
+            remove_roster_member(
+                connection,
+                team_roster_id=roster_id,
+                swimmer_id=swimmer_id,
+            )
+        connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+    return removable_ids
 
 
 def add_meet_roster_members(

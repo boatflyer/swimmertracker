@@ -2,6 +2,7 @@ document.addEventListener("alpine:init", () => {
   Alpine.data("rosterPage", () => ({
     swimmers: [],
     seasonLabel: "",
+    ageGroups: [],
     search: "",
     gender: "",
     ageGroupsSelected: [],
@@ -17,6 +18,7 @@ document.addEventListener("alpine:init", () => {
         const parsed = JSON.parse(node?.textContent || "{}");
         this.swimmers = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.swimmers) ? parsed.swimmers : []);
         this.seasonLabel = Array.isArray(parsed) ? "" : String(parsed.season_label || "");
+        this.ageGroups = Array.isArray(parsed.age_groups) ? parsed.age_groups.map(String) : [];
       } catch (error) {
         this.swimmers = [];
       }
@@ -38,18 +40,6 @@ document.addEventListener("alpine:init", () => {
         (row) => String(row.swimmer_id) === String(editSwimmerId || ""),
       );
       if (editSwimmer) this.$nextTick(() => this.openEdit(editSwimmer));
-    },
-
-    get ageGroups() {
-      const order = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18", ">18", "Unknown age"];
-      const found = new Set(
-        this.swimmers.flatMap((swimmer) => (
-          Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
-            ? swimmer.current_groups
-            : [swimmer.age_group]
-        )),
-      );
-      return order.filter((group) => found.has(group));
     },
 
     filterStorageKey() {
@@ -154,8 +144,8 @@ document.addEventListener("alpine:init", () => {
       return this.editForm.swimmer_id ? SwimLib.clubUrl(`/roster/swimmers/${this.editForm.swimmer_id}`) : "";
     },
 
-    get archiveAction() {
-      return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/archive`) : "";
+    get removeAction() {
+      return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/remove`) : "";
     },
 
     setGender(value) {
@@ -184,12 +174,12 @@ document.addEventListener("alpine:init", () => {
       this.selectedIds = [...new Set([...this.selectedIds, ...filteredIds])];
     },
 
-    openBulkArchive() {
-      if (this.selectedCount) this.$refs.bulkArchiveDialog?.showModal();
+    openBulkRemove() {
+      if (this.selectedCount) this.$refs.bulkRemoveDialog?.showModal();
     },
 
-    closeBulkArchive() {
-      this.$refs.bulkArchiveDialog?.close();
+    closeBulkRemove() {
+      this.$refs.bulkRemoveDialog?.close();
     },
 
     formatBirthDate(value) {

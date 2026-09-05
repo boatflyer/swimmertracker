@@ -1,141 +1,99 @@
-# Transactional Email
+# Transactional email
 
-Last updated: 2026-08-01
-
-The application sends club-branded HTML and plain-text email through Resend. Both current messages use the same visual system as the website: warm paper background, ink text, rust accent, a single primary action, and a plain fallback URL.
+Swimresults sends coach signup verification and password-reset messages through Resend. Runtime code lives in `notifications/email.py`; auth token creation/consumption lives in `auth/`.
 
 ## Configuration
 
 ```bash
-RESEND_API_KEY=...
+RESEND_API_KEY=<resend-api-key>
 SWIMRESULTS_FROM_EMAIL=noreply@example.invalid
 ```
 
-Verify the sender domain in Resend and publish its SPF/DKIM records. Without `RESEND_API_KEY`, the application logs a warning and safely skips the send.
+In production these values normally live in `~/.config/swimresults.env`, read by the user systemd service. Verify the sender domain in Resend and publish the provider's SPF/DKIM records.
 
-## Verification email
+When `RESEND_API_KEY` is absent, email sending logs a warning and returns `False`; the application does not crash. When the Resend package/API call fails, the exception is logged and the send returns `False`. There is currently no queue, retry worker, webhook processing, or delivery-status table.
 
-- Sent after a successful coach signup.
-- Uses a random token; only its SHA-256 hash is stored.
-- Expires after 24 hours and can be consumed once.
-- Is bound to the club in the link.
-- Grants read-only sign-in access after verification.
-- Makes the signup visible in the club administrator's approval queue.
+The public action URL is built from the current request host plus the club-specific route. Production must receive the correct HTTPS host/protocol through Caddy and the trusted loopback proxy configuration. A signup/reset initiated through localhost or an SSH-forwarded hostname produces a link for that host.
 
-## Password-reset email
+## Shared message layout
 
-- Requested from **Forgot password?** on a club's sign-in page.
-- The response is the same for existing, unknown, and unverified accounts so the form does not disclose membership.
-- Only active or email-verified accounts receive a message.
-- A newer request invalidates an older unused reset for the same account.
-- The one-time link expires after one hour and is bound to the club.
-- A successful reset consumes all unused reset tokens for the account.
-- Reset-token paths are redacted in request and audit logs.
+Both messages include HTML and plain-text alternatives. The HTML uses inline CSS because email clients do not load the application's stylesheet and often strip modern layout rules. User-supplied club names and URLs are escaped before interpolation.
 
-Default limits are 5 reset requests/hour and 20 reset-token views or submissions/hour per resolved client IP.
+The layout contains:
 
-## Delivery troubleshooting
+- club name eyebrow;
+- one clear heading and explanation;
+- one primary action button;
+- expiry/security guidance;
+- a visible fallback URL.
 
-1. Check `journalctl --user -u swimresults-web.service` for Resend errors.
-2. Confirm `RESEND_API_KEY` is visible to the user service, normally through `~/.config/swimresults.env`.
-3. Confirm the From address uses a verified domain.
-4. Check the recipient's spam folder and the Resend delivery event.
-5. Keep links on the public HTTPS hostname; links generated from a local or SSH-forwarded request will use that request host.
+## Verification flow
 
----
+1. A coach submits `/club/<slug>/signup` with a configured club email domain and valid CSRF token.
+2. The app creates an inactive account and a random 32-byte URL-safe token.
+3. Only SHA-256 `token_hash` is stored in `coach_email_verifications`; expiry is 24 hours.
+4. `send_verification_email()` sends `/club/<slug>/verify-email/<token>`.
+5. Opening the link consumes a matching unexpired/unconsumed token bound to the club URL and marks `email_verified_at`.
+6. The coach can then sign in read-only; the verified request appears in club management for approval.
 
-# Project Outreach Archive
+Verification GETs are limited to 30/hour per resolved client IP. Invalid, expired, consumed, or wrong-club tokens render the styled failure page with HTTP 403.
 
-The material below is retained as historical grant and coach correspondence. It is not runtime email configuration.
+Current subject/body intent:
 
-Albert,
+- Subject: `Verify your email for <club>`.
+- Explain that verification completes setup.
+- Explain the 24-hour expiry.
+- Explain that access remains read-only until a club administrator grants more permissions.
+- Tell unintended recipients to ignore the message.
 
-This is genius - seriously. This would make my job and other coaches jobs 100% easier. I love the mockup and would utilize something like this all the time. I have to give credit where credit is due and mention that the data spreadsheet was actually something Coach Rob introduced to me. I have copied him in as he's very interested in your demo as well. Let me know if there's anything we can do to help you and Isaac or any letters we can write to help you receive that grant. 
+## Password-reset flow
 
-Best,
-Coach Annie (and Coach Rob)
+1. A user opens Forgot password under the correct club URL.
+2. The POST validates CSRF and always returns a generic received state for a syntactically valid email, preventing account enumeration.
+3. Only active or email-verified accounts receive a message.
+4. The app creates a random token, stores only its SHA-256 hash in `coach_password_resets`, and expires it after one hour. Older unused resets for that account are invalidated.
+5. `send_password_reset_email()` sends `/club/<slug>/reset-password/<token>`.
+6. GET validates the club-bound token; POST validates CSRF, password length/confirmation, and atomically changes the password while consuming outstanding resets.
 
-On Apr 1, 2026, at 4:01 PM, Albert Li <owner@example.invalid> wrote:
+Limits are 5 reset requests/hour and 20 reset-token GET/POST requests/hour per resolved client IP.
 
-Dear Coach Annie,
+Current subject/body intent:
 
-I'm Albert Li, a current 8th grader, former swimmer at FMC, and Isaac Li's brother.
+- Subject: `Reset your <club> password`.
+- Explain that a reset was requested.
+- Explain the one-hour, one-time expiry.
+- Tell unintended recipients that ignoring the message leaves the password unchanged.
 
-Our family has found your results spreadsheet very useful, and I can tell how much work and attention to detail goes into it. I wanted to help by building something that maintains the same spreadsheet-style view, while automating the repetitive work of updating times and colors.
+## Troubleshooting
 
-I made a demo app based on the structure you already use. It pulls results by itself, organizes them in a similar way, and color-codes them automatically. Since it's automated, it works for the entire club as well.
+1. Confirm the service received `RESEND_API_KEY` and `SWIMRESULTS_FROM_EMAIL`:
 
-Here’s the demo:
-https://fmc-swim-tracker--albertli8848.replit.app/spreadsheet
+   ```bash
+   systemctl --user show swimresults-web.service --property=EnvironmentFiles
+   ```
 
-It’s still a work in progress, but I’d really love your feedback. I’m mainly trying to figure out whether something like this would actually be helpful for you, and what would make it most useful in practice.
+   Do not print the API key into logs or a shared terminal transcript.
 
-Isaac and I also working on this as a community project, and there may be a school district kids grant that could help support it if we decide to keep going.
-Sincerely,
-Albert Li (Isaac Li's brother)
+2. Inspect application logs:
 
-## Drafted Reply
-Hi Coach Annie and Coach Rob,
+   ```bash
+   journalctl --user -u swimresults-web.service -n 100 --no-pager
+   ```
 
-Thank you both so much for the encouragement and feedback. I’m really glad the demo looks like something that would be useful for you.
+3. Verify the From domain/status in Resend and inspect the provider delivery event.
+4. Check spam/quarantine and whether the recipient server rejected SPF/DKIM/DMARC.
+5. Verify the generated link uses the public HTTPS hostname and correct `/club/<slug>/...` path.
+6. Confirm the account is on the same club as the request and is eligible for the requested flow.
+7. Remember that a missing API key is a deliberate no-op: signup can be created even though no message was delivered.
 
-I wanted to ask what source you currently use for results data. Right now I am using Swimcloud, but it can be slow and sometimes misses things like intrasquad meet results. Do you use the GoMotion app or Hy-Tek Meet Manager as a source? If so, I’d like to adapt my app to match what you already use.
+## Testing and future changes
 
-Since you said this is something you would want to use, Isaac and I are moving forward with the KIDS Grant application. Would you both be comfortable with me listing your names as the adult sponsors for the project?
+Integration tests patch the send boundary and exercise real token/database behavior; they do not call Resend. When changing email behavior, cover:
 
-I attached the grant details, and here is the link as well:
-https://d181foundation.org/kids-grants
+- club binding and generic anti-enumeration response;
+- expiry and one-time consumption;
+- failure/no-key behavior;
+- HTML escaping and plain-text fallback where relevant;
+- correct external club URL behind the intended proxy configuration.
 
-Thank you again!
-
-Best,
-Albert and Isaac
-
-## KIDS Grant Draft
-
-Our project is to build a swim-results tracking app for local youth swim teams. Two teams that have shown interest in using it are FMC and RISE, which are competitive swim teams for children and teenagers like us. Together, these programs serve more than 500 swimmers and their families.
-
-The main activity of the project is creating and improving a web app that automatically collects meet results, organizes them in one place, and displays them in a simple spreadsheet-style format. In competitive swimming, coaches often need to track each swimmer’s best times, recent improvements, and whether they have met certain qualifying times for higher-level meets. Right now, much of that work is often done by hand in spreadsheets, which takes time and can lead to mistakes.
-
-The purpose of this project is to replace that repetitive manual work with automation. Instead of coaches having to search for results, enter times one swimmer at a time, update colors or labels, and compare times against qualifying standards manually, the app can do those tasks automatically and keep the information updated in one place. This would save coaches a significant amount of time, improve accuracy, and allow them to focus more on coaching and athlete development.
-
-The people who would benefit from this project are the coaches, swimmers, and families in these swim programs. Coaches would have a faster and more reliable way to manage swimmer data. Swimmers and parents would have an easier way to see progress over the season, including personal-best times and whether a swimmer is getting closer to qualifying for championship-level meets.
-
-## Shorter Version
-
-Our project is to build a swim-results tracking app for local youth swim teams. FMC and RISE, two competitive swim teams for children and teenagers like us, have both shown interest in using it, and together they serve more than 500 swimmers. The app would automatically gather meet results and organize them in a spreadsheet-style format, replacing time-consuming manual spreadsheet work for coaches. This would save time, improve accuracy, and help swimmers and families more easily follow progress, personal-best times, and qualifying times for larger swim meets.
-
-## Estimated Budget Draft
-
-Recommended budget to put on the form:
-
-- AI development assistance for coding, debugging, and testing: $40
-- Public web hosting for the app: $50
-- Persistent cloud storage for the results database: $3
-- Custom domain name for easier public access: $11
-
-Estimated subtotal before tax: $104
-
-Estimated total including local tax: $112.32
-
-Suggested wording:
-
-AI development assistance: $40 for 2 months of Claude Code. As an 8th grade student building the project, I use AI tools as a development resource for coding help, debugging, testing support, and documentation while creating and improving the app.
-
-Public web hosting for the project web app: $50. This would help provide reliable hosting and better performance for a web app that may be used by two swim teams and more than 500 swimmers and family members.
-
-Persistent cloud storage for the results database: $3. This would support storing swimmer results and keeping the app data available reliably.
-
-Custom domain name: $11 for one year. This would provide a simple public link for the project.
-
-Estimated subtotal before tax: $104.
-
-Estimated total including local tax: $112.32.
-
-## Budget Notes
-
-- The app itself does not rely on AI for its main function, but AI tools are a helpful development resource for me as an 8th grade student building, debugging, and improving the software.
-- Because the project may serve both FMC and RISE, the hosting needs to be sturdy enough for regular family use across more than 500 swimmers.
-- The Monday morning sync can likely run through a low-cost or included scheduler, so the biggest budget priority is reliable hosting rather than expensive compute.
-- The tax-inclusive total uses an approximate 8% local sales-tax estimate for budgeting purposes. Actual tax may vary depending on vendor and billing address.
-- Replit is convenient for demos, but its current paid plan pricing is much higher, so it is not a good main budget for a $150 grant.
+If reliable delivery becomes required, add an explicit queued/outbox model with idempotency, retries, and observability rather than retrying inside the request handler.

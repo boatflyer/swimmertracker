@@ -32,7 +32,9 @@ def register_hy3_routes(
     app: Flask,
     *,
     hy3_upload_dir: Path,
-    max_hy3_files: int = 20,
+    max_hy3_files: int = 100,
+    max_upload_bytes: int = 100 * 1024 * 1024,
+    upload_bytes_per_second: int = 5 * 1024 * 1024,
     hy3_stored_file_limit: int = 2_000,
     hy3_storage_limit_bytes: int = 512 * 1024 * 1024,
     limiter: Any | None = None,
@@ -137,12 +139,21 @@ def register_hy3_routes(
             "selected_planned_meet_id": selected_planned_meet_id,
             "selected_planned_meet": selected_planned_meet,
             "create_meet": str(request.values.get("create_meet") or "").lower() in {"1", "true", "yes", "on"},
+            "max_upload_files": max_hy3_files,
+            "max_upload_bytes": max_upload_bytes,
+            "max_upload_mb": max_upload_bytes // (1024 * 1024),
+            "upload_rate_mbps": upload_bytes_per_second // (1024 * 1024),
             "success_message": (
                 "The results were added. Review the short summary below, then continue with the meet or Team Results."
                 if completed_imports else ""
             ),
         }
         context.update(extra)
+        previews = context["previews"]
+        contextual_planned_meet = context["selected_planned_meet"]
+        context["multiple_previews"] = len(previews) > 1
+        for preview in previews:
+            preview["selected_planned_meet"] = contextual_planned_meet if len(previews) == 1 else None
         return context
 
     @app.route("/upload/", methods=["GET", "POST"])
@@ -160,6 +171,7 @@ def register_hy3_routes(
         try:
             paths = save_uploaded_hy3_files(
                 tenant_upload_dir(), uploaded_files, max_files=max_hy3_files,
+                max_batch_bytes=max_upload_bytes,
                 stored_file_limit=hy3_stored_file_limit, storage_limit_bytes=hy3_storage_limit_bytes,
             )
             previews = [

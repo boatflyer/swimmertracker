@@ -104,7 +104,7 @@
 
           <div class="sheet-entry-workspace" x-show="entryEditMode" x-cloak>
             <div class="sheet-entry-filters">
-              <label><span>Find swimmer</span><input type="search" x-model.debounce.120ms="entrySearch" @input="renderEntryTable()" placeholder="Name"></label>
+              <label><span>Find swimmer</span><input type="search" x-model="entrySearch" @input.debounce.120ms="renderEntryTable()" placeholder="Name"></label>
               <label><span>Gender</span><select x-model="entryGender" @change="handleEntryFilterChange()"><option value="">All genders</option><template x-for="genderRow in (options?.genders || [])" :key="`entry-${genderRow.value}`"><option :value="genderRow.value" x-text="genderRow.label"></option></template></select></label>
               <fieldset class="multi-filter sheet-entry-age-filter"><legend>Age groups</legend><div><template x-for="age in (options?.age_groups || [])" :key="`entry-age-${age}`"><label><input type="checkbox" :value="age" x-model="entryAgeGroupsSelected" @change="handleEntryFilterChange()"><span x-text="age"></span></label></template></div><small>Unchecked means all ages.</small></fieldset>
               <label class="checkbox-label"><span>Entered swimmers only</span><input type="checkbox" x-model="entryShowEnteredOnly" @change="renderEntryTable()"></label>

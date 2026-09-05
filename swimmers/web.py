@@ -15,15 +15,15 @@ from swimmers.roster_file import parse_roster_file
 from swimmers.roster_import import import_roster_profiles
 from shared.web_security import is_valid_csrf_request
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
+from shared.constants import AGE_GROUPS
 from shared.time_utils import age_matches_group, age_on_date
 from .service import (
-    archive_roster_swimmer,
-    archive_roster_swimmers,
     create_manual_swimmer,
     fetch_swimmer_detail,
     fetch_swimmer_summaries,
     roster_seasons,
     roster_swimmers,
+    remove_roster_swimmers,
     update_roster_swimmer,
 )
 
@@ -71,7 +71,30 @@ def register_swimmer_routes(
         auth_role = session.get("auth_role")
         if auth_role == "parent" and session.get("parent_share_scope") != "results_page":
             return Response("Forbidden", status=403)
-        return render_template("index.html")
+        season_defaults = current_season_defaults()
+        options = roster_seasons(get_results_db())
+        default_key = f"{season_defaults['season_id']}:{season_defaults['course_type']}"
+        if default_key not in {
+            f"{row['season_id']}:{row['course_type']}" for row in options
+        }:
+            options.insert(
+                0,
+                {
+                    "season_id": season_defaults["season_id"],
+                    "course_type": season_defaults["course_type"],
+                    "course_type_label": season_defaults["course_type_label"],
+                    "label": season_defaults["season_label"],
+                },
+            )
+        return render_template(
+            "index.html",
+            roster_season_options=[
+                {**row, "value": f"{row['season_id']}:{row['course_type']}"}
+                for row in options
+            ],
+            default_roster_season_key=default_key,
+            age_groups=AGE_GROUPS,
+        )
 
     @app.get("/roster")
     def roster_page() -> str:
@@ -132,6 +155,7 @@ def register_swimmer_routes(
         return render_template(
             "roster.html",
             roster=roster,
+            age_groups=AGE_GROUPS,
             roster_settings={
                 "season_id": selected_key[0],
                 "season_label": selected_roster["label"],
@@ -204,8 +228,8 @@ def register_swimmer_routes(
         )
         return redirect(url_for("roster_page", message="Swimmer updated."))
 
-    @app.post("/roster/swimmers/<int:swimmer_id>/archive")
-    def roster_swimmer_archive(swimmer_id: int) -> Response:
+    @app.post("/roster/swimmers/<int:swimmer_id>/remove")
+    def roster_swimmer_remove(swimmer_id: int) -> Response:
         if (response := invalid_csrf()) is not None:
             return response
         existing = next(
@@ -216,23 +240,18 @@ def register_swimmer_routes(
             return Response("Swimmer not found.", status=404)
         if not scope_allows_form(existing, fallback_age=existing.get("swimmer_age")):
             return Response("That swimmer is outside your assigned roster scope.", status=403)
-        if not archive_roster_swimmer(
-            get_results_db(),
-            swimmer_id,
-            actor=actor_email(),
-            timestamp=now(),
-        ):
+        if remove_roster_swimmers(get_results_db(), {swimmer_id}) != {swimmer_id}:
             return Response("Swimmer not found.", status=404)
         record_audit_event(
-            "member.archived",
-            "Moved a swimmer to the owner-only Archive while preserving club history.",
+            "member.roster_removed",
+            "Removed a swimmer from the current roster while preserving club history.",
             category="membership",
             metadata={"swimmer_id": swimmer_id, "swimmer_name": existing.get("name")},
         )
-        return redirect(url_for("roster_page", message="Swimmer moved to Archive."))
+        return redirect(url_for("roster_page", message="Swimmer removed from the current roster."))
 
-    @app.post("/roster/swimmers/archive-selected")
-    def roster_swimmers_archive_selected() -> Response:
+    @app.post("/roster/swimmers/remove-selected")
+    def roster_swimmers_remove_selected() -> Response:
         if (response := invalid_csrf()) is not None:
             return response
         swimmer_ids = set(request.form.getlist("swimmer_id", type=int))
@@ -241,25 +260,20 @@ def register_swimmer_routes(
         scoped_roster = {int(row["swimmer_id"]): row for row in roster_swimmers(get_results_db())}
         if not swimmer_ids.issubset(scoped_roster):
             return Response("One or more swimmers are outside your assigned roster scope.", status=403)
-        archived_ids = archive_roster_swimmers(
-            get_results_db(),
-            swimmer_ids,
-            actor=actor_email(),
-            timestamp=now(),
-        )
-        if archived_ids != swimmer_ids:
-            return Response("One or more swimmers could not be moved to Archive.", status=409)
+        removed_ids = remove_roster_swimmers(get_results_db(), swimmer_ids)
+        if removed_ids != swimmer_ids:
+            return Response("One or more swimmers could not be removed from the current roster.", status=409)
         record_audit_event(
-            "member.bulk_archived",
-            f"Moved {len(archived_ids)} swimmers to the owner-only Archive.",
+            "member.roster_bulk_removed",
+            f"Removed {len(removed_ids)} swimmers from the current roster.",
             category="membership",
             metadata={
-                "swimmer_ids": sorted(archived_ids),
-                "swimmer_names": [scoped_roster[swimmer_id].get("name") for swimmer_id in sorted(archived_ids)],
+                "swimmer_ids": sorted(removed_ids),
+                "swimmer_names": [scoped_roster[swimmer_id].get("name") for swimmer_id in sorted(removed_ids)],
             },
         )
-        noun = "swimmer" if len(archived_ids) == 1 else "swimmers"
-        return redirect(url_for("roster_page", message=f"{len(archived_ids)} {noun} moved to Archive."))
+        noun = "swimmer" if len(removed_ids) == 1 else "swimmers"
+        return redirect(url_for("roster_page", message=f"{len(removed_ids)} {noun} removed from the current roster."))
 
     @app.post("/roster/import")
     def roster_import() -> Response:
@@ -321,7 +335,7 @@ def register_swimmer_routes(
             gender=gender,
             age_groups=selected_age_groups,
             age_contexts=contexts_for_age_groups(selected_age_groups),
-            season_key=request.args.get("season_key", ""),
+            season_key=request.args.get("roster_key", ""),
         )
         return jsonify({"swimmers": payload})
 
@@ -342,6 +356,7 @@ def register_swimmer_routes(
             get_results_db(),
             swimmer_id,
             event_search=request.args.get("event_search", ""),
+            roster_key=request.args.get("roster_key", ""),
             season_key=request.args.get("season_key", ""),
             meet_ids=tuple(dict.fromkeys(request.args.getlist("meet_id", type=int))),
             pb_only=request.args.get("pb_only", "").lower() in {"1", "true", "yes", "on"},

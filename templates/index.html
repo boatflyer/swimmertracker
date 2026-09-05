@@ -5,6 +5,7 @@
 
 {% block content %}
   <div class="results-root" x-data="resultsApp" data-team-results-page="swimmers">
+      <script id="results-page-data" type="application/json">{{ {"roster_seasons": roster_season_options | default([], true), "default_roster_season_key": default_roster_season_key | default('', true)} | tojson }}</script>
       <h1 class="sr-only">Individual Times</h1>
       <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
 
@@ -25,6 +26,14 @@
           </div>
 
           <form class="filters" @submit.prevent>
+            {% if is_coach %}
+            <label class="results-roster-season">
+              <span>Roster season</span>
+              <select name="roster_key" x-model="rosterSeasonKey" @change="handleRosterSeasonChange()">
+                {% for season in roster_season_options | default([], true) %}<option value="{{ season.value }}">{{ season.label }}</option>{% endfor %}
+              </select>
+            </label>
+            {% endif %}
             <label>
               <span>Search</span>
               <input name="search" type="search" placeholder="Name" x-model="search" @input.debounce.200ms="loadSwimmers()">
@@ -37,7 +46,7 @@
                 <option value="F">Female</option>
               </select>
             </label>
-            <fieldset class="multi-filter results-age-filter"><legend>Age groups</legend><div>{% for age in ['9 & under', '10', '11', '12', '13', '14', '15-16', '17-18', '>18'] %}<label><input type="checkbox" value="{{ age }}" x-model="ageGroupsSelected" @change="loadSwimmers()"><span>{{ age }}</span></label>{% endfor %}</div><small>Leave all unchecked to include every age group.</small></fieldset>
+            <fieldset class="multi-filter results-age-filter"><legend>Age groups</legend><div>{% for age in age_groups | default(['9 & under', '10', '11', '12', '13', '14', '15-16', '17-18', '>18'], true) %}<label><input type="checkbox" value="{{ age }}" x-model="ageGroupsSelected" @change="loadSwimmers()"><span>{{ age }}</span></label>{% endfor %}</div><small>Leave all unchecked to include every age group.</small></fieldset>
           </form>
 
           <div class="swimmer-list">
@@ -136,10 +145,10 @@
               </label>
               <label>
                 <span>Season</span>
-                <select x-model="seasonKeyFilter" @change="handleSeasonFilterChange($event.target.value)">
-                  <option value="" :selected="!seasonKeyFilter">All seasons</option>
+                <select x-model="resultSeasonKey" @change="handleResultSeasonChange($event.target.value)">
+                  <option value="" :selected="!resultSeasonKey">All seasons</option>
                   <template x-for="season in availableSeasonOptions" :key="season.value">
-                    <option :value="season.value" :selected="String(season.value) === String(seasonKeyFilter)" x-text="season.label"></option>
+                    <option :value="season.value" :selected="String(season.value) === String(resultSeasonKey)" x-text="season.label"></option>
                   </template>
                 </select>
               </label>

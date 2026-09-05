@@ -1,0 +1,89 @@
+# Test timing snapshot
+
+Measured `2026-08-16T21:10:59.683068-05:00` with `uv run pytest tests/ -q --durations=0 --junitxml=/tmp/swimresults-pytest-timings.xml`.
+Timings are machine-specific estimates and include setup, test execution, and teardown for each collected top-level test.
+`unittest` subtests are included in their parent test's duration because pytest's JUnit output does not time them separately.
+
+- Total wall time: **145.69s**
+- Recorded top-level test rows: **260** (259 passed, 1 skipped)
+- Nested `unittest` subtests included in parent timings: **124**
+- Median row: **0.172s**
+- 95th percentile row: **3.211s**
+- Complete per-test data: [`test_timings.csv`](test_timings.csv)
+
+## Timing distribution
+
+| Duration | Top-level tests |
+| --- | ---: |
+| Under 0.01s | 78 |
+| 0.01-0.10s | 37 |
+| 0.10-0.50s | 76 |
+| 0.50-1.00s | 41 |
+| 1.00-3.00s | 10 |
+| Over 3.00s | 18 |
+
+## Slowest tests
+
+| Test | Seconds |
+| --- | ---: |
+| `tests/test_browser_workflows.py::test_diagnostics_automatically_samples_response_time_without_refresh` | 6.756 |
+| `tests/test_browser_workflows.py::test_group_times_multi_age_entry_editing_and_export` | 5.106 |
+| `tests/test_browser_workflows.py::test_individual_times_filters_entry_gender_and_upload_navigation` | 4.675 |
+| `tests/test_browser_workflows.py::test_filters_accessibility_and_mobile_results_reset_across_cached_views` | 4.116 |
+| `tests/test_browser_workflows.py::test_roster_table_filters_continuous_scroll_and_bulk_confirmation` | 3.875 |
+| `tests/test_browser_workflows.py::test_roster_page_upload_posts_to_registered_import_route` | 3.866 |
+| `tests/test_browser_workflows.py::test_home_and_season_setup_are_boxed_and_interactive` | 3.823 |
+| `tests/test_browser_workflows.py::test_switching_team_result_views_resets_page_filters` | 3.571 |
+| `tests/test_browser_workflows.py::test_successful_meet_edit_clears_edit_intent_but_validation_keeps_it` | 3.566 |
+| `tests/test_browser_workflows.py::test_group_times_clearing_required_filter_aborts_stale_results` | 3.425 |
+| `tests/test_meet_manager.py::test_web_upload_previews_and_imports_real_meet_manager_backup` | 3.364 |
+| `tests/test_browser_workflows.py::test_edit_season_has_large_filtered_preview_and_correction_upload` | 3.315 |
+| `tests/test_browser_workflows.py::test_mobile_team_results_switch_hides_previous_view` | 3.211 |
+| `tests/test_browser_workflows.py::test_mobile_meet_and_roster_interactions` | 3.207 |
+| `tests/test_browser_workflows.py::test_entry_changes_warn_before_cancel_and_return_to_meet_context` | 3.148 |
+| `tests/test_browser_workflows.py::test_group_times_inspector_layout_colors_and_mobile_dismissal` | 3.066 |
+| `tests/test_browser_workflows.py::test_individual_times_zero_result_swimmer_and_roster_navigation_are_isolated` | 3.047 |
+| `tests/test_browser_workflows.py::test_meet_list_workspace_filters_status_and_creation_paths` | 3.001 |
+| `tests/test_browser_workflows.py::test_mobile_navigation_keeps_focus_and_club_context` | 2.904 |
+| `tests/test_browser_workflows.py::test_group_times_export_is_available_before_generating_a_sheet` | 2.896 |
+
+## Time by test file
+
+File totals overlap in wall-clock terms only when pytest runs concurrently; this suite currently runs serially.
+
+| File | Rows | Total seconds | Median | Slowest |
+| --- | ---: | ---: | ---: | ---: |
+| `tests/test_browser_workflows.py` | 24 | 83.432 | 3.209 | 6.756 |
+| `tests/test_webapp.py` | 88 | 40.458 | 0.458 | 1.126 |
+| `tests/test_real_hy3_pipeline.py` | 11 | 7.252 | 0.773 | 0.879 |
+| `tests/test_meet_manager.py` | 9 | 4.312 | 0.002 | 3.364 |
+| `tests/test_api_contracts.py` | 8 | 2.681 | 0.317 | 0.405 |
+| `tests/test_championship_age_integration.py` | 4 | 1.871 | 0.456 | 0.525 |
+| `tests/test_routes_auth_matrix.py` | 1 | 1.720 | 1.720 | 1.720 |
+| `tests/test_feature_acceptance.py` | 3 | 1.159 | 0.462 | 0.463 |
+| `tests/test_infra_database.py` | 11 | 0.562 | 0.006 | 0.317 |
+| `tests/test_seasonal_roster.py` | 14 | 0.387 | 0.012 | 0.120 |
+| `tests/test_auth_service.py` | 7 | 0.239 | 0.001 | 0.234 |
+| `tests/test_hy3_importer.py` | 16 | 0.235 | 0.012 | 0.096 |
+| `tests/test_roster_file.py` | 7 | 0.042 | 0.001 | 0.025 |
+| `tests/test_auth_repository.py` | 3 | 0.033 | 0.011 | 0.011 |
+| `tests/test_spreadsheet_service.py` | 3 | 0.025 | 0.001 | 0.024 |
+| `tests/test_hy3_service.py` | 6 | 0.021 | 0.002 | 0.014 |
+| `tests/test_web_security.py` | 4 | 0.015 | 0.003 | 0.006 |
+| `tests/test_health.py` | 2 | 0.011 | 0.005 | 0.010 |
+| `tests/test_server_config.py` | 5 | 0.011 | 0.001 | 0.005 |
+| `tests/test_standards_service.py` | 7 | 0.006 | 0.001 | 0.001 |
+| `tests/test_swimmer_service.py` | 4 | 0.006 | 0.002 | 0.002 |
+| `tests/test_standards.py` | 6 | 0.004 | 0.001 | 0.001 |
+| `tests/test_championship_calendar.py` | 5 | 0.003 | 0.001 | 0.001 |
+| `tests/test_relays_service.py` | 2 | 0.003 | 0.002 | 0.002 |
+| `tests/test_dashboard_service.py` | 2 | 0.000 | 0.000 | 0.000 |
+| `tests/test_runtime_metrics.py` | 1 | 0.000 | 0.000 | 0.000 |
+| `tests/test_time_utils.py` | 7 | 0.000 | 0.000 | 0.000 |
+
+## Regenerate
+
+```bash
+uv run pytest tests/ -q --durations=0 --junitxml=/tmp/swimresults-pytest-timings.xml
+uv run python scripts/report_pytest_timings.py /tmp/swimresults-pytest-timings.xml --csv docs/test_timings.csv --summary docs/test_timing_summary.md
+```
