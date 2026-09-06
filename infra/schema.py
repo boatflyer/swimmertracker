@@ -176,6 +176,9 @@ def migrate_database(connection: sqlite3.Connection, *, standards_path: Path | N
             f"{SUPPORTED_UPGRADE_VERSION} through {LATEST_SCHEMA_VERSION - 1}."
         )
 
+    if current_version >= 29:
+        return run_migrations(connection, MIGRATIONS_DIR)
+
     _upgrade_import_reviews(connection)
     initialize_control_schema(connection)
     _validate_legacy_tables_empty(connection)
@@ -190,7 +193,7 @@ def migrate_database(connection: sqlite3.Connection, *, standards_path: Path | N
     _repair_official_fmc_2025_2026_long_roster(connection)
     from .shared_schema import cutover
     cutover(connection, standards_path or Path(__file__).resolve().parents[1] / "standards" / "standards.sqlite")
-    return applied + 1
+    return applied + 1 + run_migrations(connection, MIGRATIONS_DIR)
 
 
 def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:

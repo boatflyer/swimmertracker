@@ -1,5 +1,7 @@
 # Security model
 
+The [V1 API contract](api-v1.md) requires JSON commands, CSRF, refreshed authorization and idempotency keys; uploads use multipart. Meet edits and review confirmation also require revisions. All V1 errors carry the same JSON envelope and request ID. Removed endpoints have no compatibility adapters.
+
 This document records the current code-level security model and deliberate trade-offs. It is not a substitute for host/TLS patching or production secret management.
 
 ## Trust boundaries
@@ -167,7 +169,7 @@ The pure-Python parser opens at most a 64 MB Access database and caps parsed tab
 
 ### HY3 parser/API
 
-The JSON `/club/<slug>/api/imports` route accepts only unique HY3/MDB filenames already confined to the current namespace upload directory; it resolves symlinks/paths and rejects client-selected output paths. It requires CSRF. D1 raw records and birth dates remain restricted storage, not public API fields.
+The multipart `/club/<slug>/api/v1/meet-results/submissions` route accepts HY3/MDB/ZIP files into the current namespace upload directory. It retains existing upload/ZIP limits and requires CSRF and an idempotency key. Client-selected server paths are not accepted. D1 raw records and birth dates remain restricted storage, not public API fields.
 
 External or multi-team imports auto-select only retained aliases, exact USA Swimming ID matches, or one exact roster-name match. Fuzzy candidates remain for human review. Confirmed match/ignore decisions are tenant-scoped.
 
@@ -205,7 +207,7 @@ The app should expose the listed headers, secure/HttpOnly/SameSite cookies after
 
 ## Query and import boundaries after cleanup
 
-The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `auth.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing. `queries/access.py` derives effective capabilities and restrictions; `queries/dispatcher.py` checks declared family compatibility before dispatch, validates parameters, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
+The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `auth.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing. `queries/access.py` derives effective capabilities and restrictions; `queries/dispatcher.py` validates transport parameters; `queries/service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
 
 Persisted import review snapshots and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed reviews work after source removal and are disabled/read-only. Correcting results requires a corrected upload or an explicit CSRF-protected reprocess action. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
 

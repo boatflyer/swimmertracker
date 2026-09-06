@@ -32,7 +32,7 @@ def test_parse_once_review_apply_and_duplicate_submission(populated):
     assert len(ParsedMeetBundle.loads(job['artifact_json']).results) == 1
     path.unlink()
     with transaction(connection):
-        transition_job(connection,'fmc',job['job_id'],action='confirm',decisions={'planned_meet_id_0':'new'},timestamp='2026-09-06')
+        transition_job(connection,'fmc',job['job_id'],action='confirm',decisions={'create_meet':True},timestamp='2026-09-06')
     before = connection.execute('SELECT count(*) FROM results').fetchone()[0]
     assert process_next(fixture.db_path)
     job = fetch_job(connection,'fmc',job['job_id'])
@@ -53,7 +53,7 @@ def test_expired_lease_recovers_and_failed_write_rolls_back(populated):
         connection.execute("UPDATE import_jobs SET status='parsing',lease_token='dead',lease_until=0 WHERE job_id=?",(job['job_id'],))
     process_next(fixture.db_path)
     with transaction(connection):
-        transition_job(connection,'fmc',job['job_id'],action='confirm',decisions={'planned_meet_id_0':'new'},timestamp='2026-09-06')
+        transition_job(connection,'fmc',job['job_id'],action='confirm',decisions={'create_meet':True},timestamp='2026-09-06')
         connection.execute("CREATE TRIGGER failed_write BEFORE INSERT ON result_sources BEGIN SELECT RAISE(ABORT,'failure'); END")
     before = connection.execute('SELECT count(*) FROM swimmers').fetchone()[0]
     process_next(fixture.db_path)
@@ -82,29 +82,22 @@ def test_cancel_and_single_worker_lock(populated):
 
 
 def test_http_upload_returns_before_parsing_and_recovers_review_without_source(populated):
-    import io
-    from bs4 import BeautifulSoup
-    fixture,app,client=populated
-    path=source_file(fixture)
-    csrf=BeautifulSoup(client.get('/club/fmc/upload/').data,'html.parser').select_one('meta[name="swimresults-csrf-token"]')['content']
-    response=client.post('/club/fmc/upload/',data={'csrf_token':csrf,'hy3_files':(io.BytesIO(path.read_bytes()),'queued.hy3')},headers={'X-Import-Upload':'1'})
-    assert response.status_code==202
-    connection=connect_results_db(fixture.db_path,club_slug='fmc')
-    job=dict(connection.execute('SELECT * FROM import_jobs ORDER BY job_id DESC LIMIT 1').fetchone())
-    assert job['status']=='uploaded' and job['artifact_json'] is None
-    assert client.get(response.json['location']).status_code==200
-    process_next(fixture.db_path)
-    assert b'Atomic Invite' in client.get(response.json['location']).data
+    from tests.test_submission_api import upload, headers, BASE
+    fixture, app, client = populated
+    response = upload(client, source_file(fixture).read_bytes())
+    assert response.status_code == 202
+    job_id = response.json['data']['submissions'][0]['id']
+    connection = connect_results_db(fixture.db_path, club_slug='fmc')
+    job = fetch_job(connection, 'fmc', job_id)
+    assert job['status'] == 'uploaded' and job['artifact_json'] is None
+    assert process_next(fixture.db_path)
     with transaction(connection):
-        transition_job(connection,'fmc',job['job_id'],action='confirm',decisions={},timestamp='2026-09-06')
+        transition_job(connection,'fmc',job_id,action='confirm',decisions={},timestamp='2026-09-06')
     process_next(fixture.db_path)
     from pathlib import Path
     Path(job['source_file']).unlink()
-    assert client.post(f"/club/fmc/upload/jobs/{job['job_id']}/reprocess",data={'csrf_token':csrf}).status_code==302
+    assert client.post(f'{BASE}/{job_id}/reprocess',json={},headers=headers(client)).status_code == 202
     process_next(fixture.db_path)
-    assert fetch_job(connection,'fmc',job['job_id'])['status']=='needs_review'
-    # Status is available by ID even after the latest-page window changes.
-    data=client.get(f"/club/fmc/api/query/import.jobs?job_id={job['job_id']}").json['data']
-    assert data['jobs'][0]['job_id']==job['job_id']
-    assert 'artifact_json' not in data['jobs'][0]
+    assert fetch_job(connection,'fmc',job_id)['status'] == 'needs_review'
+    assert client.get(f'{BASE}/{job_id}').json['data']['id'] == job_id
     connection.close()

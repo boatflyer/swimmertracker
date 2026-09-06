@@ -304,14 +304,14 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Rejected uploads do not create result rows.
   4. A planned-meet context locks a single-file preview only; multi-file previews independently match or create their own planned meets.
   5. Browser and server independently enforce at most 100 selected/extracted files and 100 MB per batch; server request intake is paced at 5 MB/s.
-- **Observable result:** Accepted source opens saved background status and then an import preview; a multi-file upload shows one meet at a time with Previous/Next controls and a remaining count; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
+- **Observable result:** Accepted source opens saved background status and then an import preview; a multi-file upload shows all ready meets together with one Add all results action; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
 - **State change:** Private retained upload and staged import metadata; no results until confirmation.
 - **Key files:** `imports/web.py`, `imports/upload.py`, `imports/upload.py`, `imports/service.py`, `imports/repository.py`, `meet_manager/parser.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_meet_manager.py`, `tests/test_web_security.py`, `tests/test_webapp.py`.
 
 ### F19 — Preview and confirm a result import
 
 - **Actor:** Coach, admin, or owner with write access.
-- **Entry point:** `/club/<slug>/upload/confirm`.
+- **Entry point:** `POST /club/<slug>/api/v1/meet-results/submissions/{id}/confirm`.
 - **Preconditions:** A valid staged upload exists.
 - **Inputs:** Club-team selection, planned-meet link, and one decision per unresolved identity: existing swimmer, create, ignore, or leave unresolved when permitted.
 - **Logic:**
@@ -476,7 +476,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 ### F29 — Create a read-only family link
 
 - **Actor:** Coach, admin, or owner.
-- **Entry point:** `/club/<slug>/share-links` or `/club/<slug>/api/share-links`.
+- **Entry point:** `/club/<slug>/share-links` or `POST /club/<slug>/api/v1/access/family-links`.
 - **Preconditions:** Submitted scope values are valid for the creator's own access.
 - **Inputs:** Label, results-page scope, optional season, optional gender, optional age group, and expiration choice.
 - **Logic:**
@@ -658,14 +658,14 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 
 ## Cleanup acceptance additions
 
-F19 confirmation is atomic per file: identity decisions, new planned meet, results, roster evidence, source link and successful review record commit together; a failed file rolls back independently from prior successful batch files. F20 completed review and completion totals work with the source file removed. F14 deletion retains bounded audit/review history and preserves duplicate swims supported by another source. F23 uses `swimmer.detail` with the same scoped result rows, historical ages and standards; the browser computes PB milestones/age guides once. All read APIs use the registered query gateway; see [query-api.md](query-api.md).
+F19 confirmation is atomic per file: identity decisions, new planned meet, results, roster evidence, source link and successful review record commit together; a failed file rolls back independently from prior successful batch files. F20 completed review and completion totals work with the source file removed. F14 deletion retains bounded audit/review history and preserves duplicate swims supported by another source. F23 uses `swimmer.detail` with the same scoped result rows, historical ages and standards; the browser computes PB milestones/age guides once. All read APIs use versioned resource endpoints backed by the registered query layer; see [query-api.md](query-api.md).
 
 
 ## Structural reform additions
 
 ### F40 — Resume durable result work
 
-Uploads persist unique source/parser jobs before reading begins. One worker parses outside the write transaction, saves a private normalized artifact and review, and applies confirmed files atomically. Users can leave/reload, cancel eligible work, retry failures, and explicitly review decisions again. Upload byte progress is measured; internal parsing remains indeterminate. Completed snapshots survive source removal. See `imports/worker.py`, `imports/application.py`, `imports/web.py`, `tests/test_import_worker.py`.
+Uploads persist unique source/parser jobs before reading begins. The backend-owned processor parses outside the write transaction, saves a private normalized artifact and review, and applies confirmed files atomically. Users can leave/reload, cancel eligible work, retry failures, and explicitly review decisions again. Upload byte progress is measured; internal parsing remains indeterminate. Completed snapshots survive source removal. See `imports/worker.py`, `imports/application.py`, `imports/web.py`, `tests/test_import_worker.py`.
 
 ### F41 — Transfer a canonical athlete
 

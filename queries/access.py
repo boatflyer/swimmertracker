@@ -15,6 +15,9 @@ class AccessContext:
     gender: str
     age_group: str
     season_id: int | None
+    parent_permissions: dict
+    coach_scope: dict
+    can_manage_meets: bool
 
     @classmethod
     def from_request(cls):
@@ -29,7 +32,7 @@ class AccessContext:
             capabilities.update({"results.read", "relays.read", "dashboard.read"})
         if not family and coach.get("can_upload", True):
             capabilities.add("imports.manage")
-        return cls(int(club["club_id"]), tenant.slug, str(session.get("coach_account_id") or session.get("parent_share_link_id") or "owner"),
+        return cls(int(club["club_id"]), tenant.slug, str(session.get("coach_account_id") or session.get("parent_share_link_id") or session.get("admin_email") or "owner"),
                    str(session.get("auth_role") or ""), frozenset(capabilities), str(family.get("scope") or ""),
                    str(family.get("allowed_gender") or coach.get("allowed_gender") or ""),
-                   str(family.get("allowed_age_group") or coach.get("allowed_age_group") or ""), family.get("allowed_season_id"))
+                   str(family.get("allowed_age_group") or coach.get("allowed_age_group") or ""), family.get("allowed_season_id"), family, coach, not family and bool(coach.get("can_manage_meets", True)))

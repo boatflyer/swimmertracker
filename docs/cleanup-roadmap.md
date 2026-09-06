@@ -1,5 +1,7 @@
 # Cleanup implementation roadmap
 
+The subsequent API pass is described in [API V1](api-v1.md): resource endpoints, structured commands, idempotency, revisions, worker readiness and explicit regression coverage. Earlier `/api/query` and upload mutation routes below are historical and have been removed. New archive/withdrawal and user-specific visibility design remains deferred.
+
 Phases 1–3 were approved and delivered first. On September 6, the user approved phases 4–6 and requested moving the owner unlinked-source review link to Home. This roadmap now covers all six phases. The Flask/Jinja/Alpine deployment remains; phase 4 adds a separate durable worker and phase 5 replaces physical tenant tables. Production promotion is separate from this local implementation.
 
 Illustrated current structure, flows, API and full schema catalog: [structural-reform.html](structural-reform.html).
@@ -131,4 +133,3 @@ Final validation:
 - HTML report: **11 diagrams, 75 tables**, expandable schema details, valid unique anchors, no remote runtime dependencies, and no page-wide overflow at desktop/mobile widths.
 - Shell syntax, Python compilation, generated query contract and `git diff --check` pass; the three assistant instruction files match.
 - No commits, pushes, deployment, local database upgrade or production writes. Apply the backed-up offline migration and start both services when promoting this implementation.
-

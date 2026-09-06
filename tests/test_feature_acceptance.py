@@ -22,13 +22,13 @@ class FeatureAcceptanceTests(unittest.TestCase):
         self.fixture._coach_login(client)
 
         self.assertEqual(client.get("/club/fmc/").status_code, 200)
-        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 200)
 
         logout = client.get("/club/fmc/logout", follow_redirects=False)
 
         self.assertEqual(logout.status_code, 302)
         self.assertIn("/club/fmc/login", logout.headers["Location"])
-        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 401)
+        self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 401)
         club_page = client.get("/club/fmc/", follow_redirects=False)
         self.assertEqual(club_page.status_code, 200)
         self.assertIn(b"Select your club", club_page.data)
@@ -65,7 +65,7 @@ class FeatureAcceptanceTests(unittest.TestCase):
         family = self.app.test_client()
         opened = family.get(share_path, follow_redirects=False)
         self.assertEqual(opened.status_code, 302)
-        family_results = family.get("/club/fmc/api/query/swimmer.list")
+        family_results = family.get("/club/fmc/api/v1/athletes")
         self.assertEqual(family_results.status_code, 200)
         self.assertIn("Alice Example", [row["name"] for row in response_data(family_results)["swimmers"]])
 
@@ -78,9 +78,9 @@ class FeatureAcceptanceTests(unittest.TestCase):
         self.assertIn(b"Acceptance Family", revoked.data)
         self.assertIn(b"Inactive", revoked.data)
 
-        self.assertEqual(family.get("/club/fmc/api/query/swimmer.list").status_code, 401)
+        self.assertEqual(family.get("/club/fmc/api/v1/athletes").status_code, 401)
         self.assertEqual(self.app.test_client().get(share_path).status_code, 403)
-        self.assertEqual(coach.get("/club/fmc/api/query/swimmer.list").status_code, 200)
+        self.assertEqual(coach.get("/club/fmc/api/v1/athletes").status_code, 200)
 
     def test_missing_pages_return_recoverable_user_and_api_errors(self) -> None:
         page_response = self.app.test_client().get("/club/fmc/not-a-real-page")

@@ -35,7 +35,6 @@ from infra.request_db import register_db_teardown
 from infra.upload_throttle import UploadThrottleMiddleware
 from shared.web_security import request_client_ip, safe_request_path
 from standards.loader import ensure_standards_db, set_active_standards_db_path
-from standards.web import register_standards_routes
 from relays.web import register_relays_routes
 from seasonal_roster.web import register_seasonal_roster_routes
 from spreadsheet.web import register_spreadsheet_routes
@@ -316,7 +315,6 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
 
     register_spreadsheet_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
-    register_standards_routes(tenant_routes)
 
     register_import_routes(
         tenant_routes,
@@ -324,13 +322,14 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
         max_hy3_files=int(app.config["MAX_HY3_FILES"]),
         max_upload_bytes=int(app.config["MAX_UPLOAD_BYTES"]),
         upload_bytes_per_second=int(app.config["UPLOAD_RATE_BYTES_PER_SECOND"]),
-        hy3_stored_file_limit=int(app.config["HY3_STORED_FILE_LIMIT"]),
-        hy3_storage_limit_bytes=int(app.config["HY3_STORAGE_LIMIT_BYTES"]),
-        limiter=limiter,
-        upload_rate_limit=str(app.config.get("HY3_UPLOAD_RATE_LIMIT", "30/hour")),
-        api_import_rate_limit=str(app.config.get("HY3_API_IMPORT_RATE_LIMIT", "60/hour")),
-        csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
     )
+
+    from imports.api import register_submission_api
+    register_submission_api(tenant_routes, upload_dir=Path(app.config["HY3_UPLOAD_DIR"]),
+        max_files=int(app.config["MAX_HY3_FILES"]), max_bytes=int(app.config["MAX_UPLOAD_BYTES"]),
+        stored_file_limit=int(app.config["HY3_STORED_FILE_LIMIT"]),storage_bytes=int(app.config["HY3_STORAGE_LIMIT_BYTES"]),
+        csrf_enabled=bool(app.config.get("CSRF_ENABLED",True)),limiter=limiter,
+        upload_rate_limit=app.config["HY3_UPLOAD_RATE_LIMIT"])
 
     register_meet_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
@@ -427,6 +426,8 @@ def create_app(
 
     _register_request_logging(app)
     _register_security_headers(app)
+    from api.http import register_api_http
+    register_api_http(app)
     _register_error_handlers(app)
     register_db_teardown(app)
 

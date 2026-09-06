@@ -46,15 +46,6 @@ class TenantRoutes:
     def post(self, rule: str, **options: Any) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         return self.route(rule, methods=["POST"], **options)
 
-    def query(self, query_type: str):
-        from queries.registry import QUERY_SPECS
-        if query_type not in QUERY_SPECS:
-            raise ValueError(f"Unregistered query type: {query_type}")
-        def decorator(handler):
-            self.config.setdefault("QUERY_HANDLERS", {})[query_type] = handler
-            return handler
-        return decorator
-
     def before_request(self, function: Callable[..., Any]) -> Callable[..., Any]:
         return self._app.before_request(function)
 

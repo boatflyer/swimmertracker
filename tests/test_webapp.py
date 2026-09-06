@@ -1,3 +1,6 @@
+from tests._submission_helpers import reprocess_submission
+from tests._submission_helpers import save_meet_form
+from tests._submission_helpers import confirm_review, upload_review
 
 from tests._query_helpers import response_data
 import os
@@ -32,7 +35,7 @@ os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
-from tests._app import create_app
+from app.factory import create_app
 from infra.club_namespace import install_club_namespace
 from exports.service import build_export_sheets
 from spreadsheet.service import build_spreadsheet_payload
@@ -574,7 +577,7 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
-        options = response_data(client.get("/club/fmc/api/query/group-times.options"))
+        options = response_data(client.get("/club/fmc/api/v1/reports/group-times/options"))
         self.assertIn(">18", options["age_groups"])
 
     def test_swimmer_and_spreadsheet_apis_accept_repeated_age_groups(self) -> None:
@@ -583,7 +586,7 @@ class WebAppTests(unittest.TestCase):
         self._coach_login(client)
 
         swimmers_response = client.get(
-            "/club/fmc/api/query/swimmer.list?gender=F&age_group=15-16&age_group=17-18"
+            "/club/fmc/api/v1/athletes?gender=F&age_group=15-16&age_group=17-18"
         )
         self.assertEqual(swimmers_response.status_code, 200)
         self.assertEqual(
@@ -592,7 +595,7 @@ class WebAppTests(unittest.TestCase):
         )
 
         spreadsheet_response = client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16&age_group=17-18&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16&age_group=17-18&course=Y"
         )
         self.assertEqual(spreadsheet_response.status_code, 200)
         payload = response_data(spreadsheet_response)
@@ -678,10 +681,10 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
 
-        swimmers = response_data(client.get("/club/fmc/api/query/swimmer.list"))["swimmers"]
+        swimmers = response_data(client.get("/club/fmc/api/v1/athletes"))["swimmers"]
         self.assertEqual([row["name"] for row in swimmers], ["Alice Example"])
         spreadsheet = response_data(client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16&course=Y"
         ))
         self.assertEqual([row["name"] for row in spreadsheet["athletes"]], ["Alice Example"])
 
@@ -841,8 +844,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         csrf_token = self._csrf_token(client, "/club/fmc/meets")
-        response = client.post(
-            "/club/fmc/meets",
+        response = save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "Planned Summer Yards",
@@ -851,7 +853,7 @@ class WebAppTests(unittest.TestCase):
                 "status": "draft",
             },
         )
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 201)
         meets_page = client.get("/club/fmc/meets")
         meets_soup = BeautifulSoup(meets_page.data, "html.parser")
         meets_payload = json.loads(meets_soup.select_one("#planned-meets-list-data").string)
@@ -1450,10 +1452,10 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         age_group_response = client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=11-12&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=M&age_group=11-12&course=Y"
         )
         senior_response = client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=15-16&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=M&age_group=15-16&course=Y"
         )
         self.assertEqual(age_group_response.status_code, 200)
         self.assertEqual(senior_response.status_code, 200)
@@ -1523,10 +1525,10 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         current_group_response = client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=13-14&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=M&age_group=13-14&course=Y"
         )
         former_group_response = client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=11-12&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=M&age_group=11-12&course=Y"
         )
         self.assertEqual(current_group_response.status_code, 200)
         self.assertEqual(former_group_response.status_code, 200)
@@ -1638,13 +1640,13 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNone(spreadsheet_soup.select_one('.sheet-filters select[x-model="courseFilter"]'))
         self.assertIsNotNone(spreadsheet_soup.select_one(".group-export-dialog"))
         self.assertIn("Choose a season and every age-group and gender combination", spreadsheet_page.get_data(as_text=True))
-        swimmers_response = client.get("/club/fmc/api/query/swimmer.list?search=Alice&gender=F&age_group=15-16")
+        swimmers_response = client.get("/club/fmc/api/v1/athletes?search=Alice&gender=F&age_group=15-16")
         self.assertEqual(swimmers_response.status_code, 200)
         self.assertEqual(len(response_data(swimmers_response)["swimmers"]), 1)
-        standards_response = client.get("/club/fmc/api/query/standards.list")
+        standards_response = client.get("/club/fmc/api/v1/standards")
         self.assertEqual(standards_response.status_code, 200)
         self.assertGreater(len(response_data(standards_response)["standards"]), 0)
-        options_response = client.get("/club/fmc/api/query/group-times.options")
+        options_response = client.get("/club/fmc/api/v1/reports/group-times/options")
         self.assertEqual(options_response.status_code, 200)
         option_seasons = response_data(options_response)["seasons"]
         self.assertIn(
@@ -1655,7 +1657,7 @@ class WebAppTests(unittest.TestCase):
         self.assertLess(season_29.index("29:L"), season_29.index("29:Y"))
         self.assertIn("private", options_response.headers.get("Cache-Control", ""))
         self.assertNotIn("public", options_response.headers.get("Cache-Control", ""))
-        spreadsheet_response = client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
+        spreadsheet_response = client.get("/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(spreadsheet_response.status_code, 200)
         self.assertEqual(len(response_data(spreadsheet_response)["athletes"]), 1)
 
@@ -1674,20 +1676,20 @@ class WebAppTests(unittest.TestCase):
             [node.get("value") for node in results_soup.select(".results-age-filter input")],
             list(AGE_GROUPS),
         )
-        self.assertEqual(response_data(client.get("/club/fmc/api/query/group-times.options"))["age_groups"], list(AGE_GROUPS))
+        self.assertEqual(response_data(client.get("/club/fmc/api/v1/reports/group-times/options"))["age_groups"], list(AGE_GROUPS))
         relay_page = client.get("/club/fmc/relays")
         self.assertEqual(relay_page.status_code, 200)
-        relay_response = client.get("/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
+        relay_response = client.get("/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(relay_response.status_code, 200)
         self.assertIn("optimal", response_data(relay_response))
-        detail_response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1")
+        detail_response = client.get("/club/fmc/api/v1/athletes/1")
         self.assertEqual(detail_response.status_code, 200)
         self.assertEqual(response_data(detail_response)["swimmer"]["name"], "Alice Example")
         self.assertEqual(response_data(detail_response)["results"][0]["standard_class"], "standard-aaa")
-        pb_response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&pb_only=1")
+        pb_response = client.get("/club/fmc/api/v1/athletes/1?pb_only=1")
         self.assertEqual(pb_response.status_code, 200)
         self.assertEqual(len(response_data(pb_response)["results"]), 2)
-        missing_response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=2")
+        missing_response = client.get("/club/fmc/api/v1/athletes/2")
         self.assertEqual(missing_response.status_code, 404)
 
     def test_coach_dashboard_is_the_club_landing_page(self) -> None:
@@ -1749,8 +1751,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         csrf_token = self._csrf_token(client, "/club/fmc/meets")
-        client.post(
-            "/club/fmc/meets",
+        save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "September Opener",
@@ -1772,111 +1773,25 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("2026-2027 Short Course", dashboard.get_text(" ", strip=True))
 
     def test_import_submit_route(self) -> None:
+        from tests.test_submission_api import upload, headers, BASE
+        from tests._submission_helpers import drain
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
-        upload_dir = self.db_path.parent / "hy3_uploads" / "fmc"
-        upload_dir.mkdir(parents=True)
-        hy3_path = upload_dir / "sample.hy3"
-        hy3_path.write_text(build_hy3_fixture(last_name="Example", first_name="Alice"), encoding="latin-1")
-        csrf_token = self._csrf_token(client, "/club/fmc/upload/")
-
-        missing_csrf = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [hy3_path.name]},
-        )
-        self.assertEqual(missing_csrf.status_code, 400)
-
-        response = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [hy3_path.name]},
-            headers={"X-CSRF-Token": csrf_token},
-        )
-
+        contents = build_hy3_fixture(last_name="Example", first_name="Alice").encode('latin-1')
+        response = upload(client, contents)
         self.assertEqual(response.status_code, 202)
-        payload = response_data(response)
-        self.assertGreater(payload["jobs"][0]["job_id"], 0)
-        self.assertEqual(payload["jobs"][0]["status"], "uploaded")
-        self.assertNotIn(self.tmpdir.name, response.data.decode("utf-8"))
-        connection = connect_test_db(self.hy3_db_path)
-        try:
-            row_count = connection.execute("SELECT COUNT(*) FROM identity_evidence").fetchone()[0]
-            member_count = connection.execute("SELECT COUNT(*) FROM import_identities").fetchone()[0]
-        finally:
-            connection.close()
-        self.assertEqual(row_count, 1)
-        self.assertEqual(member_count, 1)
-        audit_connection = connect_test_db(self.db_path)
-        try:
-            audit_row = audit_connection.execute(
-                "SELECT actor_email, ip_address, metadata_json FROM audit_logs WHERE action = 'meet_file.queued'"
-            ).fetchone()
-        finally:
-            audit_connection.close()
-        self.assertEqual(audit_row[0], "example@example.com")
-        self.assertEqual(audit_row[1], "127.0.0.1")
-        self.assertIn('"files":["sample.hy3"]', audit_row[2])
-        self.assertNotIn(self.tmpdir.name, audit_row[2])
-
-        traversal_response = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": ["../../outside.hy3"]},
-            headers={"X-CSRF-Token": csrf_token},
-        )
-        self.assertEqual(traversal_response.status_code, 400)
-
-        duplicate_response = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [hy3_path.name, hy3_path.name]},
-            headers={"X-CSRF-Token": csrf_token},
-        )
-        self.assertEqual(duplicate_response.status_code, 400)
-
-        csv_path_response = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [hy3_path.name], "csv_path": str(self.db_path.parent / "overwrite.csv")},
-            headers={"X-CSRF-Token": csrf_token},
-        )
-        self.assertEqual(csv_path_response.status_code, 400)
-        self.assertFalse((self.db_path.parent / "overwrite.csv").exists())
-
-        rise_upload_dir = self.db_path.parent / "hy3_uploads" / "rise"
-        rise_upload_dir.mkdir(parents=True)
-        rise_only = rise_upload_dir / "rise-only.hy3"
-        rise_only.write_text(
-            build_hy3_fixture(team_code="RISE", last_name="Rise", first_name="Only"),
-            encoding="latin-1",
-        )
-        cross_club_response = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [rise_only.name]},
-            headers={"X-CSRF-Token": csrf_token},
-        )
-        self.assertEqual(cross_club_response.status_code, 404)
-
-        directory_upload = upload_dir / "folder.hy3"
-        directory_upload.mkdir()
-        directory_response = client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [directory_upload.name]},
-            headers={"X-CSRF-Token": csrf_token},
-        )
-        self.assertEqual(directory_response.status_code, 404)
-        self.assertNotIn(self.tmpdir.name, directory_response.data.decode("utf-8"))
-
-        client.get("/club/fmc/logout")
-        self._coach_login_custom(client, club_slug="rise", email="example@example.com", password="1234")
-        rise_upload = client.get("/club/rise/upload/")
-        self.assertEqual(rise_upload.status_code, 200)
-        self.assertNotIn(b"Alice Example", rise_upload.data)
-        connection = connect_test_db(self.hy3_db_path)
-        try:
-            fmc_count = connection.execute("SELECT COUNT(*) FROM import_identities").fetchone()[0]
-            rise_count = connection.execute("SELECT COUNT(*) FROM main.club_import_identities WHERE club_id=(SELECT club_id FROM clubs WHERE namespace_slug='rise')").fetchone()[0]
-        finally:
-            connection.close()
-        self.assertEqual(fmc_count, 1)
-        self.assertEqual(rise_count, 0)
+        item = response.json['data']['submissions'][0]
+        self.assertEqual(item['status'], 'uploaded')
+        self.assertNotIn(self.tmpdir.name, response.get_data(as_text=True))
+        drain(client)
+        review = client.get(f'{BASE}/{item["id"]}/review')
+        confirmed = client.post(f'{BASE}/{item["id"]}/confirm', json={}, headers=headers(client, **{'If-Match':review.headers['ETag']}))
+        self.assertEqual(confirmed.status_code, 202)
+        drain(client)
+        self.assertEqual(client.get(f'{BASE}/{item["id"]}').json['data']['status'], 'completed')
+        self.assertEqual(client.post('/club/fmc/api/imports', json={'paths':['anything.hy3']}).status_code, 404)
+        self.assertEqual(client.get('/club/rise/api/v1/meet-results/submissions').status_code, 403)
 
     def test_hy3_test_routes(self) -> None:
         app = create_app(self.db_path)
@@ -1889,8 +1804,7 @@ class WebAppTests(unittest.TestCase):
         with ZipFile(zip_payload, "w") as archive:
             archive.writestr(hy3_path.name, hy3_path.read_bytes())
 
-        upload_response = client.post(
-            "/club/fmc/upload/",
+        upload_response = upload_review(client,
             data={"csrf_token": csrf_token, "hy3_files": [(io.BytesIO(zip_payload.getvalue()), "meet-files.zip")]},
             content_type="multipart/form-data",
             follow_redirects=True,
@@ -1902,8 +1816,7 @@ class WebAppTests(unittest.TestCase):
         preview_soup = BeautifulSoup(upload_response.data, "html.parser")
         self.assertIsNone(preview_soup.select_one(".import-team-codes"))
         saved_filename = preview_soup.select_one('input[name="filenames"]')["value"]
-        confirm_response = client.post(
-            "/club/fmc/upload/confirm",
+        confirm_response = confirm_review(client,
             data={
                 "csrf_token": csrf_token,
                 "filenames": saved_filename,
@@ -1922,8 +1835,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b'class="content-page import-page"', upload_page.data)
         self.assertEqual(client.get("/club/fmc/test/").status_code, 404)
 
-        second_upload = client.post(
-            "/club/fmc/upload/",
+        second_upload = upload_review(client,
             data={
                 "csrf_token": csrf_token,
                 "hy3_files": (
@@ -1953,8 +1865,7 @@ class WebAppTests(unittest.TestCase):
         csrf_token = self._csrf_token(client, "/club/fmc/upload/")
         app.config["MAX_CONTENT_LENGTH"] = 256
 
-        response = client.post(
-            "/club/fmc/upload/",
+        response = upload_review(client,
             data={
                 "csrf_token": csrf_token,
                 "hy3_files": (io.BytesIO(b"x" * 2048), "large.hy3"),
@@ -1963,15 +1874,14 @@ class WebAppTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 413)
-        self.assertIn(b"That upload is too large", response.data)
+        self.assertEqual(response.json["error"]["code"], "upload_too_large")
         self.assertIn(b"cannot be imported because", response.data)
 
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
         csrf_token = self._csrf_token(client, "/club/fmc/upload/")
-        too_many_response = client.post(
-            "/club/fmc/upload/",
+        too_many_response = upload_review(client,
             data={
                 "csrf_token": csrf_token,
                 "hy3_files": [
@@ -2057,7 +1967,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(meets_response.status_code, 200)
         meets_soup = BeautifulSoup(meets_response.data, "html.parser")
         self.assertIsNotNone(meets_soup.select_one('[data-dynamic-page-root="meets"]'))
-        self.assertIsNotNone(meets_soup.select_one("form[data-dynamic-page-form]"))
+        self.assertIsNotNone(meets_soup.select_one('form[x-data="apiMeetForm"]'))
 
         import_response = client.get("/club/fmc/upload/")
         self.assertEqual(import_response.status_code, 200)
@@ -2158,9 +2068,9 @@ class WebAppTests(unittest.TestCase):
                     f"/club/{slug}/relays",
                     f"/club/{slug}/share-links",
                     f"/club/{slug}/upload/",
-                    f"/club/{slug}/api/query/swimmer.list",
-                    f"/club/{slug}/api/query/group-times.options",
-                    f"/club/{slug}/api/query/standards.list",
+                    f"/club/{slug}/api/v1/athletes",
+                    f"/club/{slug}/api/v1/reports/group-times/options",
+                    f"/club/{slug}/api/v1/standards",
                 ):
                     response = client.get(path)
                     self.assertEqual(response.status_code, 200, path)
@@ -2186,7 +2096,7 @@ class WebAppTests(unittest.TestCase):
         rise_root_response = client.get("/club/rise/")
         self.assertEqual(rise_root_response.status_code, 200)
         self.assertIn(b"Select Your Club", rise_root_response.data)
-        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 200)
 
     def test_public_homepage_shows_club_selection(self) -> None:
         app = create_app(self.db_path)
@@ -2220,9 +2130,9 @@ class WebAppTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 404)
         self.assertEqual(client.get("/test/").status_code, 404)
 
-        api_response = client.get("/api/query/swimmer.list")
+        api_response = client.get("/api/v1/athletes")
         self.assertEqual(api_response.status_code, 404)
-        self.assertIsNone(api_response.get_json(silent=True))
+        self.assertEqual(api_response.json["error"]["code"], "not_found")
 
     def test_bare_api_requires_explicit_tenant_even_when_authenticated(self) -> None:
         app = create_app(self.db_path)
@@ -2236,16 +2146,16 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(login_response.status_code, 302)
 
-        prefixed_response = client.get("/club/rise/api/query/swimmer.list")
-        bare_response = client.get("/api/query/swimmer.list")
+        prefixed_response = client.get("/club/rise/api/v1/athletes")
+        bare_response = client.get("/api/v1/athletes")
 
         self.assertEqual(prefixed_response.status_code, 200)
         self.assertEqual(bare_response.status_code, 404)
-        self.assertIsNone(bare_response.get_json(silent=True))
+        self.assertEqual(bare_response.json["error"]["code"], "not_found")
 
         csrf_token = self._csrf_token(client, "/club/rise/share-links")
         create_link_response = client.post(
-            "/api/share-links",
+            "/api/v1/access/family-links",
             data={
                 "csrf_token": csrf_token,
                 "label": "Rise Spreadsheet",
@@ -2254,15 +2164,18 @@ class WebAppTests(unittest.TestCase):
             },
         )
         self.assertEqual(create_link_response.status_code, 404)
-        self.assertIsNone(create_link_response.get_json(silent=True))
+        self.assertEqual(create_link_response.json["error"]["code"], "not_found")
 
         prefixed_create_response = client.post(
-            "/club/rise/api/share-links",
-            data={
-                "csrf_token": csrf_token,
+            "/club/rise/api/v1/access/family-links",
+            json={
                 "label": "Rise Spreadsheet Prefixed",
                 "expires_hours": "24",
                 "share_scope": "spreadsheet_all",
+            },
+            headers={
+                "X-CSRF-Token": csrf_token,
+                "Idempotency-Key": "rise-family-link-test",
             },
         )
         self.assertEqual(prefixed_create_response.status_code, 200)
@@ -2527,7 +2440,7 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        unauth_response = client.get("/club/fmc/api/query/swimmer.list")
+        unauth_response = client.get("/club/fmc/api/v1/athletes")
         self.assertEqual(unauth_response.status_code, 401)
 
         self._coach_login(client)
@@ -2570,7 +2483,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(audit_path, "/club/fmc/share/access/<token>")
         self.assertNotIn(raw_share_token, audit_path)
 
-        parent_read_response = client.get("/club/fmc/api/query/swimmer.list")
+        parent_read_response = client.get("/club/fmc/api/v1/athletes")
         self.assertEqual(parent_read_response.status_code, 200)
 
         parent_results_page = client.get("/club/fmc/")
@@ -2589,7 +2502,7 @@ class WebAppTests(unittest.TestCase):
         parent_upload_page = client.get("/club/fmc/upload/")
         self.assertEqual(parent_upload_page.status_code, 403)
 
-        parent_write_response = client.post("/club/fmc/api/imports", json={"paths": ["/tmp/does-not-matter.hy3"]})
+        parent_write_response = client.post("/club/fmc/api/v1/meet-results/submissions", json={})
         self.assertEqual(parent_write_response.status_code, 403)
 
     def test_share_link_url_is_retrievable_after_creation(self) -> None:
@@ -2695,7 +2608,7 @@ class WebAppTests(unittest.TestCase):
         parent_results_page = client.get("/club/fmc/")
         self.assertEqual(parent_results_page.status_code, 403)
 
-        options_response = client.get("/club/fmc/api/query/group-times.options")
+        options_response = client.get("/club/fmc/api/v1/reports/group-times/options")
         self.assertEqual(options_response.status_code, 200)
         options_payload = response_data(options_response)
         self.assertEqual(
@@ -2709,7 +2622,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(options_payload["age_groups"], ["11-12"])
         self.assertNotIn("courses", options_payload)
 
-        spreadsheet_response = client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
+        spreadsheet_response = client.get("/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(spreadsheet_response.status_code, 200)
         spreadsheet_payload = response_data(spreadsheet_response)
         self.assertEqual(spreadsheet_payload["filters"]["season_id"], 29)
@@ -2791,7 +2704,7 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn(b">Upload</a>", spreadsheet_page.data)
         self.assertNotIn(b">Links</a>", spreadsheet_page.data)
 
-        spreadsheet_options = client.get("/club/fmc/api/query/group-times.options")
+        spreadsheet_options = client.get("/club/fmc/api/v1/reports/group-times/options")
         self.assertEqual(spreadsheet_options.status_code, 200)
 
         forbidden_results_page = client.get("/club/fmc/")
@@ -3110,14 +3023,14 @@ class WebAppTests(unittest.TestCase):
 
         self._coach_login_custom(client, club_slug="fmc", email=admin_email, password=admin_password)
         self.assertEqual(client.get("/club/fmc/manage").status_code, 200)
-        self.assertEqual(client.get("/club/rise/api/query/swimmer.list").status_code, 403)
+        self.assertEqual(client.get("/club/rise/api/v1/athletes").status_code, 403)
         diagnostics = client.get("/admin/diagnostics", follow_redirects=False)
         self.assertEqual(diagnostics.status_code, 302)
         self.assertIn("/admin/login", diagnostics.headers.get("Location", ""))
         live_metrics = client.get("/admin/diagnostics/metrics", follow_redirects=False)
         self.assertEqual(live_metrics.status_code, 302)
         self.assertIn("/admin/login", live_metrics.headers.get("Location", ""))
-        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 200)
 
     def test_club_manage_requires_admin_and_scopes_writes_to_current_club(self) -> None:
         manager_email = "manager@fmcaquatic.com"
@@ -3942,11 +3855,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(historical_payload["swimmers"][0]["age_group"], "15-16")
         self.assertEqual(historical_payload["swimmers"][0]["current_groups"], ["15-16"])
 
-        historical_results = response_data(client.get("/club/fmc/api/query/swimmer.list?roster_key=29:short"))["swimmers"]
+        historical_results = response_data(client.get("/club/fmc/api/v1/athletes?roster_key=29:short"))["swimmers"]
         self.assertEqual([row["swimmer_id"] for row in historical_results], [1, 999])
         self.assertEqual(historical_results[0]["swimmer_age"], 15)
         self.assertEqual(
-            client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=999&roster_key=29:short&season_key=29:short").status_code,
+            client.get("/club/fmc/api/v1/athletes/999?roster_key=29:short&season_key=29:short").status_code,
             200,
         )
 
@@ -4146,7 +4059,7 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(restore_response.status_code, 200)
-        self.assertEqual(client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/v1/athletes/1").status_code, 200)
 
     def test_planned_meet_details_and_entry_paths(self) -> None:
         manager_email = "meet-manager@fmcaquatic.com"
@@ -4163,8 +4076,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=manager_email, password=manager_password)
         csrf_token = self._csrf_token(client, "/club/fmc/meets")
-        create_response = client.post(
-            "/club/fmc/meets",
+        create_response = save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "Fall Kickoff",
@@ -4175,7 +4087,7 @@ class WebAppTests(unittest.TestCase):
             },
             follow_redirects=False,
         )
-        self.assertEqual(create_response.status_code, 302)
+        self.assertEqual(create_response.status_code, 201)
         detail_path = create_response.headers["Location"]
         planned_meet_id = int(detail_path.rsplit("/", 1)[-1])
         meets_response = client.get("/club/fmc/meets")
@@ -4246,8 +4158,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(contextual_upload_soup.select_one(".visually-hidden-file"))
         self.assertIsNotNone(contextual_upload_soup.select_one(".import-upload-progress"))
         self.assertIsNotNone(contextual_upload_soup.select_one('a.page-back-button[data-smart-back]'))
-        preview_response = client.post(
-            "/club/fmc/upload/",
+        preview_response = upload_review(client,
             data={
                 "csrf_token": csrf_token,
                 "planned_meet_id": str(planned_meet_id),
@@ -4273,8 +4184,7 @@ class WebAppTests(unittest.TestCase):
 
         planned_meet_ids: list[int] = []
         for name, start_date in (("Winter Invite", "2026-02-14"), ("Spring Invite", "2026-03-21")):
-            response = client.post(
-                "/club/fmc/meets",
+            response = save_meet_form(client,
                 data={
                     "csrf_token": csrf_token,
                     "name": name,
@@ -4306,8 +4216,7 @@ class WebAppTests(unittest.TestCase):
             ).encode("latin-1")
             files.append((io.BytesIO(contents), f"meet-{index}.hy3"))
 
-        preview_response = client.post(
-            "/club/fmc/upload/",
+        preview_response = upload_review(client,
             data={
                 "csrf_token": csrf_token,
                 "planned_meet_id": str(planned_meet_ids[0]),
@@ -4330,13 +4239,12 @@ class WebAppTests(unittest.TestCase):
             for select in soup.select('select[name^="planned_meet_id_"]')
         ]
         self.assertEqual(selected_meet_ids, planned_meet_ids)
-        self.assertEqual(
-            [button.get_text(" ", strip=True) for button in soup.select(".import-review-navigation button")],
-            ["Previous Meet", "Next Meet"],
-        )
+        self.assertIsNone(soup.select_one('.import-review-navigation'))
+        self.assertTrue(all('x-show' not in panel.attrs for panel in soup.select('.import-preview')))
+        self.assertEqual(soup.select_one('.import-review-submit-actions button').get_text(strip=True), 'Add all results')
         self.assertEqual(
             soup.select_one('.import-confirm-actions button[type="submit"]').get_text(strip=True),
-            "Add results for this meet",
+            "Add all results",
         )
         self.assertEqual(
             soup.select_one(".import-confirm-actions").get("aria-live"),
@@ -4352,8 +4260,7 @@ class WebAppTests(unittest.TestCase):
         )
 
         filenames = [node["value"] for node in soup.select('input[name="filenames"]')]
-        confirm_response = client.post(
-            "/club/fmc/upload/confirm",
+        confirm_response = confirm_review(client,
             data={
                 "csrf_token": csrf_token,
                 "filenames": filenames,
@@ -4406,8 +4313,7 @@ class WebAppTests(unittest.TestCase):
                 "usaswimming_id": "NOAH12345678",
             },
         )
-        create_response = client.post(
-            "/club/fmc/meets",
+        create_response = save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "Entry Test Meet",
@@ -4442,7 +4348,7 @@ class WebAppTests(unittest.TestCase):
         finally:
             connection.close()
 
-        sheet_response = client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}")
+        sheet_response = client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet")
         self.assertEqual(sheet_response.status_code, 200)
         initial_sheet = response_data(sheet_response)
         self.assertTrue(initial_sheet["can_edit"])
@@ -4464,15 +4370,15 @@ class WebAppTests(unittest.TestCase):
         )
         event_key = initial_sheet["events"][0]["event_key"]
         entry_response = client.post(
-            f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}/entries",
+            f"/club/fmc/api/v1/meets/{planned_meet_id}/entries",
             json={"entries": [{"swimmer_id": 1, "event_key": event_key}]},
-            headers={"X-CSRF-Token": csrf_token},
+            headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
         )
         self.assertEqual(entry_response.status_code, 200)
         self.assertEqual(response_data(entry_response)["saved"], 1)
 
         group_sheet = response_data(client.get(
-            "/club/fmc/api/query/group-times.results?season_id=30&gender=F&age_group=15-16&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=30&gender=F&age_group=15-16&course=Y"
         ))
         alice_sheet = next(row for row in group_sheet["athletes"] if row["name"] == "Alice Example")
         planned_row = next(
@@ -4548,8 +4454,7 @@ class WebAppTests(unittest.TestCase):
                 "usaswimming_id": "NOAH12345679",
             },
         )
-        create_response = client.post(
-            "/club/fmc/meets",
+        create_response = save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "Filtered Entry Meet",
@@ -4560,39 +4465,39 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=False,
         )
         planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
-        full_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
+        full_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet"))
         selected_keys = [full_sheet["event_catalog"][2]["event_key"], full_sheet["event_catalog"][0]["event_key"]]
         event_response = client.post(
-            f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}/events",
+            f"/club/fmc/api/v1/meets/{planned_meet_id}/events",
             json={"event_keys": selected_keys},
-            headers={"X-CSRF-Token": csrf_token},
+            headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
         )
         self.assertEqual(event_response.status_code, 200)
         filtered_sheet = response_data(client.get(
-            f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}&gender=F&age_group=15-16"
+            f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet?gender=F&age_group=15-16"
         ))
         self.assertEqual([event["event_key"] for event in filtered_sheet["events"]], selected_keys)
         self.assertEqual([swimmer["name"] for swimmer in filtered_sheet["swimmers"]], ["Alice Example"])
         alice_id = filtered_sheet["swimmers"][0]["swimmer_id"]
         noah_id = next(swimmer["swimmer_id"] for swimmer in full_sheet["swimmers"] if swimmer["name"] == "Noah Hidden")
         save_all = client.post(
-            f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}/entries",
+            f"/club/fmc/api/v1/meets/{planned_meet_id}/entries",
             json={
                 "entries": [
                     {"swimmer_id": alice_id, "event_key": selected_keys[0]},
                     {"swimmer_id": noah_id, "event_key": selected_keys[0]},
                 ]
             },
-            headers={"X-CSRF-Token": csrf_token},
+            headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
         )
         self.assertEqual(save_all.status_code, 200)
         save_visible = client.post(
-            f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}/entries",
+            f"/club/fmc/api/v1/meets/{planned_meet_id}/entries",
             json={"entries": [], "gender": "F", "age_groups": ["15-16"]},
-            headers={"X-CSRF-Token": csrf_token},
+            headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
         )
         self.assertEqual(save_visible.status_code, 200)
-        remaining_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
+        remaining_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet"))
         self.assertEqual(remaining_sheet["entries"], [{"event_key": selected_keys[0], "swimmer_id": noah_id}])
 
         csv_response = client.post(
@@ -4608,7 +4513,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(csv_response.status_code, 200)
         self.assertNotIn("Filtered Entry Meet", csv_response.data.decode("utf-8-sig"))
         filtered_group_sheet = response_data(client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16&course=Y"
         ))
         self.assertTrue(
             all(
@@ -4618,8 +4523,7 @@ class WebAppTests(unittest.TestCase):
             )
         )
 
-        blank_response = client.post(
-            "/club/fmc/meets",
+        blank_response = save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "Course Pending Meet",
@@ -4630,21 +4534,21 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=False,
         )
         blank_meet_id = int(blank_response.headers["Location"].rsplit("/", 1)[-1])
-        blank_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={blank_meet_id}"))
+        blank_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{blank_meet_id}/entry-sheet"))
         self.assertEqual(blank_sheet["course"], "")
         self.assertEqual(blank_sheet["events"], [])
         self.assertFalse(blank_sheet["can_edit"])
         self.assertIn("course", blank_sheet["edit_error"].lower())
         blank_save = client.post(
-            f"/club/fmc/api/spreadsheet/meets/{blank_meet_id}/entries",
+            f"/club/fmc/api/v1/meets/{blank_meet_id}/entries",
             json={"entries": []},
-            headers={"X-CSRF-Token": csrf_token},
+            headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
         )
         self.assertEqual(blank_save.status_code, 403)
 
         client.get("/club/fmc/logout")
         self._coach_login_custom(client, club_slug="fmc", email=scoped_email, password=scoped_password)
-        scoped_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
+        scoped_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet"))
         self.assertTrue(scoped_sheet["can_edit"])
         self.assertEqual([swimmer["name"] for swimmer in scoped_sheet["swimmers"]], ["Alice Example"])
 
@@ -4655,8 +4559,7 @@ class WebAppTests(unittest.TestCase):
         csrf_token = self._csrf_token(client, "/club/fmc/upload/?create_meet=1")
 
         def upload_and_confirm(filename: str, lines: list[str]) -> None:
-            preview = client.post(
-                "/club/fmc/upload/",
+            preview = upload_review(client,
                 data={
                     "csrf_token": csrf_token,
                     "create_meet": "1",
@@ -4667,8 +4570,7 @@ class WebAppTests(unittest.TestCase):
             self.assertEqual(preview.status_code, 200)
             soup = BeautifulSoup(preview.data, "html.parser")
             saved_filename = soup.select_one('input[name="filenames"]')["value"]
-            response = client.post(
-                "/club/fmc/upload/confirm",
+            response = confirm_review(client,
                 data={
                     "csrf_token": csrf_token,
                     "create_meet": "1",
@@ -4761,8 +4663,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         csrf_token = self._csrf_token(client, "/club/fmc/meets")
-        create_response = client.post(
-            "/club/fmc/meets",
+        create_response = save_meet_form(client,
             data={
                 "csrf_token": csrf_token,
                 "name": "Historical Entry Meet",
@@ -4786,8 +4687,7 @@ class WebAppTests(unittest.TestCase):
             build_e1_line(member_number="30001", distance=100, stroke="A"),
             build_e2_line(course="Y", time_seconds=59.5),
         ]
-        preview = client.post(
-            "/club/fmc/upload/",
+        preview = upload_review(client,
             data={
                 "csrf_token": csrf_token,
                 "planned_meet_id": str(planned_meet_id),
@@ -4802,11 +4702,13 @@ class WebAppTests(unittest.TestCase):
             "mode_0": "club",
             "planned_meet_id_0": str(planned_meet_id),
         }
-        for _ in range(2):
-            response = client.post("/club/fmc/upload/confirm", data=confirm_data, follow_redirects=False)
+        for attempt in range(2):
+            if attempt:
+                reprocess_submission(client, saved_filename, csrf_token)
+            response = confirm_review(client, data=confirm_data, follow_redirects=False)
             self.assertEqual(response.status_code, 302)
 
-        sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
+        sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet"))
         self.assertEqual(
             [entry for entry in sheet["entries"] if entry["swimmer_id"] == 1],
             [{"swimmer_id": 1, "event_key": "100 FR"}],
@@ -4882,8 +4784,7 @@ class WebAppTests(unittest.TestCase):
         )
         file_data = "\n".join(lines).encode("latin-1")
 
-        preview_response = client.post(
-            "/club/fmc/upload/",
+        preview_response = upload_review(client,
             data={"csrf_token": csrf_token, "hy3_files": (io.BytesIO(file_data), "multi-team.hy3")},
             content_type="multipart/form-data",
         )
@@ -4918,8 +4819,7 @@ class WebAppTests(unittest.TestCase):
             decision_selects["Create Kid"]["name"]: "create",
             decision_selects["Ignore Kid"]["name"]: "ignore",
         }
-        first_import = client.post(
-            "/club/fmc/upload/confirm",
+        first_import = confirm_review(client,
             data=confirm_data,
             follow_redirects=False,
         )
@@ -4986,8 +4886,8 @@ class WebAppTests(unittest.TestCase):
             "",
         )
 
-        second_import = client.post(
-            "/club/fmc/upload/confirm",
+        reprocess_submission(client, filename, csrf_token)
+        second_import = confirm_review(client,
             data={"csrf_token": csrf_token, "filenames": filename, "mode_0": "club"},
             follow_redirects=False,
         )
@@ -5027,8 +4927,7 @@ class WebAppTests(unittest.TestCase):
                 ),
             )
         ).encode("latin-1")
-        preview_response = client.post(
-            "/club/fmc/upload/",
+        preview_response = upload_review(client,
             data={"csrf_token": csrf_token, "hy3_files": (io.BytesIO(file_data), "school.hy3")},
             content_type="multipart/form-data",
         )
@@ -5046,8 +4945,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(soup.select_one(".import-review"))
         self.assertIsNone(soup.select_one(".import-team-codes"))
 
-        first_import = client.post(
-            "/club/fmc/upload/confirm",
+        first_import = confirm_review(client,
             data={
                 "csrf_token": csrf_token,
                 "filenames": filename,
@@ -5063,7 +4961,7 @@ class WebAppTests(unittest.TestCase):
         connection = connect_test_db(self.db_path)
         self.assertEqual(connection.execute("SELECT COUNT(*) FROM swimmers").fetchone()[0], 2)
         connection.close()
-        self.assertEqual(client.get("/club/fmc/upload/confirm").status_code, 302)
+        self.assertEqual(client.get("/club/fmc/upload/confirm").status_code, 404)
 
     def test_quick_tour_replaces_groups_and_long_help_page(self) -> None:
         app = create_app(self.db_path)
@@ -5307,11 +5205,11 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=limited_email, password=limited_password)
 
-        swimmers_response = client.get("/club/fmc/api/query/swimmer.list?gender=F&age_group=15-16")
+        swimmers_response = client.get("/club/fmc/api/v1/athletes?gender=F&age_group=15-16")
         self.assertEqual(swimmers_response.status_code, 200)
         self.assertEqual(response_data(swimmers_response)["swimmers"], [])
 
-        options_response = client.get("/club/fmc/api/query/group-times.options")
+        options_response = client.get("/club/fmc/api/v1/reports/group-times/options")
         self.assertEqual(options_response.status_code, 200)
         options_payload = response_data(options_response)
         self.assertEqual(options_payload["genders"], [{"value": "M", "label": "Male"}])
@@ -5481,22 +5379,22 @@ class WebAppTests(unittest.TestCase):
 
             fmc_page = client.get("/club/fmc/", follow_redirects=False)
             rise_page = client.get("/club/rise/", follow_redirects=False)
-            fmc_prefixed_api = client.get("/club/fmc/api/query/swimmer.list", follow_redirects=False)
-            fmc_bare_api = client.get("/api/query/swimmer.list", follow_redirects=False)
+            fmc_prefixed_api = client.get("/club/fmc/api/v1/athletes", follow_redirects=False)
+            fmc_bare_api = client.get("/api/v1/athletes", follow_redirects=False)
 
             self.assertEqual(fmc_page.status_code, 200)
             self.assertEqual(rise_page.status_code, 200)
             self.assertEqual(fmc_prefixed_api.status_code, 200)
             self.assertEqual(fmc_bare_api.status_code, 404)
-            self.assertIsNone(fmc_bare_api.get_json(silent=True))
+            self.assertEqual(fmc_bare_api.json["error"]["code"], "not_found")
             self.assertNotIn("/club/fmc/login", (fmc_page.headers.get("Location") or ""))
             self.assertNotIn("/club/rise/login", (rise_page.headers.get("Location") or ""))
 
-            rise_prefixed_api = client.get("/club/rise/api/query/swimmer.list", follow_redirects=False)
-            rise_bare_api = client.get("/api/query/swimmer.list", follow_redirects=False)
+            rise_prefixed_api = client.get("/club/rise/api/v1/athletes", follow_redirects=False)
+            rise_bare_api = client.get("/api/v1/athletes", follow_redirects=False)
             self.assertEqual(rise_prefixed_api.status_code, 200)
             self.assertEqual(rise_bare_api.status_code, 404)
-            self.assertIsNone(rise_bare_api.get_json(silent=True))
+            self.assertEqual(rise_bare_api.json["error"]["code"], "not_found")
         finally:
             if previous is None:
                 os.environ.pop("SWIMRESULTS_ADMIN_LOGIN_FILE", None)

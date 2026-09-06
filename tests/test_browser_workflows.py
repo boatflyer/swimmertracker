@@ -1,4 +1,5 @@
 from __future__ import annotations
+from tests._submission_helpers import save_meet_form
 
 import os
 import re
@@ -131,8 +132,7 @@ def browser_app(
     client = app.test_client()
     fixture._coach_login(client)
     csrf_token = fixture._csrf_token(client, "/club/fmc/meets")
-    create_response = client.post(
-        "/club/fmc/meets",
+    create_response = save_meet_form(client,
         data={
             "csrf_token": csrf_token,
             "name": "Browser Future Meet",
@@ -145,8 +145,7 @@ def browser_app(
         follow_redirects=False,
     )
     planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
-    client.post(
-        "/club/fmc/meets",
+    save_meet_form(client,
         data={
             "csrf_token": csrf_token,
             "name": "Browser Past Meet",
@@ -162,18 +161,11 @@ def browser_app(
     server = make_server("127.0.0.1", 0, app, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    from imports.worker import process_next
-    stop_worker = threading.Event()
-    def work():
-        while not stop_worker.wait(0.05):
-            process_next(fixture.db_path)
-    import_thread = threading.Thread(target=work, daemon=True)
-    import_thread.start()
+    from imports.runtime import import_processing
     try:
-        yield f"http://127.0.0.1:{server.server_port}/club/fmc", planned_meet_id
+        with import_processing(fixture.db_path):
+            yield f"http://127.0.0.1:{server.server_port}/club/fmc", planned_meet_id
     finally:
-        stop_worker.set()
-        import_thread.join(timeout=10)
         server.shutdown()
         thread.join(timeout=5)
         fixture.tearDown()
@@ -785,7 +777,7 @@ def test_successful_meet_edit_clears_edit_intent_but_validation_keeps_it() -> No
         dialog.get_by_role("button", name="Save details").click()
         expect(page.locator("#edit-meet-dialog")).to_be_visible()
         assert "edit=1" in page.url
-        expect(page.get_by_role("status")).to_contain_text("cannot be before")
+        expect(dialog.get_by_role("alert")).to_contain_text("cannot be before")
         browser.close()
 
 
@@ -993,7 +985,7 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
             {"name": f"too-many-{index:03d}.hy3", "mimeType": "text/plain", "buffer": b"1"}
             for index in range(101)
         ]
-        page.locator('input[name="hy3_files"]').set_input_files(too_many_files)
+        page.locator('input[name="files"]').set_input_files(too_many_files)
         expect(page.locator('.import-upload-form [role="alert"]')).to_contain_text(
             "101 files were selected. Choose 100 or fewer files."
         )
@@ -1019,19 +1011,13 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
             ).encode("latin-1")
             files.append({"name": f"browser-meet-{index}.hy3", "mimeType": "text/plain", "buffer": contents})
 
-        page.locator('input[name="hy3_files"]').set_input_files(files)
+        page.locator('input[name="files"]').set_input_files(files)
         page.get_by_role("button", name="Continue").click()
         expect(page.get_by_role("heading", name="Review meet results")).to_be_visible()
-        expect(page.locator(".import-review-progress")).to_contain_text("Meet 1 of 2")
-        expect(page.locator(".import-review-progress")).to_contain_text("1 meet remaining after this one")
+        expect(page.locator(".import-review-progress")).to_contain_text("2 files ready for review")
         expect(page.locator('.import-preview[data-review-index="0"]')).to_be_visible()
-        expect(page.locator('.import-preview[data-review-index="1"]')).not_to_be_visible()
-
-        page.get_by_role("button", name="Next Meet").click()
-        expect(page.locator(".import-review-progress")).to_contain_text("Meet 2 of 2")
-        expect(page.locator('.import-preview[data-review-index="0"]')).not_to_be_visible()
         expect(page.locator('.import-preview[data-review-index="1"]')).to_be_visible()
-        expect(page.get_by_role("button", name="Add results for this meet")).to_be_visible()
+        expect(page.get_by_role("button", name="Add all results")).to_be_visible()
         assert page.locator(".import-confirm-actions").evaluate(
             "element => [getComputedStyle(element).position, getComputedStyle(element).bottom, getComputedStyle(element).zIndex]"
         ) == ["sticky", "12px", "30"]
@@ -1046,6 +1032,12 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("link", name="Choose a different file").click()
         expect(page.get_by_role("heading", name=re.compile("results to Browser Future Meet"))).to_be_visible()
+        expect(page.locator('.import-queue-bar')).to_contain_text('Files in progress')
+        expect(page.locator('.import-queue-bar li')).to_have_count(0)
+        page.get_by_role('link', name='Review files in progress').click()
+        page.get_by_role('button', name='Add all results').click()
+        expect(page.locator('.import-upload-form')).to_be_visible(timeout=20000)
+        expect(page.locator('.import-queue-bar')).to_have_count(0)
         browser.close()
 
 
@@ -1096,7 +1088,7 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
         expect(page.get_by_role("button", name="Edit entries", exact=True)).to_be_visible()
 
         results_requests = []
-        page.on("request", lambda request: results_requests.append(request.url) if "/api/query/group-times.results?" in request.url else None)
+        page.on("request", lambda request: results_requests.append(request.url) if "/api/v1/reports/group-times?" in request.url else None)
         page.goto(f"{base_url}/spreadsheet?planned_meet_id={planned_meet_id}")
         expect(page.locator(".sheet-entry-title")).to_contain_text("Browser Future Meet")
         expect(page.locator(".sheet-entry-row")).to_have_count(2)
@@ -1220,7 +1212,7 @@ def test_group_times_clearing_required_filter_aborts_stale_results() -> None:
                 time.sleep(0.35)
             route.continue_()
 
-        page.route("**/api/query/group-times.results?*", delay_first_results)
+        page.route("**/api/v1/reports/group-times?*", delay_first_results)
         page.locator('.sheet-filters select').nth(0).select_option("29:Y")
         page.locator('.sheet-filters select').nth(1).select_option("F")
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
@@ -1292,7 +1284,7 @@ def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> N
         login(page, base_url)
         page.goto(f"{base_url}/team-results/swimmers")
         page.locator(".swimmer-card").filter(has_text="Alice Example").click()
-        with page.expect_response(lambda response: "/api/query/swimmer.detail?" in response.url and "include=" in response.url) as query_response:
+        with page.expect_response(lambda response: "/api/v1/athletes/" in response.url and "include=" in response.url) as query_response:
             page.get_by_role("button", name="Analyze", exact=True).click()
         response = query_response.value
         assert response.status == 200

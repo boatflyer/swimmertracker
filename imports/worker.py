@@ -14,7 +14,8 @@ from infra.club_namespace import install_club_namespace
 from infra.transactions import transaction
 from .application import confirm_import, _json_value
 from .models import ParsedMeetBundle
-from .repository import claim_job, finish_job, renew_job_lease, job_has_lease
+from .repository import claim_job, finish_job, renew_job_lease, job_has_lease, worker_heartbeat
+from .commands import ReviewDecision
 from .service import parse_meet_file, preview_meet_file, file_sha256
 
 
@@ -29,7 +30,7 @@ def worker_lock(db_path):
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError('An import worker is already running for this database.') from None
-        yield
+        yield lock
 
 
 def _heartbeat(db_path, job, stop):
@@ -37,6 +38,7 @@ def _heartbeat(db_path, job, stop):
         with sqlite3.connect(db_path, timeout=5) as connection:
             try:
                 renew_job_lease(connection,job,time.time()+60)
+                worker_heartbeat(connection, "primary", time.time())
             except sqlite3.OperationalError:
                 pass
 
@@ -45,6 +47,7 @@ def process_next(db_path):
     connection = connect_results_db(Path(db_path))
     try:
         with transaction(connection):
+            worker_heartbeat(connection, 'primary', time.time())
             job = claim_job(connection, token=uuid4().hex, now=time.time(), timestamp=timestamp())
         if job is None:
             return False
@@ -87,12 +90,14 @@ def process_next(db_path):
                     timings['db_wait_ms']=round((time.perf_counter()-wait_started)*1000,2)
                     started=time.perf_counter()
                     decisions=json.loads(job['decisions_json'])
-                    run_id,_=confirm_import(connection,path,team_codes=set(context['team_codes']),form=decisions,index=0,
-                        actor=decisions.get('_reviewed_by',job['created_by']),parsed=bundle.unpack(),source_hash=job['source_hash'],
+                    run_id,_=confirm_import(connection,path,team_codes=set(context['team_codes']),decision=ReviewDecision.parse({k:v for k,v in decisions.items() if k != "reviewed_by"}),
+                        actor=decisions.get('reviewed_by',job['created_by']),parsed=bundle.unpack(),source_hash=job['source_hash'],
                         initial_timings=timings)
                     timings['apply_ms']=round((time.perf_counter()-started)*1000,2)
                     finish_job(connection,job,status='completed',timestamp=timestamp(),run_id=run_id,timings=timings)
-        except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, RuntimeError):
+        except (ValueError, OSError, sqlite3.Error, KeyError, TypeError, RuntimeError) as error:
+            import logging
+            logging.getLogger(__name__).error("Submission %s failed: %s request_id=%s", job["job_id"], type(error).__name__, json.loads(job["context_json"]).get("request_id", ""))
             with transaction(connection):
                 # Cancellation wins over any late parser result.
                 if job_has_lease(connection,job):

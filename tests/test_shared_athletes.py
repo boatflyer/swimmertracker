@@ -41,7 +41,7 @@ def test_transfer_keeps_single_identity_and_explicit_result_grants(populated,pol
     viewer=app.test_client()
     token=fixture._csrf_token(viewer,'/club/rise/login')
     assert viewer.post('/club/rise/login',data={'csrf_token':token,'email':'example@example.com','password':'1234'}).status_code==302
-    detail=viewer.get(f"/club/rise/api/query/swimmer.detail?swimmer_id={result['swimmer_id']}&include=history,standards")
+    detail=viewer.get(f"/club/rise/api/v1/athletes/{result['swimmer_id']}?include=history,standards")
     assert detail.status_code==200
     assert len(detail.json['data']['results'])==(origin if policy=='existing' else 0)
     if policy=='existing':
@@ -109,7 +109,7 @@ def test_failed_cutover_retains_legacy_rows_and_can_be_retried(tmp_path):
     # Finish the missing relationship explicitly and retry the same real upgrade.
     connection.execute("INSERT INTO main.club_fmc__swimmers(swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (999,'Recovered Swimmer','F',0,'','','2026-01-01')")
     connection.commit()
-    assert migrate_database(connection)==1
+    assert migrate_database(connection)==2
     assert connection.execute('SELECT count(*) FROM main.result_facts').fetchone()[0]==1
     connection.close()
 

@@ -88,7 +88,6 @@ def update_planned_meet(connection: sqlite3.Connection, planned_meet_id: int, va
             values.get("season_id"), values["updated_at"], planned_meet_id,
         ),
     )
-    connection.commit()
 
 
 def meet_deletion_summary(connection: sqlite3.Connection, planned_meet_id: int) -> dict[str, int]:
@@ -239,8 +238,7 @@ def replace_planned_meet_events(
     planned_meet_id: int,
     events: list[dict[str, Any]],
 ) -> None:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(connection):
         connection.execute("DELETE FROM planned_meet_events WHERE planned_meet_id = ?", (planned_meet_id,))
         connection.executemany(
             """
@@ -270,10 +268,6 @@ def replace_planned_meet_events(
             )
         else:
             connection.execute("DELETE FROM planned_meet_entries WHERE planned_meet_id = ?", (planned_meet_id,))
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
 
 
 def list_planned_meet_entries(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
@@ -343,8 +337,7 @@ def replace_planned_meet_entries(
     actor: str,
     visible_swimmer_ids: set[int],
 ) -> None:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(connection):
         if visible_swimmer_ids:
             placeholders = ", ".join("?" for _ in visible_swimmer_ids)
             connection.execute(
@@ -360,7 +353,7 @@ def replace_planned_meet_entries(
             """,
             [(planned_meet_id, swimmer_id, event_key, updated_at, actor) for swimmer_id, event_key in entries],
         )
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
+
+
+def meet_page(connection, cursor, limit):
+    return [dict(row) for row in connection.execute('SELECT * FROM planned_meets WHERE planned_meet_id>? ORDER BY planned_meet_id LIMIT ?',(cursor,limit))]

@@ -137,31 +137,31 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
                 self._assert_no_dob(nested)
 
     def test_results_spreadsheet_relay_and_analysis_share_championship_membership(self) -> None:
-        results = response_data(self.client.get("/club/fmc/api/query/swimmer.list?gender=F&age_group=12"))
+        results = response_data(self.client.get("/club/fmc/api/v1/athletes?gender=F&age_group=12"))
         self.assertEqual([row["name"] for row in results["swimmers"]], ["Alice Example"])
         self.assertEqual(results["swimmers"][0]["current_groups"], ["12"])
         self._assert_no_dob(results)
 
-        detail = response_data(self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&age_group=12"))
+        detail = response_data(self.client.get("/club/fmc/api/v1/athletes/1?age_group=12"))
         self.assertEqual(detail["swimmer"]["group_basis_kind"], "predicted")
         self.assertEqual(detail["swimmer"]["current_groups"], ["12"])
         self._assert_no_dob(detail)
 
         spreadsheet = response_data(self.client.get(
-            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=11&course=Y"
+            "/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=11&course=Y"
         ))
         self.assertEqual([row["name"] for row in spreadsheet["athletes"]], ["Alice Example"])
         self.assertEqual(spreadsheet["athletes"][0]["group_age"], 11)
         self._assert_no_dob(spreadsheet)
 
         relay = response_data(self.client.get(
-            "/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=11&relay_type=400_free"
+            "/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=11&relay_type=400_free"
         ))
         self.assertEqual([row["name"] for row in relay["available_swimmers"]], ["Alice Example"])
         self._assert_no_dob(relay)
 
         analysis = response_data(self.client.get(
-            "/club/fmc/api/query/swimmer.detail?swimmer_id=1&include=history,standards&event_name=100%20Y%20Free&course=Y&age_group=12"
+            "/club/fmc/api/v1/athletes/1?include=history,standards&event_name=100%20Y%20Free&course=Y&age_group=12"
         ))
         self.assertEqual(analysis["swimmer"]["age_group"], "11-12")
         self.assertEqual(analysis["swimmer"]["current_groups"], ["12"])

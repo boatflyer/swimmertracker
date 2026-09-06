@@ -29,7 +29,8 @@
   <dialog id="create-meet-dialog" class="app-dialog" x-ref="createDialog">
     <div class="app-dialog-card">
       <div class="panel-head"><div><h2>Plan a meet</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
-      <form class="meet-create-form app-form" method="post" action="{{ url_for('planned_meet_create') }}" data-dynamic-page-form data-pending-form>
+      <form class="meet-create-form app-form" method="post" action="{{ url_for('planned_meet_create') }}" x-data="apiMeetForm" @submit="save($event)" data-api-path="/api/v1/meets">
+        <p role="alert" x-text="error" x-show="error"></p>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label><span>Meet name</span><input name="name" required maxlength="160" placeholder="Spring Into Season"></label>
         <label><span>Starts</span><input name="start_date" type="date" required></label>

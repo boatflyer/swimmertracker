@@ -9,12 +9,14 @@ from imports.models import ParsedMeet, ParsedResult
 from imports.normalization import build_meet_id
 from imports.repository import write_meet_results
 from imports.application import confirm_import
+from imports.commands import ReviewDecision
 from infra.club_namespace import install_club_namespace
 from infra.database import connect_results_db
 from infra.transactions import transaction
 from meets.repository import create_planned_meet, link_imported_meet
 from meets.service import delete_planned_meet, validate_meet_form
-from queries.registry import QUERY_SPECS
+from queries.registry import QUERY_SPECS, API_PATHS
+from queries.service import HANDLERS
 from tests import test_webapp as fixtures
 
 
@@ -53,23 +55,23 @@ def test_failed_file_rolls_back_identity_meet_results_and_evidence(populated):
     connection.execute("CREATE TRIGGER injected_failure BEFORE INSERT ON result_sources BEGIN SELECT RAISE(ABORT, 'test interruption'); END")
     connection.commit()
     with pytest.raises(sqlite3.IntegrityError):
-        confirm_import(connection, path, team_codes={"FMC"}, form={"planned_meet_id_0": "new"}, index=0, actor="test")
+        confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     assert counts(connection) == before
     failed = connection.execute("SELECT status, planned_meet_id FROM import_runs ORDER BY import_run_id DESC LIMIT 1").fetchone()
     assert tuple(failed) == ("failed", None)
     connection.execute("DROP TRIGGER injected_failure")
     connection.commit()
-    run_id, _ = confirm_import(connection, path, team_codes={"FMC"}, form={"planned_meet_id_0": "new"}, index=0, actor="test")
+    run_id, _ = confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     assert counts(connection)["results"] > before["results"]
     connection.close()
-    assert client.get(f"/club/fmc/api/query/import.status?import_run_id={run_id}").get_json()["data"]["status"] == "completed"
+    assert client.get(f"/club/fmc/api/v1/meet-results/runs/{run_id}").get_json()["data"]["status"] == "completed"
 
 
 def test_completed_review_and_summary_survive_source_removal(populated):
     fixture, app, client = populated
     path = source_file(fixture)
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
-    run_id, _ = confirm_import(connection, path, team_codes={"FMC"}, form={"planned_meet_id_0": "new"}, index=0, actor="test")
+    run_id, _ = confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     snapshot = json.loads(connection.execute("SELECT review_json FROM import_runs WHERE import_run_id = ?", (run_id,)).fetchone()[0])
     assert snapshot["result_count"] == 1
     assert snapshot["recognized_count"] == 1
@@ -126,15 +128,15 @@ def test_deletion_preserves_other_source_then_removes_all_derived_times(populate
     assert counts(connection)["team_roster_members"] == before["team_roster_members"]
     assert connection.execute("SELECT COUNT(*) FROM swimmer_meets WHERE meet_id = ?", (build_meet_id(meet),)).fetchone()[0] == 0
     connection.close()
-    detail = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&include=history,standards").get_json()["data"]
+    detail = client.get("/club/fmc/api/v1/athletes/1?include=history,standards").get_json()["data"]
     assert detail["results"]
     assert all(row["meet_id"] != build_meet_id(meet) for row in detail["results"])
     assert all(row["meet_id"] != build_meet_id(meet) for row in detail["history"]["swims"])
-    group = client.get("/club/fmc/api/query/group-times.results", query_string={"season": "29:Y", "gender": "F", "age_group": "15-16"})
+    group = client.get("/club/fmc/api/v1/reports/group-times", query_string={"season": "29:Y", "gender": "F", "age_group": "15-16"})
     assert group.status_code == 200
     assert group.get_json()["data"]["athletes"]
     assert "Shared Invite" not in group.get_data(as_text=True)
-    relay = client.get("/club/fmc/api/query/relay.recommendations", query_string={"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "400_free"})
+    relay = client.get("/club/fmc/api/v1/reports/relays", query_string={"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "400_free"})
     assert relay.status_code == 200
     assert "Shared Invite" not in relay.get_data(as_text=True)
     token = fixture._csrf_token(client, "/club/fmc/spreadsheet")
@@ -147,11 +149,11 @@ def test_deletion_preserves_other_source_then_removes_all_derived_times(populate
 
 def test_query_envelope_validation_and_history_share_populated_rows(populated):
     fixture, app, client = populated
-    response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&include=history,standards")
+    response = client.get("/club/fmc/api/v1/athletes/1?include=history,standards")
     assert response.status_code == 200
     body = response.get_json()
-    assert set(body) == {"query", "data", "meta"}
-    assert body["query"] == "swimmer.detail"
+    assert set(body) == {"error", "data", "meta"}
+    assert body["error"] is None
     assert body["meta"]["effective_scope"]["club"] == "fmc"
     detail = body["data"]
     assert detail["results"] and detail["history"]["swims"]
@@ -159,30 +161,32 @@ def test_query_envelope_validation_and_history_share_populated_rows(populated):
     assert all((row["meet_id"], row["time_seconds"]) in times for row in detail["history"]["swims"])
     assert "birth_date" not in json.dumps(body) and "_birth_date" not in json.dumps(body)
     for invalid in ("swimmer_id=oops", "swimmer_id=1&club_id=2", "swimmer_id=1&role=owner", "swimmer_id=1&include=secrets", "swimmer_id=1&swimmer_id=2"):
-        rejected = client.get("/club/fmc/api/query/swimmer.detail?" + invalid)
+        rejected = client.get("/club/fmc/api/v1/athletes/1?" + invalid)
         assert rejected.status_code == 400
-        assert rejected.get_json()["code"] == "invalid_query"
+        assert rejected.get_json()["error"]["code"] == "invalid_query"
     for old in ("/api/swimmers", "/club/fmc/api/swimmers", "/club/fmc/api/swimmers/1/analysis"):
         assert client.get(old).status_code == 404
     assert client.get("/club/fmc/api/query/unknown").status_code == 404
-    assert client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=999999").status_code == 404
+    assert client.get("/club/fmc/api/v1/athletes/999999").status_code == 404
 
 
 @pytest.mark.parametrize("query_name", sorted(QUERY_SPECS))
 def test_every_registered_query_requires_authentication(populated, query_name):
     fixture, app, client = populated
-    response = app.test_client().get(f"/club/fmc/api/query/{query_name}")
+    import re
+    path = re.sub(r'<int:[^>]+>', '1', API_PATHS[query_name])
+    response = app.test_client().get(f"/club/fmc{path}")
     assert response.status_code == 401
     assert "error" in response.get_json()
 
 
 def test_all_query_specs_have_registered_handlers_and_scope_contracts(populated):
     fixture, app, client = populated
-    assert set(app.config["QUERY_HANDLERS"]) | {"dashboard.summary", "import.status", "import.jobs"} == set(QUERY_SPECS)
+    assert set(HANDLERS) | {"dashboard.summary", "import.status"} == set(QUERY_SPECS)
     for spec in QUERY_SPECS.values():
         assert spec.row_scope and spec.capability and spec.maximum_rows > 0
         assert spec.cache_policy == "private, no-store"
-    dashboard = client.get("/club/fmc/api/query/dashboard.summary")
+    dashboard = client.get("/club/fmc/api/v1/reports/dashboard")
     assert dashboard.status_code == 200
     assert dashboard.get_json()["data"]["counts"]
 
@@ -191,7 +195,7 @@ def test_linked_delete_http_csrf_and_other_club_rows_are_preserved(populated):
     fixture, app, client = populated
     path = source_file(fixture)
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
-    _, planned_id = confirm_import(connection, path, team_codes={"FMC"}, form={"planned_meet_id_0": "new"}, index=0, actor="test")
+    _, planned_id = confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     meet = connection.execute("SELECT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?", (planned_id,)).fetchone()[0]
     connection.close()
     other = connect_results_db(fixture.db_path, club_slug="rise")
@@ -216,16 +220,16 @@ def test_query_refreshes_revoked_view_permission_and_hides_foreign_objects(popul
     connection.execute("UPDATE coach_accounts SET scope_can_view = 0 WHERE club_slug='fmc'")
     connection.commit()
     for name in ("swimmer.list", "standards.list", "group-times.options"):
-        assert client.get(f"/club/fmc/api/query/{name}").status_code == 403
+        assert client.get(f"/club/fmc{API_PATHS[name]}").status_code == 403
     connection.execute("UPDATE coach_accounts SET scope_can_view = 1, scope_gender='M' WHERE club_slug='fmc'")
     connection.commit()
     connection.close()
-    response = client.get("/club/fmc/api/query/swimmer.list?gender=F").get_json()
+    response = client.get("/club/fmc/api/v1/athletes?gender=F").get_json()
     assert response["meta"]["effective_scope"]["gender"] == "M"
     assert response["data"]["swimmers"]
     assert all(row["gender"] == "M" for row in response["data"]["swimmers"])
-    assert client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&include=history,standards").status_code == 404
-    assert client.get("/club/rise/api/query/swimmer.detail?swimmer_id=1&include=history,standards").status_code == 403
+    assert client.get("/club/fmc/api/v1/athletes/1?include=history,standards").status_code == 404
+    assert client.get("/club/rise/api/v1/athletes/1?include=history,standards").status_code == 403
 
 
 def test_registered_query_documentation_is_current():
@@ -237,7 +241,7 @@ def test_deleting_one_plan_preserves_a_source_linked_to_another_plan(populated):
     fixture, app, client = populated
     path = source_file(fixture)
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
-    run_id, first = confirm_import(connection, path, team_codes={"FMC"}, form={"planned_meet_id_0": "new"}, index=0, actor="test")
+    run_id, first = confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     meet_id = connection.execute("SELECT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?", (first,)).fetchone()[0]
     with transaction(connection):
         second = create_planned_meet(connection, validate_meet_form({"name": "Second plan", "start_date": "2026-09-06"}, timestamp="2026-09-05", actor="test"))

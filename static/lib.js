@@ -251,6 +251,25 @@ window.SwimLib = {
     return [lastName.toLocaleLowerCase(), givenNames.toLocaleLowerCase(), name.toLocaleLowerCase()];
   },
 
+  async apiRequest(path, { method = "GET", body, key, revision, signal } = {}) {
+    const headers = { Accept: "application/json" };
+    if (method !== "GET") {
+      headers["Content-Type"] = "application/json";
+      headers["X-CSRF-Token"] = window.SwimContext.csrfToken;
+      headers["Idempotency-Key"] = key;
+    }
+    if (revision) headers["If-Match"] = `"${revision}"`;
+    const response = await fetch(this.clubUrl(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+    const payload = await response.json();
+    if (!response.ok) {
+      const error = new Error(payload.error.message);
+      error.code = payload.error.code;
+      error.requestId = payload.meta.request_id;
+      throw error;
+    }
+    return payload.data;
+  },
+
   async fetchJson(url, options = {}) {
     const response = await fetch(url, options);
     let payload = null;
@@ -260,9 +279,9 @@ window.SwimLib = {
       payload = null;
     }
     if (!response.ok) {
-      throw new Error(payload?.error || `Request failed: ${response.status}`);
+      throw new Error(payload?.error?.message || `Request failed: ${response.status}`);
     }
-    return payload?.query && Object.hasOwn(payload, "data") ? payload.data : payload;
+    return Object.hasOwn(payload || {}, "data") ? payload.data : payload;
   },
 
   debounce(fn, wait = 200) {

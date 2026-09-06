@@ -410,8 +410,7 @@ scripts/install_systemd_service.sh \
   --project-dir "$project_dir" --host 127.0.0.1 --port 5000 \
   --trust-proxy-headers --no-start --no-status
 systemctl --user reset-failed "${service_name}.service" || true
-systemctl --user start "${service_name}.service" "${service_name}-imports.service"
-systemctl --user is-active --quiet "${service_name}-imports.service"
+systemctl --user start "${service_name}.service"
 
 for _attempt in {1..30}; do
   if curl -fsS "$local_health_url" >/dev/null; then break; fi

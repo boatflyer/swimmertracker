@@ -4,14 +4,13 @@ Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loa
 
 ## Snapshot
 
-Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 29), exposed through request-local scoped views. A separate durable import worker reads and applies files. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
+Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 30), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
 
 ## Commands
 
 ```bash
 uv sync --extra dev
 uv run swimresults-migrate
-uv run swimresults-import-worker  # separate terminal/service
 SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
 uv run pytest tests/ -q
 uv run pytest tests/ -q -k "not real_hy3 and not browser_workflows"  # faster loop
@@ -26,6 +25,7 @@ Never pass `--timeout` to pytest.
 | Feature acceptance coverage | `docs/feature_test_matrix.md` |
 | Test runtime and slow-suite work | `docs/test_timing_summary.md` |
 | Ownership, flows, frontend lifecycle | `docs/architecture.md` |
+| Versioned API commands, envelopes and migration scope | `docs/api-v1.md`, `docs/query-api.md` |
 | Tables/migrations | `docs/db_schema.md` |
 | Auth/CSRF/CSP/uploads | `docs/security.md` |
 | Club isolation/routing | `docs/multi-club.md` |

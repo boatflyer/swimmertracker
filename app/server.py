@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import logging
 import os
 import socket
@@ -14,6 +15,7 @@ from urllib.request import urlopen
 from flask import Flask
 
 from shared.web_security import trust_proxy_headers_enabled
+from imports.runtime import import_processing
 from .factory import DEFAULT_DB_PATH, DEFAULT_STANDARDS_DB_PATH, create_app
 
 
@@ -108,7 +110,9 @@ def main() -> int:
     args = build_parser().parse_args()
     app = create_app(Path(args.db), Path(args.standards_db))
     if args.debug:
-        app.run(host=args.host, port=args.port, debug=True)
+        processing = import_processing(args.db) if os.environ.get('WERKZEUG_RUN_MAIN') == 'true' else nullcontext()
+        with processing:
+            app.run(host=args.host, port=args.port, debug=True)
         return 0
 
     from waitress.server import create_server
@@ -123,15 +127,18 @@ def main() -> int:
         return 1
 
     app.logger.info("serving via waitress host=%s port=%s threads=%s", args.host, args.port, args.threads)
-    _send_sd_notify("READY=1")
-    _start_watchdog_heartbeat(args.host, args.port, app.logger)
     try:
-        server.run()
+        with import_processing(args.db):
+            _send_sd_notify("READY=1")
+            _start_watchdog_heartbeat(args.host, args.port, app.logger)
+            server.run()
     except KeyboardInterrupt:
         app.logger.info("waitress received KeyboardInterrupt, stopping")
     except Exception:
         app.logger.exception("waitress crashed while serving")
         return 1
+    finally:
+        server.close()
     return 0
 
 

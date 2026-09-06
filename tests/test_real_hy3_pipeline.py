@@ -21,7 +21,7 @@ os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
 from tests._test_auth_helpers import insert_coach_account
 from tests._test_data import connect_test_db
-from tests._app import create_app
+from app.factory import create_app
 
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
@@ -87,14 +87,16 @@ class RealHy3PipelineTests(unittest.TestCase):
         imported_path = upload_dir / REAL_HY3_FIXTURE.name
         imported_path.write_bytes(REAL_HY3_FIXTURE.read_bytes())
         token = self._csrf_token("/club/fmc/upload/")
-        response = self.client.post(
-            "/club/fmc/api/imports",
-            json={"paths": [imported_path.name]},
-            headers={"X-CSRF-Token": token},
-        )
+        from tests.test_submission_api import upload, headers, BASE
+        from tests._submission_helpers import drain
+        response = upload(self.client, imported_path.read_bytes())
         self.assertEqual(response.status_code, 202, response.data)
-        payload = response_data(response)
-        self.assertGreaterEqual(len(payload["jobs"]), 1)
+        job_id = response.json['data']['submissions'][0]['id']
+        drain(self.client)
+        review = self.client.get(f'{BASE}/{job_id}/review')
+        response = self.client.post(f'{BASE}/{job_id}/confirm',json={},headers=headers(self.client,**{'If-Match':review.headers['ETag']}))
+        self.assertEqual(response.status_code,202,response.data)
+        drain(self.client)
         connection = connect_test_db(self.db_path)
         row = connection.execute("SELECT status,swimmer_rows,results_written FROM import_runs ORDER BY import_run_id DESC LIMIT 1").fetchone()
         connection.close()
@@ -104,14 +106,14 @@ class RealHy3PipelineTests(unittest.TestCase):
 
     def _spreadsheet(self, season_id: int, gender: str, age_group: str, course: str = "Y") -> dict:
         response = self.client.get(
-            "/club/fmc/api/query/group-times.results",
+            "/club/fmc/api/v1/reports/group-times",
             query_string={"season_id": season_id, "gender": gender, "age_group": age_group, "course": course}
         )
         self.assertEqual(response.status_code, 200)
         return response_data(response)
 
     def _find_populated_spreadsheet(self) -> tuple[int, str, str, dict]:
-        opts = response_data(self.client.get("/club/fmc/api/query/group-times.options"))
+        opts = response_data(self.client.get("/club/fmc/api/v1/reports/group-times/options"))
         for season in opts["seasons"]:
             for gender in ("F", "M"):
                 for age_group in ("15-16", "13-14", "11-12", "17-18", "10 & under"):
@@ -159,12 +161,12 @@ class RealHy3PipelineTests(unittest.TestCase):
     def test_inspector_lookup_key_matches_national_standards(self) -> None:
         """`sheet.js` `classifyCell` builds the lookup key as
         `[athlete.age_group, "Female|Male", column_event_name, "SCY"]`.
-        That tuple must exist in `/api/query/standards.list`, otherwise the
+        That tuple must exist in `/api/v1/standards`, otherwise the
         inspector silently shows "No standard achieved" for every swim.
         """
         season_id, gender, age_group, payload = self._find_populated_spreadsheet()
 
-        standards_payload = response_data(self.client.get("/club/fmc/api/query/standards.list"))
+        standards_payload = response_data(self.client.get("/club/fmc/api/v1/standards"))
         standards_keys = {
             (
                 row["age_group"],
@@ -192,7 +194,7 @@ class RealHy3PipelineTests(unittest.TestCase):
         self.assertEqual(
             unmatched,
             [],
-            f"Inspector lookup keys missing from /api/query/standards.list. "
+            f"Inspector lookup keys missing from /api/v1/standards. "
             f"This means the inspector pane will display 'No standard achieved' "
             f"for these events. First few: {unmatched[:5]}",
         )
@@ -203,7 +205,7 @@ class RealHy3PipelineTests(unittest.TestCase):
         None for every cell, the inspector is broken end-to-end."""
         season_id, gender, age_group, payload = self._find_populated_spreadsheet()
 
-        standards_payload = response_data(self.client.get("/club/fmc/api/query/standards.list"))
+        standards_payload = response_data(self.client.get("/club/fmc/api/v1/standards"))
         standards_lookup: dict[tuple, list[dict]] = {}
         for row in standards_payload["standards"]:
             key = (row["age_group"], row["gender"], row["event"], row["course"])
@@ -258,12 +260,12 @@ class RealHy3PipelineTests(unittest.TestCase):
         """The swimmer detail API does the classification server-side and
         ships `standard_label` / `standard_class` on each row. Verify at
         least one imported result actually got classified."""
-        swimmers = response_data(self.client.get("/club/fmc/api/query/swimmer.list"))["swimmers"]
+        swimmers = response_data(self.client.get("/club/fmc/api/v1/athletes"))["swimmers"]
         self.assertGreater(len(swimmers), 0, "No swimmers returned after HY3 import.")
 
         any_label = None
         for s in swimmers[:20]:  # cap the scan to keep runtime sane
-            detail = response_data(self.client.get(f"/club/fmc/api/query/swimmer.detail?swimmer_id={s['swimmer_id']}"))
+            detail = response_data(self.client.get(f"/club/fmc/api/v1/athletes/{s['swimmer_id']}"))
             for r in detail["results"]:
                 if r.get("standard_label"):
                     any_label = (s["name"], r["event_name"], r["time_text"], r["standard_label"])
@@ -281,7 +283,7 @@ class RealHy3PipelineTests(unittest.TestCase):
     def test_relays_endpoint_returns_lineup(self) -> None:
         """Relay Manager should produce a non-empty lineup for at least
         one season/gender/age combo after a real meet is imported."""
-        opts = response_data(self.client.get("/club/fmc/api/query/group-times.options"))
+        opts = response_data(self.client.get("/club/fmc/api/v1/reports/group-times/options"))
         season_keys = list(dict.fromkeys(row["id"] for row in opts["seasons"]))
         self.assertTrue(season_keys, "No seasons available after HY3 import.")
 
@@ -292,7 +294,7 @@ class RealHy3PipelineTests(unittest.TestCase):
                 for age_group in ("15-16", "13-14", "17-18"):
                     for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
                         response = self.client.get(
-                            f"/club/fmc/api/query/relay.recommendations?season={season_key}"
+                            f"/club/fmc/api/v1/reports/relays?season={season_key}"
                             f"&gender={gender}&age_group={age_group}&relay_type={relay_type}"
                         )
                         if response.status_code != 200:
@@ -322,7 +324,7 @@ class RealHy3PipelineTests(unittest.TestCase):
         """The Results sidebar should show the swimmers we just imported."""
         response = self.client.get("/club/fmc/")
         self.assertEqual(response.status_code, 200)
-        swimmers = response_data(self.client.get("/club/fmc/api/query/swimmer.list"))["swimmers"]
+        swimmers = response_data(self.client.get("/club/fmc/api/v1/athletes"))["swimmers"]
         # All imported swimmers should be visible (no filter applied to /api/swimmers).
         # We had 71 FMC swimmers in the IL Senior Champs file.
         self.assertGreaterEqual(
@@ -374,7 +376,7 @@ class RealHy3PipelineTests(unittest.TestCase):
         entry — otherwise the inspector and the standards band can't
         show the cut time, only the boolean badge.
         """
-        seasons = response_data(self.client.get("/club/fmc/api/query/group-times.options"))["seasons"]
+        seasons = response_data(self.client.get("/club/fmc/api/v1/reports/group-times/options"))["seasons"]
         for season in seasons:
             for ag in ("15-16", "17-18", "13-14", "11-12"):
                 for g in ("F", "M"):
@@ -417,7 +419,7 @@ class RealHy3PipelineTests(unittest.TestCase):
         """
         season_keys = list(dict.fromkeys(
             row["id"]
-            for row in response_data(self.client.get("/club/fmc/api/query/group-times.options"))["seasons"]
+            for row in response_data(self.client.get("/club/fmc/api/v1/reports/group-times/options"))["seasons"]
         ))
         last_payloads = []
         for season_key in season_keys:
@@ -425,7 +427,7 @@ class RealHy3PipelineTests(unittest.TestCase):
                 for gender in ("F", "M"):
                     for ag in ("15-16", "17-18", "13-14"):
                         payload = response_data(self.client.get(
-                            f"/club/fmc/api/query/relay.recommendations?season={season_key}"
+                            f"/club/fmc/api/v1/reports/relays?season={season_key}"
                             f"&gender={gender}&age_group={ag}&relay_type={relay_type}"
                         ))
                         optimal = payload.get("optimal") or {}

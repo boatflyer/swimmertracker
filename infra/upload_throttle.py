@@ -98,7 +98,7 @@ class UploadThrottleMiddleware:
         content_type = str(environ.get("CONTENT_TYPE") or "")
         if (
             environ.get("REQUEST_METHOD") == "POST"
-            and path.endswith("/upload/")
+            and path.endswith("/api/v1/meet-results/submissions")
             and content_type.lower().startswith("multipart/form-data")
         ):
             environ["wsgi.input"] = RateLimitedInput(

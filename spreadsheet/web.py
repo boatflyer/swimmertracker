@@ -1,9 +1,10 @@
-from __future__ import annotations
+from queries.access import AccessContext
+from .application import scoped_meet_payload
 
 from datetime import UTC, datetime
 from typing import Any
 
-from flask import Flask, Response, g, jsonify, render_template, request, session, url_for
+from flask import Flask, Response, g, render_template, request, session, url_for
 from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
@@ -21,14 +22,10 @@ from shared.constants import (
     NATIONAL_AGE_GROUPS,
     PARENT_SHARE_SCOPE_SPREADSHEET_GROUP,
 )
-from shared.season import course_label, roster_season_label, season_course_sort_key
 from shared.time_utils import age_matches_group
-from shared.web_security import is_valid_csrf_request, request_json_object
+from shared.web_security import is_valid_csrf_request
 from meets.repository import list_planned_meets
-from meets.service import build_meet_entry_sheet, save_meet_entries, save_meet_events
-from seasonal_roster.service import current_season_defaults
 from .service import build_spreadsheet_payload
-from .repository import fetch_spreadsheet_season_courses
 
 
 def available_age_groups_for_results(
@@ -62,88 +59,9 @@ def register_spreadsheet_routes(
         scope = getattr(g, "coach_scope", None)
         return not scope or bool(scope.get("can_manage_meets"))
 
-    def scoped_meet_payload(
-        planned_meet_id: int,
-        *,
-        gender: str = "",
-        age_groups: tuple[str, ...] = (),
-    ) -> dict[str, Any] | None:
-        payload = build_meet_entry_sheet(get_results_db(), planned_meet_id)
-        if payload is None:
-            return None
-        scope = getattr(g, "coach_scope", None)
-        if scope:
-            allowed_gender = str(scope.get("allowed_gender") or "")
-            allowed_age_group = str(scope.get("allowed_age_group") or "")
-            gender = allowed_gender or gender
-            if allowed_age_group:
-                age_groups = (allowed_age_group,)
-        normalized_gender = gender if gender in {"M", "F"} else ""
-        normalized_age_groups = tuple(dict.fromkeys(group for group in age_groups if group in age_groups_available))
-        payload["swimmers"] = [
-            swimmer
-            for swimmer in payload["swimmers"]
-            if (not normalized_gender or swimmer.get("gender") == normalized_gender)
-            and (
-                not normalized_age_groups
-                or any(age_matches_group(swimmer.get("swimmer_age"), group) for group in normalized_age_groups)
-            )
-        ]
-        allowed_ids = {int(swimmer["swimmer_id"]) for swimmer in payload["swimmers"]}
-        payload["entries"] = [entry for entry in payload["entries"] if int(entry["swimmer_id"]) in allowed_ids]
-        payload["filters"] = {"gender": normalized_gender, "age_groups": list(normalized_age_groups)}
-        payload["can_edit"] = meet_entry_edit_allowed() and bool(payload.get("course"))
-        if not meet_entry_edit_allowed():
-            payload["edit_error"] = "Your account does not have permission to edit meet entries."
-        return payload
 
     age_groups_available = {*age_groups, *NATIONAL_AGE_GROUPS}
 
-    def season_options(connection: Any, *, allowed_season_id: int | None = None) -> list[dict[str, Any]]:
-        defaults = current_season_defaults()
-        pairs = {
-            (int(row["season_id"]), str(row["course_code"]))
-            for row in fetch_spreadsheet_season_courses(connection)
-        }
-        pairs.add(
-            (
-                int(defaults["season_id"]),
-                "Y" if defaults["course_type"] == "short" else "L",
-            )
-        )
-        season_ids = {season_id for season_id, _course_code in pairs}
-        pairs.update(
-            (season_id, course_code)
-            for season_id in season_ids
-            for course_code in ("Y", "L")
-        )
-        if allowed_season_id is not None:
-            pairs = {pair for pair in pairs if pair[0] == allowed_season_id}
-        labels = [roster_season_label(season_id, course_code) for season_id, course_code in pairs]
-        duplicate_labels = {label for label in labels if labels.count(label) > 1}
-        return [
-            {
-                "id": f"{season_id}:{course_code}",
-                "season_id": season_id,
-                "course": course_code,
-                "label": (
-                    f"{roster_season_label(season_id, course_code)} · {course_label(course_code)}"
-                    if roster_season_label(season_id, course_code) in duplicate_labels
-                    else roster_season_label(season_id, course_code)
-                ),
-            }
-            for season_id, course_code in sorted(
-                pairs,
-                key=lambda item: season_course_sort_key(item[0], item[1]),
-            )
-        ]
-
-    def default_season_key(options: list[dict[str, Any]]) -> str:
-        defaults = current_season_defaults()
-        requested = f"{defaults['season_id']}:{'Y' if defaults['course_type'] == 'short' else 'L'}"
-        if any(str(option["id"]) == requested for option in options):
-            return requested
-        return str(options[0]["id"]) if options else ""
 
     def download_response(data: bytes, *, filename: str, mimetype: str) -> Response:
         response = Response(data, mimetype=mimetype)
@@ -173,134 +91,26 @@ def register_spreadsheet_routes(
             can_edit_entries=meet_entry_edit_allowed(),
         )
 
-    @app.query("group-times.options")
-    def spreadsheet_options() -> Any:
-        connection = get_results_db()
-        parent_permissions = getattr(g, "parent_permissions", None)
-        coach_scope = getattr(g, "coach_scope", None)
-        options = season_options(connection)
-        if parent_permissions and parent_permissions["scope"] == parent_share_scope_spreadsheet_group:
-            options = season_options(
-                connection,
-                allowed_season_id=int(parent_permissions["allowed_season_id"]),
-            )
-            response = jsonify(
-                {
-                    "seasons": options,
-                    "genders": [
-                        {
-                            "value": parent_permissions["allowed_gender"],
-                            "label": "Male" if parent_permissions["allowed_gender"] == "M" else "Female",
-                        }
-                    ],
-                    "age_groups": [parent_permissions["allowed_age_group"]],
-                    "default_season": default_season_key(options),
-                }
-            )
-        elif coach_scope:
-            allowed_gender = str(coach_scope.get("allowed_gender") or "")
-            allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
-            genders = [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}]
-            if allowed_gender in {"M", "F"}:
-                genders = [
-                    {
-                        "value": allowed_gender,
-                        "label": "Male" if allowed_gender == "M" else "Female",
-                    }
-                ]
-            groups = (
-                [allowed_age_group]
-                if allowed_age_group
-                else available_age_groups_for_results(connection, age_groups=age_groups, gender=allowed_gender)
-            )
-            response = jsonify(
-                {
-                    "seasons": options,
-                    "genders": genders,
-                    "age_groups": groups,
-                    "default_season": default_season_key(options),
-                }
-            )
-        else:
-            response = jsonify(
-                {
-                    "seasons": options,
-                    "genders": [{"value": "M", "label": "Male"}, {"value": "F", "label": "Female"}],
-                    "age_groups": available_age_groups_for_results(connection, age_groups=age_groups),
-                    "default_season": default_season_key(options),
-                }
-            )
-        response.cache_control.private = True
-        response.cache_control.max_age = 3600
-        return response
 
-    @app.query("group-times.results")
-    def spreadsheet_data() -> Any:
-        parent_permissions = getattr(g, "parent_permissions", None)
-        coach_scope = getattr(g, "coach_scope", None)
-        season_id = request.args.get("season_id", "")
-        gender = request.args.get("gender", "")
-        selected_age_groups = tuple(dict.fromkeys(request.args.getlist("age_group")))
-        course = request.args.get("course", "")
-        season_key = request.args.get("season", "")
-        if season_key:
-            selected_season_id, separator, selected_course = season_key.partition(":")
-            if separator:
-                season_id = selected_season_id
-                course = selected_course
-        if parent_permissions and parent_permissions["scope"] == parent_share_scope_spreadsheet_group:
-            season_id = str(parent_permissions["allowed_season_id"])
-            gender = parent_permissions["allowed_gender"]
-            selected_age_groups = (parent_permissions["allowed_age_group"],)
-        if coach_scope:
-            gender = str(coach_scope.get("allowed_gender") or "") or gender
-            allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
-            if allowed_age_group:
-                selected_age_groups = (allowed_age_group,)
-        try:
-            payload = build_spreadsheet_payload(
-                get_results_db(),
-                season_id=season_id,
-                gender=gender,
-                age_groups=selected_age_groups,
-                course=course,
-            )
-        except ValueError as error:
-            return jsonify({"error": str(error)}), 400
-        return jsonify(payload)
+    def entry_command(meet_id, operation):
+        from api.http import json_command, idempotency_key, success
+        from api.commands import execute_once
+        from .application import save_program, save_entries
+        payload=json_command(csrf_enabled=csrf_enabled)
+        key=idempotency_key()
+        access=AccessContext.from_request()
+        def execute():
+            if operation=='events':
+                return save_program(get_results_db(),access,meet_id,payload)
+            return save_entries(get_results_db(),access,meet_id,payload,actor=actor_email(),timestamp=datetime.now(UTC).isoformat())
+        data=execute_once(get_results_db(),club_id=access.club_id,principal=f'{access.role}:{access.principal_id}',
+                          command=f'meets.{operation}:{meet_id}',key=key,payload=payload,execute=execute)
+        record_audit_event(f'meet.{operation}_updated','Meet entry program saved.',category='meet_planning',metadata={'planned_meet_id':meet_id,**data})
+        return success(data)
 
-    @app.query("meet.entry-sheet")
-    def spreadsheet_meet_data(planned_meet_id: int) -> Any:
-        payload = scoped_meet_payload(
-            planned_meet_id,
-            gender=request.args.get("gender", ""),
-            age_groups=tuple(dict.fromkeys(request.args.getlist("age_group"))),
-        )
-        if payload is None:
-            return jsonify({"error": "That planned meet could not be found."}), 404
-        return jsonify(payload)
-
-    @app.post("/api/spreadsheet/meets/<int:planned_meet_id>/events")
-    def spreadsheet_meet_events_update(planned_meet_id: int) -> Any:
-        if not is_valid_csrf_request(enabled=csrf_enabled):
-            return jsonify({"error": "Invalid request token."}), 400
-        if not unrestricted_meet_edit_allowed():
-            return jsonify({"error": "Scoped coaches cannot change the meet-wide event program."}), 403
-        payload = request_json_object()
-        event_keys = payload.get("event_keys") if payload else None
-        if not isinstance(event_keys, list) or any(not isinstance(key, str) for key in event_keys):
-            return jsonify({"error": "event_keys must be a list of event names."}), 400
-        try:
-            count = save_meet_events(get_results_db(), planned_meet_id, event_keys)
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        record_audit_event(
-            "meet.events_updated",
-            f"Updated a planned meet event program with {count} events.",
-            category="meet_planning",
-            metadata={"planned_meet_id": planned_meet_id, "event_count": count},
-        )
-        return jsonify({"saved": count})
+    @app.post("/api/v1/meets/<int:planned_meet_id>/events")
+    def spreadsheet_meet_events_update(planned_meet_id):
+        return entry_command(planned_meet_id,'events')
 
     @app.post("/spreadsheet/export/results/<format_name>")
     def spreadsheet_current_view_export(format_name: str) -> Response:
@@ -388,7 +198,7 @@ def register_spreadsheet_routes(
         if not is_valid_csrf_request(enabled=csrf_enabled):
             return Response("Invalid request token.", status=400)
         payload = scoped_meet_payload(
-            planned_meet_id,
+            get_results_db(), AccessContext.from_request(), planned_meet_id,
             gender=request.form.get("gender", ""),
             age_groups=tuple(dict.fromkeys(request.form.getlist("age_group"))),
         )
@@ -409,43 +219,6 @@ def register_spreadsheet_routes(
             )
         return Response("Unsupported export format.", status=400)
 
-    @app.post("/api/spreadsheet/meets/<int:planned_meet_id>/entries")
-    def spreadsheet_meet_entries_update(planned_meet_id: int) -> Any:
-        if not is_valid_csrf_request(enabled=csrf_enabled):
-            return jsonify({"error": "Invalid request token."}), 400
-        payload = request_json_object()
-        entries = payload.get("entries") if payload else None
-        if not isinstance(entries, list) or any(not isinstance(entry, dict) for entry in entries):
-            return jsonify({"error": "entries must be a list."}), 400
-        requested_gender = str(payload.get("gender") or "") if payload else ""
-        requested_age_groups = (payload.get("age_groups") or []) if payload else []
-        if not isinstance(requested_age_groups, list) or any(not isinstance(group, str) for group in requested_age_groups):
-            return jsonify({"error": "age_groups must be a list."}), 400
-        scoped_payload = scoped_meet_payload(
-            planned_meet_id,
-            gender=requested_gender,
-            age_groups=tuple(requested_age_groups),
-        )
-        if scoped_payload is None:
-            return jsonify({"error": "That planned meet could not be found."}), 404
-        if not scoped_payload.get("can_edit"):
-            return jsonify({"error": scoped_payload.get("edit_error") or "Meet entries cannot be edited."}), 403
-        visible_swimmer_ids = {int(swimmer["swimmer_id"]) for swimmer in scoped_payload["swimmers"]}
-        try:
-            count = save_meet_entries(
-                get_results_db(),
-                planned_meet_id,
-                entries,
-                updated_at=datetime.now(UTC).isoformat(),
-                actor=actor_email(),
-                visible_swimmer_ids=visible_swimmer_ids,
-            )
-        except ValueError as exc:
-            return jsonify({"error": str(exc)}), 400
-        record_audit_event(
-            "meet.entries_updated",
-            f"Saved {count} planned meet entries.",
-            category="meet_planning",
-            metadata={"planned_meet_id": planned_meet_id, "entry_count": count},
-        )
-        return jsonify({"saved": count})
+    @app.post("/api/v1/meets/<int:planned_meet_id>/entries")
+    def spreadsheet_meet_entries_update(planned_meet_id):
+        return entry_command(planned_meet_id,'entries')

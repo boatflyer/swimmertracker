@@ -53,7 +53,7 @@ def test_upload_throttle_wraps_only_meet_file_upload_requests() -> None:
 
     middleware = UploadThrottleMiddleware(app, bytes_per_second=5 * 1024 * 1024)
     for path, method, content_type in (
-        ("/club/fmc/upload/", "POST", "multipart/form-data; boundary=test"),
+        ("/club/fmc/api/v1/meet-results/submissions", "POST", "multipart/form-data; boundary=test"),
         ("/club/fmc/upload/confirm", "POST", "application/x-www-form-urlencoded"),
         ("/club/fmc/upload/", "GET", ""),
     ):

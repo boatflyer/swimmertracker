@@ -225,11 +225,11 @@ document.addEventListener("alpine:init", () => {
 
       const [optionsResult, standardsResult] = await Promise.allSettled([
         SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/query/group-times.options"),
+          SwimLib.clubUrl("/api/v1/reports/group-times/options"),
           { signal },
         ),
         SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/query/standards.list"),
+          SwimLib.clubUrl("/api/v1/standards"),
           { signal },
         ),
       ]);
@@ -375,7 +375,7 @@ document.addEventListener("alpine:init", () => {
       this.entryAbortController = new AbortController();
       try {
         this.entrySheet = await SwimLib.fetchJson(
-          SwimLib.clubUrl(`/api/query/meet.entry-sheet?planned_meet_id=${this.entryPlannedMeetId}`),
+          SwimLib.clubUrl(`/api/v1/meets/${this.entryPlannedMeetId}/entry-sheet`),
           { signal: this.entryAbortController.signal },
         );
         if (!this.entrySheet.can_edit) {
@@ -457,12 +457,12 @@ document.addEventListener("alpine:init", () => {
     async saveMeetJson(path, body) {
       const response = await fetch(SwimLib.clubUrl(path), {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": window.SwimContext.csrfToken },
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": window.SwimContext.csrfToken, "Idempotency-Key": crypto.randomUUID() },
         body: JSON.stringify(body),
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || `Request failed: ${response.status}`);
-      return payload;
+      if (!response.ok) throw new Error(payload.error?.message || `Request failed: ${response.status}`);
+      return payload.data;
     },
 
     async saveMeetEntries() {
@@ -478,7 +478,7 @@ document.addEventListener("alpine:init", () => {
         if (!this.entrySheet?.can_edit) {
           throw new Error(this.entrySheet?.edit_error || "Meet entries cannot be edited.");
         }
-        await this.saveMeetJson(`/api/spreadsheet/meets/${this.entryPlannedMeetId}/entries`, {
+        await this.saveMeetJson(`/api/v1/meets/${this.entryPlannedMeetId}/entries`, {
           entries,
           gender: "",
           age_groups: [],
@@ -790,7 +790,7 @@ document.addEventListener("alpine:init", () => {
         const params = new URLSearchParams({ season: this.season, gender: this.gender });
         for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
         const payload = await SwimLib.fetchJson(
-          SwimLib.clubUrl(`/api/query/group-times.results?${params.toString()}`),
+          SwimLib.clubUrl(`/api/v1/reports/group-times?${params.toString()}`),
           { signal: this.resultsAbortController.signal },
         );
         if (requestId !== this.pendingRequestId) {

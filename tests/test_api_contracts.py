@@ -115,7 +115,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmers_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/swimmer.list")
+        response = self.client.get("/club/fmc/api/v1/athletes")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)
@@ -159,7 +159,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmer_detail_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1")
+        response = self.client.get("/club/fmc/api/v1/athletes/1")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)
@@ -237,7 +237,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmer_analysis_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&include=history,standards")
+        response = self.client.get("/club/fmc/api/v1/athletes/1?include=history,standards")
         self.assertEqual(response.status_code, 200)
         payload = response_data(response)
         self.assertEqual(
@@ -297,12 +297,12 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmer_analysis_404_for_unknown_swimmer(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=999999&include=history,standards")
+        response = self.client.get("/club/fmc/api/v1/athletes/999999?include=history,standards")
         self.assertEqual(response.status_code, 404)
 
     def test_spreadsheet_options_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/group-times.options")
+        response = self.client.get("/club/fmc/api/v1/reports/group-times/options")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)
@@ -328,7 +328,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_spreadsheet_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
+        response = self.client.get("/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)
@@ -450,7 +450,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_national_standards_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/standards.list")
+        response = self.client.get("/club/fmc/api/v1/standards")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)
@@ -473,7 +473,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_relays_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
+        response = self.client.get("/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)

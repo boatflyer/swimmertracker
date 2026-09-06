@@ -9,8 +9,6 @@ The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is ser
 ```bash
 uv sync --extra dev
 uv run swimresults-migrate
-# Run the durable import worker in another terminal:
-uv run swimresults-import-worker
 SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
 ```
 
@@ -147,4 +145,4 @@ scripts/rsync_deploy-host.sh --deploy
 
 See [`hosting.md`](hosting.md) before changing the unit, migration policy, database validation, or deploy exclusions.
 
-Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). Cleanup phases 1–6 require schema 29 and a separate import worker; production promotion remains separate. See the [illustrated reform report](structural-reform.html).
+Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). The current [API V1 boundary](api-v1.md) requires schema 30; the web server owns import processing; production promotion remains separate. The [illustrated reform report](structural-reform.html) includes the current API boundary and schema-30 catalog.

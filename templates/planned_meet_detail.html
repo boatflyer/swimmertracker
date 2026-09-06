@@ -90,8 +90,9 @@
   <dialog id="edit-meet-dialog" class="app-dialog" x-ref="editDialog">
     <div class="app-dialog-card">
     <div class="panel-head"><div><h2>Edit meet</h2><p class="muted">Update the schedule and meet details.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
-    <form class="meet-detail-form app-form" method="post" action="{{ url_for('planned_meet_update', planned_meet_id=meet.planned_meet_id) }}" data-dynamic-page-form data-pending-form>
+    <form class="meet-detail-form app-form" method="post" action="{{ url_for('planned_meet_update', planned_meet_id=meet.planned_meet_id) }}" x-data="apiMeetForm" @submit="save($event)" data-api-method="PATCH" data-api-path="/api/v1/meets/{{ meet.planned_meet_id }}" data-revision="{{ meet_revision }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <p role="alert" x-text="error" x-show="error"></p>
       <label><span>Name</span><input name="name" value="{{ meet.name }}" required maxlength="160"></label>
       <label><span>Starts</span><input name="start_date" type="date" value="{{ meet.start_date }}" required></label>
       <label><span>Ends</span><input name="end_date" type="date" value="{{ meet.end_date or '' }}"></label>

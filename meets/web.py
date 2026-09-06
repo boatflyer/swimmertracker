@@ -14,15 +14,10 @@ from shared.season import (
     season_course_sort_key,
 )
 from shared.web_security import is_valid_csrf_request
-from .repository import (
-    create_planned_meet,
-    fetch_planned_meet,
-    list_planned_meets,
-    update_planned_meet,
-)
+from .repository import fetch_planned_meet, list_planned_meets
 from .repository import meet_deletion_summary, orphan_result_preview
 from .service import delete_planned_meet
-from .service import MEET_COURSES, MEET_STATUSES, validate_meet_form
+from .service import MEET_COURSES, MEET_STATUSES
 
 
 def _meet_date_label(start_value: str, end_value: str | None) -> str:
@@ -44,6 +39,8 @@ def register_meet_routes(
     *,
     csrf_enabled: bool = True,
 ) -> None:
+    from .commands import meet_view
+
     def actor_email() -> str:
         return str(session.get("coach_email") or session.get("admin_email") or "unknown")
 
@@ -100,23 +97,50 @@ def register_meet_routes(
     def planned_meets() -> str:
         return render_template("planned_meets.html", **meet_list_context())
 
-    @app.post("/meets")
-    def planned_meet_create() -> Response | tuple[str, int]:
-        if (response := invalid_csrf()) is not None:
-            return response
-        timestamp = now()
+    @app.get("/api/v1/meets")
+    def meet_api_list():
+        from api.http import success
+        from shared.commands import CommandError
+        from .commands import list_meets
         try:
-            values = validate_meet_form(request.form, timestamp=timestamp, actor=actor_email())
-            meet_id = create_planned_meet(get_results_db(), values)
-        except ValueError as exc:
-            return render_template("planned_meets.html", **meet_list_context(error=str(exc))), 400
-        record_audit_event(
-            "meet.created",
-            f"Created planned meet {values['name']}.",
-            category="meet_planning",
-            metadata={"planned_meet_id": meet_id, "start_date": values["start_date"]},
-        )
-        return redirect(url_for("planned_meet_detail", planned_meet_id=meet_id))
+            cursor=int(request.args.get('cursor','0'))
+            limit=int(request.args.get('limit','50'))
+        except ValueError:
+            raise CommandError('invalid_pagination','Use numeric cursor and limit.') from None
+        if not 0<=cursor<=2147483647 or not 1<=limit<=100:
+            raise CommandError('invalid_pagination','Use a nonnegative cursor and limit from 1 to 100.')
+        return success(list_meets(get_results_db(),cursor=cursor,limit=limit))
+
+    @app.get("/api/v1/meets/<int:planned_meet_id>")
+    def meet_api_get(planned_meet_id):
+        from api.http import success
+        from .commands import get_meet
+        data=get_meet(get_results_db(),planned_meet_id)
+        response,status=success(data)
+        response.set_etag(data['revision'])
+        return response,status
+
+    def meet_command(meet_id=None):
+        from api.http import json_command,idempotency_key,success
+        from api.commands import execute_once
+        from queries.access import AccessContext
+        from .commands import save_meet
+        payload=json_command(csrf_enabled=csrf_enabled)
+        key=idempotency_key()
+        access=AccessContext.from_request()
+        revision=request.headers.get('If-Match','').strip('"')
+        data=execute_once(get_results_db(),club_id=access.club_id,principal=f'{access.role}:{access.principal_id}',
+            command=f'meets.save:{meet_id}',key=key,payload={'fields':payload,'revision':revision},
+            execute=lambda:save_meet(get_results_db(),payload,actor=actor_email(),meet_id=meet_id,revision=revision))
+        record_audit_event('meet.updated' if meet_id else 'meet.created','Meet details saved.',category='meet_planning',metadata={'planned_meet_id':data['id']})
+        response,status=success(data,200 if meet_id else 201)
+        response.set_etag(data['revision'])
+        response.headers['Location']=url_for('meet_api_get',planned_meet_id=data['id'])
+        return response,status
+
+    @app.post("/api/v1/meets")
+    def planned_meet_create():
+        return meet_command()
 
     @app.get("/meets/<int:planned_meet_id>")
     def planned_meet_detail(planned_meet_id: int) -> str | Response:
@@ -128,6 +152,7 @@ def register_meet_routes(
             "planned_meet_detail.html",
             deletion_summary=meet_deletion_summary(connection, planned_meet_id),
             meet=meet,
+            meet_revision=meet_view(meet)["revision"],
             result_files=list_import_runs_for_planned_meet(connection, planned_meet_id),
             meet_statuses=MEET_STATUSES,
             meet_courses=MEET_COURSES,
@@ -135,33 +160,9 @@ def register_meet_routes(
             message=request.args.get("message", ""),
         )
 
-    @app.post("/meets/<int:planned_meet_id>")
-    def planned_meet_update(planned_meet_id: int) -> Response:
-        if (response := invalid_csrf()) is not None:
-            return response
-        connection = get_results_db()
-        existing = fetch_planned_meet(connection, planned_meet_id)
-        if existing is None:
-            return Response("That planned meet could not be found.", status=404)
-        try:
-            values = validate_meet_form(request.form, timestamp=now(), actor=actor_email())
-        except ValueError as exc:
-            return redirect(
-                url_for(
-                    "planned_meet_detail",
-                    planned_meet_id=planned_meet_id,
-                    edit="1",
-                    message=str(exc),
-                )
-            )
-        update_planned_meet(connection, planned_meet_id, values)
-        record_audit_event(
-            "meet.updated",
-            f"Updated planned meet {values['name']}.",
-            category="meet_planning",
-            metadata={"planned_meet_id": planned_meet_id},
-        )
-        return redirect(url_for("planned_meet_detail", planned_meet_id=planned_meet_id, message="Meet details saved."))
+    @app.route("/api/v1/meets/<int:planned_meet_id>", methods=["PATCH"])
+    def planned_meet_update(planned_meet_id):
+        return meet_command(planned_meet_id)
 
     @app.post("/meets/<int:planned_meet_id>/delete")
     def planned_meet_delete(planned_meet_id: int) -> Response:

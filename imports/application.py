@@ -13,6 +13,7 @@ from meets.repository import create_planned_meet, fetch_planned_meet, link_impor
 from meets.service import validate_meet_form
 from shared.time_utils import normalize_match_text
 from .repository import create_import_run
+from .commands import ReviewDecision
 from .service import file_sha256, parse_meet_file, preview_meet_file, resolve_import_athlete, source_kind_for_path
 
 
@@ -37,7 +38,7 @@ def completed_summary(run: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def confirm_import(connection: sqlite3.Connection, path: Path, *, team_codes: set[str], form: Any, index: int, actor: str, parsed=None, source_hash: str | None = None, initial_timings=None) -> tuple[int, int | None]:
+def confirm_import(connection: sqlite3.Connection, path: Path, *, team_codes: set[str], decision: ReviewDecision, actor: str, parsed=None, source_hash: str | None = None, initial_timings=None) -> tuple[int, int | None]:
     timestamp = datetime.now(UTC).isoformat()
     timings = dict(initial_timings or {})
     source_kind = source_kind_for_path(path)
@@ -56,16 +57,15 @@ def confirm_import(connection: sqlite3.Connection, path: Path, *, team_codes: se
             timings.setdefault("db_wait_ms", round((perf_counter() - wait_start) * 1000, 2))
             write_start = perf_counter()
             preview = preview_meet_file(path, connection, allowed_team_codes=team_codes, parsed=parsed, source_hash=source_hash)
-            mode = str(form.get(f"mode_{index}") or preview["mode"])
+            mode = decision.mode or preview["mode"]
             if mode not in {"club", "external"}:
                 raise ValueError("Choose a valid import mode.")
             values["mode"] = mode
             meet = parsed[1]
-            planned_value = str(form.get(f"planned_meet_id_{index}") or "").strip()
-            planned_id = int(planned_value) if planned_value.isdigit() else None
+            planned_id = decision.planned_meet_id
             if planned_id is not None and fetch_planned_meet(connection, planned_id) is None:
                 raise ValueError("That planned meet is no longer available.")
-            if planned_value == "new" and meet is not None and meet.start_date:
+            if decision.create_meet and meet is not None and meet.start_date:
                 planned_id = next((int(row["planned_meet_id"]) for row in list_planned_meets(connection)
                                    if row["start_date"] == meet.start_date and normalize_match_text(row["name"]) == normalize_match_text(meet.name)), None)
                 if planned_id is None:
@@ -74,7 +74,7 @@ def confirm_import(connection: sqlite3.Connection, path: Path, *, team_codes: se
                          "venue": meet.venue, "course": meet.canonical_course or "", "status": "open"}, timestamp=timestamp, actor=actor))
             def resolver(db, swimmer):
                 resolution = resolve_import_athlete(db, swimmer, mode=mode,
-                    decision=str(form.get(f"decision_{index}_{build_member_key(swimmer)}") or ""),
+                    decision=decision.decisions.get(build_member_key(swimmer), ""),
                     imported_at=timestamp, actor=actor, source_kind=source_kind)
                 return resolution.swimmer_id, resolution.status
             arguments = dict(imported_at=timestamp, allowed_team_codes=team_codes | {UNAFFILIATED_TEAM_CODE},

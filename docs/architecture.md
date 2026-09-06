@@ -1,12 +1,12 @@
 # Architecture
 
-The application remains a Flask/Jinja application with Alpine and vanilla JavaScript. It has a registered JSON read boundary, explicit form/JSON mutations, and server-rendered pages; it is not a separately deployed frontend/backend pair. See [the illustrated structure and implementation report](structural-reform.html), [query reference](query-api.md), and [delivery roadmap](cleanup-roadmap.md).
+The application remains a Flask/Jinja application with Alpine and vanilla JavaScript. All existing JSON consumers, meet creation/editing, and meet-result submissions use `/club/{club_slug}/api/v1`. Flask serves both the API and presentation pages in one release. See [the current API contract and remaining scope](api-v1.md). See [the illustrated structure and implementation report](structural-reform.html), [query reference](query-api.md), and [delivery roadmap](cleanup-roadmap.md).
 
 ## Runtime composition and boundaries
 
-`app/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `app/server.py` serves Waitress. `app/migrate.py` is the offline schema-changing command. `imports/worker.py` is a separate, durable worker process for the same result database.
+`app/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `app/server.py` serves Waitress. `app/migrate.py` is the offline schema-changing command. `imports/runtime.py` supervises one short-lived child per durable import stage inside the backend server lifecycle. Parser/application heaps are released on child exit. The parent polls only lightweight queue metadata and stops processing with the server. `imports/worker.py` executes persisted jobs against the same result database. Only the web service needs supervision.
 
-Normal connections require schema 29. `infra/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
+Normal connections require schema 30. `infra/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
 
 ```text
 Browser → /club/<slug>/… → refreshed auth guard → domain web adapter
@@ -39,7 +39,7 @@ Historical namespace creation and repairs remain in `infra/legacy_namespace.py` 
 
 1. Receive and validate bounded uploads, including ZIP path/count/expansion/compression checks. Retain private source files in the established `results/hy3_uploads/<namespace>/` location.
 2. Store a unique job keyed by namespace, SHA-256 and parser version. Duplicate delivery returns its existing job. Browser upload uses measured XHR bytes; the response points to persisted progress.
-3. One worker per database claims a job with a token and lease. It parses outside a write transaction into a versioned private JSON artifact, then builds and persists a review. The CLI holds an exclusive filesystem lock; a separate heartbeat extends leases while parsing.
+3. The backend-owned processor claims a job with a token and lease. It parses outside a write transaction into a versioned private JSON artifact, then builds and persists a review. The server lifecycle holds an exclusive filesystem lock; a heartbeat thread extends leases while parsing. The processing loop retries infrastructure errors automatically.
 4. Review uses the saved artifact/preview. Confirmation validates capability and CSRF, persists decisions and reviewer identity, and queues application.
 5. The worker applies identity decisions, source evidence, results, participation, roster eligibility, optional planned meet, links, completed snapshot and job completion in one transaction. Failure rolls back that file; other files retain their committed state.
 6. Completed reviews use saved snapshots even without source files. “Review decisions again” is explicit; the existing parser version reuses its artifact. A changed parser version creates a new job from the retained source.

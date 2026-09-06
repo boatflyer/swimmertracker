@@ -159,7 +159,8 @@ def create_import_run(connection: sqlite3.Connection, values: dict[str, Any]) ->
 def list_import_runs(connection: sqlite3.Connection, *, limit: int = 50) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
-        SELECT r.*, m.name AS planned_meet_name
+        SELECT r.import_run_id, r.created_at, r.meet_name, r.source_file,
+               r.results_written, r.status, m.name AS planned_meet_name
         FROM import_runs r
         LEFT JOIN planned_meets m ON m.planned_meet_id = r.planned_meet_id
         ORDER BY r.created_at DESC
@@ -200,7 +201,7 @@ def list_import_runs_by_ids(connection: sqlite3.Connection, import_run_ids: list
 def find_import_by_hash(connection: sqlite3.Connection, source_hash: str) -> dict[str, Any] | None:
     row = connection.execute(
         """
-        SELECT * FROM import_runs
+        SELECT import_run_id, status, created_at FROM import_runs
         WHERE source_hash = ? AND status = 'completed'
         ORDER BY created_at DESC LIMIT 1
         """,
@@ -256,10 +257,12 @@ def fetch_job(connection, namespace, job_id):
     return dict(row) if row else None
 
 
-def list_jobs(connection, namespace, job_ids=()):
+def list_jobs(connection, namespace, job_ids=(), *, active_only=False):
     clause = " AND job_id IN (" + ",".join("?" for _ in job_ids) + ")" if job_ids else ""
+    if active_only:
+        clause += " AND status NOT IN ('completed','cancelled')"
     return [dict(row) for row in connection.execute("""SELECT job_id, source_file, status, created_at, updated_at,
-        completed_run_id, error_message FROM main.import_jobs WHERE club_namespace=?""" + clause + " ORDER BY job_id DESC LIMIT 100", (namespace,*job_ids))]
+        completed_run_id, error_message, context_json, source_hash FROM main.import_jobs WHERE club_namespace=?""" + clause + " ORDER BY job_id DESC LIMIT 100", (namespace,*job_ids))]
 
 
 def claim_job(connection, *, token, now, timestamp):
@@ -271,6 +274,8 @@ def claim_job(connection, *, token, now, timestamp):
     status = 'parsing' if job['status'] in ('uploaded', 'parsing') else 'importing'
     connection.execute("UPDATE main.import_jobs SET status=?, lease_token=?, lease_until=?, updated_at=? WHERE job_id=?",
         (status, token, now + 60, timestamp, job['job_id']))
+    connection.execute("UPDATE main.import_attempts SET finished_at=?,outcome='lease_expired' WHERE job_id=? AND finished_at IS NULL",(timestamp,job['job_id']))
+    connection.execute('INSERT INTO main.import_attempts(job_id,lease_token,stage,started_at) VALUES (?,?,?,?)',(job['job_id'],token,status,timestamp))
     job.update(status=status, lease_token=token)
     return job
 
@@ -284,6 +289,8 @@ def finish_job(connection, job, *, status, timestamp, artifact=None, preview=Non
          run_id, error, job['job_id'], job['lease_token'], job['status']))
     if cursor.rowcount != 1:
         raise ValueError("This file was cancelled or its work was reclaimed.")
+    connection.execute('UPDATE main.import_attempts SET finished_at=?,outcome=?,error_code=? WHERE lease_token=?',
+                       (timestamp,status,'processing_failed' if error else None,job['lease_token']))
 
 
 def transition_job(connection, namespace, job_id, *, action, decisions, timestamp):
@@ -295,6 +302,8 @@ def transition_job(connection, namespace, job_id, *, action, decisions, timestam
     allowed, target = transitions[action]
     if job['status'] not in allowed:
         raise ValueError("This file has already moved to another step. Refresh its status.")
+    if action == 'cancel':
+        connection.execute("UPDATE main.import_attempts SET finished_at=?,outcome='cancelled' WHERE job_id=? AND finished_at IS NULL", (timestamp,job_id))
     if action == 'reprocess':
         context=json.loads(job['context_json'])
         context['auto_confirm']=False
@@ -954,3 +963,27 @@ def renew_job_lease(connection, job, lease_until):
 def job_has_lease(connection, job):
     return connection.execute('SELECT 1 FROM main.import_jobs WHERE job_id=? AND lease_token=?',
                               (job['job_id'],job['lease_token'])).fetchone() is not None
+
+
+def submission_page(connection, namespace, *, after, limit, ids=()):
+    clause = ' AND job_id IN (' + ','.join('?' for _ in ids) + ')' if ids else ''
+    return [dict(row) for row in connection.execute(
+        'SELECT job_id,source_file,status,created_at,updated_at,completed_run_id,error_message FROM main.import_jobs WHERE club_namespace=? AND job_id>?' + clause + ' ORDER BY job_id LIMIT ?',
+        (namespace, after, *ids, limit))]
+
+
+def worker_status(connection):
+    return connection.execute('SELECT MAX(heartbeat_at) FROM main.import_worker_status').fetchone()[0]
+
+
+def processing_pending(connection, now):
+    return connection.execute("SELECT 1 FROM main.import_jobs WHERE status IN ('uploaded','ready') OR (status IN ('parsing','importing') AND lease_until < ?) LIMIT 1", (now,)).fetchone() is not None
+
+
+def worker_heartbeat(connection, worker_id, now):
+    connection.execute('INSERT INTO main.import_worker_status VALUES (?,?) ON CONFLICT(worker_id) DO UPDATE SET heartbeat_at=excluded.heartbeat_at',(worker_id,now))
+
+
+def replace_unapplied_source(connection, namespace, job_id, path, context):
+    connection.execute('UPDATE main.import_jobs SET source_file=?,context_json=? WHERE club_namespace=? AND job_id=? AND completed_run_id IS NULL',
+                       (str(path.resolve()),json.dumps(context),namespace,job_id))

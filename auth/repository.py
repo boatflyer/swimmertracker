@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import Any
 
 from infra.schema import initialize_control_schema
+from infra.transactions import transaction
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.roster_scope import active_swimmer_filter_sql
 
@@ -703,8 +704,7 @@ def create_share_link(
     allowed_gender: str,
     allowed_age_group: str,
 ) -> int:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(connection):
         connection.execute(
             """
             INSERT INTO share_links (
@@ -739,11 +739,7 @@ def create_share_link(
         ).fetchone()
         if row is None:
             raise RuntimeError("The access link was saved but could not be reopened.")
-        connection.commit()
         return int(row["share_link_id"])
-    except Exception:
-        connection.rollback()
-        raise
 
 
 def list_share_links(connection: sqlite3.Connection) -> list[dict[str, Any]]:

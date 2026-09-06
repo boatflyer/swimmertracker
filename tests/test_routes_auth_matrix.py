@@ -1,3 +1,4 @@
+from tests._submission_helpers import upload_review
 import os
 import re
 import unittest
@@ -208,31 +209,31 @@ class AuthMatrixTests(unittest.TestCase):
         if case_id == "relays_get":
             return client.get("/club/fmc/relays")
         if case_id == "swimmers_get":
-            return client.get("/club/fmc/api/query/swimmer.list")
+            return client.get("/club/fmc/api/v1/athletes")
         if case_id == "swimmer_detail_get":
-            return client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1")
+            return client.get("/club/fmc/api/v1/athletes/1")
         if case_id == "spreadsheet_data_get":
-            return client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
+            return client.get("/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16")
         if case_id == "relays_data_get":
-            return client.get("/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
+            return client.get("/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
         if case_id == "spreadsheet_options_get":
-            return client.get("/club/fmc/api/query/group-times.options")
+            return client.get("/club/fmc/api/v1/reports/group-times/options")
         if case_id == "national_standards_get":
-            return client.get("/club/fmc/api/query/standards.list")
+            return client.get("/club/fmc/api/v1/standards")
         if case_id == "upload_get":
             return client.get("/club/fmc/upload/")
         if case_id == "upload_post":
             data: dict[str, str] = {}
             if role == "coach":
                 data["csrf_token"] = self._csrf_token(client, "/club/fmc/upload/")
-            return client.post("/club/fmc/upload/", data=data, content_type="multipart/form-data", follow_redirects=False)
+            return upload_review(client, data=data, content_type="multipart/form-data", follow_redirects=False)
         if case_id == "import_submit_post":
-            headers = {}
+            headers = {"Idempotency-Key": __import__("uuid").uuid4().hex}
             if role == "coach":
                 headers["X-CSRF-Token"] = self._csrf_token(client, "/club/fmc/upload/")
             return client.post(
-                "/club/fmc/api/imports",
-                json={"paths": [self.hy3_path.name]},
+                "/club/fmc/api/v1/meet-results/submissions",
+                data={"files": (__import__("io").BytesIO(self.hy3_path.read_bytes()), self.hy3_path.name)},
                 headers=headers,
                 follow_redirects=False,
             )
@@ -390,8 +391,8 @@ class AuthMatrixTests(unittest.TestCase):
             {
                 "id": "upload_post",
                 "expected": {
-                    "anonymous": 302,
-                    "coach": 400,
+                    "anonymous": 401,
+                    "coach": 415,
                     "parent_results": 403,
                     "parent_spreadsheet_all": 403,
                     "parent_spreadsheet_group": 403,
@@ -467,11 +468,8 @@ class AuthMatrixTests(unittest.TestCase):
                     self.assertEqual(response.status_code, case["expected"][role])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_registered_query_family_matrix(self) -> None:
-        from queries.registry import QUERY_SPECS
+        from queries.registry import API_PATHS, QUERY_SPECS
 
         inputs = {
             "swimmer.detail": {"swimmer_id": "1", "include": "history,standards"},
@@ -484,8 +482,18 @@ if __name__ == "__main__":
             client = self._client_for_role(role)
             for spec in QUERY_SPECS.values():
                 with self.subTest(role=role, query=spec.name):
-                    response = client.get(f"/club/fmc/api/query/{spec.name}", query_string=inputs.get(spec.name, {}))
+                    arguments = dict(inputs.get(spec.name, {}))
+                    path = API_PATHS[spec.name]
+                    for name in tuple(arguments):
+                        marker = f'<int:{name}>'
+                        if marker in path:
+                            path = path.replace(marker, arguments.pop(name))
+                    response = client.get(f"/club/fmc{path}", query_string=arguments)
                     if scope in spec.family_scopes:
                         self.assertEqual(response.status_code, 200)
                     else:
                         self.assertEqual(response.status_code, 403)
+
+
+if __name__ == "__main__":
+    unittest.main()

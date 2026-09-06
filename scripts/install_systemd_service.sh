@@ -196,29 +196,10 @@ MemoryMax=768M
 WantedBy=default.target
 EOF
 
-cat > "$WORKER_UNIT_PATH" <<EOF
-[Unit]
-Description=Swimresults Result Import Worker
-After=network-online.target
-StartLimitIntervalSec=60
-StartLimitBurst=10
-
-[Service]
-Type=simple
-WorkingDirectory=$PROJECT_DIR
-UMask=0077
-Environment=PYTHONUNBUFFERED=1
-EnvironmentFile=-%h/.config/swimresults.env
-ExecStart=$PROJECT_DIR/.venv/bin/swimresults-import-worker --db $PROJECT_DIR/results/swimresults.sqlite
-Restart=always
-RestartSec=3
-TimeoutStopSec=30
-MemoryMax=768M
-
-[Install]
-WantedBy=default.target
-EOF
-chmod 600 "$WORKER_UNIT_PATH"
+if [[ -f "$WORKER_UNIT_PATH" ]]; then
+  systemctl --user disable --now "${SERVICE_NAME}-imports.service"
+  rm "$WORKER_UNIT_PATH"
+fi
 chmod 600 "$UNIT_PATH"
 
 echo "Wrote: $UNIT_PATH"
@@ -226,11 +207,11 @@ echo "Wrote: $UNIT_PATH"
 systemctl --user daemon-reload
 
 if [[ $ENABLE_NOW -eq 1 ]]; then
-  systemctl --user enable "${SERVICE_NAME}.service" "${SERVICE_NAME}-imports.service"
+  systemctl --user enable "${SERVICE_NAME}.service"
 fi
 
 if [[ $START_NOW -eq 1 ]]; then
-  systemctl --user restart "${SERVICE_NAME}.service" "${SERVICE_NAME}-imports.service"
+  systemctl --user restart "${SERVICE_NAME}.service"
 fi
 
 if [[ $SHOW_STATUS -eq 1 ]]; then

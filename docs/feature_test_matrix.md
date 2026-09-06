@@ -77,6 +77,8 @@ Existing populated HY3/MDB, Group Times/export, age eligibility, coach scope, te
 
 ## Phase 4–6 acceptance additions
 
+Integrated backend lifecycle: `tests/test_import_runtime.py` starts the actual web-server command, uploads through HTTP, waits for review without a separate worker, stops the server, queues confirmation, restarts only the server, and verifies application completes. Browser fixtures use the same `imports/runtime.py` lifecycle.
+
 | Contract | Proof |
 | --- | --- |
 | F40 durable parse-once, duplicate delivery, source removal, leases, rollback/retry, cancellation | `tests/test_import_worker.py` |
@@ -87,4 +89,4 @@ Existing populated HY3/MDB, Group Times/export, age eligibility, coach scope, te
 | Real HY3/MDB results, standards, relays, Group Times and exports | `tests/test_real_hy3_pipeline.py`, `tests/test_meet_manager.py`, `tests/test_webapp.py` |
 | Actual browser upload/review, navigation and charts | `tests/test_browser_workflows.py` |
 
-`tests/_app.py` drains the real SQLite worker between old feature-test steps. Dedicated worker HTTP tests use the ordinary Flask client to verify the asynchronous 202/status contract. No database is mocked.
+`tests/_submission_helpers.py` explicitly performs API requests and worker steps using the ordinary Flask client. `tests/test_submission_api.py` covers stopped/running workers, lease recovery, cancelled duplicates, revision conflicts, idempotency, failed reprocessing, migration and JSON errors. No client secretly drains the worker and no database is mocked.

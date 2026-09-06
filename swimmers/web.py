@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, g, jsonify, redirect, render_template, request, session, url_for
+from flask import Flask, Response, g, redirect, render_template, request, session, url_for
 from werkzeug.utils import secure_filename
 
 from auditlog.service import record_audit_event
@@ -17,15 +17,7 @@ from shared.web_security import is_valid_csrf_request
 from shared.championship_calendar import contexts_for_age_groups, group_metadata
 from shared.constants import AGE_GROUPS
 from shared.time_utils import age_matches_group, age_on_date
-from .service import (
-    create_manual_swimmer,
-    fetch_swimmer_detail,
-    fetch_swimmer_summaries,
-    roster_seasons,
-    roster_swimmers,
-    remove_roster_swimmers,
-    update_roster_swimmer,
-)
+from .service import create_manual_swimmer, roster_seasons, roster_swimmers, remove_roster_swimmers, update_roster_swimmer
 
 
 def register_swimmer_routes(
@@ -312,76 +304,3 @@ def register_swimmer_routes(
             metadata={"filename": filename, **summary.to_dict()},
         )
         return redirect(url_for("roster_page", roster_imported="1", **summary.to_dict()))
-
-    @app.query("swimmer.list")
-    def swimmers() -> Any:
-        gender = request.args.get("gender", "")
-        selected_age_groups = tuple(dict.fromkeys(request.args.getlist("age_group")))
-        parent_permissions = getattr(g, "parent_permissions", None)
-        coach_scope = getattr(g, "coach_scope", None)
-        if parent_permissions and parent_permissions.get("scope") == "results_page":
-            gender = parent_permissions.get("allowed_gender") or gender
-            allowed_age_group = str(parent_permissions.get("allowed_age_group") or "")
-            if allowed_age_group:
-                selected_age_groups = (allowed_age_group,)
-        if coach_scope:
-            gender = str(coach_scope.get("allowed_gender") or "") or gender
-            allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
-            if allowed_age_group:
-                selected_age_groups = (allowed_age_group,)
-        payload = fetch_swimmer_summaries(
-            get_results_db(),
-            search=request.args.get("search", ""),
-            gender=gender,
-            age_groups=selected_age_groups,
-            age_contexts=contexts_for_age_groups(selected_age_groups),
-            season_key=request.args.get("roster_key", ""),
-        )
-        return jsonify({"swimmers": payload})
-
-    @app.query("swimmer.detail")
-    def swimmer_detail(swimmer_id: int) -> Any:
-        detail_age_groups = tuple(dict.fromkeys(request.args.getlist("age_group")))
-        parent_permissions = getattr(g, "parent_permissions", None)
-        coach_scope = getattr(g, "coach_scope", None)
-        if parent_permissions and parent_permissions.get("scope") == "results_page":
-            allowed_age_group = str(parent_permissions.get("allowed_age_group") or "")
-            if allowed_age_group:
-                detail_age_groups = (allowed_age_group,)
-        if coach_scope:
-            allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
-            if allowed_age_group:
-                detail_age_groups = (allowed_age_group,)
-        payload = fetch_swimmer_detail(
-            get_results_db(),
-            swimmer_id,
-            event_search=request.args.get("event_search", ""),
-            roster_key=request.args.get("roster_key", ""),
-            season_key=request.args.get("season_key", ""),
-            meet_ids=tuple(dict.fromkeys(request.args.getlist("meet_id", type=int))),
-            pb_only=request.args.get("pb_only", "").lower() in {"1", "true", "yes", "on"},
-            age_contexts=contexts_for_age_groups(detail_age_groups),
-        )
-        if payload is None:
-            return jsonify({"error": "Swimmer not found"}), 404
-        if parent_permissions and parent_permissions.get("scope") == "results_page":
-            swimmer = payload.get("swimmer") or {}
-            allowed_gender = parent_permissions.get("allowed_gender") or ""
-            allowed_age_group = parent_permissions.get("allowed_age_group") or ""
-            if allowed_gender and swimmer.get("gender") != allowed_gender:
-                return jsonify({"error": "Swimmer not found"}), 404
-            if allowed_age_group and allowed_age_group not in (swimmer.get("current_groups") or []):
-                return jsonify({"error": "Swimmer not found"}), 404
-        if coach_scope:
-            swimmer = payload.get("swimmer") or {}
-            allowed_gender = str(coach_scope.get("allowed_gender") or "")
-            allowed_age_group = str(coach_scope.get("allowed_age_group") or "")
-            if allowed_gender and swimmer.get("gender") != allowed_gender:
-                return jsonify({"error": "Swimmer not found"}), 404
-            if allowed_age_group and allowed_age_group not in (swimmer.get("current_groups") or []):
-                return jsonify({"error": "Swimmer not found"}), 404
-        if "history" in request.args.get("include", "").split(","):
-            from .history import build_history_projection
-            payload["history"] = build_history_projection(payload, event_name=request.args.get("event_name", ""), course=request.args.get("course", ""))
-        payload["swimmer"].pop("standards_age", None)
-        return jsonify(payload)

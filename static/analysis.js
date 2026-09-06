@@ -71,10 +71,9 @@ document.addEventListener("alpine:init", () => {
         if (eventName) params.set("event_name", eventName);
         if (course) params.set("course", course);
         for (const ageGroup of this.ageGroups) params.append("age_group", ageGroup);
-        params.set("swimmer_id", this.swimmerId);
         if (this.rosterKey) params.set("roster_key", this.rosterKey);
         params.set("include", "history,standards");
-        const path = `/api/query/swimmer.detail?${params}`;
+        const path = `/api/v1/athletes/${this.swimmerId}?${params}`;
         const data = await SwimLib.fetchJson(
           SwimLib.clubUrl(path),
           { signal: controller.signal },

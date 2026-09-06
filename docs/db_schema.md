@@ -1,8 +1,10 @@
 # Database schema
 
-Current head: **29**. Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for every physical table, column and foreign key, and [architecture](architecture.md) for application boundaries.
+Current head: **30**. Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for every physical table, column and foreign key, and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
+
+Schema 30 adds `api_commands` (club/principal/command-scoped idempotency receipts), `import_attempts` (lease and outcome history), and `import_worker_status` (operational heartbeat). These internal tables use explicit repository ownership rather than public resource names or request-local aliases. The migration translates persisted review commands; it does not rewrite result facts or grants.
 
 | Area | Tables | Boundary |
 | --- | --- | --- |
@@ -27,7 +29,7 @@ SQLite uses WAL, foreign keys and a five-second busy timeout. Composite club key
 
 `club_athletes.athlete_id` is canonical; its `swimmer_id` is a club-local UI/reference ID. Import evidence uses `club_swimmer_id` to avoid confusing the two. Imported member numbers are `source_member_number`; historical opaque source keys and URIs retain their spelling so remembered decisions remain valid.
 
-## Migrations 27–29
+## Migrations 27–30
 
 - **27:** completed-review/timing JSON and source-result evidence; backfills only surviving provenance.
 - **28:** durable jobs, unique source/parser identity, artifact/review/decision JSON, leases and safe failure state.

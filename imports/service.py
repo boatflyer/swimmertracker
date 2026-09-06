@@ -179,6 +179,8 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
         if mode == "external" and not is_unaffiliated and not default_decision.startswith("match:"):
             ignored_other_team_keys.add((key, team_code))
             continue
+        if not default_decision and team_code in allowed and not matched_swimmer:
+            default_decision = 'create'
         review_rows.append(
             {
                 "source_key": key,

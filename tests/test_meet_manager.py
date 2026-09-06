@@ -1,4 +1,5 @@
 from __future__ import annotations
+from tests._submission_helpers import confirm_review, upload_review
 
 from io import BytesIO
 from pathlib import Path
@@ -9,7 +10,7 @@ import pytest
 from werkzeug.datastructures import FileStorage
 from werkzeug.security import generate_password_hash
 
-from tests._app import create_app
+from app.factory import create_app
 from imports.service import file_sha256
 from imports.upload import save_uploaded_meet_files
 from meet_manager.parser import meet_manager_version_from_filename, parse_meet_manager_file
@@ -130,8 +131,7 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
 
     upload_page = client.get("/club/fmc/upload/")
     token = upload_page.data.decode().split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
-    preview_response = client.post(
-        "/club/fmc/upload/",
+    preview_response = upload_review(client,
         data={
             "csrf_token": token,
             "hy3_files": (BytesIO(BACKUP_FIXTURE.read_bytes()), BACKUP_FIXTURE.name),
@@ -145,8 +145,7 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
     saved = next((tmp_path / "hy3_uploads" / "fmc").glob("*.mdb"))
 
     token = html.split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
-    confirm = client.post(
-        "/club/fmc/upload/confirm",
+    confirm = confirm_review(client,
         data={"csrf_token": token, "filenames": saved.name, "mode_0": "club"},
         follow_redirects=False,
     )

@@ -6,19 +6,21 @@
 
 {% block content %}
 {% macro decision_select(row, preview_index) %}
-<select name="decision_{{ preview_index }}_{{ row.source_key }}" aria-label="Decision for {{ row.name }}">
+<select data-source-key="{{ row.source_key }}" name="decision_{{ preview_index }}_{{ row.source_key }}" aria-label="Decision for {{ row.name }}">
   {% if row.default_decision.startswith('match:') and row.matched_swimmer %}
   <option value="{{ row.default_decision }}" selected>Use {{ row.matched_swimmer.name }} · {{ row.match_reason }}</option>
   <option value="">Leave out for now</option>
   {% elif row.default_decision == 'ignore' %}
   <option value="">Leave out for now</option>
   <option value="ignore" selected>Not our swimmer · remember</option>
+  {% elif row.default_decision == 'create' %}
+  <option value="">Leave out for now</option>
   {% else %}
   <option value="" selected>Leave out for now</option>
   {% if row.matched_swimmer %}<option value="match:{{ row.matched_swimmer.swimmer_id }}">Use {{ row.matched_swimmer.name }} · suggested by {{ row.match_reason }}</option>{% endif %}
   {% endif %}
   {% for candidate in row.candidates %}{% if not row.matched_swimmer or candidate.swimmer_id != row.matched_swimmer.swimmer_id %}<option value="match:{{ candidate.swimmer_id }}">Use {{ candidate.name }}{% if candidate.exact %} · exact name{% endif %}</option>{% endif %}{% endfor %}
-  {% if row.can_create %}<option value="create">Create a new club swimmer</option>{% endif %}
+  {% if row.can_create %}<option value="create"{% if row.default_decision == 'create' %} selected{% endif %}>Create a new club swimmer</option>{% endif %}
   {% if row.default_decision != 'ignore' %}<option value="ignore">Not our swimmer · remember</option>{% endif %}
 </select>
 {% endmacro %}
@@ -28,10 +30,10 @@
     <div>
       <a class="page-back-button" data-smart-back{% if previews %} data-confirm-leave="Leave this review? Your work is unsaved."{% endif %} href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) if selected_planned_meet else url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>{{ 'Back to meet' if selected_planned_meet else 'Back to meets' }}</span></a>
       <h1>{% if reviewing_existing %}Review result upload{% elif multiple_previews %}Review meet results{% elif selected_planned_meet %}{{ 'Update results for' if selected_planned_meet.imported_meet_count else 'Add results to' }} {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
-      <p class="lede">{% if reviewing_existing %}Inspect the saved file, its swimmer matches, and the decisions used when results were added.{% else %}Choose an HY3 file or a Meet Manager backup/database. Club swimmers are matched automatically, unaffiliated swimmers require a decision the first time, and unrelated teams are left out.{% endif %}</p>
     </div>
   </header>
 
+  <p role="alert" x-text="message" x-show="message"></p>
   {% for error in errors %}<div class="callout" role="alert">{{ error }}</div>{% endfor %}
 
   {% if imports %}
@@ -55,7 +57,7 @@
     {% if selected_planned_meet %}
     <div class="import-meet-context"><span>Adding to</span><strong>{{ selected_planned_meet.start_date }} · {{ selected_planned_meet.name }}</strong></div>
     {% endif %}
-    <form class="upload-form import-upload-form" action="{{ url_for('import_upload') }}" method="post" enctype="multipart/form-data" @submit="startUpload($event)" @swimresults:form-complete="uploading = false">
+    <form class="upload-form import-upload-form" action="{{ url_for('submission_create') }}" method="post" enctype="multipart/form-data" @submit="startUpload($event)" @swimresults:form-complete="uploading = false">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
       {% if selected_planned_meet_id %}<input type="hidden" name="planned_meet_id" value="{{ selected_planned_meet_id }}">{% endif %}
@@ -64,7 +66,7 @@
         <span class="import-dropzone-title">Choose the result file</span>
         <span class="muted">Drop up to {{ max_upload_files }} HY3, Meet Manager backup ZIP, or MDB files here, up to {{ max_upload_mb }} MB total.</span>
         <span class="import-browse-button">Browse files</span>
-        <input class="visually-hidden-file" x-ref="fileInput" type="file" name="hy3_files" accept=".hy3,.HY3,.mdb,.MDB,.zip,.ZIP" multiple required @change="updateFiles($event.target.files)">
+        <input class="visually-hidden-file" x-ref="fileInput" type="file" name="files" accept=".hy3,.HY3,.mdb,.MDB,.zip,.ZIP" multiple required @change="updateFiles($event.target.files)">
       </label>
       <template x-if="fileNames.length"><div class="import-file-list"><span class="import-file-list-icon">{{ icon('file') }}</span><span><strong x-text="`${fileNames.length} file${fileNames.length === 1 ? '' : 's'} selected`"></strong><small x-text="fileNames.join(', ')"></small></span></div></template>
       <div class="callout" x-show="uploadError" x-text="uploadError" x-cloak role="alert"></div>
@@ -79,15 +81,16 @@
   {% endif %}
 
   {% if jobs and not previews %}
-  <section class="panel"><h2>Files in progress</h2><ul>
-  {% for job in jobs if job.status != 'completed' %}<li><a href="{{ url_for('import_jobs_page', ids=job.job_id) }}">{{ job.source_file.rsplit('/', 1)[-1] }}</a> · {{ {'uploaded':'Waiting to read results','parsing':'Reading swim results','needs_review':'Ready to review','ready':'Waiting to save results','importing':'Saving results','failed':'Needs attention','cancelled':'Cancelled'}[job.status] }}</li>{% endfor %}
-  </ul></section>
+  <section class="panel import-queue-bar" aria-label="Files in progress">
+    <strong>Files in progress <span class="status-pill">{{ jobs | length }}</span></strong>
+    <a class="button-primary" href="{{ url_for('import_jobs_page') }}">Review files in progress</a>
+  </section>
   {% endif %}
   {% if previews %}
   {% if multiple_previews %}
   <section class="import-review-progress" aria-live="polite">
-    <div><span class="dashboard-kicker">Meet review</span><strong x-text="reviewPositionLabel()"></strong></div>
-    <span x-text="remainingReviewLabel()"></span>
+    <strong>{{ previews | length }} files ready for review</strong>
+    <span>Review below, then add all results</span>
   </section>
   {% endif %}
   {% if reviewing_existing %}
@@ -96,16 +99,16 @@
     <div><span class="dashboard-kicker">Saved upload</span><strong>{{ previews[0].filename }}</strong><small>{% if selected_planned_meet %}Connected to {{ selected_planned_meet.name }}{% else %}Not connected to a planned meet{% endif %}</small></div>
   </section>
   {% endif %}
-  {% if saved_job and saved_job.status in ['completed','failed','cancelled'] %}<form method="post" action="{{ url_for('import_job_action', job_id=saved_job.job_id, action='reprocess') }}" data-pending-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Review decisions again</button></form>{% endif %}
+  {% if saved_job and saved_job.status in ['completed','failed','cancelled'] %}<button type="button" @click="act({{ saved_job.job_id }}, 'reprocess')">Review decisions again</button>{% endif %}
   {% if saved_review %}<p class="callout callout-info">These are the decisions saved for this import. Upload a corrected file to change results.</p>{% endif %}
-  <form class="import-review-form" method="post" action="{{ url_for('import_upload_confirm') }}" data-pending-form data-dynamic-page-form>
+  <form class="import-review-form" method="post" @submit="confirmReviews($event)" data-pending-form data-dynamic-page-form>
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
     {% if saved_review %}<fieldset disabled>{% endif %}
     {% for preview in previews %}
     {% set preview_index = loop.index0 %}
     <input type="hidden" name="filenames" value="{{ preview.filename }}">
-    <section class="panel detail import-preview{% if reviewing_existing %} is-saved-review{% endif %}" data-review-index="{{ preview_index }}"{% if multiple_previews %} x-show="currentReview === {{ preview_index }}" x-cloak{% endif %}>
+    <section class="panel detail import-preview{% if reviewing_existing %} is-saved-review{% endif %}" data-review-index="{{ preview_index }}"{% if preview.submission_id %} data-submission-id="{{ preview.submission_id }}" data-revision="{{ preview.revision }}"{% endif %}>
       <div class="panel-head">
         <div><span class="dashboard-kicker">{{ preview.source_version or preview.source_label }} ready</span><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2>{% if preview.meet and preview.meet.start_date %}<p class="muted">{{ preview.meet.start_date }}</p>{% endif %}</div>
         <span class="status-pill cutoff-age-group">{{ preview.result_count }} results found</span>
@@ -121,12 +124,12 @@
       </div>
 
       {% if preview.selected_planned_meet %}
-      <input type="hidden" name="planned_meet_id_{{ preview_index }}" value="{{ preview.selected_planned_meet.planned_meet_id }}">
+      <input type="hidden" data-meet-choice name="planned_meet_id_{{ preview_index }}" value="{{ preview.selected_planned_meet.planned_meet_id }}">
       <div class="import-meet-context"><span>These results will be added to</span><strong>{{ preview.selected_planned_meet.start_date }} · {{ preview.selected_planned_meet.name }}</strong></div>
       {% else %}
       <label class="import-meet-choice">
         <span>Which meet is this?</span>
-        <select name="planned_meet_id_{{ preview_index }}">
+        <select data-meet-choice name="planned_meet_id_{{ preview_index }}">
           {% for meet in planned_meets %}<option value="{{ meet.planned_meet_id }}" {% if meet.planned_meet_id == preview.suggested_planned_meet_id %}selected{% endif %}>{{ meet.start_date }} · {{ meet.name }}{% if meet.planned_meet_id == preview.suggested_planned_meet_id %} · likely match{% endif %}</option>{% endfor %}
           {% if preview.meet and preview.meet.start_date %}<option value="new" {% if not preview.suggested_planned_meet_id %}selected{% endif %}>Create {{ preview.meet.name or 'a meet' }} from this file</option>{% endif %}
           {% if not create_meet %}<option value="">Do not connect it to a meet</option>{% endif %}
@@ -190,23 +193,17 @@
           <div><span>USA Swimming IDs</span><strong>{{ preview.id_count }}</strong></div>
         </div>
         {% if preview.mode == 'external' %}
-        <div class="import-mode-summary" x-init="setMode({{ preview_index }}, 'external')"><strong>External or school meet</strong><small>Only swimmers connected to a club profile will be included.</small><input type="hidden" name="mode_{{ preview_index }}" value="external"></div>
+        <div class="import-mode-summary" x-init="setMode({{ preview_index }}, 'external')"><strong>External or school meet</strong><small>Only swimmers connected to a club profile will be included.</small><input type="hidden" data-import-mode name="mode_{{ preview_index }}" value="external"></div>
         {% else %}
-        <label><span>File handling</span><select name="mode_{{ preview_index }}" x-init="setMode({{ preview_index }}, $el.value)" @change="setMode({{ preview_index }}, $el.value)"><option value="club" selected>Club meet</option><option value="external">External or school meet</option></select></label>
+        <label><span>File handling</span><select data-import-mode name="mode_{{ preview_index }}" x-init="setMode({{ preview_index }}, $el.value)" @change="setMode({{ preview_index }}, $el.value)"><option value="club" selected>Club meet</option><option value="external">External or school meet</option></select></label>
         {% endif %}
       </details>
     </section>
     {% endfor %}
     {% if saved_review %}</fieldset>{% endif %}
     {% if not saved_review %}<div class="import-confirm-actions" aria-live="polite">
-      {% if multiple_previews %}
-      <div class="import-review-navigation">
-        <button class="button-secondary" type="button" :disabled="currentReview === 0" @click="goToReview(currentReview - 1)">{{ icon('arrow-left') }}<span>Previous Meet</span></button>
-        <button class="button-secondary" type="button" :disabled="currentReview === reviewCount - 1" @click="goToReview(currentReview + 1)"><span>Next Meet</span>{{ icon('arrow-right') }}</button>
-      </div>
-      {% endif %}
       <div class="import-review-submit-actions">
-        <button class="button-primary" type="submit" data-pending-label="{{ 'Adding' if multiple_previews else 'Updating' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Adding' }} results…">{% if reviewing_existing %}Re-import corrected results{% elif multiple_previews %}Add results for this meet{% else %}{{ 'Update results' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Add results' }}{% endif %}</button>
+        <button class="button-primary" type="submit" :disabled="uploading" data-pending-label="Adding results…">{% if reviewing_existing %}Re-import corrected results{% elif multiple_previews %}Add all results{% else %}{{ 'Update results' if selected_planned_meet and selected_planned_meet.imported_meet_count else 'Add results' }}{% endif %}</button>
         <a class="button-secondary" data-confirm-leave="Leave this review? Your work is unsaved." href="{{ url_for('import_upload', planned_meet_id=selected_planned_meet_id) if selected_planned_meet_id else url_for('import_upload') }}">Choose a different file</a>
       </div>
     </div>

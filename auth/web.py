@@ -127,7 +127,7 @@ def register_auth_routes(
         "current_season_archive_restore",
     }
     coach_only_endpoints = {
-        "coach_dashboard", "import_upload", "import_submit", "share_links",
+        "coach_dashboard", "import_upload",  "share_links",
         "share_link_revoke", "api_share_links_create",
     }
     scoped_view_endpoints = {
@@ -141,8 +141,9 @@ def register_auth_routes(
         "roster_page",
     }
     scoped_share_endpoints = {"share_links", "share_link_revoke", "api_share_links_create"}
-    scoped_upload_endpoints = {"import_jobs_page", "import_job_action", "import_upload", "import_upload_confirm", "import_upload_review", "import_submit"}
-    scoped_meet_endpoints = {
+    scoped_upload_endpoints = {"import_jobs_page", "import_upload", "import_upload_review",
+        "submission_create", "submission_list", "submission_get", "submission_review_get", "submission_confirm", "submissions_confirm", "submission_action_post"}
+    scoped_meet_endpoints = {"meet_api_list", "meet_api_get",
         "planned_meets",
         "planned_meet_create",
         "planned_meet_detail",
@@ -1429,30 +1430,49 @@ def register_auth_routes(
             age_groups=age_groups,
         )
 
-    @app.post("/api/share-links")
+    @app.post("/api/v1/access/family-links")
     def api_share_links_create() -> Any:
         if not is_coach_session():
             return forbidden_response()
-        if not is_valid_csrf():
-            return jsonify({"error": "Invalid request token."}), 400
+        from api.commands import execute_once
+        from api.http import idempotency_key, json_command
+        from queries.access import AccessContext
+        from shared.commands import CommandError
 
-        payload = request_json_object()
-        if payload is None:
-            return jsonify({"error": "JSON body must be an object."}), 400
-        if not payload:
-            payload = request.form.to_dict()
-
+        payload = json_command()
+        allowed_fields = {
+            "label", "expires_option", "expires_hours", "share_scope",
+            "allowed_season_id", "allowed_gender", "allowed_age_group",
+        }
+        if set(payload) - allowed_fields or any(not isinstance(value, str) for value in payload.values()):
+            raise CommandError(
+                "invalid_family_link",
+                "Use only the documented family-link fields.",
+            )
         connection = get_results_db()
+        access = AccessContext.from_request()
         season_rows = available_seasons(connection)
         available_season_ids = {int(row["id"]) for row in season_rows}
-        created_link_url, error, _created_link_id = create_share_link_submission(
+
+        def create_command() -> dict[str, str]:
+            created_link_url, error, _created_link_id = create_share_link_submission(
+                connection,
+                form_data=payload,
+                available_season_ids=available_season_ids,
+            )
+            if error:
+                raise CommandError("invalid_family_link", error, 422)
+            return {"created_link_url": created_link_url}
+
+        return jsonify(execute_once(
             connection,
-            form_data=payload,
-            available_season_ids=available_season_ids,
-        )
-        if error:
-            return jsonify({"error": error}), 400
-        return jsonify({"created_link_url": created_link_url})
+            club_id=access.club_id,
+            principal=f"{access.role}:{access.principal_id}",
+            command="access.family-links.create",
+            key=idempotency_key(),
+            payload={"command": payload, "scope": access.coach_scope},
+            execute=create_command,
+        ))
 
     @app.post("/share-links/<int:share_link_id>/revoke")
     def share_link_revoke(share_link_id: int) -> Response:

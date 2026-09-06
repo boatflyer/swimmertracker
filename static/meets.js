@@ -1,4 +1,24 @@
 document.addEventListener("alpine:init", () => {
+  Alpine.data("apiMeetForm", () => ({
+    error: "", saving: false, controller: null, key: null, fingerprint: null,
+    destroy() { this.controller?.abort(); },
+    async save(event) {
+      event.preventDefault(); event.stopImmediatePropagation();
+      if (this.saving) return;
+      const form = event.target;
+      const data = Object.fromEntries(new FormData(form));
+      delete data.csrf_token;
+      const fingerprint = JSON.stringify(data);
+      if (fingerprint !== this.fingerprint) { this.key = crypto.randomUUID(); this.fingerprint = fingerprint; }
+      this.saving = true; this.error = ""; this.controller = new AbortController();
+      try {
+        const meet = await SwimLib.apiRequest(form.dataset.apiPath, { method: form.dataset.apiMethod || "POST", body: data,
+          key: this.key, revision: form.dataset.revision, signal: this.controller.signal });
+        window.location.assign(SwimLib.clubUrl(`/meets/${meet.id}?message=Meet%20details%20saved.`));
+      } catch (error) { if (error.name !== "AbortError") this.error = error.message; }
+      finally { this.saving = false; }
+    },
+  }));
   Alpine.data("meetListPage", () => ({
     meets: [],
     today: "",

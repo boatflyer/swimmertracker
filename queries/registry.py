@@ -38,13 +38,11 @@ QUERY_SPECS = {item.name: item for item in (
     spec("meet.entry-sheet", "results.read", frozenset(), "planned_meet_id gender age_group", "planned_meet_id"),
     spec("relay.recommendations", "relays.read", frozenset(), "season gender age_group relay_type", "season gender age_group relay_type"),
     spec("standards.list", "results.read", RESULTS | SHEETS, sensitivity="reference"),
-    spec("import.jobs", "imports.manage", frozenset(), "job_id"),
     spec("import.status", "imports.manage", frozenset(), "import_run_id", "import_run_id"),
 )}
 
 
 ROW_SCOPES = {
-    "import.jobs": "Current club durable file status; no artifacts or identity decisions",
     "dashboard.summary": "Current club; refreshed coach permissions",
     "swimmer.list": "Selected club roster intersected with effective gender/age scope",
     "swimmer.detail": "Same membership and scope as list; invisible ID returns 404",
@@ -57,9 +55,20 @@ ROW_SCOPES = {
 }
 
 RESPONSE_FIELDS = {
-    "import.jobs": {"jobs"},
     "dashboard.summary": {"counts"}, "swimmer.list": {"swimmers"}, "swimmer.detail": {"swimmer", "results"},
     "group-times.options": {"seasons", "genders", "age_groups"}, "group-times.results": {"athletes", "filters"},
     "meet.entry-sheet": {"swimmers"}, "relay.recommendations": set(), "standards.list": {"standards"},
     "import.status": {"import_run_id", "status"},
+}
+
+API_PATHS = {
+    'dashboard.summary': '/api/v1/reports/dashboard',
+    'swimmer.list': '/api/v1/athletes',
+    'swimmer.detail': '/api/v1/athletes/<int:swimmer_id>',
+    'group-times.options': '/api/v1/reports/group-times/options',
+    'group-times.results': '/api/v1/reports/group-times',
+    'meet.entry-sheet': '/api/v1/meets/<int:planned_meet_id>/entry-sheet',
+    'relay.recommendations': '/api/v1/reports/relays',
+    'standards.list': '/api/v1/standards',
+    'import.status': '/api/v1/meet-results/runs/<int:import_run_id>',
 }
