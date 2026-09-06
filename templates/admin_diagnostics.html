@@ -57,7 +57,7 @@
         <thead><tr><th>Club</th><th>Namespace</th><th>Swimmers</th><th>Results</th><th>HY3 Members</th><th>Links</th><th>Coaches</th></tr></thead>
         <tbody>
           {% for club in club_rows %}
-          <tr><td>{{ club.name }} <code>{{ club.slug }}</code></td><td><code>{{ club.namespace_slug }}</code></td><td>{{ club.swimmers }}</td><td>{{ club.results }}</td><td>{{ club.hy3_members }}</td><td>{{ club.share_links }}</td><td>{{ club.coaches }}</td></tr>
+          <tr><td>{{ club.name }} <code>{{ club.slug }}</code></td><td><code>{{ club.namespace_slug }}</code></td><td>{{ club.swimmers }}</td><td>{{ club.results }}</td><td>{{ club.import_identities }}</td><td>{{ club.share_links }}</td><td>{{ club.coaches }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

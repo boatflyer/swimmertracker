@@ -16,11 +16,12 @@ from shared.season import (
 from shared.web_security import is_valid_csrf_request
 from .repository import (
     create_planned_meet,
-    delete_planned_meet,
     fetch_planned_meet,
     list_planned_meets,
     update_planned_meet,
 )
+from .repository import meet_deletion_summary, orphan_result_preview
+from .service import delete_planned_meet
 from .service import MEET_COURSES, MEET_STATUSES, validate_meet_form
 
 
@@ -87,6 +88,14 @@ def register_meet_routes(
             "error": error,
         }
 
+    @app.get("/meets/orphan-results")
+    def orphan_results_preview() -> str:
+        from pathlib import Path
+        rows = orphan_result_preview(get_results_db())
+        for row in rows:
+            row["source_file"] = Path(row.pop("source_url")).name
+        return render_template("orphan_results.html", rows=rows)
+
     @app.get("/meets")
     def planned_meets() -> str:
         return render_template("planned_meets.html", **meet_list_context())
@@ -117,6 +126,7 @@ def register_meet_routes(
             return Response("That planned meet could not be found.", status=404)
         return render_template(
             "planned_meet_detail.html",
+            deletion_summary=meet_deletion_summary(connection, planned_meet_id),
             meet=meet,
             result_files=list_import_runs_for_planned_meet(connection, planned_meet_id),
             meet_statuses=MEET_STATUSES,
@@ -161,11 +171,11 @@ def register_meet_routes(
         meet = fetch_planned_meet(connection, planned_meet_id)
         if meet is None:
             return Response("That planned meet could not be found.", status=404)
-        delete_planned_meet(connection, planned_meet_id)
+        summary = delete_planned_meet(connection, planned_meet_id)
         record_audit_event(
             "meet.deleted",
             f"Deleted planned meet {meet['name']}.",
             category="meet_planning",
-            metadata={"planned_meet_id": planned_meet_id},
+            metadata={"planned_meet_id": planned_meet_id, **summary},
         )
         return redirect(url_for("planned_meets"))

@@ -4,13 +4,14 @@ Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loa
 
 ## Snapshot
 
-Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores clubs in one file with `club_<namespace>__*` tables. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
+Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 29), exposed through request-local scoped views. A separate durable import worker reads and applies files. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
 
 ## Commands
 
 ```bash
 uv sync --extra dev
 uv run swimresults-migrate
+uv run swimresults-import-worker  # separate terminal/service
 SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
 uv run pytest tests/ -q
 uv run pytest tests/ -q -k "not real_hy3 and not browser_workflows"  # faster loop
@@ -55,12 +56,13 @@ Never pass `--timeout` to pytest.
 ## Data invariants
 
 - Tenant pages/APIs require `/club/<slug>/...`; bare tenant APIs fail closed. Browser requests use `SwimLib.clubUrl()`.
-- Repositories query base names such as `swimmers`; `infra/club_namespace.py` maps them to one `club_<namespace>__*` namespace. New tenant tables/columns require matching `TableSpec` changes.
-- Add schema changes as `migrations/results/NNN_description.sql`; apply offline with `swimresults-migrate`. Startup only validates the detected head.
+- Repositories query base names such as `swimmers`; `infra/club_namespace.py` scopes them by numeric club ID over shared storage. New tables/columns require matching `infra/table_specs.py` and `infra/shared_schema.py` changes.
+- Add schema changes as `migrations/results/NNN_description.sql`; apply offline with `swimresults-migrate`. Existing-club startup validates the detected head; new-club/bootstrap provisioning inserts owned rows into the existing shared schema. Normal connections install temporary aliases only.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
 - Date rules differ intentionally: dashboard/current-roster year rolls over August 1; meet/result year September 1; meet course season is Long April–August, Short otherwise.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
-- HY3 E2 contains result fields, not swimmer identity/age. `hy3/importer.py` must carry the preceding D1 swimmer into E2 parsing.
+- HY3 E2 contains result fields, not swimmer identity/age. `hy3/parser.py` must carry the preceding D1 swimmer into E2 parsing.
+- Canonical identity is not a visibility grant. Transfers must preserve local IDs/history and explicitly grant existing result facts; never copy athletes/results or expose origin private source paths.
 - Imports retain event low/high age eligibility. Group Times and exports must share eligibility and selected-roster rules.
 - Keep the medley solver at top four candidates per stroke (maximum 256 assignments). Do not restructure standards classification unless explicitly requested.
 
@@ -80,8 +82,8 @@ Never pass `--timeout` to pytest.
 - Clubs/admin/diagnostics: `clubs/`, `adminpanel/`, `auditlog/`.
 - Roster/season: `swimmers/`, `seasonal_roster/`, `shared/season.py`, `shared/roster_scope.py`.
 - Meets/entries: `meets/`, `spreadsheet/`, `static/meets.js`, `static/sheet.js`.
-- Imports: `imports/`, `hy3/`, `meet_manager/`.
-- Results/analysis: `swimmers/`, `analysis/`, `static/results.js`, `static/analysis.js`.
+- Imports: `imports/` owns web/jobs/matching/writes; `hy3/parser.py` and `meet_manager/parser.py` are format adapters. Transfers/canonical membership: `athletes/`.
+- Results/analysis: `swimmers/`, `swimmers/history.py`, `queries/`, `static/results.js`, `static/analysis.js`.
 - Group Times/exports/standards: `spreadsheet/`, `exports/`, `standards/`.
 - Relays: `relays/`, `static/relays.js`. Runtime/tenancy/migrations: `app/`, `infra/`, `migrations/results/`.
 

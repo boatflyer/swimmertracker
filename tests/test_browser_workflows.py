@@ -109,7 +109,7 @@ def browser_app(
                 ),
             )
     if split_rosters:
-        connection.execute("DELETE FROM club_fmc__team_roster_members")
+        connection.execute("DELETE FROM team_roster_members")
     connection.commit()
     connection.close()
     active_swimmer_ids = (3,) if split_rosters else (1, *range(3, 43))
@@ -162,9 +162,18 @@ def browser_app(
     server = make_server("127.0.0.1", 0, app, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
+    from imports.worker import process_next
+    stop_worker = threading.Event()
+    def work():
+        while not stop_worker.wait(0.05):
+            process_next(fixture.db_path)
+    import_thread = threading.Thread(target=work, daemon=True)
+    import_thread.start()
     try:
         yield f"http://127.0.0.1:{server.server_port}/club/fmc", planned_meet_id
     finally:
+        stop_worker.set()
+        import_thread.join(timeout=10)
         server.shutdown()
         thread.join(timeout=5)
         fixture.tearDown()
@@ -1087,7 +1096,7 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
         expect(page.get_by_role("button", name="Edit entries", exact=True)).to_be_visible()
 
         results_requests = []
-        page.on("request", lambda request: results_requests.append(request.url) if "/api/spreadsheet?" in request.url else None)
+        page.on("request", lambda request: results_requests.append(request.url) if "/api/query/group-times.results?" in request.url else None)
         page.goto(f"{base_url}/spreadsheet?planned_meet_id={planned_meet_id}")
         expect(page.locator(".sheet-entry-title")).to_contain_text("Browser Future Meet")
         expect(page.locator(".sheet-entry-row")).to_have_count(2)
@@ -1211,7 +1220,7 @@ def test_group_times_clearing_required_filter_aborts_stale_results() -> None:
                 time.sleep(0.35)
             route.continue_()
 
-        page.route("**/api/spreadsheet?*", delay_first_results)
+        page.route("**/api/query/group-times.results?*", delay_first_results)
         page.locator('.sheet-filters select').nth(0).select_option("29:Y")
         page.locator('.sheet-filters select').nth(1).select_option("F")
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
@@ -1273,4 +1282,32 @@ def test_group_times_large_grid_virtualizes_and_keeps_keyboard_rows_reachable() 
           return app.spreadsheetCell(500, 0)?.classList.contains('sheet-selected-cell') || false;
         }""")
         assert selected
+        browser.close()
+
+
+def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers")
+        page.locator(".swimmer-card").filter(has_text="Alice Example").click()
+        with page.expect_response(lambda response: "/api/query/swimmer.detail?" in response.url and "include=" in response.url) as query_response:
+            page.get_by_role("button", name="Analyze", exact=True).click()
+        response = query_response.value
+        assert response.status == 200
+        data = response.json()["data"]
+        assert data["results"] and data["history"]["swims"]
+        assert "roster_key=" in response.url
+        pane = page.get_by_role("complementary", name="Swimmer analysis")
+        expect(pane).to_have_class(re.compile(r"\bopen\b"))
+        expect(pane.locator("svg.analysis-chart")).to_be_visible()
+        expect(pane.locator(".point").first).to_be_visible()
+        goal = str(data["history"]["swims"][0]["time_seconds"])
+        pane.get_by_label("Goal time").fill(goal)
+        expect(pane.locator(".analysis-goal-line")).to_have_count(1)
+        component = page.locator('[x-data="analysisPanel"]')
+        assert component.evaluate("node => Alpine.$data(node).payload.swims[0].is_pb") is True
+        pane.get_by_role("button", name="Close", exact=True).click()
+        expect(pane).not_to_have_class(re.compile(r"\bopen\b"))
         browser.close()

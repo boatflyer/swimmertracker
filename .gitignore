@@ -4,6 +4,7 @@
 .env*
 deprecated/*
 
+
 # Python-generated files
 __pycache__/
 *.py[oc]
@@ -15,4 +16,5 @@ wheels/
 .venv
 
 # Runtime database backups
-results/*.bak
+# results/*.bak
+results

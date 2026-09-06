@@ -117,7 +117,7 @@ document.addEventListener("alpine:init", () => {
       this.initAbortController = new AbortController();
       try {
         this.options = await SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/spreadsheet/options"),
+          SwimLib.clubUrl("/api/query/group-times.options"),
           { signal: this.initAbortController.signal },
         );
       } catch (error) {
@@ -166,7 +166,7 @@ document.addEventListener("alpine:init", () => {
         relay_type: String(relayType),
       });
       return SwimLib.fetchJson(
-        SwimLib.clubUrl(`/api/relays?${params.toString()}`),
+        SwimLib.clubUrl(`/api/query/relay.recommendations?${params.toString()}`),
         signal ? { signal } : {},
       );
     },

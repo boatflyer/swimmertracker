@@ -21,6 +21,7 @@ TENANT_TABLES = (
     "swimmer_identity_profiles",
     "swimmer_identity_aliases",
     "import_runs",
+    "import_result_evidence",
     "planned_meets",
     "planned_meet_events",
     "planned_meet_entries",
@@ -160,16 +161,14 @@ def _validate_legacy_tables_empty(connection: sqlite3.Connection) -> None:
         )
 
 
-def migrate_database(connection: sqlite3.Connection) -> int:
+def migrate_database(connection: sqlite3.Connection, *, standards_path: Path | None = None) -> int:
     current_version = get_schema_version(connection)
     if current_version == LATEST_SCHEMA_VERSION:
-        initialize_control_schema(connection)
-        _upgrade_tenant_roster_member_ages(connection)
-        _materialize_tenant_rosters(connection)
-        _upgrade_tenant_roster_member_ages(connection)
-        _backfill_tenant_hy3_roster_members(connection)
-        _backfill_tenant_meet_event_eligibility(connection)
-        _repair_official_fmc_2025_2026_long_roster(connection)
+        if standards_path is not None:
+            from standards.repository import copy_reference
+            from .transactions import transaction
+            with transaction(connection):
+                copy_reference(connection, standards_path)
         return 0
     if current_version != 0 and not SUPPORTED_UPGRADE_VERSION <= current_version < LATEST_SCHEMA_VERSION:
         raise RuntimeError(
@@ -177,33 +176,39 @@ def migrate_database(connection: sqlite3.Connection) -> int:
             f"{SUPPORTED_UPGRADE_VERSION} through {LATEST_SCHEMA_VERSION - 1}."
         )
 
+    _upgrade_import_reviews(connection)
     initialize_control_schema(connection)
     _validate_legacy_tables_empty(connection)
     _upgrade_tenant_course_season_rosters(connection)
     _upgrade_tenant_roster_member_ages(connection)
-    applied = run_migrations(connection, MIGRATIONS_DIR)
-    assert_schema_current(connection)
+    applied = run_migrations(connection, MIGRATIONS_DIR, through_version=28)
     _materialize_tenant_rosters(connection)
     _upgrade_tenant_course_season_rosters(connection)
     _upgrade_tenant_roster_member_ages(connection)
     _backfill_tenant_hy3_roster_members(connection)
     _backfill_tenant_meet_event_eligibility(connection)
     _repair_official_fmc_2025_2026_long_roster(connection)
-    return applied
+    from .shared_schema import cutover
+    cutover(connection, standards_path or Path(__file__).resolve().parents[1] / "standards" / "standards.sqlite")
+    return applied + 1
 
 
 def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:
     """Install the new tenant tables and system Archive for known clubs."""
-    from .club_namespace import install_club_namespace
+    from .legacy_namespace import provision_club_namespace
 
     rows = connection.execute("SELECT namespace_slug FROM clubs ORDER BY club_id").fetchall()
     for row in rows:
-        install_club_namespace(
+        provision_club_namespace(
             connection,
             str(row[0]),
             include_results_tables=True,
             include_hy3_tables=True,
         )
+        from imports.repository import backfill_result_evidence
+        if {"source_url", "round_name", "time_text", "event_id"}.issubset(_table_columns(connection, f"club_{row[0]}__results")):
+            backfill_result_evidence(connection)
+            connection.commit()
 
 
 def _quote_identifier(value: str) -> str:
@@ -211,7 +216,7 @@ def _quote_identifier(value: str) -> str:
 
 
 def _backfill_tenant_meet_event_eligibility(connection: sqlite3.Connection) -> None:
-    from hy3.importer import parse_hy3_file_full
+    from hy3.parser import parse_hy3_file_full
     from meet_manager.parser import parse_meet_manager_file
     from shared.time_utils import event_age_bounds
 
@@ -1052,3 +1057,15 @@ def _upgrade_tenant_course_season_rosters(connection: sqlite3.Connection) -> Non
         except Exception:
             connection.rollback()
             raise
+
+
+def _upgrade_import_reviews(connection: sqlite3.Connection) -> None:
+    names = [str(row[0]) for row in connection.execute(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'club_%__import_runs'"
+    )]
+    for name in names:
+        columns = _table_columns(connection, name)
+        for column in ("review_json", "timings_json"):
+            if column not in columns:
+                connection.execute(f"ALTER TABLE {_quote_identifier(name)} ADD COLUMN {column} TEXT NOT NULL DEFAULT '{{}}'")
+    connection.commit()

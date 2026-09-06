@@ -1,3 +1,5 @@
+
+from tests._query_helpers import response_data
 import os
 import io
 import json
@@ -30,7 +32,7 @@ os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
-from app.factory import create_app
+from tests._app import create_app
 from infra.club_namespace import install_club_namespace
 from exports.service import build_export_sheets
 from spreadsheet.service import build_spreadsheet_payload
@@ -54,7 +56,7 @@ def build_c1_line(team_code: str = "FMC ") -> str:
 def build_d1_line(
     *,
     gender: str = "F",
-    hy3_member_number: str = "12345",
+    source_member_number: str = "12345",
     last_name: str = "Doe",
     first_name: str = "Jane",
     preferred_name: str = "Janie",
@@ -66,7 +68,7 @@ def build_d1_line(
     chars = [" "] * 130
     chars[0:2] = list("D1")
     chars[2:3] = list(gender[:1].ljust(1))
-    chars[3:8] = list(hy3_member_number[:5].ljust(5))
+    chars[3:8] = list(source_member_number[:5].ljust(5))
     chars[8:28] = list(last_name[:20].ljust(20))
     chars[28:48] = list(first_name[:20].ljust(20))
     chars[48:68] = list(preferred_name[:20].ljust(20))
@@ -130,7 +132,7 @@ def build_result_swimmer_lines(
     return [
         build_c1_line(team_code),
         build_d1_line(
-            hy3_member_number=member_number,
+            source_member_number=member_number,
             last_name=last_name,
             first_name=first_name,
             preferred_name="",
@@ -298,7 +300,7 @@ class WebAppTests(unittest.TestCase):
         connection = connect_test_db(self.db_path)
         connection.execute(
             """
-            INSERT OR IGNORE INTO club_fmc__team_rosters (
+            INSERT OR IGNORE INTO team_rosters (
                 name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -312,20 +314,20 @@ class WebAppTests(unittest.TestCase):
         roster_id = connection.execute(
             """
             SELECT team_roster_id
-            FROM club_fmc__team_rosters
+            FROM team_rosters
             WHERE season_id = ? AND course_type = ?
             """,
             (selected_season_id, selected_course_type),
         ).fetchone()[0]
         for swimmer_id in swimmer_ids:
             row = connection.execute(
-                "SELECT swimmer_age FROM club_fmc__swimmers WHERE swimmer_id = ?",
+                "SELECT swimmer_age FROM swimmers WHERE swimmer_id = ?",
                 (swimmer_id,),
             ).fetchone()
             eligibility_age = row[0] if row is not None else None
             connection.execute(
                 """
-                INSERT OR IGNORE INTO club_fmc__team_roster_members (
+                INSERT OR IGNORE INTO team_roster_members (
                     team_roster_id, swimmer_id, eligibility_age,
                     added_at, added_by, updated_at, updated_by
                 ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -346,19 +348,19 @@ class WebAppTests(unittest.TestCase):
         roster_id = connection.execute(
             """
             SELECT team_roster_id
-            FROM club_fmc__team_rosters
+            FROM team_rosters
             WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = ?
             """,
             (season_id, course_type),
         ).fetchone()[0]
         for swimmer_id in swimmer_ids:
             row = connection.execute(
-                "SELECT swimmer_age FROM club_fmc__swimmers WHERE swimmer_id = ?",
+                "SELECT swimmer_age FROM swimmers WHERE swimmer_id = ?",
                 (swimmer_id,),
             ).fetchone()
             connection.execute(
                 """
-                INSERT OR IGNORE INTO club_fmc__team_roster_members (
+                INSERT OR IGNORE INTO team_roster_members (
                     team_roster_id, swimmer_id, eligibility_age,
                     added_at, added_by, updated_at, updated_by
                 ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -572,7 +574,7 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
-        options = client.get("/club/fmc/api/spreadsheet/options").get_json()
+        options = response_data(client.get("/club/fmc/api/query/group-times.options"))
         self.assertIn(">18", options["age_groups"])
 
     def test_swimmer_and_spreadsheet_apis_accept_repeated_age_groups(self) -> None:
@@ -581,19 +583,19 @@ class WebAppTests(unittest.TestCase):
         self._coach_login(client)
 
         swimmers_response = client.get(
-            "/club/fmc/api/swimmers?gender=F&age_group=15-16&age_group=17-18"
+            "/club/fmc/api/query/swimmer.list?gender=F&age_group=15-16&age_group=17-18"
         )
         self.assertEqual(swimmers_response.status_code, 200)
         self.assertEqual(
-            [row["name"] for row in swimmers_response.get_json()["swimmers"]],
+            [row["name"] for row in response_data(swimmers_response)["swimmers"]],
             ["Alice Example"],
         )
 
         spreadsheet_response = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16&age_group=17-18&course=Y"
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16&age_group=17-18&course=Y"
         )
         self.assertEqual(spreadsheet_response.status_code, 200)
-        payload = spreadsheet_response.get_json()
+        payload = response_data(spreadsheet_response)
         self.assertEqual(payload["filters"]["age_groups"], ["15-16", "17-18"])
         self.assertEqual([row["name"] for row in payload["athletes"]], ["Alice Example"])
 
@@ -676,11 +678,11 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
 
-        swimmers = client.get("/club/fmc/api/swimmers").get_json()["swimmers"]
+        swimmers = response_data(client.get("/club/fmc/api/query/swimmer.list"))["swimmers"]
         self.assertEqual([row["name"] for row in swimmers], ["Alice Example"])
-        spreadsheet = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16&course=Y"
-        ).get_json()
+        spreadsheet = response_data(client.get(
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16&course=Y"
+        ))
         self.assertEqual([row["name"] for row in spreadsheet["athletes"]], ["Alice Example"])
 
     def test_fetch_swimmer_detail_returns_standard_classification(self) -> None:
@@ -1448,15 +1450,15 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         age_group_response = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=11-12&course=Y"
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=11-12&course=Y"
         )
         senior_response = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=15-16&course=Y"
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=15-16&course=Y"
         )
         self.assertEqual(age_group_response.status_code, 200)
         self.assertEqual(senior_response.status_code, 200)
-        age_group_payload = age_group_response.get_json()
-        senior_payload = senior_response.get_json()
+        age_group_payload = response_data(age_group_response)
+        senior_payload = response_data(senior_response)
 
         self.assertEqual(
             [athlete["name"] for athlete in age_group_payload["athletes"]],
@@ -1521,15 +1523,15 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login(client)
         current_group_response = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=13-14&course=Y"
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=13-14&course=Y"
         )
         former_group_response = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=M&age_group=11-12&course=Y"
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=M&age_group=11-12&course=Y"
         )
         self.assertEqual(current_group_response.status_code, 200)
         self.assertEqual(former_group_response.status_code, 200)
-        current_group = current_group_response.get_json()
-        former_group = former_group_response.get_json()
+        current_group = response_data(current_group_response)
+        former_group = response_data(former_group_response)
 
         self.assertEqual([athlete["name"] for athlete in current_group["athletes"]], ["Taylor Teammate", "Avery Aged Up"])
         self.assertEqual(
@@ -1620,7 +1622,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         health_response = client.get("/health")
         self.assertEqual(health_response.status_code, 200)
-        health_payload = health_response.get_json()
+        health_payload = response_data(health_response)
         self.assertEqual(health_payload, {"status": "ok"})
         results_connector = app.config["CONNECT_RESULTS_DB"]
         app.config["CONNECT_RESULTS_DB"] = lambda *args, **kwargs: self.fail("health used results connector")
@@ -1636,15 +1638,15 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNone(spreadsheet_soup.select_one('.sheet-filters select[x-model="courseFilter"]'))
         self.assertIsNotNone(spreadsheet_soup.select_one(".group-export-dialog"))
         self.assertIn("Choose a season and every age-group and gender combination", spreadsheet_page.get_data(as_text=True))
-        swimmers_response = client.get("/club/fmc/api/swimmers?search=Alice&gender=F&age_group=15-16")
+        swimmers_response = client.get("/club/fmc/api/query/swimmer.list?search=Alice&gender=F&age_group=15-16")
         self.assertEqual(swimmers_response.status_code, 200)
-        self.assertEqual(len(swimmers_response.get_json()["swimmers"]), 1)
-        standards_response = client.get("/club/fmc/api/national-standards")
+        self.assertEqual(len(response_data(swimmers_response)["swimmers"]), 1)
+        standards_response = client.get("/club/fmc/api/query/standards.list")
         self.assertEqual(standards_response.status_code, 200)
-        self.assertGreater(len(standards_response.get_json()["standards"]), 0)
-        options_response = client.get("/club/fmc/api/spreadsheet/options")
+        self.assertGreater(len(response_data(standards_response)["standards"]), 0)
+        options_response = client.get("/club/fmc/api/query/group-times.options")
         self.assertEqual(options_response.status_code, 200)
-        option_seasons = options_response.get_json()["seasons"]
+        option_seasons = response_data(options_response)["seasons"]
         self.assertIn(
             "2025-2026 Short Course",
             [row["label"] for row in option_seasons],
@@ -1653,9 +1655,9 @@ class WebAppTests(unittest.TestCase):
         self.assertLess(season_29.index("29:L"), season_29.index("29:Y"))
         self.assertIn("private", options_response.headers.get("Cache-Control", ""))
         self.assertNotIn("public", options_response.headers.get("Cache-Control", ""))
-        spreadsheet_response = client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
+        spreadsheet_response = client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(spreadsheet_response.status_code, 200)
-        self.assertEqual(len(spreadsheet_response.get_json()["athletes"]), 1)
+        self.assertEqual(len(response_data(spreadsheet_response)["athletes"]), 1)
 
     def test_coach_age_group_controls_always_show_the_canonical_list(self) -> None:
         self._configure_roster(swimmer_ids=(1,))
@@ -1672,20 +1674,20 @@ class WebAppTests(unittest.TestCase):
             [node.get("value") for node in results_soup.select(".results-age-filter input")],
             list(AGE_GROUPS),
         )
-        self.assertEqual(client.get("/club/fmc/api/spreadsheet/options").get_json()["age_groups"], list(AGE_GROUPS))
+        self.assertEqual(response_data(client.get("/club/fmc/api/query/group-times.options"))["age_groups"], list(AGE_GROUPS))
         relay_page = client.get("/club/fmc/relays")
         self.assertEqual(relay_page.status_code, 200)
-        relay_response = client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
+        relay_response = client.get("/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(relay_response.status_code, 200)
-        self.assertIn("optimal", relay_response.get_json())
-        detail_response = client.get("/club/fmc/api/swimmers/1")
+        self.assertIn("optimal", response_data(relay_response))
+        detail_response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1")
         self.assertEqual(detail_response.status_code, 200)
-        self.assertEqual(detail_response.get_json()["swimmer"]["name"], "Alice Example")
-        self.assertEqual(detail_response.get_json()["results"][0]["standard_class"], "standard-aaa")
-        pb_response = client.get("/club/fmc/api/swimmers/1?pb_only=1")
+        self.assertEqual(response_data(detail_response)["swimmer"]["name"], "Alice Example")
+        self.assertEqual(response_data(detail_response)["results"][0]["standard_class"], "standard-aaa")
+        pb_response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&pb_only=1")
         self.assertEqual(pb_response.status_code, 200)
-        self.assertEqual(len(pb_response.get_json()["results"]), 2)
-        missing_response = client.get("/club/fmc/api/swimmers/2")
+        self.assertEqual(len(response_data(pb_response)["results"]), 2)
+        missing_response = client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=2")
         self.assertEqual(missing_response.status_code, 404)
 
     def test_coach_dashboard_is_the_club_landing_page(self) -> None:
@@ -1769,7 +1771,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(stat_values["Upcoming"], "1")
         self.assertIn("2026-2027 Short Course", dashboard.get_text(" ", strip=True))
 
-    def test_hy3_import_route(self) -> None:
+    def test_import_submit_route(self) -> None:
         app = create_app(self.db_path)
         client = app.test_client()
         self._coach_login(client)
@@ -1780,27 +1782,26 @@ class WebAppTests(unittest.TestCase):
         csrf_token = self._csrf_token(client, "/club/fmc/upload/")
 
         missing_csrf = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": [hy3_path.name]},
         )
         self.assertEqual(missing_csrf.status_code, 400)
 
         response = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": [hy3_path.name]},
             headers={"X-CSRF-Token": csrf_token},
         )
 
-        self.assertEqual(response.status_code, 200)
-        payload = response.get_json()
-        self.assertEqual(payload["imports"][0]["imported_count"], 1)
-        self.assertEqual(payload["imports"][0]["source_file"], "sample.hy3")
-        self.assertEqual(payload["imports"][0]["input_path"], "sample.hy3")
+        self.assertEqual(response.status_code, 202)
+        payload = response_data(response)
+        self.assertGreater(payload["jobs"][0]["job_id"], 0)
+        self.assertEqual(payload["jobs"][0]["status"], "uploaded")
         self.assertNotIn(self.tmpdir.name, response.data.decode("utf-8"))
         connection = connect_test_db(self.hy3_db_path)
         try:
-            row_count = connection.execute("SELECT COUNT(*) FROM club_fmc__hy3_swimmer_records").fetchone()[0]
-            member_count = connection.execute("SELECT COUNT(*) FROM club_fmc__hy3_members").fetchone()[0]
+            row_count = connection.execute("SELECT COUNT(*) FROM identity_evidence").fetchone()[0]
+            member_count = connection.execute("SELECT COUNT(*) FROM import_identities").fetchone()[0]
         finally:
             connection.close()
         self.assertEqual(row_count, 1)
@@ -1808,7 +1809,7 @@ class WebAppTests(unittest.TestCase):
         audit_connection = connect_test_db(self.db_path)
         try:
             audit_row = audit_connection.execute(
-                "SELECT actor_email, ip_address, metadata_json FROM audit_logs WHERE action = 'hy3.api_imported'"
+                "SELECT actor_email, ip_address, metadata_json FROM audit_logs WHERE action = 'meet_file.queued'"
             ).fetchone()
         finally:
             audit_connection.close()
@@ -1818,21 +1819,21 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn(self.tmpdir.name, audit_row[2])
 
         traversal_response = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": ["../../outside.hy3"]},
             headers={"X-CSRF-Token": csrf_token},
         )
         self.assertEqual(traversal_response.status_code, 400)
 
         duplicate_response = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": [hy3_path.name, hy3_path.name]},
             headers={"X-CSRF-Token": csrf_token},
         )
         self.assertEqual(duplicate_response.status_code, 400)
 
         csv_path_response = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": [hy3_path.name], "csv_path": str(self.db_path.parent / "overwrite.csv")},
             headers={"X-CSRF-Token": csrf_token},
         )
@@ -1847,7 +1848,7 @@ class WebAppTests(unittest.TestCase):
             encoding="latin-1",
         )
         cross_club_response = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": [rise_only.name]},
             headers={"X-CSRF-Token": csrf_token},
         )
@@ -1856,7 +1857,7 @@ class WebAppTests(unittest.TestCase):
         directory_upload = upload_dir / "folder.hy3"
         directory_upload.mkdir()
         directory_response = client.post(
-            "/club/fmc/api/hy3/import",
+            "/club/fmc/api/imports",
             json={"paths": [directory_upload.name]},
             headers={"X-CSRF-Token": csrf_token},
         )
@@ -1870,8 +1871,8 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn(b"Alice Example", rise_upload.data)
         connection = connect_test_db(self.hy3_db_path)
         try:
-            fmc_count = connection.execute("SELECT COUNT(*) FROM club_fmc__hy3_members").fetchone()[0]
-            rise_count = connection.execute("SELECT COUNT(*) FROM club_rise__hy3_members").fetchone()[0]
+            fmc_count = connection.execute("SELECT COUNT(*) FROM import_identities").fetchone()[0]
+            rise_count = connection.execute("SELECT COUNT(*) FROM main.club_import_identities WHERE club_id=(SELECT club_id FROM clubs WHERE namespace_slug='rise')").fetchone()[0]
         finally:
             connection.close()
         self.assertEqual(fmc_count, 1)
@@ -2062,7 +2063,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(import_response.status_code, 200)
         import_soup = BeautifulSoup(import_response.data, "html.parser")
         self.assertIsNotNone(import_soup.select_one('[data-dynamic-page-root="imports"]'))
-        self.assertIsNotNone(import_soup.select_one("form[data-dynamic-page-form]"))
+        self.assertIsNotNone(import_soup.select_one("form.import-upload-form"))
 
     def test_visible_club_page_links_do_not_return_not_found(self) -> None:
         email = "link-check@fmcaquatic.com"
@@ -2157,9 +2158,9 @@ class WebAppTests(unittest.TestCase):
                     f"/club/{slug}/relays",
                     f"/club/{slug}/share-links",
                     f"/club/{slug}/upload/",
-                    f"/club/{slug}/api/swimmers",
-                    f"/club/{slug}/api/spreadsheet/options",
-                    f"/club/{slug}/api/national-standards",
+                    f"/club/{slug}/api/query/swimmer.list",
+                    f"/club/{slug}/api/query/group-times.options",
+                    f"/club/{slug}/api/query/standards.list",
                 ):
                     response = client.get(path)
                     self.assertEqual(response.status_code, 200, path)
@@ -2185,7 +2186,7 @@ class WebAppTests(unittest.TestCase):
         rise_root_response = client.get("/club/rise/")
         self.assertEqual(rise_root_response.status_code, 200)
         self.assertIn(b"Select Your Club", rise_root_response.data)
-        self.assertEqual(client.get("/club/fmc/api/swimmers").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 200)
 
     def test_public_homepage_shows_club_selection(self) -> None:
         app = create_app(self.db_path)
@@ -2212,14 +2213,14 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        page_paths = ["/login", "/results", "/spreadsheet", "/relays", "/share-links"]
+        page_paths = [ "/results", "/spreadsheet", "/relays", "/share-links"]
         for path in page_paths:
             with self.subTest(path=path):
                 response = client.get(path, follow_redirects=False)
                 self.assertEqual(response.status_code, 404)
         self.assertEqual(client.get("/test/").status_code, 404)
 
-        api_response = client.get("/api/swimmers")
+        api_response = client.get("/api/query/swimmer.list")
         self.assertEqual(api_response.status_code, 404)
         self.assertIsNone(api_response.get_json(silent=True))
 
@@ -2235,8 +2236,8 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(login_response.status_code, 302)
 
-        prefixed_response = client.get("/club/rise/api/swimmers")
-        bare_response = client.get("/api/swimmers")
+        prefixed_response = client.get("/club/rise/api/query/swimmer.list")
+        bare_response = client.get("/api/query/swimmer.list")
 
         self.assertEqual(prefixed_response.status_code, 200)
         self.assertEqual(bare_response.status_code, 404)
@@ -2265,7 +2266,7 @@ class WebAppTests(unittest.TestCase):
             },
         )
         self.assertEqual(prefixed_create_response.status_code, 200)
-        prefixed_link_url = prefixed_create_response.get_json()["created_link_url"]
+        prefixed_link_url = response_data(prefixed_create_response)["created_link_url"]
         self.assertIn("/club/rise/share/access/", prefixed_link_url)
         self.assertNotIn("/club/rise/club/rise/", prefixed_link_url)
 
@@ -2526,7 +2527,7 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        unauth_response = client.get("/club/fmc/api/swimmers")
+        unauth_response = client.get("/club/fmc/api/query/swimmer.list")
         self.assertEqual(unauth_response.status_code, 401)
 
         self._coach_login(client)
@@ -2569,7 +2570,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(audit_path, "/club/fmc/share/access/<token>")
         self.assertNotIn(raw_share_token, audit_path)
 
-        parent_read_response = client.get("/club/fmc/api/swimmers")
+        parent_read_response = client.get("/club/fmc/api/query/swimmer.list")
         self.assertEqual(parent_read_response.status_code, 200)
 
         parent_results_page = client.get("/club/fmc/")
@@ -2588,7 +2589,7 @@ class WebAppTests(unittest.TestCase):
         parent_upload_page = client.get("/club/fmc/upload/")
         self.assertEqual(parent_upload_page.status_code, 403)
 
-        parent_write_response = client.post("/club/fmc/api/hy3/import", json={"paths": ["/tmp/does-not-matter.hy3"]})
+        parent_write_response = client.post("/club/fmc/api/imports", json={"paths": ["/tmp/does-not-matter.hy3"]})
         self.assertEqual(parent_write_response.status_code, 403)
 
     def test_share_link_url_is_retrievable_after_creation(self) -> None:
@@ -2694,9 +2695,9 @@ class WebAppTests(unittest.TestCase):
         parent_results_page = client.get("/club/fmc/")
         self.assertEqual(parent_results_page.status_code, 403)
 
-        options_response = client.get("/club/fmc/api/spreadsheet/options")
+        options_response = client.get("/club/fmc/api/query/group-times.options")
         self.assertEqual(options_response.status_code, 200)
-        options_payload = options_response.get_json()
+        options_payload = response_data(options_response)
         self.assertEqual(
             options_payload["seasons"],
             [
@@ -2708,9 +2709,9 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(options_payload["age_groups"], ["11-12"])
         self.assertNotIn("courses", options_payload)
 
-        spreadsheet_response = client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
+        spreadsheet_response = client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(spreadsheet_response.status_code, 200)
-        spreadsheet_payload = spreadsheet_response.get_json()
+        spreadsheet_payload = response_data(spreadsheet_response)
         self.assertEqual(spreadsheet_payload["filters"]["season_id"], 29)
         self.assertEqual(spreadsheet_payload["filters"]["gender"], "M")
         self.assertEqual(spreadsheet_payload["filters"]["age_group"], "11-12")
@@ -2790,7 +2791,7 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn(b">Upload</a>", spreadsheet_page.data)
         self.assertNotIn(b">Links</a>", spreadsheet_page.data)
 
-        spreadsheet_options = client.get("/club/fmc/api/spreadsheet/options")
+        spreadsheet_options = client.get("/club/fmc/api/query/group-times.options")
         self.assertEqual(spreadsheet_options.status_code, 200)
 
         forbidden_results_page = client.get("/club/fmc/")
@@ -2954,7 +2955,7 @@ class WebAppTests(unittest.TestCase):
                     "SELECT exception_type, traceback_text, ip_address, actor_email FROM audit_logs WHERE action = 'application.crash'"
                 ).fetchone()
                 new_club_swimmer_count = connection.execute(
-                    "SELECT COUNT(*) FROM club_lake_view__swimmers"
+                    "SELECT COUNT(*) FROM main.club_athletes WHERE club_id=(SELECT club_id FROM clubs WHERE namespace_slug='lake_view')"
                 ).fetchone()[0]
             finally:
                 connection.close()
@@ -3038,7 +3039,9 @@ class WebAppTests(unittest.TestCase):
                     (account_id,),
                 )
                 connection.execute(
-                    "INSERT INTO club_delete_me__swimmers SELECT * FROM swimmers WHERE swimmer_id = 1"
+                    "INSERT INTO main.club_athletes SELECT (SELECT club_id FROM clubs WHERE slug='delete_me'), "
+                    "swimmer_id,name,gender,hometown,swimmer_age,roster_page,roster_url,swimmer_url,last_seen_at,last_synced_at,last_error,usaswimming_id,athlete_id "
+                    "FROM main.club_athletes WHERE club_id=(SELECT club_id FROM clubs WHERE slug='fmc') AND swimmer_id=1"
                 )
                 connection.commit()
             finally:
@@ -3068,11 +3071,11 @@ class WebAppTests(unittest.TestCase):
             connection = connect_test_db(self.db_path)
             try:
                 counts = (
-                    connection.execute("SELECT COUNT(*) FROM clubs WHERE slug = 'delete_me'").fetchone()[0],
+                    connection.execute("SELECT COUNT(*) FROM clubs WHERE slug = 'delete_me' AND retired_at IS NULL").fetchone()[0],
                     connection.execute("SELECT COUNT(*) FROM coach_accounts WHERE club_slug = 'delete_me'").fetchone()[0],
                     connection.execute("SELECT COUNT(*) FROM coach_password_resets WHERE coach_account_id = ?", (account_id,)).fetchone()[0],
                     connection.execute("SELECT COUNT(*) FROM coach_email_verifications WHERE coach_account_id = ?", (account_id,)).fetchone()[0],
-                    connection.execute("SELECT COUNT(*) FROM club_delete_me__swimmers").fetchone()[0],
+                    connection.execute("SELECT COUNT(*) FROM main.club_athletes WHERE club_id=(SELECT club_id FROM clubs WHERE namespace_slug='delete_me')").fetchone()[0],
                 )
             finally:
                 connection.close()
@@ -3107,14 +3110,14 @@ class WebAppTests(unittest.TestCase):
 
         self._coach_login_custom(client, club_slug="fmc", email=admin_email, password=admin_password)
         self.assertEqual(client.get("/club/fmc/manage").status_code, 200)
-        self.assertEqual(client.get("/club/rise/api/swimmers").status_code, 403)
+        self.assertEqual(client.get("/club/rise/api/query/swimmer.list").status_code, 403)
         diagnostics = client.get("/admin/diagnostics", follow_redirects=False)
         self.assertEqual(diagnostics.status_code, 302)
         self.assertIn("/admin/login", diagnostics.headers.get("Location", ""))
         live_metrics = client.get("/admin/diagnostics/metrics", follow_redirects=False)
         self.assertEqual(live_metrics.status_code, 302)
         self.assertIn("/admin/login", live_metrics.headers.get("Location", ""))
-        self.assertEqual(client.get("/club/fmc/api/swimmers").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 200)
 
     def test_club_manage_requires_admin_and_scopes_writes_to_current_club(self) -> None:
         manager_email = "manager@fmcaquatic.com"
@@ -3379,15 +3382,15 @@ class WebAppTests(unittest.TestCase):
         connection.row_factory = sqlite3.Row
         try:
             alice = connection.execute(
-                "SELECT swimmer_id, usaswimming_id FROM club_fmc__swimmers WHERE name = ?",
+                "SELECT swimmer_id, usaswimming_id FROM swimmers WHERE name = ?",
                 ("Alice Example",),
             ).fetchone()
             new_swimmer = connection.execute(
-                "SELECT name, gender, swimmer_age, usaswimming_id FROM club_fmc__swimmers WHERE usaswimming_id = ?",
+                "SELECT name, gender, swimmer_age, usaswimming_id FROM swimmers WHERE usaswimming_id = ?",
                 ("NEW1234567890",),
             ).fetchone()
             coach_row = connection.execute(
-                "SELECT swimmer_id FROM club_fmc__swimmers WHERE name = ?",
+                "SELECT swimmer_id FROM swimmers WHERE name = ?",
                 ("Jamie Example",),
             ).fetchone()
             audit_row = connection.execute(
@@ -3443,8 +3446,8 @@ class WebAppTests(unittest.TestCase):
         row = connection.execute(
             """
             SELECT s.usaswimming_id, p.birth_date
-            FROM club_fmc__swimmers s
-            JOIN club_fmc__swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            FROM swimmers s
+            JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
             WHERE s.name = 'Taylor Provisional'
             """
         ).fetchone()
@@ -3492,8 +3495,8 @@ class WebAppTests(unittest.TestCase):
         swimmer = connection.execute(
             """
             SELECT s.name, s.usaswimming_id, p.first_name, p.last_name, p.birth_date
-            FROM club_fmc__swimmers s
-            JOIN club_fmc__swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            FROM swimmers s
+            JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
             WHERE s.usaswimming_id = 'PINPOINT123456'
             """
         ).fetchone()
@@ -3552,8 +3555,8 @@ class WebAppTests(unittest.TestCase):
         swimmer = connection.execute(
             """
             SELECT s.name, s.gender, p.birth_date
-            FROM club_fmc__swimmers s
-            JOIN club_fmc__swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            FROM swimmers s
+            JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
             WHERE s.usaswimming_id = 'CONFLICT123456'
             """
         ).fetchone()
@@ -3595,7 +3598,7 @@ class WebAppTests(unittest.TestCase):
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
         row = connection.execute(
-            "SELECT swimmer_id, swimmer_url, usaswimming_id FROM club_fmc__swimmers WHERE name = 'Jordan Manual'"
+            "SELECT swimmer_id, swimmer_url, usaswimming_id FROM swimmers WHERE name = 'Jordan Manual'"
         ).fetchone()
         self.assertIsNotNone(row)
         swimmer_id = int(row["swimmer_id"])
@@ -3620,7 +3623,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIn(b"Swimmer updated", update_response.data)
         connection = connect_test_db(self.db_path)
         updated = connection.execute(
-            "SELECT name, usaswimming_id FROM club_fmc__swimmers WHERE swimmer_id = ?",
+            "SELECT name, usaswimming_id FROM swimmers WHERE swimmer_id = ?",
             (swimmer_id,),
         ).fetchone()
         connection.close()
@@ -3629,8 +3632,8 @@ class WebAppTests(unittest.TestCase):
         hy3_connection = connect_test_db(self.hy3_db_path)
         hy3_connection.execute(
             """
-            INSERT INTO hy3_members (
-                member_key, usaswimming_id, fmc_swimmer_id, fmc_name, gender,
+            INSERT INTO import_identities (
+                member_key, usaswimming_id, club_swimmer_id, athlete_name, gender,
                 last_name, first_name, preferred_name, middle_initial, dob,
                 latest_age, latest_team_code, last_imported_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -3655,13 +3658,13 @@ class WebAppTests(unittest.TestCase):
         roster_memberships = connection.execute(
             """
             SELECT COUNT(*)
-            FROM club_fmc__team_roster_members m
+            FROM team_roster_members m
             WHERE m.swimmer_id = ?
             """,
             (swimmer_id,),
         ).fetchone()
         identity = connection.execute(
-            "SELECT name, usaswimming_id FROM club_fmc__swimmers WHERE swimmer_id = ?",
+            "SELECT name, usaswimming_id FROM swimmers WHERE swimmer_id = ?",
             (swimmer_id,),
         ).fetchone()
         connection.close()
@@ -3669,7 +3672,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(identity, ("Jordy Manual", "JORDAN12345679"))
         hy3_connection = connect_test_db(self.hy3_db_path)
         hy3_link = hy3_connection.execute(
-            "SELECT fmc_swimmer_id, fmc_name FROM club_fmc__hy3_members WHERE member_key = ?",
+            "SELECT club_swimmer_id, athlete_name FROM import_identities WHERE member_key = ?",
             (f"FMC-{swimmer_id}",),
         ).fetchone()
         hy3_connection.close()
@@ -3717,7 +3720,7 @@ class WebAppTests(unittest.TestCase):
         selected_ids = [
             row[0]
             for row in connection.execute(
-                "SELECT swimmer_id FROM club_fmc__swimmers WHERE usaswimming_id IN ('BULKONE1234567', 'BULKTWO1234567') ORDER BY swimmer_id"
+                "SELECT swimmer_id FROM swimmers WHERE usaswimming_id IN ('BULKONE1234567', 'BULKTWO1234567') ORDER BY swimmer_id"
             ).fetchall()
         ]
         connection.close()
@@ -3768,7 +3771,7 @@ class WebAppTests(unittest.TestCase):
             for row in connection.execute(
                 """
                 SELECT member.swimmer_id
-                FROM club_fmc__team_roster_members member
+                FROM team_roster_members member
                 WHERE member.swimmer_id IN (?, ?)
                 """,
                 tuple(selected_ids),
@@ -3816,7 +3819,7 @@ class WebAppTests(unittest.TestCase):
         connection = connect_test_db(self.db_path)
         connection.execute(
             """
-            INSERT INTO club_fmc__swimmers (
+            INSERT INTO swimmers (
                 swimmer_id, name, gender, hometown, swimmer_age, roster_page,
                 roster_url, swimmer_url, last_seen_at, last_synced_at, last_error,
                 usaswimming_id
@@ -3826,14 +3829,14 @@ class WebAppTests(unittest.TestCase):
         )
         connection.execute(
             """
-            INSERT INTO club_fmc__swimmer_identity_profiles (
+            INSERT INTO swimmer_identity_profiles (
                 swimmer_id, first_name, last_name, preferred_name, birth_date, updated_at
             ) VALUES (999, 'Aged Out', 'Swimmer', '', '2007-01-01', '2026-08-10')
             """
         )
         connection.execute(
             """
-            INSERT OR IGNORE INTO club_fmc__team_rosters (
+            INSERT OR IGNORE INTO team_rosters (
                 name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES ('2025-2026 Short Course', 'seasonal', 29, 'short', 0,
@@ -3842,13 +3845,13 @@ class WebAppTests(unittest.TestCase):
         )
         historical_roster_id = connection.execute(
             """
-            SELECT team_roster_id FROM club_fmc__team_rosters
+            SELECT team_roster_id FROM team_rosters
             WHERE season_id = 29 AND course_type = 'short'
             """
         ).fetchone()[0]
         connection.executemany(
             """
-            INSERT OR IGNORE INTO club_fmc__team_roster_members (
+            INSERT OR IGNORE INTO team_roster_members (
                 team_roster_id, swimmer_id, eligibility_age,
                 added_at, added_by, updated_at, updated_by
             ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -3857,7 +3860,7 @@ class WebAppTests(unittest.TestCase):
         )
         connection.execute(
             """
-            INSERT INTO club_fmc__swimmers (
+            INSERT INTO swimmers (
                 swimmer_id, name, gender, hometown, swimmer_age, roster_page,
                 roster_url, swimmer_url, last_seen_at, last_synced_at, last_error,
                 usaswimming_id
@@ -3867,7 +3870,7 @@ class WebAppTests(unittest.TestCase):
         )
         connection.execute(
             """
-            INSERT INTO club_fmc__swimmers (
+            INSERT INTO swimmers (
                 swimmer_id, name, gender, hometown, swimmer_age, roster_page,
                 roster_url, swimmer_url, last_seen_at, last_synced_at, last_error,
                 usaswimming_id
@@ -3878,7 +3881,7 @@ class WebAppTests(unittest.TestCase):
         current_defaults = current_season_defaults()
         connection.execute(
             """
-            INSERT INTO club_fmc__team_rosters (
+            INSERT INTO team_rosters (
                 name, roster_kind, season_id, course_type, owner_only,
                 created_at, created_by, updated_at, updated_by
             ) VALUES (?, 'seasonal', ?, ?, 0, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -3891,14 +3894,14 @@ class WebAppTests(unittest.TestCase):
         )
         current_roster_id = connection.execute(
             """
-            SELECT team_roster_id FROM club_fmc__team_rosters
+            SELECT team_roster_id FROM team_rosters
             WHERE season_id = ? AND course_type = ?
             """,
             (current_defaults["season_id"], current_defaults["course_type"]),
         ).fetchone()[0]
         connection.executemany(
             """
-            INSERT INTO club_fmc__team_roster_members (
+            INSERT INTO team_roster_members (
                 team_roster_id, swimmer_id, eligibility_age,
                 added_at, added_by, updated_at, updated_by
             ) VALUES (?, ?, ?, '2026-08-10', 'test', '2026-08-10', 'test')
@@ -3939,11 +3942,11 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(historical_payload["swimmers"][0]["age_group"], "15-16")
         self.assertEqual(historical_payload["swimmers"][0]["current_groups"], ["15-16"])
 
-        historical_results = client.get("/club/fmc/api/swimmers?roster_key=29:short").get_json()["swimmers"]
+        historical_results = response_data(client.get("/club/fmc/api/query/swimmer.list?roster_key=29:short"))["swimmers"]
         self.assertEqual([row["swimmer_id"] for row in historical_results], [1, 999])
         self.assertEqual(historical_results[0]["swimmer_age"], 15)
         self.assertEqual(
-            client.get("/club/fmc/api/swimmers/999?roster_key=29:short&season_key=29:short").status_code,
+            client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=999&roster_key=29:short&season_key=29:short").status_code,
             200,
         )
 
@@ -4020,11 +4023,11 @@ class WebAppTests(unittest.TestCase):
 
         connection = connect_test_db(self.db_path)
         roster = connection.execute(
-            "SELECT course_type FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = 'short'",
+            "SELECT course_type FROM team_rosters WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = 'short'",
             (season_id,),
         ).fetchone()
         setup_swimmer = connection.execute(
-            "SELECT swimmer_id FROM club_fmc__swimmers WHERE usaswimming_id = 'SETUP12345678'"
+            "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = 'SETUP12345678'"
         ).fetchone()
         connection.close()
         self.assertEqual(roster, ("short",))
@@ -4088,7 +4091,7 @@ class WebAppTests(unittest.TestCase):
         connection = connect_test_db(self.db_path)
         self.assertEqual(
             connection.execute(
-                "SELECT course_type FROM club_fmc__team_rosters WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = 'short'",
+                "SELECT course_type FROM team_rosters WHERE roster_kind = 'seasonal' AND season_id = ? AND course_type = 'short'",
                 (season_id,),
             ).fetchone()[0],
             "short",
@@ -4143,7 +4146,7 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=True,
         )
         self.assertEqual(restore_response.status_code, 200)
-        self.assertEqual(client.get("/club/fmc/api/swimmers/1").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1").status_code, 200)
 
     def test_planned_meet_details_and_entry_paths(self) -> None:
         manager_email = "meet-manager@fmcaquatic.com"
@@ -4366,7 +4369,7 @@ class WebAppTests(unittest.TestCase):
         links = connection.execute(
             """
             SELECT planned_meet_id, COUNT(*)
-            FROM club_fmc__planned_meet_result_links
+            FROM planned_meet_result_links
             WHERE planned_meet_id IN (?, ?)
             GROUP BY planned_meet_id
             ORDER BY planned_meet_id
@@ -4421,7 +4424,7 @@ class WebAppTests(unittest.TestCase):
             linked_result = connection.execute(
                 """
                 SELECT meet_id, source_url, event_distance, event_stroke
-                FROM club_fmc__results
+                FROM results
                 WHERE swimmer_id = 1 AND event_stroke IN ('1', '2', '3', '4', '5')
                 ORDER BY meet_id
                 LIMIT 1
@@ -4429,7 +4432,7 @@ class WebAppTests(unittest.TestCase):
             ).fetchone()
             connection.execute(
                 """
-                INSERT INTO club_fmc__planned_meet_result_links (
+                INSERT INTO planned_meet_result_links (
                     planned_meet_id, imported_meet_id, source_file, linked_at, linked_by
                 ) VALUES (?, ?, ?, '2026-09-14T12:00:00+00:00', 'entry-manager@fmcaquatic.com')
                 """,
@@ -4439,9 +4442,9 @@ class WebAppTests(unittest.TestCase):
         finally:
             connection.close()
 
-        sheet_response = client.get(f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}")
+        sheet_response = client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}")
         self.assertEqual(sheet_response.status_code, 200)
-        initial_sheet = sheet_response.get_json()
+        initial_sheet = response_data(sheet_response)
         self.assertTrue(initial_sheet["can_edit"])
         self.assertEqual(initial_sheet["events"], initial_sheet["event_catalog"])
         self.assertTrue(all("attendance_status" not in row for row in initial_sheet["swimmers"]))
@@ -4466,11 +4469,11 @@ class WebAppTests(unittest.TestCase):
             headers={"X-CSRF-Token": csrf_token},
         )
         self.assertEqual(entry_response.status_code, 200)
-        self.assertEqual(entry_response.get_json()["saved"], 1)
+        self.assertEqual(response_data(entry_response)["saved"], 1)
 
-        group_sheet = client.get(
-            "/club/fmc/api/spreadsheet?season_id=30&gender=F&age_group=15-16&course=Y"
-        ).get_json()
+        group_sheet = response_data(client.get(
+            "/club/fmc/api/query/group-times.results?season_id=30&gender=F&age_group=15-16&course=Y"
+        ))
         alice_sheet = next(row for row in group_sheet["athletes"] if row["name"] == "Alice Example")
         planned_row = next(
             row for row in alice_sheet["meets"] if row.get("planned_meet_id") == planned_meet_id
@@ -4499,7 +4502,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(noah_row[2].fill.fgColor.rgb, "00D9D9D9")
         connection = connect_test_db(self.db_path)
         entry_count = connection.execute(
-            "SELECT COUNT(*) FROM club_fmc__planned_meet_entries WHERE planned_meet_id = ?",
+            "SELECT COUNT(*) FROM planned_meet_entries WHERE planned_meet_id = ?",
             (planned_meet_id,),
         ).fetchone()[0]
         connection.close()
@@ -4557,7 +4560,7 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=False,
         )
         planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
-        full_sheet = client.get(f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}").get_json()
+        full_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
         selected_keys = [full_sheet["event_catalog"][2]["event_key"], full_sheet["event_catalog"][0]["event_key"]]
         event_response = client.post(
             f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}/events",
@@ -4565,9 +4568,9 @@ class WebAppTests(unittest.TestCase):
             headers={"X-CSRF-Token": csrf_token},
         )
         self.assertEqual(event_response.status_code, 200)
-        filtered_sheet = client.get(
-            f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}?gender=F&age_group=15-16"
-        ).get_json()
+        filtered_sheet = response_data(client.get(
+            f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}&gender=F&age_group=15-16"
+        ))
         self.assertEqual([event["event_key"] for event in filtered_sheet["events"]], selected_keys)
         self.assertEqual([swimmer["name"] for swimmer in filtered_sheet["swimmers"]], ["Alice Example"])
         alice_id = filtered_sheet["swimmers"][0]["swimmer_id"]
@@ -4589,7 +4592,7 @@ class WebAppTests(unittest.TestCase):
             headers={"X-CSRF-Token": csrf_token},
         )
         self.assertEqual(save_visible.status_code, 200)
-        remaining_sheet = client.get(f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}").get_json()
+        remaining_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
         self.assertEqual(remaining_sheet["entries"], [{"event_key": selected_keys[0], "swimmer_id": noah_id}])
 
         csv_response = client.post(
@@ -4604,9 +4607,9 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(csv_response.status_code, 200)
         self.assertNotIn("Filtered Entry Meet", csv_response.data.decode("utf-8-sig"))
-        filtered_group_sheet = client.get(
-            "/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16&course=Y"
-        ).get_json()
+        filtered_group_sheet = response_data(client.get(
+            "/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16&course=Y"
+        ))
         self.assertTrue(
             all(
                 meet.get("planned_meet_id") != planned_meet_id
@@ -4627,7 +4630,7 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=False,
         )
         blank_meet_id = int(blank_response.headers["Location"].rsplit("/", 1)[-1])
-        blank_sheet = client.get(f"/club/fmc/api/spreadsheet/meets/{blank_meet_id}").get_json()
+        blank_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={blank_meet_id}"))
         self.assertEqual(blank_sheet["course"], "")
         self.assertEqual(blank_sheet["events"], [])
         self.assertFalse(blank_sheet["can_edit"])
@@ -4641,7 +4644,7 @@ class WebAppTests(unittest.TestCase):
 
         client.get("/club/fmc/logout")
         self._coach_login_custom(client, club_slug="fmc", email=scoped_email, password=scoped_password)
-        scoped_sheet = client.get(f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}").get_json()
+        scoped_sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
         self.assertTrue(scoped_sheet["can_edit"])
         self.assertEqual([swimmer["name"] for swimmer in scoped_sheet["swimmers"]], ["Alice Example"])
 
@@ -4681,7 +4684,7 @@ class WebAppTests(unittest.TestCase):
         single_lines.extend(
             [
                 build_d1_line(
-                    hy3_member_number="20001",
+                    source_member_number="20001",
                     last_name="Example",
                     first_name="Alice",
                     preferred_name="",
@@ -4697,7 +4700,7 @@ class WebAppTests(unittest.TestCase):
         mixed_lines.extend(
             [
                 build_d1_line(
-                    hy3_member_number="20002",
+                    source_member_number="20002",
                     last_name="Example",
                     first_name="Alice",
                     preferred_name="",
@@ -4715,7 +4718,7 @@ class WebAppTests(unittest.TestCase):
             build_b1_line(name="Empty Result Meet"),
             build_c1_line("FMC"),
             build_d1_line(
-                hy3_member_number="20003",
+                source_member_number="20003",
                 last_name="Example",
                 first_name="Alice",
                 preferred_name="",
@@ -4728,7 +4731,7 @@ class WebAppTests(unittest.TestCase):
         rows = connection.execute(
             """
             SELECT name, course
-            FROM club_fmc__planned_meets
+            FROM planned_meets
             WHERE name IN ('Empty Result Meet', 'Legacy Meter Meet', 'Mixed Course Meet')
             ORDER BY name
             """
@@ -4736,8 +4739,8 @@ class WebAppTests(unittest.TestCase):
         result_courses = connection.execute(
             """
             SELECT DISTINCT m.meet_name, r.event_course
-            FROM club_fmc__results r
-            JOIN club_fmc__swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            FROM results r
+            JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE m.meet_name IN ('Legacy Meter Meet', 'Mixed Course Meet')
             ORDER BY m.meet_name, r.event_course
             """
@@ -4752,7 +4755,7 @@ class WebAppTests(unittest.TestCase):
             [("Legacy Meter Meet", "S"), ("Mixed Course Meet", "L"), ("Mixed Course Meet", "Y")],
         )
 
-    def test_linked_hy3_import_populates_past_meet_entries_without_duplicates(self) -> None:
+    def test_linked_import_submit_populates_past_meet_entries_without_duplicates(self) -> None:
         self._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
         app = create_app(self.db_path)
         client = app.test_client()
@@ -4774,7 +4777,7 @@ class WebAppTests(unittest.TestCase):
             build_b1_line(name="Historical Entry Meet", start_date="02142026", end_date="02142026"),
             build_c1_line("FMC"),
             build_d1_line(
-                hy3_member_number="30001",
+                source_member_number="30001",
                 last_name="Example",
                 first_name="Alice",
                 preferred_name="",
@@ -4803,7 +4806,7 @@ class WebAppTests(unittest.TestCase):
             response = client.post("/club/fmc/upload/confirm", data=confirm_data, follow_redirects=False)
             self.assertEqual(response.status_code, 302)
 
-        sheet = client.get(f"/club/fmc/api/spreadsheet/meets/{planned_meet_id}").get_json()
+        sheet = response_data(client.get(f"/club/fmc/api/query/meet.entry-sheet?planned_meet_id={planned_meet_id}"))
         self.assertEqual(
             [entry for entry in sheet["entries"] if entry["swimmer_id"] == 1],
             [{"swimmer_id": 1, "event_key": "100 FR"}],
@@ -4933,9 +4936,9 @@ class WebAppTests(unittest.TestCase):
         imported_rows = connection.execute(
             """
             SELECT s.name, r.event_course, r.event_id
-            FROM club_fmc__results r
-            JOIN club_fmc__swimmers s ON s.swimmer_id = r.swimmer_id
-            JOIN club_fmc__swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            FROM results r
+            JOIN swimmers s ON s.swimmer_id = r.swimmer_id
+            JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE m.meet_name = 'Multi Team Invite'
             ORDER BY s.name
             """
@@ -4943,7 +4946,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual([row["name"] for row in imported_rows], ["Alice Example", "Ben Sample", "Create Kid"])
         self.assertTrue(all(row["event_course"] == "Y" and row["event_id"] == "1|100|Y|1" for row in imported_rows))
         planned = connection.execute(
-            "SELECT planned_meet_id, course FROM club_fmc__planned_meets WHERE name = 'Multi Team Invite'"
+            "SELECT planned_meet_id, course FROM planned_meets WHERE name = 'Multi Team Invite'"
         ).fetchone()
         connection.close()
         self.assertEqual(planned["course"], "Y")
@@ -4993,8 +4996,8 @@ class WebAppTests(unittest.TestCase):
         result_count = connection.execute(
             """
             SELECT COUNT(*)
-            FROM club_fmc__results r
-            JOIN club_fmc__swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            FROM results r
+            JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE m.meet_name = 'Multi Team Invite'
             """
         ).fetchone()[0]
@@ -5010,16 +5013,16 @@ class WebAppTests(unittest.TestCase):
             (
                 build_c1_line("HS01"),
                 build_d1_line(
-                    hy3_member_number="54321", last_name="Unknown", first_name="Zara",
+                    source_member_number="54321", last_name="Unknown", first_name="Zara",
                     preferred_name="", age="16", usaswimming_id="",
                 ),
                 build_d1_line(
-                    hy3_member_number="12345", last_name="Example", first_name="Alice",
+                    source_member_number="12345", last_name="Example", first_name="Alice",
                     preferred_name="", age="14", usaswimming_id="",
                 ),
                 build_c1_line("UN-0"),
                 build_d1_line(
-                    hy3_member_number="67890", last_name="Independent", first_name="Una",
+                    source_member_number="67890", last_name="Independent", first_name="Una",
                     preferred_name="", age="15", usaswimming_id="",
                 ),
             )
@@ -5058,7 +5061,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(summary.status_code, 200)
         self.assertIn(b"The results were added", summary.data)
         connection = connect_test_db(self.db_path)
-        self.assertEqual(connection.execute("SELECT COUNT(*) FROM club_fmc__swimmers").fetchone()[0], 2)
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM swimmers").fetchone()[0], 2)
         connection.close()
         self.assertEqual(client.get("/club/fmc/upload/confirm").status_code, 302)
 
@@ -5304,13 +5307,13 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         self._coach_login_custom(client, club_slug="fmc", email=limited_email, password=limited_password)
 
-        swimmers_response = client.get("/club/fmc/api/swimmers?gender=F&age_group=15-16")
+        swimmers_response = client.get("/club/fmc/api/query/swimmer.list?gender=F&age_group=15-16")
         self.assertEqual(swimmers_response.status_code, 200)
-        self.assertEqual(swimmers_response.get_json()["swimmers"], [])
+        self.assertEqual(response_data(swimmers_response)["swimmers"], [])
 
-        options_response = client.get("/club/fmc/api/spreadsheet/options")
+        options_response = client.get("/club/fmc/api/query/group-times.options")
         self.assertEqual(options_response.status_code, 200)
-        options_payload = options_response.get_json()
+        options_payload = response_data(options_response)
         self.assertEqual(options_payload["genders"], [{"value": "M", "label": "Male"}])
         self.assertEqual(options_payload["age_groups"], ["11-12"])
 
@@ -5478,8 +5481,8 @@ class WebAppTests(unittest.TestCase):
 
             fmc_page = client.get("/club/fmc/", follow_redirects=False)
             rise_page = client.get("/club/rise/", follow_redirects=False)
-            fmc_prefixed_api = client.get("/club/fmc/api/swimmers", follow_redirects=False)
-            fmc_bare_api = client.get("/api/swimmers", follow_redirects=False)
+            fmc_prefixed_api = client.get("/club/fmc/api/query/swimmer.list", follow_redirects=False)
+            fmc_bare_api = client.get("/api/query/swimmer.list", follow_redirects=False)
 
             self.assertEqual(fmc_page.status_code, 200)
             self.assertEqual(rise_page.status_code, 200)
@@ -5489,8 +5492,8 @@ class WebAppTests(unittest.TestCase):
             self.assertNotIn("/club/fmc/login", (fmc_page.headers.get("Location") or ""))
             self.assertNotIn("/club/rise/login", (rise_page.headers.get("Location") or ""))
 
-            rise_prefixed_api = client.get("/club/rise/api/swimmers", follow_redirects=False)
-            rise_bare_api = client.get("/api/swimmers", follow_redirects=False)
+            rise_prefixed_api = client.get("/club/rise/api/query/swimmer.list", follow_redirects=False)
+            rise_bare_api = client.get("/api/query/swimmer.list", follow_redirects=False)
             self.assertEqual(rise_prefixed_api.status_code, 200)
             self.assertEqual(rise_bare_api.status_code, 404)
             self.assertIsNone(rise_bare_api.get_json(silent=True))

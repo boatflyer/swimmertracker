@@ -1,5 +1,32 @@
 document.addEventListener("alpine:init", () => {
+  Alpine.data("importJobStatus", () => ({
+    timer: null, controller: null, message: "Checking your files…", previous: null, destroyed: false,
+    init() { this.poll(); },
+    destroy() { this.destroyed = true; clearTimeout(this.timer); this.controller?.abort(); },
+    async poll() {
+      this.controller = new AbortController();
+      try {
+        const ids = this.$root.dataset.jobIds.split(",").map(Number);
+        const query = new URLSearchParams(ids.map(id => ["job_id", id]));
+        const data = await SwimLib.fetchJson(SwimLib.clubUrl(`/api/query/import.jobs?${query}`), { signal: this.controller.signal });
+        const jobs = data.jobs.filter(job => ids.includes(job.job_id));
+        const state = jobs.map(job => job.status).join(",");
+        const done = jobs.filter(job => ["needs_review", "completed", "failed", "cancelled"].includes(job.status)).length;
+        this.message = `${done} of ${ids.length} files ready or finished. You can leave this page.`;
+        if ((this.previous !== null && this.previous !== state) ||
+            (jobs.length === ids.length && jobs.every(job => job.status === "needs_review" || job.status === "completed") && new Set(jobs.map(job => job.status)).size === 1)) {
+          window.location.reload(); return;
+        }
+        this.previous = state;
+      } catch (error) {
+        if (error.name !== "AbortError") this.message = "Could not refresh progress. Your saved files are still available; retry by refreshing this page.";
+      }
+      if (!this.destroyed) this.timer = setTimeout(() => this.poll(), 2000);
+    },
+  }));
   Alpine.data("importCenter", () => ({
+    xhr: null,
+    uploadPercent: null,
     dragging: false,
     uploading: false,
     fileNames: [],
@@ -16,6 +43,8 @@ document.addEventListener("alpine:init", () => {
       this.maxUploadFiles = Number(this.$root.dataset.maxUploadFiles || this.maxUploadFiles);
       this.maxUploadBytes = Number(this.$root.dataset.maxUploadBytes || this.maxUploadBytes);
     },
+
+    destroy() { this.xhr?.abort(); },
 
     setMode(index, value) {
       this.modes = { ...this.modes, [index]: value };
@@ -44,7 +73,26 @@ document.addEventListener("alpine:init", () => {
         event?.preventDefault();
         return;
       }
-      this.uploading = this.fileNames.length > 0;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      this.uploading = true;
+      const xhr = new XMLHttpRequest();
+      this.xhr = xhr;
+      xhr.open("POST", event.target.action);
+      xhr.setRequestHeader("X-Import-Upload", "1");
+      xhr.upload.onprogress = (progress) => {
+        this.uploadPercent = progress.lengthComputable ? Math.round(100 * progress.loaded / progress.total) : null;
+      };
+      xhr.onload = () => {
+        this.uploading = false;
+        try {
+          const data = JSON.parse(xhr.responseText);
+          if (xhr.status === 202 && data.location) { window.location.assign(data.location); return; }
+        } catch (_) { /* Server validation may return an HTML form. */ }
+        this.uploadError = "The files could not be accepted. Check the file limits and try again.";
+      };
+      xhr.onerror = () => { this.uploading = false; this.uploadError = "The upload was interrupted. Try again."; };
+      xhr.send(new FormData(event.target));
     },
 
     validateFiles(files) {

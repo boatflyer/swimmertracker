@@ -13,7 +13,7 @@ def register_relays_routes(app: Flask) -> None:
     def relays() -> str:
         return render_template("relays.html")
 
-    @app.get("/api/relays")
+    @app.query("relay.recommendations")
     def relays_data() -> Any:
         season_key = request.args.get("season", "").strip()
         gender = request.args.get("gender", "").strip()

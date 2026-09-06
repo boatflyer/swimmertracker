@@ -98,16 +98,16 @@ def register_auth_routes(
     share_access_rate_limit = str(app.config.get("SHARE_ACCESS_RATE_LIMIT", "20/minute"))
     csrf_enabled = bool(app.config.get("CSRF_ENABLED", True))
     scope_age_groups = tuple(dict.fromkeys((*age_groups, *NATIONAL_AGE_GROUPS)))
-    public_endpoints = {
+    public_endpoints = {"entry_login", "entry_signup",
         "index", "login", "signup", "verify_email", "forgot_password", "reset_password",
         "logout", "share_access", "health", "static", "admin_login", "robots_txt",
     }
-    club_optional_endpoints = {
+    club_optional_endpoints = {"entry_login", "entry_signup","athlete_transfers",
         "index", "health", "static", "logout", "admin_login", "admin_dashboard", "robots_txt",
         "admin_coaches", "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
         "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_club_delete", "admin_diagnostics", "admin_diagnostics_metrics",
     }
-    admin_only_endpoints = {
+    admin_only_endpoints = {"athlete_transfers",
         "admin_dashboard", "admin_coaches",
         "admin_coach_approve", "admin_coach_revoke", "admin_coach_promote",
         "admin_club_new", "admin_club_create", "admin_club_edit", "admin_club_update", "admin_club_delete", "admin_diagnostics", "admin_diagnostics_metrics",
@@ -121,34 +121,27 @@ def register_auth_routes(
         "club_manage_set_scope",
     }
     owner_only_endpoints = {
+        "orphan_results_preview",
         "current_season_archive",
         "current_season_archive_history",
         "current_season_archive_restore",
     }
     coach_only_endpoints = {
-        "coach_dashboard", "hy3_upload", "hy3_import", "share_links",
+        "coach_dashboard", "import_upload", "import_submit", "share_links",
         "share_link_revoke", "api_share_links_create",
     }
     scoped_view_endpoints = {
         "index",
         "results_page",
-        "swimmers",
-        "swimmer_detail",
-        "swimmer_analysis",
         "spreadsheet",
-        "spreadsheet_options",
-        "spreadsheet_data",
-        "spreadsheet_meet_data",
         "spreadsheet_current_view_export",
         "spreadsheet_meet_export",
         "relays",
-        "relays_data",
-        "national_standards",
         "help",
         "roster_page",
     }
     scoped_share_endpoints = {"share_links", "share_link_revoke", "api_share_links_create"}
-    scoped_upload_endpoints = {"hy3_upload", "hy3_upload_confirm", "hy3_upload_review", "hy3_import"}
+    scoped_upload_endpoints = {"import_jobs_page", "import_job_action", "import_upload", "import_upload_confirm", "import_upload_review", "import_submit"}
     scoped_meet_endpoints = {
         "planned_meets",
         "planned_meet_create",
@@ -167,8 +160,8 @@ def register_auth_routes(
         "spreadsheet_meet_events_update",
         "spreadsheet_meet_entries_update",
     }
-    parent_results_endpoints = {"index", "results_page", "swimmers", "swimmer_detail", "swimmer_analysis", "national_standards", "help"}
-    parent_spreadsheet_endpoints = {"spreadsheet", "spreadsheet_options", "spreadsheet_data", "national_standards", "help"}
+    parent_results_endpoints = {"index", "results_page", "help"}
+    parent_spreadsheet_endpoints = {"spreadsheet", "help"}
 
     def _limit(limit_value: str, *, methods: list[str] | None = None) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
         if limiter is None:
@@ -472,6 +465,9 @@ def register_auth_routes(
         if endpoint not in club_optional_endpoints and not has_explicit_club_slug():
             return club_specific_url_required_response()
         if endpoint in public_endpoints:
+            if endpoint in {'index','entry_login','entry_signup'} and session.get('auth_role') in {'coach','admin'}:
+                if not refresh_authenticated_session():
+                    session.clear()
             return None
         if session.get("auth_role") in {"coach", "admin"} and not refresh_authenticated_session():
             record_audit_event(
@@ -482,6 +478,17 @@ def register_auth_routes(
                 status_code=401,
             )
             session.clear()
+        if endpoint == "query":
+            if is_coach_session():
+                g.coach_scope = get_coach_scope_permissions()
+                return None
+            parent_permissions = get_parent_session_permissions()
+            if parent_permissions is not None:
+                g.parent_permissions = parent_permissions
+                return None
+            if session.get("auth_role") == "coach":
+                return forbidden_response()
+            return unauthorized_response()
         if endpoint in admin_only_endpoints:
             if is_admin_session():
                 return None
@@ -530,7 +537,7 @@ def register_auth_routes(
 
         error = ""
         message = ""
-        email = ""
+        email = request.args.get("email", "").strip().lower()[:254]
         next_target = request.args.get("next", "")
         registered = request.args.get("registered", "")
         verified = request.args.get("verified", "")
@@ -1467,3 +1474,34 @@ def register_auth_routes(
     @app.route("/help")
     def help() -> str:
         return render_template("help.html")
+
+
+def register_entry_routes(app, *, limiter=None):
+    from clubs.repository import list_clubs
+    from .repository import login_clubs_for_email
+    def login_entry():
+        if session.get('auth_role') in {'coach','admin'}:
+            return redirect('/admin/' if session['auth_role']=='admin' else url_for('index'))
+        email = ''
+        choices = []
+        error = ''
+        if request.method=='POST':
+            email = request.form.get('email','').strip().lower()
+            if not is_valid_csrf_request(enabled=app.config.get('CSRF_ENABLED',True)):
+                return render_template('entry_login.html',email=email,choices=[],error='Refresh this page and try again.'),400
+            if not is_valid_auth_email(email):
+                error = 'Enter a valid email address.'
+            else:
+                choices = login_clubs_for_email(get_results_db(),email)
+                if len(choices)==1:
+                    return redirect(url_for('login',club_slug=choices[0]['slug'],email=email))
+                if not choices:
+                    error = 'Choose your club to register, or check your email address.'
+        return render_template('entry_login.html',email=email,choices=choices,error=error)
+    if limiter:
+        login_entry = limiter.limit('10/minute',methods=['POST'])(login_entry)
+    app.add_url_rule('/login','entry_login',login_entry,methods=['GET','POST'])
+
+    @app.get('/signup')
+    def entry_signup():
+        return render_template('entry_signup.html',clubs=list_clubs(get_results_db()))

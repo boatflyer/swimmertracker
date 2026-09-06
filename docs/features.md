@@ -28,7 +28,7 @@ Every feature specifies:
 | Owner | Unscoped club access plus the global owner console, club administration, diagnostics, and archive restoration. |
 | Family user | Read-only Individual Times or Group Times access granted by one active share link. |
 
-Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and writes use that club's `club_<namespace>__*` tables.
+Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and writes use temporary views over shared tables, resolved by numeric club ownership.
 
 ## Entry and navigation
 
@@ -41,7 +41,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Logic:**
   1. IF the visitor selects a club, THEN navigation continues under `/club/<slug>/`.
   2. IF a club is inactive or unknown, THEN it is not a valid tenant destination.
-  3. The selected URL slug resolves to one stable database namespace; changing a public slug does not rename tenant tables.
+  3. The selected URL slug resolves to one stable database namespace; changing a public slug does not change numeric ownership or source storage.
 - **Observable result:** The club name, navigation, authentication pages, and all later URLs use the selected club context.
 - **State change:** None.
 - **Key files:** `dashboard/web.py`, `clubs/repository.py`, `app/tenants.py`, `infra/club_routing.py`, `infra/request_db.py`, `templates/club_select.html`, `templates/base.html`, `tests/test_webapp.py`, `tests/test_infra_database.py`.
@@ -243,7 +243,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   1. Create validates submitted meet fields and writes one planned meet.
   2. Edit updates that meet and returns to a detail URL without `edit=1` after success.
   3. Edit validation failure retains edit intent and shows the invalid fields.
-  4. Delete removes the selected planned meet only when the route's deletion rules permit it.
+  4. Delete confirms linked time/entry counts, removes exact linked source contributions and unsupported times/participation/eligibility, and preserves other source support and historical roster/identity data. An owner-only unlinked-result preview does not mutate data.
 - **Observable result:** Meet list and detail page show the saved values; a successful save does not reopen the edit dialog.
 - **State change:** Planned-meet record and audit data.
 - **Key files:** `meets/web.py`, `meets/service.py`, `meets/repository.py`, `shared/season.py`, `templates/planned_meets.html`, `templates/planned_meet_detail.html`, `static/meets.js`, `static/dynamic_pages.js`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
@@ -304,9 +304,9 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Rejected uploads do not create result rows.
   4. A planned-meet context locks a single-file preview only; multi-file previews independently match or create their own planned meets.
   5. Browser and server independently enforce at most 100 selected/extracted files and 100 MB per batch; server request intake is paced at 5 MB/s.
-- **Observable result:** Accepted source opens an import preview; a multi-file upload shows one meet at a time with Previous/Next controls and a remaining count; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
+- **Observable result:** Accepted source opens saved background status and then an import preview; a multi-file upload shows one meet at a time with Previous/Next controls and a remaining count; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
 - **State change:** Private retained upload and staged import metadata; no results until confirmation.
-- **Key files:** `hy3/web.py`, `hy3/service.py`, `imports/upload.py`, `imports/service.py`, `imports/repository.py`, `meet_manager/parser.py`, `templates/hy3_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_meet_manager.py`, `tests/test_web_security.py`, `tests/test_webapp.py`.
+- **Key files:** `imports/web.py`, `imports/upload.py`, `imports/upload.py`, `imports/service.py`, `imports/repository.py`, `meet_manager/parser.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_meet_manager.py`, `tests/test_web_security.py`, `tests/test_webapp.py`.
 
 ### F19 — Preview and confirm a result import
 
@@ -318,24 +318,24 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   1. Exact saved decision, exact USA Swimming ID, or one exact roster-name match is eligible for automatic preselection.
   2. Fuzzy candidates remain suggestions and are never silently committed.
   3. Other-team records are excluded unless the workflow explicitly identifies them as club swimmers.
-  4. Confirm writes only included identities and results.
+  4. Confirm persists decisions; the durable worker atomically writes only included identities and results.
   5. Re-import duplicate protection prevents duplicate result rows.
   6. IF linked to a planned meet, THEN imported individual swimmer/event pairs are merged into meet entries.
   7. Leaving an active review through Back to meet(s) or Choose a different file requires unsaved-work confirmation.
 - **Observable result:** Confirmation summary reports connected, created, ignored, and unresolved records and the number of written results; review actions remain pinned above the bottom content with reserved scroll clearance, and the Past result files list stays hidden during review.
 - **State change:** Swimmer identities, aliases/decisions, meets, results, planned-meet link, reconstructed entries, and audit record.
-- **Key files:** `hy3/web.py`, `hy3/service.py`, `hy3/importer.py`, `imports/service.py`, `imports/repository.py`, `meets/service.py`, `meets/repository.py`, `templates/hy3_upload.html`, `static/imports.js`, `tests/test_hy3_importer.py`, `tests/test_real_hy3_pipeline.py`, `tests/test_webapp.py`.
+- **Key files:** `imports/web.py`, `imports/upload.py`, `hy3/parser.py`, `imports/service.py`, `imports/repository.py`, `meets/service.py`, `meets/repository.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_importer.py`, `tests/test_real_hy3_pipeline.py`, `tests/test_webapp.py`.
 
 ### F20 — Review a retained upload
 
 - **Actor:** Authenticated coach, admin, or owner in the upload's club.
 - **Entry point:** `/club/<slug>/upload/review/<filename>`.
-- **Preconditions:** Retained upload belongs to the selected club and exists.
+- **Preconditions:** The completed import belongs to the selected club. Its original source file need not exist once the normalized artifact has been saved.
 - **Inputs:** Review URL.
-- **Logic:** The route loads stored import state; it does not expose the retained source as a public static download.
+- **Logic:** Completed review uses its persisted snapshot without parsing the source; older runs show aggregate-only totals. The snapshot is read-only. Upload a corrected file or explicitly choose Review decisions again to change results. Pending review uses its saved normalized artifact; no source is exposed as a public download.
 - **Observable result:** User sees file/import status and previous summary without the broader Past result files list; missing or foreign-club uploads are not disclosed.
 - **State change:** None.
-- **Key files:** `hy3/web.py`, `imports/repository.py`, `imports/upload.py`, `templates/hy3_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_webapp.py`.
+- **Key files:** `imports/web.py`, `imports/repository.py`, `imports/upload.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_webapp.py`.
 
 ## Individual Times and analysis
 
@@ -384,7 +384,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   4. SVG chart markup is generated as SVG strings and injected into an SVG group so nodes retain the SVG namespace under Alpine.
 - **Observable result:** Hover and selection expose the exact result represented by each point; supporting tables match the plotted series.
 - **State change:** None.
-- **Key files:** `analysis/web.py`, `analysis/service.py`, `standards/service.py`, `shared/championship_calendar.py`, `templates/index.html`, `static/analysis.js`, `static/results.js`, `tests/test_api_contracts.py`, `tests/test_browser_workflows.py`, `tests/test_championship_age_integration.py`.
+- **Key files:** `queries/dispatcher.py`, `swimmers/history.py`, `swimmers/service.py`, `standards/service.py`, `shared/championship_calendar.py`, `templates/index.html`, `static/analysis.js`, `static/results.js`, `tests/test_api_contracts.py`, `tests/test_browser_workflows.py`, `tests/test_championship_age_integration.py`.
 
 ## Group Times and exports
 
@@ -649,9 +649,30 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 | Meet planning, programs, and entries | `meets/`, `spreadsheet/` |
 | Result upload and identity resolution | `imports/`, `hy3/`, `meet_manager/` |
 | Individual Times | `swimmers/`, `standards/` |
-| Swimmer analysis | `analysis/`, `standards/` |
+| Swimmer analysis | `swimmers/history.py`, `standards/` |
 | Group Times and exports | `spreadsheet/`, `exports/` |
 | Relay Builder | `relays/` |
 | Owner console and diagnostics | `adminpanel/`, `clubs/`, `infra/` |
 | Audit records | `auditlog/` |
 | Tenant isolation | `infra/club_routing.py`, `infra/request_db.py`, `infra/club_namespace.py` |
+
+## Cleanup acceptance additions
+
+F19 confirmation is atomic per file: identity decisions, new planned meet, results, roster evidence, source link and successful review record commit together; a failed file rolls back independently from prior successful batch files. F20 completed review and completion totals work with the source file removed. F14 deletion retains bounded audit/review history and preserves duplicate swims supported by another source. F23 uses `swimmer.detail` with the same scoped result rows, historical ages and standards; the browser computes PB milestones/age guides once. All read APIs use the registered query gateway; see [query-api.md](query-api.md).
+
+
+## Structural reform additions
+
+### F40 — Resume durable result work
+
+Uploads persist unique source/parser jobs before reading begins. One worker parses outside the write transaction, saves a private normalized artifact and review, and applies confirmed files atomically. Users can leave/reload, cancel eligible work, retry failures, and explicitly review decisions again. Upload byte progress is measured; internal parsing remains indeterminate. Completed snapshots survive source removal. See `imports/worker.py`, `imports/application.py`, `imports/web.py`, `tests/test_import_worker.py`.
+
+### F41 — Transfer a canonical athlete
+
+System owners preview origin swimmer, destination club/season roster, effective date and history policy at `/admin/athletes/transfers`. Confirmation records membership periods and a snapshot grant of existing history only when explicitly selected. It creates no new athlete/result facts. Origin history remains intact; destination family/coach scope still applies. Future transfers are not scheduled automatically. See `athletes/`, `tests/test_shared_athletes.py`.
+
+### F42 — Enter by email or choose a registration club
+
+`/login` locates the matching club account(s), then requires the established password flow. `/signup` selects the registration club and retains its domain/approval policy. Family links retain their direct scoped flow. See `auth/web.py`, `templates/entry_login.html`, `templates/entry_signup.html`, `tests/test_entry_pages.py`.
+
+The owner-only unlinked-source preview is now linked from **Home**, not the Meets page.

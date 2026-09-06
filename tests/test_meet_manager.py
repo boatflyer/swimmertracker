@@ -9,7 +9,7 @@ import pytest
 from werkzeug.datastructures import FileStorage
 from werkzeug.security import generate_password_hash
 
-from app.factory import create_app
+from tests._app import create_app
 from imports.service import file_sha256
 from imports.upload import save_uploaded_meet_files
 from meet_manager.parser import meet_manager_version_from_filename, parse_meet_manager_file
@@ -154,16 +154,16 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
     connection = connect_test_db(database)
     try:
         import_run = connection.execute(
-            "SELECT source_kind, results_written FROM club_fmc__import_runs ORDER BY import_run_id DESC LIMIT 1"
+            "SELECT source_kind, results_written FROM import_runs ORDER BY import_run_id DESC LIMIT 1"
         ).fetchone()
         rows = connection.execute(
-            "SELECT place_text, flags, result_url, event_age FROM club_fmc__results WHERE source_url = ?",
+            "SELECT place_text, flags, result_url, event_age FROM results WHERE source_url = ?",
             (str(saved.resolve()),),
         ).fetchall()
         eligibility = connection.execute(
             """
             SELECT gender, low_age, high_age
-            FROM club_fmc__imported_meet_event_eligibility
+            FROM imported_meet_event_eligibility
             ORDER BY gender, low_age, high_age
             """
         ).fetchall()

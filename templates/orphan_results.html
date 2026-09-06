@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Unlinked results · Meets{% endblock %}
+{% block content %}
+<div class="content-page"><h1>Unlinked result sources</h1>
+<p>Owner review only. These results have no exact source link to a planned meet. They may be legitimate historical imports; this report does not establish that they should be deleted. At most 500 source/meet groups are shown.</p>
+<p>No data is changed. Compare import history and audit records before proposing a cleanup. A meet ID alone is not enough evidence.</p>
+<div class="table-wrap"><table><thead><tr><th>Meet</th><th>Date</th><th>Source</th><th>Swimmers</th><th>Times</th></tr></thead><tbody>
+{% for row in rows %}<tr><td>{{ row.meet_name or row.meet_id }}</td><td>{{ row.meet_date or 'Unknown' }}</td><td>{{ row.source_file }}</td><td>{{ row.swimmer_count }}</td><td>{{ row.result_count }}</td></tr>{% else %}<tr><td colspan="5">No unlinked results found.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

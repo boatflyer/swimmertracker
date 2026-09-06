@@ -4,7 +4,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Iterable
 
-from infra.club_namespace import install_club_namespace
+from infra.club_namespace import provision_club_namespace
 from infra.database import configure_sqlite_runtime
 from infra.schema import migrate_database
 from shared.season import course_type, roster_season_label
@@ -57,9 +57,17 @@ class SwimResult:
 
 
 def init_db(connection: sqlite3.Connection, *, club_slug: str = "fmc") -> None:
+    from standards.loader import set_active_standards_db_path
+    from pathlib import Path
+    db_file = connection.execute('PRAGMA database_list').fetchone()[2]
+    if db_file:
+        set_active_standards_db_path(Path(db_file))
     configure_sqlite_runtime(connection)
     migrate_database(connection)
-    install_club_namespace(
+    connection.execute("""INSERT OR IGNORE INTO clubs(slug,namespace_slug,display_name,team_codes,coach_email_domains,created_at,updated_at,created_by)
+        VALUES (?,?,?,?,?,'2026-01-01','2026-01-01','test')""", (club_slug,club_slug, 'FMC Swim' if club_slug=='fmc' else 'Rise Aquatic Club', 'FMC,ILFMC' if club_slug=='fmc' else club_slug.upper(), 'fmcaquatic.com' if club_slug=='fmc' else 'riseaquaticclub.org'))
+    connection.commit()
+    provision_club_namespace(
         connection,
         club_slug,
         include_results_tables=True,

@@ -34,7 +34,7 @@
     <div class="quick-tour-number">02</div>
     <div><span class="dashboard-card-area">After a meet</span><h2>Import the HY3 or ZIP file</h2></div>
     <p>Choose the file, connect it to the planned meet, and review only the swimmers the app could not identify confidently. School meets can match by name even when USA Swimming IDs are missing.</p>
-    {% if coach_can_upload %}<a class="button-primary" href="{{ url_for('hy3_upload') }}">Import meet results</a>{% else %}<p class="callout callout-info">Your account does not currently include result imports.</p>{% endif %}
+    {% if coach_can_upload %}<a class="button-primary" href="{{ url_for('import_upload') }}">Import meet results</a>{% else %}<p class="callout callout-info">Your account does not currently include result imports.</p>{% endif %}
   </section>
 
   <section class="panel quick-tour-card" x-show="step === 2" x-transition.opacity x-cloak>

@@ -43,6 +43,8 @@ def register_dashboard_routes(app: Flask) -> None:
     def index() -> str | Response:
         explicit_slug = request.environ.get("swimresults.club_slug")
         if not explicit_slug:
+            if session.get("auth_role") == "admin":
+                return redirect("/admin/")
             tenant_slug = session.get("tenant_slug")
             registry = current_app.config.get("TENANT_REGISTRY")
             tenant = registry.lookup(tenant_slug) if registry is not None and isinstance(tenant_slug, str) else None

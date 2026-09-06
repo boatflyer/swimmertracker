@@ -21,7 +21,7 @@ This matrix maps every logic contract in `docs/features.md` to tests that prove 
 | F15 | Define a meet program | `tests/test_webapp.py::WebAppTests::test_entry_program_filters_hidden_entries_blank_courses_and_csv_attendance` |
 | F16 | Build and save meet entries | `tests/test_webapp.py::WebAppTests::test_linked_hy3_import_populates_past_meet_entries_without_duplicates`; `tests/test_browser_workflows.py::test_meet_entry_filters_have_layout_and_no_csp_violations`; `tests/test_browser_workflows.py::test_entry_changes_warn_before_cancel_and_return_to_meet_context` |
 | F17 | Export meet entries | `tests/test_webapp.py::WebAppTests::test_planned_meet_entries_are_always_editable_and_export_current_state`; `tests/test_browser_workflows.py::test_group_times_multi_age_entry_editing_and_export` |
-| F18 | Upload a meet-results source | `tests/test_webapp.py::WebAppTests::test_hy3_import_route`; `tests/test_webapp.py::WebAppTests::test_upload_limit_returns_a_friendly_error`; `tests/test_meet_manager.py::test_web_upload_previews_and_imports_real_meet_manager_backup`; `tests/test_hy3_service.py::test_upload_default_accepts_100_files_and_rejects_101`; `tests/test_hy3_service.py::test_upload_rejects_unsafe_or_unhelpful_zip_archives`; `tests/test_upload_throttle.py`; `tests/test_browser_workflows.py::test_multi_meet_import_review_navigation_and_leave_confirmation` |
+| F18 | Upload a meet-results source | `tests/test_webapp.py::WebAppTests::test_import_submit_route`; `tests/test_webapp.py::WebAppTests::test_upload_limit_returns_a_friendly_error`; `tests/test_meet_manager.py::test_web_upload_previews_and_imports_real_meet_manager_backup`; `tests/test_hy3_service.py::test_upload_default_accepts_100_files_and_rejects_101`; `tests/test_hy3_service.py::test_upload_rejects_unsafe_or_unhelpful_zip_archives`; `tests/test_upload_throttle.py`; `tests/test_browser_workflows.py::test_multi_meet_import_review_navigation_and_leave_confirmation` |
 | F19 | Preview and confirm a result import | `tests/test_webapp.py::WebAppTests::test_multi_file_review_keeps_each_meet_target_independent`; `tests/test_webapp.py::WebAppTests::test_multiteam_hy3_requires_unaffiliated_decisions_and_ignores_other_teams`; `tests/test_browser_workflows.py::test_multi_meet_import_review_navigation_and_leave_confirmation`; `tests/test_real_hy3_pipeline.py::RealHy3PipelineTests::test_results_page_lists_imported_swimmers` |
 | F20 | Review a retained upload | `tests/test_webapp.py::WebAppTests::test_hy3_test_routes`; `tests/test_webapp.py::WebAppTests::test_multiteam_hy3_requires_unaffiliated_decisions_and_ignores_other_teams`; `tests/test_browser_workflows.py::test_multi_meet_import_review_navigation_and_leave_confirmation`; `tests/test_hy3_service.py::test_uploads_are_private_and_same_names_do_not_collide` |
 | F21 | Select an exact roster in Individual Times | `tests/test_browser_workflows.py::test_individual_times_roster_selector_changes_exact_membership`; `tests/test_browser_workflows.py::test_individual_times_zero_result_swimmer_and_roster_navigation_are_isolated` |
@@ -59,3 +59,32 @@ uv run pytest tests/ -q -k "not real_hy3 and not browser_workflows"
 ```
 
 Per-test runtimes are recorded in `docs/test_timings.csv`; the summarized view is `docs/test_timing_summary.md`.
+
+## Cleanup phases 1–3 regression coverage
+
+| Boundary | Populated regression |
+| --- | --- |
+| Atomic import and retry | `test_cleanup_workflows.py::test_failed_file_rolls_back_identity_meet_results_and_evidence` |
+| Review without source | `test_cleanup_workflows.py::test_completed_review_and_summary_survive_source_removal` |
+| Request aliases with active writer | `test_cleanup_workflows.py::test_plain_request_aliases_do_not_acquire_writer_or_create_main_schema` |
+| Cross-format source deletion and history | `test_cleanup_workflows.py::test_deletion_preserves_other_source_then_removes_all_derived_times`; `test_cleanup_workflows.py::test_deleting_one_plan_preserves_a_source_linked_to_another_plan`; `test_cleanup_workflows.py::test_linked_delete_http_csrf_and_other_club_rows_are_preserved` |
+| Query envelope/validation/history | `test_cleanup_workflows.py::test_query_envelope_validation_and_history_share_populated_rows` |
+| Registry-driven authentication/family access | `test_cleanup_workflows.py::test_every_registered_query_requires_authentication`; `test_routes_auth_matrix.py::AuthMatrixTests::test_registered_query_family_matrix` |
+| Chart, goal and roster context | `test_browser_workflows.py::test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal` |
+
+Existing populated HY3/MDB, Group Times/export, age eligibility, coach scope, tenant isolation and navigation suites remain required. Empty views alone do not establish acceptance.
+
+
+## Phase 4–6 acceptance additions
+
+| Contract | Proof |
+| --- | --- |
+| F40 durable parse-once, duplicate delivery, source removal, leases, rollback/retry, cancellation | `tests/test_import_worker.py` |
+| F41 no copied facts, explicit history policy, owner/CSRF boundary | `tests/test_shared_athletes.py` |
+| F42 email-first selection is not authentication | `tests/test_entry_pages.py` |
+| Trusted identity backfill, conflicts, failed cutover/retry | `tests/test_shared_athletes.py`, `tests/test_cleanup_workflows.py` |
+| Populated legacy roster repair and current scoped storage | `tests/test_infra_database.py`, `tests/test_seasonal_roster.py` |
+| Real HY3/MDB results, standards, relays, Group Times and exports | `tests/test_real_hy3_pipeline.py`, `tests/test_meet_manager.py`, `tests/test_webapp.py` |
+| Actual browser upload/review, navigation and charts | `tests/test_browser_workflows.py` |
+
+`tests/_app.py` drains the real SQLite worker between old feature-test steps. Dedicated worker HTTP tests use the ordinary Flask client to verify the asynchronous 202/status contract. No database is mocked.

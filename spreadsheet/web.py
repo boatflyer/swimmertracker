@@ -173,7 +173,7 @@ def register_spreadsheet_routes(
             can_edit_entries=meet_entry_edit_allowed(),
         )
 
-    @app.get("/api/spreadsheet/options")
+    @app.query("group-times.options")
     def spreadsheet_options() -> Any:
         connection = get_results_db()
         parent_permissions = getattr(g, "parent_permissions", None)
@@ -234,7 +234,7 @@ def register_spreadsheet_routes(
         response.cache_control.max_age = 3600
         return response
 
-    @app.get("/api/spreadsheet")
+    @app.query("group-times.results")
     def spreadsheet_data() -> Any:
         parent_permissions = getattr(g, "parent_permissions", None)
         coach_scope = getattr(g, "coach_scope", None)
@@ -269,7 +269,7 @@ def register_spreadsheet_routes(
             return jsonify({"error": str(error)}), 400
         return jsonify(payload)
 
-    @app.get("/api/spreadsheet/meets/<int:planned_meet_id>")
+    @app.query("meet.entry-sheet")
     def spreadsheet_meet_data(planned_meet_id: int) -> Any:
         payload = scoped_meet_payload(
             planned_meet_id,

@@ -780,3 +780,8 @@ def revoke_share_link(connection: sqlite3.Connection, share_link_id: int, *, rev
     except Exception:
         connection.rollback()
         raise
+
+
+def login_clubs_for_email(connection, email):
+    return [dict(row) for row in connection.execute('''SELECT c.slug,c.display_name FROM main.coach_accounts a
+        JOIN main.clubs c ON c.slug=a.club_slug WHERE lower(a.email)=? AND c.retired_at IS NULL ORDER BY c.display_name''',(email,))]

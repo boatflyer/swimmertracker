@@ -167,7 +167,7 @@ The pure-Python parser opens at most a 64 MB Access database and caps parsed tab
 
 ### HY3 parser/API
 
-The JSON `/club/<slug>/api/hy3/import` route accepts only unique `.hy3` filenames already confined to the current namespace upload directory; it resolves symlinks/paths and rejects client-selected output paths. It requires CSRF. D1 raw records and birth dates remain restricted storage, not public API fields.
+The JSON `/club/<slug>/api/imports` route accepts only unique HY3/MDB filenames already confined to the current namespace upload directory; it resolves symlinks/paths and rejects client-selected output paths. It requires CSRF. D1 raw records and birth dates remain restricted storage, not public API fields.
 
 External or multi-team imports auto-select only retained aliases, exact USA Swimming ID matches, or one exact roster-name match. Fuzzy candidates remain for human review. Confirmed match/ignore decisions are tenant-scoped.
 
@@ -202,3 +202,20 @@ curl -fsS https://www.example.invalid/health
 ```
 
 The app should expose the listed headers, secure/HttpOnly/SameSite cookies after session creation, and only `{"status":"ok"}` from health.
+
+## Query and import boundaries after cleanup
+
+The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `auth.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing. `queries/access.py` derives effective capabilities and restrictions; `queries/dispatcher.py` checks declared family compatibility before dispatch, validates parameters, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
+
+Persisted import review snapshots and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed reviews work after source removal and are disabled/read-only. Correcting results requires a corrected upload or an explicit CSRF-protected reprocess action. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
+
+`/club/<slug>/meets/orphan-results` is owner-only and read-only; unmatched provenance is a review candidate, never sufficient authorization for automatic deletion. Meet-delete confirmation includes affected result/entry counts. Mutation remains POST + CSRF, with source-aware deletion and bounded audit counts.
+
+
+## Shared facts, durable jobs and transfers
+
+Schema 29 scopes ordinary repository views by server-resolved numeric club ID. Canonical athlete identity alone does not grant result visibility: a club needs its own source or an explicit `result_grants` row. Transfer projections replace origin source paths with neutral references. Global fact access is confined to control/owner repositories; SQLite does not provide native row-level security.
+
+Jobs, artifacts, decisions and archived legacy payloads are private database data. Status queries expose only job IDs, safe filenames, lifecycle dates and bounded user-facing failures. Confirmation persists the actual reviewer identity. Cancellation invalidates a lease token; a late parser cannot publish. Application and completion commit together. The worker processes already authorized durable commands and does not accept client-selected server paths or parser code.
+
+Only system owners can preview/apply transfers; POST requires CSRF. History policy is explicit and grants only the result snapshot visible at transfer time, never future results. Club retirement retains referenced facts while removing routing/accounts. Global email lookup is rate-limited and CSRF-protected; selecting an email/club never authenticates the user.

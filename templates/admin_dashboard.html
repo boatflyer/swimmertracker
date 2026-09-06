@@ -10,6 +10,7 @@
     <h1>Admin Console</h1>
     <div class="top-gap admin-action-row">
       <a class="button-secondary" href="{{ url_for('admin_diagnostics') }}">Diagnostics</a>
+      {% if is_owner %}<a class="button-secondary" href="{{ url_for('athlete_transfers') }}">Athlete transfers</a>{% endif %}
       {% if is_owner %}<a class="button-primary" href="{{ url_for('admin_club_new') }}">New Club</a>{% endif %}
     </div>
   </div>

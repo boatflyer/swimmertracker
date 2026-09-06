@@ -16,14 +16,16 @@ try:
 except ImportError:  # pragma: no cover - dependency is expected in deployed environments
     Limiter = None
 
-from analysis.web import register_analysis_routes
+from queries.dispatcher import register_query_routes
 from adminpanel.web import register_adminpanel_routes
 from auth.web import register_auth_routes
 from auditlog.service import configure_audit_defaults, record_audit_event
 from clubs.repository import list_clubs as list_persisted_clubs, seed_clubs
 from clubs.service import coach_email_domain_map, tenant_registry_from_rows
 from dashboard.web import register_dashboard_routes
-from hy3.web import register_hy3_routes
+from auth.web import register_entry_routes
+from athletes.web import register_athlete_routes
+from imports.web import register_import_routes
 from meets.web import register_meet_routes
 from infra.bootstrap import configure_runtime_app, load_env_file
 from infra.club_routing import TenantRoutes, register_tenant_routing
@@ -229,7 +231,7 @@ def _register_error_handlers(app: Flask) -> None:
                 "error": f"Upload cannot be imported because it exceeds the {max_upload_mb} MB limit.",
                 "max_upload_mb": max_upload_mb,
             }), 413
-        return_endpoint = "club_manage" if "/manage/" in path else "hy3_upload"
+        return_endpoint = "club_manage" if "/manage/" in path else "import_upload"
         return render_template(
             "413.html",
             max_upload_mb=max_upload_mb,
@@ -304,20 +306,21 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
     dashboard_routes = TenantRoutes(app, dual_paths=("/",))
 
     register_auth_routes(auth_routes, limiter=limiter)
+    register_entry_routes(app, limiter=limiter)
     register_dashboard_routes(dashboard_routes)
 
     register_swimmer_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
     register_seasonal_roster_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
-    register_analysis_routes(tenant_routes)
+    register_query_routes(tenant_routes)
 
     register_spreadsheet_routes(tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)))
 
     register_standards_routes(tenant_routes)
 
-    register_hy3_routes(
+    register_import_routes(
         tenant_routes,
-        hy3_upload_dir=Path(app.config["HY3_UPLOAD_DIR"]),
+        import_upload_dir=Path(app.config["HY3_UPLOAD_DIR"]),
         max_hy3_files=int(app.config["MAX_HY3_FILES"]),
         max_upload_bytes=int(app.config["MAX_UPLOAD_BYTES"]),
         upload_bytes_per_second=int(app.config["UPLOAD_RATE_BYTES_PER_SECOND"]),
@@ -333,6 +336,7 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
 
     register_relays_routes(tenant_routes)
 
+    register_athlete_routes(app)
     register_adminpanel_routes(
         app,
         csrf_enabled=bool(app.config.get("CSRF_ENABLED", True)),
@@ -365,8 +369,8 @@ def create_app(
         app,
         db_path=db_path,
         standards_db_path=standards_db_path,
-        set_active_standards_db_path_fn=set_active_standards_db_path,
-        ensure_standards_db_fn=ensure_standards_db,
+        set_active_standards_db_path_fn=lambda _path: set_active_standards_db_path(db_path),
+        ensure_standards_db_fn=lambda _path: ensure_standards_db(db_path),
     )
     bootstrap_registry = _build_tenant_registry(
         db_path=db_path,

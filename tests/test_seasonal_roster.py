@@ -7,9 +7,9 @@ from datetime import date
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from infra.club_namespace import install_club_namespace
+from infra.club_namespace import provision_club_namespace
 from infra.database import configure_sqlite_runtime
-from infra.schema import migrate_database
+from infra.schema import LATEST_SCHEMA_VERSION, migrate_database
 from seasonal_roster.repository import (
     fetch_season_roster,
     fetch_swimmer_archive_status,
@@ -39,14 +39,18 @@ from swimmers.roster_file import parse_roster_file
 def _connection(path: str | Path = ":memory:", *, club_slug: str = "fmc") -> sqlite3.Connection:
     connection = sqlite3.connect(path)
     connection.row_factory = sqlite3.Row
-    configure_sqlite_runtime(connection)
-    migrate_database(connection)
-    install_club_namespace(
-        connection,
-        club_slug,
-        include_results_tables=True,
-        include_hy3_tables=True,
-    )
+    from tests._test_data import init_db
+    init_db(connection, club_slug=club_slug)
+    return connection
+
+
+def _legacy_connection():
+    from tests._legacy import legacy_database
+    from infra.legacy_namespace import install_club_namespace
+    connection = sqlite3.connect(':memory:')
+    connection.row_factory = sqlite3.Row
+    legacy_database(connection,24)
+    install_club_namespace(connection,'fmc',include_results_tables=True,include_hy3_tables=True)
     return connection
 
 
@@ -160,7 +164,7 @@ class SeasonalRosterTests(unittest.TestCase):
         connection.close()
 
     def test_migration_025_restores_over_18_members_to_official_and_proven_copy(self) -> None:
-        connection = _connection()
+        connection = _legacy_connection()
         workbook_members = [
             member
             for member in parse_roster_file(
@@ -250,7 +254,9 @@ class SeasonalRosterTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 2)
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 24)
+        from infra.club_namespace import install_club_namespace
+        install_club_namespace(connection,"fmc",include_results_tables=True,include_hy3_tables=True)
 
         long_ids = {
             int(row[0])
@@ -279,7 +285,7 @@ class SeasonalRosterTests(unittest.TestCase):
         connection.close()
 
     def test_migration_025_does_not_expand_a_modified_current_roster(self) -> None:
-        connection = _connection()
+        connection = _legacy_connection()
         workbook_members = [
             member
             for member in parse_roster_file(
@@ -332,7 +338,9 @@ class SeasonalRosterTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), 2)
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 24)
+        from infra.club_namespace import install_club_namespace
+        install_club_namespace(connection,"fmc",include_results_tables=True,include_hy3_tables=True)
         current_ids = {
             int(row[0])
             for row in connection.execute(

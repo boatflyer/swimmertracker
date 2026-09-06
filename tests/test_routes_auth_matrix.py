@@ -20,7 +20,7 @@ _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 def build_d1_line(
     *,
     gender: str = "F",
-    hy3_member_number: str = "12345",
+    source_member_number: str = "12345",
     last_name: str = "Doe",
     first_name: str = "Jane",
     preferred_name: str = "Janie",
@@ -33,7 +33,7 @@ def build_d1_line(
     chars = [" "] * 130
     chars[0:2] = list("D1")
     chars[2:3] = list(gender[:1].ljust(1))
-    chars[3:8] = list(hy3_member_number[:5].ljust(5))
+    chars[3:8] = list(source_member_number[:5].ljust(5))
     chars[8:28] = list(last_name[:20].ljust(20))
     chars[28:48] = list(first_name[:20].ljust(20))
     chars[48:68] = list(preferred_name[:20].ljust(20))
@@ -173,7 +173,7 @@ class AuthMatrixTests(unittest.TestCase):
     def _latest_share_link_id(self) -> int:
         connection = connect_test_db(self.db_path)
         try:
-            row = connection.execute("SELECT MAX(share_link_id) FROM club_fmc__share_links").fetchone()
+            row = connection.execute("SELECT MAX(share_link_id) FROM share_links").fetchone()
             return int(row[0]) if row and row[0] is not None else 1
         finally:
             connection.close()
@@ -208,17 +208,17 @@ class AuthMatrixTests(unittest.TestCase):
         if case_id == "relays_get":
             return client.get("/club/fmc/relays")
         if case_id == "swimmers_get":
-            return client.get("/club/fmc/api/swimmers")
+            return client.get("/club/fmc/api/query/swimmer.list")
         if case_id == "swimmer_detail_get":
-            return client.get("/club/fmc/api/swimmers/1")
+            return client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1")
         if case_id == "spreadsheet_data_get":
-            return client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
+            return client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
         if case_id == "relays_data_get":
-            return client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
+            return client.get("/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
         if case_id == "spreadsheet_options_get":
-            return client.get("/club/fmc/api/spreadsheet/options")
+            return client.get("/club/fmc/api/query/group-times.options")
         if case_id == "national_standards_get":
-            return client.get("/club/fmc/api/national-standards")
+            return client.get("/club/fmc/api/query/standards.list")
         if case_id == "upload_get":
             return client.get("/club/fmc/upload/")
         if case_id == "upload_post":
@@ -226,12 +226,12 @@ class AuthMatrixTests(unittest.TestCase):
             if role == "coach":
                 data["csrf_token"] = self._csrf_token(client, "/club/fmc/upload/")
             return client.post("/club/fmc/upload/", data=data, content_type="multipart/form-data", follow_redirects=False)
-        if case_id == "hy3_import_post":
+        if case_id == "import_submit_post":
             headers = {}
             if role == "coach":
                 headers["X-CSRF-Token"] = self._csrf_token(client, "/club/fmc/upload/")
             return client.post(
-                "/club/fmc/api/hy3/import",
+                "/club/fmc/api/imports",
                 json={"paths": [self.hy3_path.name]},
                 headers=headers,
                 follow_redirects=False,
@@ -398,10 +398,10 @@ class AuthMatrixTests(unittest.TestCase):
                 },
             },
             {
-                "id": "hy3_import_post",
+                "id": "import_submit_post",
                 "expected": {
                     "anonymous": 401,
-                    "coach": 200,
+                    "coach": 202,
                     "parent_results": 403,
                     "parent_spreadsheet_all": 403,
                     "parent_spreadsheet_group": 403,
@@ -469,3 +469,23 @@ class AuthMatrixTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_registered_query_family_matrix(self) -> None:
+        from queries.registry import QUERY_SPECS
+
+        inputs = {
+            "swimmer.detail": {"swimmer_id": "1", "include": "history,standards"},
+            "group-times.results": {"season": "29:Y", "gender": "F", "age_group": "15-16"},
+            "meet.entry-sheet": {"planned_meet_id": "999999"},
+            "relay.recommendations": {"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "200_medley"},
+            "import.status": {"import_run_id": "999999"},
+        }
+        for role, scope in (("parent_results", "results_page"), ("parent_spreadsheet_all", "spreadsheet_all"), ("parent_spreadsheet_group", "spreadsheet_group")):
+            client = self._client_for_role(role)
+            for spec in QUERY_SPECS.values():
+                with self.subTest(role=role, query=spec.name):
+                    response = client.get(f"/club/fmc/api/query/{spec.name}", query_string=inputs.get(spec.name, {}))
+                    if scope in spec.family_scopes:
+                        self.assertEqual(response.status_code, 200)
+                    else:
+                        self.assertEqual(response.status_code, 403)

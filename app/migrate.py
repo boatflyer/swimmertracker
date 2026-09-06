@@ -11,6 +11,7 @@ from infra.schema import LATEST_SCHEMA_VERSION, migrate_database
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Install the current Swimresults database schema.")
     parser.add_argument("--db", default="results/swimresults.sqlite")
+    parser.add_argument("--standards", type=Path, help="Offline standards reference to install or refresh")
     return parser
 
 
@@ -22,7 +23,7 @@ def main() -> int:
     connection.row_factory = sqlite3.Row
     configure_sqlite_runtime(connection)
     try:
-        applied = migrate_database(connection)
+        applied = migrate_database(connection, standards_path=args.standards)
     finally:
         connection.close()
     print(f"schema_version={LATEST_SCHEMA_VERSION} applied={applied}")

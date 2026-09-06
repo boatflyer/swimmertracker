@@ -1,1 +1,1 @@
-"""HY3 sandbox and upload service helpers."""
+"""HY3 format adapter for normalized swim results."""

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import sqlite3
+import json
+from infra.transactions import transaction
 from datetime import date
+from pathlib import Path
 from typing import Any
 
 from shared.roster_scope import active_swimmer_filter_sql
@@ -45,8 +48,7 @@ def fetch_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) -> 
 
 
 def create_planned_meet(connection: sqlite3.Connection, values: dict[str, Any]) -> int:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(connection):
         connection.execute(
             """
             INSERT INTO planned_meets (
@@ -70,12 +72,7 @@ def create_planned_meet(connection: sqlite3.Connection, values: dict[str, Any]) 
         ).fetchone()
         if row is None:
             raise RuntimeError("The meet was saved but could not be reopened.")
-        connection.commit()
         return int(row["planned_meet_id"])
-    except Exception:
-        connection.rollback()
-        raise
-
 
 def update_planned_meet(connection: sqlite3.Connection, planned_meet_id: int, values: dict[str, Any]) -> None:
     connection.execute(
@@ -94,20 +91,62 @@ def update_planned_meet(connection: sqlite3.Connection, planned_meet_id: int, va
     connection.commit()
 
 
-def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) -> None:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
-        for table in (
-            "planned_meet_entries",
-            "planned_meet_events",
-            "planned_meet_result_links",
-        ):
-            connection.execute(f"DELETE FROM {table} WHERE planned_meet_id = ?", (planned_meet_id,))
-        connection.execute("DELETE FROM planned_meets WHERE planned_meet_id = ?", (planned_meet_id,))
-        connection.commit()
-    except Exception:
-        connection.rollback()
-        raise
+def meet_deletion_summary(connection: sqlite3.Connection, planned_meet_id: int) -> dict[str, int]:
+    links = connection.execute("SELECT imported_meet_id, source_file FROM planned_meet_result_links WHERE planned_meet_id = ?", (planned_meet_id,)).fetchall()
+    result_count = 0
+    swimmers = set()
+    for meet_id, source in links:
+        if connection.execute("SELECT 1 FROM planned_meet_result_links WHERE planned_meet_id != ? AND imported_meet_id = ? AND source_file = ?", (planned_meet_id, meet_id, source)).fetchone():
+            continue
+        rows = connection.execute("SELECT swimmer_id FROM results WHERE meet_id = ? AND source_url = ?", (meet_id, source)).fetchall()
+        result_count += len(rows)
+        swimmers.update(row[0] for row in rows)
+    return {"imports": len(links), "results": result_count, "swimmers": len(swimmers),
+            "entries": connection.execute("SELECT COUNT(*) FROM planned_meet_entries WHERE planned_meet_id = ?", (planned_meet_id,)).fetchone()[0]}
+
+
+def delete_meet_rows(connection: sqlite3.Connection, planned_meet_id: int) -> None:
+    links = connection.execute("SELECT imported_meet_id, source_file FROM planned_meet_result_links WHERE planned_meet_id = ?", (planned_meet_id,)).fetchall()
+    for meet_id, source in links:
+        shared = connection.execute("SELECT 1 FROM planned_meet_result_links WHERE planned_meet_id != ? AND imported_meet_id = ? AND source_file = ?", (planned_meet_id, meet_id, source)).fetchone()
+        if shared:
+            replacement = connection.execute("SELECT MIN(planned_meet_id) FROM planned_meet_result_links WHERE planned_meet_id != ? AND imported_meet_id = ? AND source_file = ?", (planned_meet_id, meet_id, source)).fetchone()[0]
+            connection.execute("UPDATE import_runs SET planned_meet_id = ? WHERE planned_meet_id = ? AND source_file = ?",
+                               (replacement, planned_meet_id, Path(source).name))
+            continue
+        connection.execute("DELETE FROM import_result_evidence WHERE meet_id = ? AND source_file = ?", (meet_id, source))
+        connection.execute("DELETE FROM results WHERE meet_id = ? AND source_url = ?", (meet_id, source))
+        participation = {row["swimmer_id"]: dict(row) for row in connection.execute("SELECT * FROM swimmer_meets WHERE meet_id = ?", (meet_id,))}
+        connection.execute("DELETE FROM swimmer_meets WHERE meet_id = ? AND source_url = ?", (meet_id, source))
+        connection.execute("DELETE FROM imported_meet_event_eligibility WHERE meet_id = ? AND source_file = ?", (meet_id, source))
+        evidence = connection.execute("SELECT row_json FROM import_result_evidence WHERE meet_id = ?", (meet_id,)).fetchall()
+        for evidence_row in evidence:
+            row = json.loads(evidence_row[0])
+            exists = connection.execute("SELECT 1 FROM results WHERE swimmer_id = ? AND meet_id = ? AND event_id = ? AND round_name IS ? AND time_text = ?",
+                tuple(row[k] for k in ("swimmer_id", "meet_id", "event_id", "round_name", "time_text"))).fetchone()
+            if not exists:
+                columns = ("swimmer_id", "meet_id", "season_id", "swimmer_age", "event_age", "event_id", "event_name", "event_course", "event_distance", "event_stroke", "num_legs", "round_name", "time_text", "time_seconds", "place_text", "improvement_text", "flags", "result_url", "source_url")
+                connection.execute(f"INSERT INTO results ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})", tuple(row[k] for k in columns))
+        remaining = connection.execute("SELECT swimmer_id, source_url FROM results WHERE meet_id = ? GROUP BY swimmer_id", (meet_id,)).fetchall()
+        for swimmer_id, remaining_source in remaining:
+            if connection.execute("SELECT 1 FROM swimmer_meets WHERE swimmer_id = ? AND meet_id = ?", (swimmer_id, meet_id)).fetchone():
+                continue
+            old = participation.get(swimmer_id, {})
+            connection.execute("INSERT INTO swimmer_meets (swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url) VALUES (?, ?, ?, ?, ?, ?)",
+                (swimmer_id, meet_id, old.get("meet_name") or "Imported meet", old.get("meet_date"), old.get("meet_url") or "", remaining_source))
+    connection.execute("UPDATE import_runs SET status = 'deleted', planned_meet_id = NULL WHERE planned_meet_id = ?", (planned_meet_id,))
+    for table in ("planned_meet_entries", "planned_meet_events", "planned_meet_result_links"):
+        connection.execute(f"DELETE FROM {table} WHERE planned_meet_id = ?", (planned_meet_id,))
+    connection.execute("DELETE FROM planned_meets WHERE planned_meet_id = ?", (planned_meet_id,))
+
+
+def orphan_result_preview(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    rows = connection.execute("""SELECT r.meet_id, r.source_url, MIN(m.meet_name) AS meet_name,
+        MIN(m.meet_date) AS meet_date, COUNT(*) AS result_count, COUNT(DISTINCT r.swimmer_id) AS swimmer_count
+        FROM results r LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+        WHERE NOT EXISTS (SELECT 1 FROM planned_meet_result_links l WHERE l.imported_meet_id = r.meet_id AND l.source_file = r.source_url)
+        GROUP BY r.meet_id, r.source_url ORDER BY result_count DESC LIMIT 500""").fetchall()
+    return [dict(row) for row in rows]
 
 
 def list_meet_entry_swimmers(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:
@@ -180,7 +219,6 @@ def link_imported_meet(
         "UPDATE planned_meets SET status = 'completed', updated_at = ? WHERE planned_meet_id = ?",
         (linked_at, planned_meet_id),
     )
-    connection.commit()
 
 
 def list_planned_meet_events(connection: sqlite3.Connection, planned_meet_id: int) -> list[dict[str, Any]]:

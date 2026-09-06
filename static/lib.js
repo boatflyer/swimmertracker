@@ -262,7 +262,7 @@ window.SwimLib = {
     if (!response.ok) {
       throw new Error(payload?.error || `Request failed: ${response.status}`);
     }
-    return payload;
+    return payload?.query && Object.hasOwn(payload, "data") ? payload.data : payload;
   },
 
   debounce(fn, wait = 200) {

@@ -4,11 +4,10 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from standards.importer import connect_standards_db, init_standards_db
 
 
 DEFAULT_STANDARDS_DB_PATH = Path("standards/standards.sqlite")
-_ACTIVE_STANDARDS_DB_PATH = DEFAULT_STANDARDS_DB_PATH
+_ACTIVE_STANDARDS_DB_PATH = Path("results/swimresults.sqlite")
 
 ILLINOIS_MEET_LABELS = {
     "regional": "Regionals",
@@ -25,86 +24,54 @@ def set_active_standards_db_path(db_path: Path) -> None:
     resolved = Path(db_path)
     if resolved != _ACTIVE_STANDARDS_DB_PATH:
         _ACTIVE_STANDARDS_DB_PATH = resolved
-        load_national_standards.cache_clear()
-        load_illinois_standards.cache_clear()
+        _national.cache_clear()
+        _illinois.cache_clear()
 
 
 def ensure_standards_db(db_path: Path) -> None:
-    if db_path.exists():
-        connection = connect_standards_db(db_path)
-        try:
-            init_standards_db(connection)
-        finally:
-            connection.close()
-        return
+    import sqlite3
 
-    raise FileNotFoundError(f"Standards database not found at '{db_path}'.")
-
-
-@lru_cache(maxsize=1)
-def load_national_standards() -> dict[tuple[str, str, str, str], list[dict[str, Any]]]:
-    standards: dict[tuple[str, str, str, str], list[dict[str, Any]]] = {}
-    ensure_standards_db(_ACTIVE_STANDARDS_DB_PATH)
-    connection = connect_standards_db(_ACTIVE_STANDARDS_DB_PATH)
+    if not db_path.exists():
+        raise FileNotFoundError(f"Standards database not found at '{db_path}'.")
+    connection = sqlite3.connect(db_path.resolve().as_uri() + "?mode=ro", uri=True)
     try:
-        rows = connection.execute(
-            """
-            SELECT age_group, gender, event, course, standard, time, seconds
-            FROM national_standards
-            ORDER BY age_group, gender, event, course, seconds ASC
-            """
-        ).fetchall()
-        for row in rows:
-            key = (row["age_group"], row["gender"], row["event"], row["course"])
-            standards.setdefault(key, []).append(
-                {
-                    "label": row["standard"],
-                    "time": row["time"],
-                    "seconds": float(row["seconds"]),
-                }
-            )
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(time_standards)")}
+        if not {"family", "source_season", "age_group", "gender", "event", "course", "seconds"}.issubset(columns):
+            raise RuntimeError("Standards schema is incomplete; run swimresults-migrate offline.")
     finally:
         connection.close()
 
-    for key, values in standards.items():
-        standards[key] = sorted(values, key=lambda item: item["seconds"])
+
+def _active_path():
+    from flask import has_app_context, current_app
+    return str(Path(current_app.config['RESULTS_DB_PATH'] if has_app_context() else _ACTIVE_STANDARDS_DB_PATH).resolve())
+
+
+def load_national_standards():
+    return _national(_active_path())
+
+
+def load_illinois_standards():
+    return _illinois(_active_path())
+
+
+@lru_cache(maxsize=8)
+def _national(path):
+    from .repository import read_rows
+    standards = {}
+    for row in read_rows(path, 'national'):
+        key = (row['age_group'], row['gender'], row['event'], row['course'])
+        standards.setdefault(key, []).append({'label':row['standard'], 'time':row['time'], 'seconds':float(row['seconds'])})
     return standards
 
 
-@lru_cache(maxsize=1)
-def load_illinois_standards() -> dict[tuple[str, str, str, str, str], dict[str, Any]]:
-    standards: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
-    ensure_standards_db(_ACTIVE_STANDARDS_DB_PATH)
-    connection = connect_standards_db(_ACTIVE_STANDARDS_DB_PATH)
-    try:
-        rows = connection.execute(
-            """
-            SELECT
-                age_group,
-                gender,
-                COALESCE(NULLIF(event_normalized, ''), event) AS lookup_event,
-                course,
-                meet_level,
-                time,
-                seconds
-            FROM illinois_standards
-            ORDER BY age_group, gender, lookup_event, course, meet_level, seconds ASC
-            """
-        ).fetchall()
-        for row in rows:
-            key = (
-                row["age_group"],
-                row["gender"],
-                row["lookup_event"],
-                row["course"],
-                row["meet_level"],
-            )
-            standards[key] = {
-                "label": ILLINOIS_MEET_LABELS.get(row["meet_level"], str(row["meet_level"]).replace("_", " ").title()),
-                "meet_level": row["meet_level"],
-                "time": row["time"],
-                "seconds": float(row["seconds"]),
-            }
-    finally:
-        connection.close()
+@lru_cache(maxsize=8)
+def _illinois(path):
+    from .repository import read_rows
+    standards = {}
+    for row in read_rows(path, 'illinois'):
+        level = row['meet_level']
+        key = (row['age_group'], row['gender'], row['event'], row['course'], level)
+        standards[key] = {'label':ILLINOIS_MEET_LABELS.get(level,str(level).replace('_',' ').title()),
+                          'meet_level':level, 'time':row['time'], 'seconds':float(row['seconds'])}
     return standards

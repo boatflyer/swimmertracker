@@ -280,3 +280,9 @@ A user-visible change should be checked at minimum for:
 - clear tenant/course-season context.
 
 Put stable interaction assertions in `tests/test_browser_workflows.py` and server/markup/access assertions in the integration/API/auth matrix tests.
+
+## Saved import review and meet deletion
+
+Completed upload review is a read-only snapshot and remains available when the original file is absent. Legacy imports honestly show aggregate totals instead of reconstructed decisions. Upload a corrected source to change results. Upload uses measured XHR byte progress. Saved job pages allow background continuation and reload. Reading/saving use honest indeterminate states; batch labels count actual ready/finished files. Explicit re-review reuses a saved artifact.
+
+Meet deletion confirmation states linked time and entry counts and explains that another saved source can preserve a time. Owner unlinked-result review explicitly warns that candidates may be legitimate history and makes no changes. The analysis panel retains chart, goal, event/course picker and PB behavior while requesting the shared swimmer-detail history projection with the selected roster.

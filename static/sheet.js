@@ -225,11 +225,11 @@ document.addEventListener("alpine:init", () => {
 
       const [optionsResult, standardsResult] = await Promise.allSettled([
         SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/spreadsheet/options"),
+          SwimLib.clubUrl("/api/query/group-times.options"),
           { signal },
         ),
         SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/national-standards"),
+          SwimLib.clubUrl("/api/query/standards.list"),
           { signal },
         ),
       ]);
@@ -375,7 +375,7 @@ document.addEventListener("alpine:init", () => {
       this.entryAbortController = new AbortController();
       try {
         this.entrySheet = await SwimLib.fetchJson(
-          SwimLib.clubUrl(`/api/spreadsheet/meets/${this.entryPlannedMeetId}`),
+          SwimLib.clubUrl(`/api/query/meet.entry-sheet?planned_meet_id=${this.entryPlannedMeetId}`),
           { signal: this.entryAbortController.signal },
         );
         if (!this.entrySheet.can_edit) {
@@ -790,7 +790,7 @@ document.addEventListener("alpine:init", () => {
         const params = new URLSearchParams({ season: this.season, gender: this.gender });
         for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
         const payload = await SwimLib.fetchJson(
-          SwimLib.clubUrl(`/api/spreadsheet?${params.toString()}`),
+          SwimLib.clubUrl(`/api/query/group-times.results?${params.toString()}`),
           { signal: this.resultsAbortController.signal },
         );
         if (requestId !== this.pendingRequestId) {

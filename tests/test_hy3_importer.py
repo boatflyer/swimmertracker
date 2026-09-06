@@ -5,17 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tests._test_data import init_db as init_results_db
-from hy3.importer import (
-    Hy3MeetInfo,
-    Hy3Result,
-    export_csv,
-    import_hy3_paths,
-    parse_d1_line,
-    parse_hy3_file_full,
-    parse_hy3_stream,
-    replace_source_swimmers,
-    write_meet_results,
-)
+from imports.models import ParsedMeet, ParsedResult
+from imports.service import export_csv, import_source_paths
+from hy3.parser import parse_d1_line, parse_hy3_file_full, parse_hy3_stream
+from imports.repository import replace_source_swimmers, write_meet_results
 
 
 def init_full_db(connection: sqlite3.Connection) -> None:
@@ -32,7 +25,7 @@ def build_c1_line(team_code: str = "FMC ") -> str:
 def build_d1_line(
     *,
     gender: str = "F",
-    hy3_member_number: str = "12345",
+    source_member_number: str = "12345",
     last_name: str = "Doe",
     first_name: str = "Jane",
     preferred_name: str = "Janie",
@@ -44,7 +37,7 @@ def build_d1_line(
     chars = [" "] * 130
     chars[0:2] = list("D1")
     chars[2:3] = list(gender[:1].ljust(1))
-    chars[3:8] = list(hy3_member_number[:5].ljust(5))
+    chars[3:8] = list(source_member_number[:5].ljust(5))
     chars[8:28] = list(last_name[:20].ljust(20))
     chars[28:48] = list(first_name[:20].ljust(20))
     chars[48:68] = list(preferred_name[:20].ljust(20))
@@ -58,7 +51,7 @@ def build_d1_line(
 def build_d1_line_new_usas_hex_layout(
     *,
     gender: str = "F",
-    hy3_member_number: str = "12345",
+    source_member_number: str = "12345",
     last_name: str = "Doe",
     first_name: str = "Jane",
     preferred_name: str = "Janie",
@@ -69,7 +62,7 @@ def build_d1_line_new_usas_hex_layout(
     chars = [" "] * 130
     chars[0:2] = list("D1")
     chars[2:3] = list(gender[:1].ljust(1))
-    chars[3:8] = list(hy3_member_number[:5].ljust(5))
+    chars[3:8] = list(source_member_number[:5].ljust(5))
     chars[8:28] = list(last_name[:20].ljust(20))
     chars[28:48] = list(first_name[:20].ljust(20))
     chars[48:68] = list(preferred_name[:20].ljust(20))
@@ -137,14 +130,14 @@ class Hy3ImportTests(unittest.TestCase):
                 ) VALUES (1, 'Jane Doe', 'F', NULL, 14, 0, '', '', '', NULL, NULL)
                 """
             )
-            meet = Hy3MeetInfo(
+            meet = ParsedMeet(
                 name="Cross-format Meet",
                 venue="Test Pool",
                 start_date="2026-03-14",
                 end_date="2026-03-14",
                 canonical_course="Y",
             )
-            result = Hy3Result(
+            result = ParsedResult(
                 member_number="12345",
                 team_code="FMC",
                 distance=100,
@@ -161,14 +154,14 @@ class Hy3ImportTests(unittest.TestCase):
                 source_file="/uploads/meet.hy3",
                 meet=meet,
                 swimmer_ids_by_member=member_map,
-                hy3_results=[result],
+                parsed_results=[result],
             )
             write_meet_results(
                 connection,
                 source_file="/uploads/meet.mdb",
                 meet=meet,
                 swimmer_ids_by_member=member_map,
-                hy3_results=[result],
+                parsed_results=[result],
                 source_kind="meet_manager",
             )
 
@@ -196,7 +189,7 @@ class Hy3ImportTests(unittest.TestCase):
         self.assertEqual(swimmer.dob, "2011-05-09")
         self.assertEqual(swimmer.team_code, "FMC")
         self.assertEqual(swimmer.usaswimming_id, "ABCDEF12345678")
-        self.assertEqual(swimmer.hy3_member_number, "12345")
+        self.assertEqual(swimmer.source_member_number, "12345")
 
     def test_parse_hy3_stream_tracks_team_code_from_c1(self) -> None:
         contents = "\n".join(
@@ -261,9 +254,9 @@ class Hy3ImportTests(unittest.TestCase):
             imported_at="2026-04-10T22:15:00+00:00",
         )
 
-        rows = connection.execute("SELECT last_name FROM hy3_swimmer_records").fetchall()
+        rows = connection.execute("SELECT last_name FROM identity_evidence").fetchall()
         self.assertEqual([row["last_name"] for row in rows], ["Smith"])
-        member_rows = connection.execute("SELECT last_name FROM hy3_members").fetchall()
+        member_rows = connection.execute("SELECT last_name FROM import_identities").fetchall()
         self.assertEqual([row["last_name"] for row in member_rows], ["Smith"])
 
     def test_export_csv_writes_selected_source_rows(self) -> None:
@@ -315,7 +308,7 @@ class Hy3ImportTests(unittest.TestCase):
         self.assertEqual(rows[0]["last_name"], "Smith")
         self.assertEqual(rows[0]["usaswimming_id"], "ZYXWVU87654321")
 
-    def test_import_hy3_paths_returns_import_counts(self) -> None:
+    def test_import_source_paths_returns_import_counts(self) -> None:
         connection = sqlite3.connect(":memory:")
         connection.row_factory = sqlite3.Row
         init_full_db(connection)
@@ -326,7 +319,7 @@ class Hy3ImportTests(unittest.TestCase):
                 build_c1_line("FMC") + "\n" + build_d1_line(last_name="Doe", first_name="Jane"),
                 encoding="latin-1",
             )
-            results = import_hy3_paths(connection, [input_path], imported_at="2026-04-10T22:00:00+00:00")
+            results = import_source_paths(connection, [input_path], imported_at="2026-04-10T22:00:00+00:00")
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["input_path"], str(input_path))
@@ -343,7 +336,7 @@ class Hy3ImportTests(unittest.TestCase):
             lines.extend(
                 [
                     build_d1_line(
-                        hy3_member_number=member_number,
+                        source_member_number=member_number,
                         last_name=f"Course{index}",
                         first_name="Swimmer",
                         preferred_name="",
@@ -358,7 +351,7 @@ class Hy3ImportTests(unittest.TestCase):
             input_path = Path(temp_dir) / "courses.hy3"
             input_path.write_text("\n".join(lines), encoding="latin-1")
             _swimmers, meet, parsed_results = parse_hy3_file_full(input_path)
-            imported = import_hy3_paths(
+            imported = import_source_paths(
                 connection,
                 [input_path],
                 imported_at="2026-09-06T20:00:00+00:00",
@@ -423,7 +416,7 @@ class Hy3ImportTests(unittest.TestCase):
             build_b1_line(start_date="06152025", end_date="06152025"),
             build_c1_line("FMC"),
             build_d1_line(
-                hy3_member_number="12345",
+                source_member_number="12345",
                 last_name="Eligible",
                 first_name="Long",
                 preferred_name="",
@@ -433,7 +426,7 @@ class Hy3ImportTests(unittest.TestCase):
             build_e1_line(member_number="12345"),
             build_e2_line(course="Y", time_seconds=60.0),
             build_d1_line(
-                hy3_member_number="54321",
+                source_member_number="54321",
                 last_name="Aged",
                 first_name="Out",
                 preferred_name="",
@@ -447,7 +440,7 @@ class Hy3ImportTests(unittest.TestCase):
         with TemporaryDirectory() as temp_dir:
             input_path = Path(temp_dir) / "past-long.hy3"
             input_path.write_text("\n".join(lines), encoding="latin-1")
-            imported = import_hy3_paths(connection, [input_path])[0]
+            imported = import_source_paths(connection, [input_path])[0]
 
         long_roster = connection.execute(
             """
@@ -484,7 +477,7 @@ class Hy3ImportTests(unittest.TestCase):
             build_b1_line(name="Duplicate Member Numbers"),
             build_c1_line("FMC"),
             build_d1_line(
-                hy3_member_number="12345",
+                source_member_number="12345",
                 last_name="Club",
                 first_name="One",
                 preferred_name="",
@@ -494,7 +487,7 @@ class Hy3ImportTests(unittest.TestCase):
             build_e2_line(course="Y", time_seconds=60.0),
             build_c1_line("UN-0"),
             build_d1_line(
-                hy3_member_number="12345",
+                source_member_number="12345",
                 last_name="Unaffiliated",
                 first_name="Two",
                 preferred_name="",
@@ -507,7 +500,7 @@ class Hy3ImportTests(unittest.TestCase):
         with TemporaryDirectory() as temp_dir:
             input_path = Path(temp_dir) / "duplicate-member-numbers.hy3"
             input_path.write_text("\n".join(lines), encoding="latin-1")
-            imported = import_hy3_paths(
+            imported = import_source_paths(
                 connection,
                 [input_path],
                 allowed_team_codes={"FMC", "UN0"},
@@ -535,14 +528,14 @@ class Hy3ImportTests(unittest.TestCase):
         first_source = parse_hy3_stream(
             [
                 build_c1_line("FMC") + "\n",
-                build_d1_line(last_name="Doe", first_name="Jane", hy3_member_number="11111"),
+                build_d1_line(last_name="Doe", first_name="Jane", source_member_number="11111"),
             ],
             source_file="/tmp/first.hy3",
         )
         second_source = parse_hy3_stream(
             [
                 build_c1_line("FMC") + "\n",
-                build_d1_line(last_name="Doe", first_name="Jane", hy3_member_number="22222"),
+                build_d1_line(last_name="Doe", first_name="Jane", source_member_number="22222"),
             ],
             source_file="/tmp/second.hy3",
         )
@@ -560,8 +553,8 @@ class Hy3ImportTests(unittest.TestCase):
             imported_at="2026-04-10T22:05:00+00:00",
         )
 
-        member_count = connection.execute("SELECT COUNT(*) FROM hy3_members").fetchone()[0]
-        record_count = connection.execute("SELECT COUNT(*) FROM hy3_swimmer_records").fetchone()[0]
+        member_count = connection.execute("SELECT COUNT(*) FROM import_identities").fetchone()[0]
+        record_count = connection.execute("SELECT COUNT(*) FROM identity_evidence").fetchone()[0]
         self.assertEqual(member_count, 1)
         self.assertEqual(record_count, 2)
 
@@ -585,7 +578,7 @@ class Hy3ImportTests(unittest.TestCase):
         )
 
         self.assertEqual(imported_count, 0)
-        self.assertEqual(connection.execute("SELECT COUNT(*) FROM hy3_members").fetchone()[0], 0)
+        self.assertEqual(connection.execute("SELECT COUNT(*) FROM import_identities").fetchone()[0], 0)
 
     def test_swimmer_without_usaswimming_id_is_filtered_out(self) -> None:
         connection = sqlite3.connect(":memory:")
@@ -639,9 +632,9 @@ class Hy3ImportTests(unittest.TestCase):
         self.assertIsNone(rows[0]["last_error"])
 
         member = connection.execute(
-            "SELECT fmc_swimmer_id, usaswimming_id FROM hy3_members"
+            "SELECT club_swimmer_id, usaswimming_id FROM import_identities"
         ).fetchone()
-        self.assertEqual(member["fmc_swimmer_id"], rows[0]["swimmer_id"])
+        self.assertEqual(member["club_swimmer_id"], rows[0]["swimmer_id"])
         self.assertEqual(member["usaswimming_id"], "ABCDEF12345678")
 
     def test_reimport_updates_existing_swimmer_profile(self) -> None:

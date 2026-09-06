@@ -1,3 +1,5 @@
+
+from tests._query_helpers import response_data
 import os
 import unittest
 from pathlib import Path
@@ -113,10 +115,10 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmers_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/swimmers")
+        response = self.client.get("/club/fmc/api/query/swimmer.list")
         self.assertEqual(response.status_code, 200)
 
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(set(payload.keys()), {"swimmers"})
         self.assertIsInstance(payload["swimmers"], list)
         self.assertGreaterEqual(len(payload["swimmers"]), 1)
@@ -157,10 +159,10 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmer_detail_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/swimmers/1")
+        response = self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1")
         self.assertEqual(response.status_code, 200)
 
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(
             set(payload.keys()),
             {"swimmer", "results", "available_season_options", "available_meets", "available_age_groups", "filters"},
@@ -193,6 +195,7 @@ class ApiContractTests(unittest.TestCase):
                 "season_id",
                 "swimmer_age",
                 "current_swimmer_age",
+                "history_age_group",
                 "event_age",
                 "event_id",
                 "event_name",
@@ -234,9 +237,9 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmer_analysis_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/swimmers/1/analysis")
+        response = self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=1&include=history,standards")
         self.assertEqual(response.status_code, 200)
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(
             set(payload.keys()),
             {
@@ -246,7 +249,6 @@ class ApiContractTests(unittest.TestCase):
                 "swims",
                 "national_standards",
                 "illinois_cuts",
-                "age_up_markers",
             },
         )
         self.assertEqual(
@@ -279,11 +281,8 @@ class ApiContractTests(unittest.TestCase):
                     "time_text",
                     "swimmer_age",
                     "age_group",
-                    "is_pb",
                 },
             )
-            # The first swim is always a PB (nothing to beat yet).
-            self.assertTrue(payload["swims"][0]["is_pb"])
         self.assertIsInstance(payload["national_standards"], list)
         if payload["national_standards"]:
             self.assertEqual(
@@ -298,15 +297,15 @@ class ApiContractTests(unittest.TestCase):
 
     def test_swimmer_analysis_404_for_unknown_swimmer(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/swimmers/999999/analysis")
+        response = self.client.get("/club/fmc/api/query/swimmer.detail?swimmer_id=999999&include=history,standards")
         self.assertEqual(response.status_code, 404)
 
     def test_spreadsheet_options_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/spreadsheet/options")
+        response = self.client.get("/club/fmc/api/query/group-times.options")
         self.assertEqual(response.status_code, 200)
 
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(
             set(payload.keys()),
             {"seasons", "genders", "age_groups", "default_season"},
@@ -329,10 +328,10 @@ class ApiContractTests(unittest.TestCase):
 
     def test_spreadsheet_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/spreadsheet?season_id=29&gender=F&age_group=15-16")
+        response = self.client.get("/club/fmc/api/query/group-times.results?season_id=29&gender=F&age_group=15-16")
         self.assertEqual(response.status_code, 200)
 
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(set(payload.keys()), {"filters", "columns", "standard_rows", "top_cut_rows", "athletes"})
 
         filters = payload["filters"]
@@ -451,10 +450,10 @@ class ApiContractTests(unittest.TestCase):
 
     def test_national_standards_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/national-standards")
+        response = self.client.get("/club/fmc/api/query/standards.list")
         self.assertEqual(response.status_code, 200)
 
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(set(payload.keys()), {"standards"})
         self.assertIsInstance(payload["standards"], list)
         self.assertGreaterEqual(len(payload["standards"]), 1)
@@ -474,10 +473,10 @@ class ApiContractTests(unittest.TestCase):
 
     def test_relays_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
+        response = self.client.get("/club/fmc/api/query/relay.recommendations?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(response.status_code, 200)
 
-        payload = response.get_json()
+        payload = response_data(response)
         self.assertEqual(
             set(payload.keys()),
             {"relay_type", "filters", "warning", "optimal", "alternates", "available_swimmers"},

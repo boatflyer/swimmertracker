@@ -419,7 +419,13 @@ def fetch_swimmer_detail(
         logger.info("swimmer detail unavailable swimmer_id=%s status=%s", swimmer_id, swimmer["status"])
         return None
 
+    swimmer["standards_age"] = selected_age
     for result in results:
+        from shared.time_utils import age_group_for_age
+        swim_year = 1996 + int(result["season_id"]) + 1 if result.get("season_id") is not None else None
+        historical_contexts = contexts_for_age_groups(AGE_GROUPS, course=result.get("event_course"), cycle_year=swim_year) if swim_year else selected_contexts
+        result["history_age_group"] = age_group_for_age(standards_age_for_contexts(
+            result.get("_birth_date") or swimmer.get("_birth_date"), result.get("swimmer_age"), historical_contexts))
         result_metadata = group_metadata(
             result.get("_birth_date") or swimmer.get("_birth_date"),
             swimmer.get("swimmer_age"),

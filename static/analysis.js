@@ -4,6 +4,7 @@ document.addEventListener("alpine:init", () => {
     swimmerId: null,
     swimmerName: "",
     ageGroups: [],
+    rosterKey: "",
     loading: false,
     error: "",
     payload: null,
@@ -17,7 +18,7 @@ document.addEventListener("alpine:init", () => {
     init() {
       this.openAnalysisListener = (event) => {
         const detail = event.detail || {};
-        this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course, detail.ageGroups);
+        this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course, detail.ageGroups, detail.rosterKey);
       };
       window.addEventListener("swimresults:open-analysis", this.openAnalysisListener);
     },
@@ -39,8 +40,9 @@ document.addEventListener("alpine:init", () => {
       return `${entry.event_name} · ${entry.course_label} (${entry.swim_count})`;
     },
 
-    async openFor(swimmerId, swimmerName, eventName = "", course = "", ageGroups = []) {
+    async openFor(swimmerId, swimmerName, eventName = "", course = "", ageGroups = [], rosterKey = "") {
       this.swimmerId = swimmerId;
+      this.rosterKey = rosterKey || "";
       this.swimmerName = swimmerName || "";
       this.ageGroups = Array.isArray(ageGroups) ? [...new Set(ageGroups.map(String))] : [];
       this.error = "";
@@ -69,14 +71,22 @@ document.addEventListener("alpine:init", () => {
         if (eventName) params.set("event_name", eventName);
         if (course) params.set("course", course);
         for (const ageGroup of this.ageGroups) params.append("age_group", ageGroup);
-        const path = `/api/swimmers/${this.swimmerId}/analysis${params.toString() ? "?" + params : ""}`;
+        params.set("swimmer_id", this.swimmerId);
+        if (this.rosterKey) params.set("roster_key", this.rosterKey);
+        params.set("include", "history,standards");
+        const path = `/api/query/swimmer.detail?${params}`;
         const data = await SwimLib.fetchJson(
           SwimLib.clubUrl(path),
           { signal: controller.signal },
         );
         if (requestId !== this.payloadRequestId) return;
-        this.payload = data;
-        const sel = data?.selection;
+        this.payload = data.history;
+        let best = Infinity;
+        for (const swim of this.payload.swims) {
+          swim.is_pb = Number.isFinite(swim.time_seconds) && swim.time_seconds < best;
+          if (swim.is_pb) best = swim.time_seconds;
+        }
+        const sel = this.payload?.selection;
         // Wait for x-for to mount the new <option> list before assigning
         // x-model — otherwise the browser's native <select> falls back to
         // showing the first option since our value matches nothing yet.
@@ -156,10 +166,6 @@ document.addEventListener("alpine:init", () => {
     },
 
     isPbSwim(swim) {
-      // Only the actual fastest swim is the PB. The server's `is_pb`
-      // marks every cumulative best (each time a personal best was
-      // set), which is useful for chart milestones but mislabels older
-      // milestones as "PB" in the swim history.
       const pb = this.pbSeconds;
       if (pb === null) return false;
       return Number(swim.time_seconds) === pb;
@@ -535,7 +541,7 @@ document.addEventListener("alpine:init", () => {
       const s = this.hoverPoint.swim;
       const lines = [];
       // First line carries the time and the PB pill. Use isPbSwim() (only
-      // the absolute fastest) — the server's `is_pb` flags every cumulative
+      // the absolute fastest) — the chart's `is_pb` flags every cumulative
       // milestone, which would mark every early swim as PB too.
       lines.push({ kind: "time", text: s.time_text, isPb: this.isPbSwim(s) });
       lines.push({ kind: "date", text: this.formatDate(s.meet_date) });

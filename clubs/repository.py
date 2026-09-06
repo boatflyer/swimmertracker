@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from infra.club_namespace import provision_club_namespace
+
 
 def seed_clubs(
     connection: sqlite3.Connection,
@@ -15,7 +17,10 @@ def seed_clubs(
         has_default = bool(
             connection.execute("SELECT 1 FROM clubs WHERE is_default = 1 LIMIT 1").fetchone()
         )
+        new_namespaces = []
         for club in clubs:
+            if connection.execute("SELECT 1 FROM clubs WHERE slug = ?", (club["slug"],)).fetchone() is None:
+                new_namespaces.append(club["namespace_slug"])
             make_default = bool(club.get("is_default")) and not has_default
             connection.execute(
                 """
@@ -49,6 +54,8 @@ def seed_clubs(
                     (int(first[0]),),
                 )
         connection.commit()
+        for namespace in new_namespaces:
+            provision_club_namespace(connection, namespace, include_results_tables=True, include_hy3_tables=True)
     except Exception:
         connection.rollback()
         raise
@@ -61,6 +68,7 @@ def list_clubs(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             club_id, slug, namespace_slug, display_name, team_codes,
             coach_email_domains, is_default, created_at, updated_at, created_by
         FROM clubs
+        WHERE retired_at IS NULL
         ORDER BY is_default DESC, display_name COLLATE NOCASE, slug
         """
     ).fetchall()
@@ -74,7 +82,7 @@ def fetch_club(connection: sqlite3.Connection, club_id: int) -> dict[str, Any] |
             club_id, slug, namespace_slug, display_name, team_codes,
             coach_email_domains, is_default, created_at, updated_at, created_by
         FROM clubs
-        WHERE club_id = ?
+        WHERE club_id = ? AND retired_at IS NULL
         """,
         (club_id,),
     ).fetchone()
@@ -88,7 +96,7 @@ def fetch_club_by_slug(connection: sqlite3.Connection, slug: str) -> dict[str, A
             club_id, slug, namespace_slug, display_name, team_codes,
             coach_email_domains, is_default, created_at, updated_at, created_by
         FROM clubs
-        WHERE slug = ?
+        WHERE slug = ? AND retired_at IS NULL
         """,
         (slug,),
     ).fetchone()
@@ -126,6 +134,7 @@ def create_club(
                 created_by,
             ),
         )
+        provision_club_namespace(connection, namespace_slug, include_results_tables=True, include_hy3_tables=True)
         connection.commit()
         return int(cursor.lastrowid)
     except Exception:
@@ -207,7 +216,9 @@ def delete_club(connection: sqlite3.Connection, club_id: int) -> dict[str, Any]:
             "DELETE FROM coach_accounts WHERE club_slug = ?",
             (str(club["slug"]),),
         )
-        connection.execute("DELETE FROM clubs WHERE club_id = ?", (club_id,))
+        connection.execute("""UPDATE main.import_jobs SET status='cancelled',lease_token=NULL,lease_until=NULL
+            WHERE club_namespace=? AND status NOT IN ('completed','cancelled')""",(club['namespace_slug'],))
+        connection.execute("UPDATE clubs SET retired_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE club_id = ?", (club_id,))
         connection.commit()
         return {**club, "deleted_account_count": account_count}
     except Exception:

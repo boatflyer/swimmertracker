@@ -9,12 +9,14 @@ The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is ser
 ```bash
 uv sync --extra dev
 uv run swimresults-migrate
+# Run the durable import worker in another terminal:
+uv run swimresults-import-worker
 SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
 ```
 
-Open `http://127.0.0.1:5000/`. The root page selects a club; club workspaces live under `/club/<slug>/...`.
+Open `http://127.0.0.1:5000/`. The root page selects a club or resumes a valid session; global `/login` finds club accounts by email and `/signup` selects a registration club; club workspaces live under `/club/<slug>/...`.
 
-Application startup never changes schema. If the database is behind the highest migration in `migrations/results/`, startup fails and tells the operator to run `swimresults-migrate` offline.
+Existing-club startup never upgrades schema; initial bootstrap and explicit new-club provisioning create the current tenant shape. Normal requests create only temporary aliases. If the database is behind the highest migration in `migrations/results/`, startup fails and tells the operator to run `swimresults-migrate` offline.
 
 ## Commands
 
@@ -62,7 +64,7 @@ Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. T
 | `.env` or `SWIMRESULTS_ENV_FILE` | Local environment overrides | No |
 | `~/.config/swimresults.env` | Production systemd environment | No |
 
-Uploaded files are stored under the stable club namespace, not the editable public slug. Application data uses `club_<namespace>__<table>` tables in one SQLite file; global account/club/audit tables are unprefixed.
+Uploaded files are stored under the stable club namespace, not the editable public slug. Application data uses canonical facts and club-owned relationships in one SQLite file; temporary views enforce the current club scope.
 
 ## Supported workflows
 
@@ -144,3 +146,5 @@ scripts/rsync_deploy-host.sh --deploy
 ```
 
 See [`hosting.md`](hosting.md) before changing the unit, migration policy, database validation, or deploy exclusions.
+
+Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). Cleanup phases 1–6 require schema 29 and a separate import worker; production promotion remains separate. See the [illustrated reform report](structural-reform.html).

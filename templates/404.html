@@ -22,7 +22,7 @@
       <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Group Times</a>
       <a class="button-secondary" href="{{ url_for('results_page') }}">Results</a>
       <a class="button-secondary" href="{{ url_for('relays') }}">Relays</a>
-      <a class="button-secondary" href="{{ url_for('hy3_upload') }}">Upload results</a>
+      <a class="button-secondary" href="{{ url_for('import_upload') }}">Upload results</a>
       <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
     {% elif parent_can_spreadsheet %}
       <a class="button-primary" href="{{ url_for('spreadsheet') }}">Open Group Times</a>

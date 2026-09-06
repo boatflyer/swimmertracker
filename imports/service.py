@@ -1,24 +1,22 @@
 from __future__ import annotations
 
+import csv
+from datetime import UTC, datetime
+from imports.repository import archived_identity_rows, find_import_swimmer, create_import_swimmer, replace_source_swimmers, _fetch_swimmer_ids_by_member_number, fetch_swimmer_rows
 import hashlib
 import re
 import sqlite3
+from infra.transactions import transaction
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
-from hy3.importer import (
-    UNAFFILIATED_TEAM_CODE,
-    Hy3Swimmer,
-    build_member_key,
-    derive_season_id,
-    normalize_team_code,
-    parse_hy3_file_full,
-    swimmer_display_name,
-    write_meet_results,
-)
+from imports.models import ParsedAthlete
+from imports.normalization import CSV_HEADERS, UNAFFILIATED_TEAM_CODE, build_member_key, derive_season_id, normalize_team_code, swimmer_display_name
+from hy3.parser import parse_hy3_file_full
+from imports.repository import write_meet_results
 from meet_manager.parser import meet_manager_version_from_filename, parse_meet_manager_file
 
 from .repository import (
@@ -42,7 +40,7 @@ def normalized_name(value: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", ascii_text).split())
 
 
-def source_names(swimmer: Hy3Swimmer) -> set[str]:
+def source_names(swimmer: ParsedAthlete) -> set[str]:
     return {
         normalized_name(f"{first} {swimmer.last_name}")
         for first in (swimmer.first_name, swimmer.preferred_name)
@@ -67,7 +65,7 @@ def _candidate_names(row: dict[str, Any]) -> set[str]:
     return {name for name in names if name}
 
 
-def candidate_matches(swimmer: Hy3Swimmer, roster: list[dict[str, Any]], *, limit: int = 3) -> list[dict[str, Any]]:
+def candidate_matches(swimmer: ParsedAthlete, roster: list[dict[str, Any]], *, limit: int = 3) -> list[dict[str, Any]]:
     incoming_names = source_names(swimmer)
     candidates: list[dict[str, Any]] = []
     for row in roster:
@@ -95,28 +93,9 @@ def candidate_matches(swimmer: Hy3Swimmer, roster: list[dict[str, Any]], *, limi
     return candidates[:limit]
 
 
-def _archived_identity_match(connection: sqlite3.Connection, swimmer: Hy3Swimmer) -> bool:
+def _archived_identity_match(connection: sqlite3.Connection, swimmer: ParsedAthlete) -> bool:
     incoming_names = source_names(swimmer)
-    try:
-        rows = connection.execute(
-            """
-            SELECT s.swimmer_id, s.name, s.gender, p.first_name, p.last_name,
-                   p.preferred_name, p.birth_date
-            FROM swimmers s
-            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-            WHERE s.last_error IS NULL
-              AND EXISTS (
-                  SELECT 1
-                  FROM team_roster_members archive_member
-                  JOIN team_rosters archive_roster
-                    ON archive_roster.team_roster_id = archive_member.team_roster_id
-                  WHERE archive_roster.roster_kind = 'archive'
-                    AND archive_member.swimmer_id = s.swimmer_id
-              )
-            """
-        ).fetchall()
-    except sqlite3.OperationalError:
-        return False
+    rows = archived_identity_rows(connection)
     for row in rows:
         if swimmer.gender and row["gender"] and swimmer.gender != row["gender"]:
             continue
@@ -132,15 +111,15 @@ def source_kind_for_path(path: Path) -> str:
     return "meet_manager" if path.suffix.lower() == ".mdb" else "hy3"
 
 
-def parse_meet_file(path: Path) -> tuple[list[Hy3Swimmer], Any, list[Any]]:
+def parse_meet_file(path: Path) -> tuple[list[ParsedAthlete], Any, list[Any]]:
     if source_kind_for_path(path) == "meet_manager":
         return parse_meet_manager_file(path)
     return parse_hy3_file_full(path)
 
 
-def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_team_codes: set[str]) -> dict[str, Any]:
+def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_team_codes: set[str], parsed=None, source_hash: str | None = None) -> dict[str, Any]:
     source_kind = source_kind_for_path(path)
-    swimmers, meet, results = parse_meet_file(path)
+    swimmers, meet, results = parsed if parsed is not None else parse_meet_file(path)
     allowed = {normalize_team_code(code) for code in allowed_team_codes if normalize_team_code(code)}
     team_counts: dict[str, int] = {}
     for swimmer in swimmers:
@@ -181,15 +160,7 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
             alias_swimmer_id = int(alias["swimmer_id"])
             matched_swimmer = roster_by_id.get(alias_swimmer_id)
             if matched_swimmer is None and not fetch_swimmer_archive_status(connection, alias_swimmer_id):
-                row = connection.execute(
-                    """
-                    SELECT swimmer_id, name, gender, swimmer_age, usaswimming_id
-                    FROM swimmers
-                    WHERE swimmer_id = ? AND last_error IS NULL
-                    """,
-                    (alias_swimmer_id,),
-                ).fetchone()
-                matched_swimmer = dict(row) if row is not None else None
+                matched_swimmer = find_import_swimmer(connection, swimmer_id=alias_swimmer_id, healthy=True)
             if matched_swimmer:
                 default_decision = f"match:{matched_swimmer['swimmer_id']}"
                 match_reason = "previously confirmed"
@@ -246,7 +217,7 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
     return {
         "path": path,
         "filename": path.name,
-        "source_hash": file_sha256(path),
+        "source_hash": source_hash or file_sha256(path),
         "source_kind": source_kind,
         "source_label": "Meet Manager database" if source_kind == "meet_manager" else "HY3 file",
         "source_version": meet_manager_version_from_filename(path) if source_kind == "meet_manager" else None,
@@ -273,13 +244,9 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
     }
 
 
-def preview_hy3(path: Path, connection: sqlite3.Connection, *, allowed_team_codes: set[str]) -> dict[str, Any]:
-    return preview_meet_file(path, connection, allowed_team_codes=allowed_team_codes)
-
-
-def resolve_hy3_swimmer(
+def resolve_import_athlete(
     connection: sqlite3.Connection,
-    swimmer: Hy3Swimmer,
+    swimmer: ParsedAthlete,
     *,
     mode: str,
     decision: str | None,
@@ -291,10 +258,7 @@ def resolve_hy3_swimmer(
     display_name = swimmer_display_name(swimmer)
     alias = fetch_identity_alias(connection, source_kind, source_key)
     if decision == "create" and swimmer.usaswimming_id:
-        existing = connection.execute(
-            "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
-            (swimmer.usaswimming_id,),
-        ).fetchone()
+        existing = find_import_swimmer(connection, usa_id=swimmer.usaswimming_id)
         if existing is not None:
             if fetch_swimmer_archive_status(connection, int(existing["swimmer_id"])):
                 return IdentityResolution(None, "archived")
@@ -305,11 +269,10 @@ def resolve_hy3_swimmer(
             source_name=display_name, source_gender=swimmer.gender, source_birth_date=swimmer.dob,
             source_team_code=swimmer.team_code, created_at=imported_at, created_by=actor,
         )
-        connection.commit()
         return IdentityResolution(None, "ignored")
     if decision and decision.startswith("match:") and decision[6:].isdigit():
         swimmer_id = int(decision[6:])
-        exists = connection.execute("SELECT 1 FROM swimmers WHERE swimmer_id = ?", (swimmer_id,)).fetchone()
+        exists = find_import_swimmer(connection, swimmer_id=swimmer_id)
         if exists is None:
             return IdentityResolution(None, "unresolved")
         if fetch_swimmer_archive_status(connection, swimmer_id):
@@ -323,7 +286,6 @@ def resolve_hy3_swimmer(
             connection, swimmer_id, first_name=swimmer.first_name, last_name=swimmer.last_name,
             preferred_name=swimmer.preferred_name, birth_date=swimmer.dob, updated_at=imported_at,
         )
-        connection.commit()
         return IdentityResolution(swimmer_id, "matched")
 
     if not decision and alias:
@@ -339,10 +301,7 @@ def resolve_hy3_swimmer(
         return IdentityResolution(None, "unresolved")
 
     if not decision and swimmer.usaswimming_id:
-        row = connection.execute(
-            "SELECT swimmer_id FROM swimmers WHERE usaswimming_id = ?",
-            (swimmer.usaswimming_id,),
-        ).fetchone()
+        row = find_import_swimmer(connection, usa_id=swimmer.usaswimming_id)
         if row is not None:
             swimmer_id = int(row["swimmer_id"])
             if fetch_swimmer_archive_status(connection, swimmer_id):
@@ -369,22 +328,7 @@ def resolve_hy3_swimmer(
         if _archived_identity_match(connection, swimmer):
             return IdentityResolution(None, "archived")
         source_url = f"identity://{source_kind}/{source_key}"
-        connection.execute(
-            """
-            INSERT INTO swimmers (
-                name, gender, hometown, swimmer_age, roster_page, roster_url, swimmer_url,
-                last_seen_at, last_synced_at, last_error, usaswimming_id
-            ) VALUES (?, ?, NULL, ?, 0, ?, ?, ?, ?, NULL, ?)
-            """,
-            (
-                display_name, swimmer.gender, swimmer.age, source_url, source_url,
-                imported_at, imported_at, swimmer.usaswimming_id,
-            ),
-        )
-        row = connection.execute(
-            "SELECT swimmer_id FROM swimmers WHERE swimmer_url = ? ORDER BY swimmer_id DESC LIMIT 1",
-            (source_url,),
-        ).fetchone()
+        row = create_import_swimmer(connection, swimmer, source_url=source_url, imported_at=imported_at)
         if row is None:
             return IdentityResolution(None, "unresolved")
         swimmer_id = int(row["swimmer_id"])
@@ -397,83 +341,123 @@ def resolve_hy3_swimmer(
             source_name=display_name, source_gender=swimmer.gender, source_birth_date=swimmer.dob,
             source_team_code=swimmer.team_code, created_at=imported_at, created_by=actor,
         )
-        connection.commit()
         return IdentityResolution(swimmer_id, "created")
     return IdentityResolution(None, "unresolved")
 
 
-def import_meet_manager_path(
+def import_source_paths(
     connection: sqlite3.Connection,
-    path: Path,
+    input_paths: Iterable[Path],
     *,
-    imported_at: str,
-    allowed_team_codes: Iterable[str],
-    include_all_teams: bool,
-    identity_resolver_fn: Callable[[sqlite3.Connection, Hy3Swimmer], tuple[int | None, str]],
-) -> dict[str, object]:
-    from seasonal_roster.service import add_meet_roster_members
-    from shared.season import meet_course_type_for_date_value
+    imported_at: str | None = None,
+    roster_connection: sqlite3.Connection | None = None,
+    allowed_team_codes: Iterable[str] | None = None,
+    include_all_teams: bool = False,
+    identity_resolver_fn: Callable[[sqlite3.Connection, ParsedAthlete], tuple[int | None, str]] | None = None,
+    parsed=None,
+    source_hash: str | None = None,
+) -> list[dict[str, object]]:
+    timestamp = imported_at or datetime.now(UTC).isoformat()
+    roster = roster_connection or connection
+    results: list[dict[str, object]] = []
+    for input_path in input_paths:
+        resolved_input = Path(input_path)
+        swimmers, meet, parsed_results = parsed if parsed is not None else parse_meet_file(resolved_input)
+        with transaction(connection):
+            source_file = str(resolved_input.resolve())
+            source_count = len(swimmers)
+            resolution_counts: dict[str, int] = {}
+            imported_count = replace_source_swimmers(
+                connection,
+                source_file=source_file,
+                swimmers=swimmers,
+                imported_at=timestamp,
+                roster_connection=roster_connection,
+                allowed_team_codes=allowed_team_codes,
+                include_all_teams=include_all_teams,
+                identity_resolver_fn=identity_resolver_fn,
+                resolution_counts=resolution_counts,
+            )
 
-    swimmers, meet, meet_results = parse_meet_manager_file(path)
-    allowed_codes = {
-        normalize_team_code(code)
-        for code in (() if include_all_teams else allowed_team_codes)
-        if normalize_team_code(code)
-    }
-    swimmer_ids: dict[tuple[str, str], int] = {}
-    resolution_counts: dict[str, int] = {}
-    imported_count = 0
-    for swimmer in swimmers:
-        if allowed_codes and normalize_team_code(swimmer.team_code) not in allowed_codes:
-            continue
-        swimmer_id, status = identity_resolver_fn(connection, swimmer)
-        resolution_counts[status] = resolution_counts.get(status, 0) + 1
-        imported_count += 1
-        if swimmer_id is not None:
-            swimmer_ids[(normalize_team_code(swimmer.team_code), swimmer.hy3_member_number)] = swimmer_id
+            results_written = 0
+            roster_members_added: dict[str, int] = {}
+            if meet is not None and imported_count > 0:
+                swimmer_ids_by_member = _fetch_swimmer_ids_by_member_number(
+                    connection, source_file=source_file
+                )
+                results_written = write_meet_results(
+                    roster,
+                    source_file=source_file,
+                    meet=meet,
+                    swimmer_ids_by_member=swimmer_ids_by_member,
+                    parsed_results=parsed_results,
+                    source_kind=source_kind_for_path(resolved_input),
+                    source_hash=source_hash,
+                )
+                season_id = derive_season_id(meet.start_date)
+                if season_id is not None:
+                    from seasonal_roster.service import add_meet_roster_members
+                    from shared.season import course_type, meet_course_type_for_date_value
 
-    results_written = write_meet_results(
-        connection,
-        source_file=str(path.resolve()),
-        meet=meet,
-        swimmer_ids_by_member=swimmer_ids,
-        hy3_results=meet_results,
-        source_kind="meet_manager",
-    ) if imported_count else 0
-    roster_members_added: dict[str, int] = {}
-    season_id = derive_season_id(meet.start_date)
-    if season_id is not None and swimmer_ids:
-        selected_course_type = meet_course_type_for_date_value(meet.start_date)
-        date_scoped_swimmer_ids: set[int] = set()
-        for result in meet_results:
-            swimmer_id = swimmer_ids.get((normalize_team_code(result.team_code), result.member_number))
-            if swimmer_id is not None:
-                date_scoped_swimmer_ids.add(swimmer_id)
-        swimmer_ids_by_course_type = (
-            {selected_course_type: date_scoped_swimmer_ids}
-            if selected_course_type is not None and date_scoped_swimmer_ids
-            else {}
-        )
-        roster_members_added = add_meet_roster_members(
-            connection,
-            season_id=season_id,
-            swimmer_ids_by_course_type=swimmer_ids_by_course_type,
-            actor=f"meet_manager:{path.name}",
-            timestamp=imported_at,
-        )
-    connection.commit()
-    source_count = len(swimmers)
-    return {
-        "input_path": str(path),
-        "source_file": str(path.resolve()),
-        "source_count": source_count,
-        "imported_count": imported_count,
-        "excluded_count": source_count - imported_count,
-        "matched_count": resolution_counts.get("matched", 0),
-        "created_profiles": resolution_counts.get("created", 0),
-        "unresolved_count": resolution_counts.get("unresolved", 0),
-        "identity_excluded_count": resolution_counts.get("excluded", 0) + resolution_counts.get("ignored", 0),
-        "results_written": results_written,
-        "roster_members_added": roster_members_added,
-        "meet_name": meet.name,
-    }
+                    course_types = {
+                        selected
+                        for result in parsed_results
+                        if (selected := course_type(result.course)) is not None
+                    }
+                    selected_course_type = meet_course_type_for_date_value(meet.start_date)
+                    date_scoped_swimmer_ids: set[int] = set()
+                    if len(course_types) == 1 and source_kind_for_path(resolved_input) == "hy3":
+                        date_scoped_swimmer_ids.update(swimmer_ids_by_member.values())
+                    else:
+                        for result in parsed_results:
+                            swimmer_id = swimmer_ids_by_member.get(
+                                (normalize_team_code(result.team_code), result.member_number)
+                            )
+                            if swimmer_id is not None:
+                                date_scoped_swimmer_ids.add(swimmer_id)
+                    swimmer_ids_by_course_type = (
+                        {selected_course_type: date_scoped_swimmer_ids}
+                        if selected_course_type is not None and date_scoped_swimmer_ids
+                        else {}
+                    )
+                    roster_members_added = add_meet_roster_members(
+                        roster,
+                        season_id=season_id,
+                        swimmer_ids_by_course_type=swimmer_ids_by_course_type,
+                        actor=f"{source_kind_for_path(resolved_input)}:{resolved_input.name}",
+                        timestamp=timestamp,
+                    )
+
+            results.append(
+                {
+                    "input_path": str(resolved_input),
+                    "source_file": source_file,
+                    "source_count": source_count,
+                    "imported_count": imported_count,
+                    "excluded_count": source_count - imported_count,
+                    "matched_count": resolution_counts.get("matched", 0),
+                    "created_profiles": resolution_counts.get("created", 0),
+                    "unresolved_count": resolution_counts.get("unresolved", 0),
+                    "identity_excluded_count": resolution_counts.get("excluded", 0) + resolution_counts.get("ignored", 0),
+                    "results_written": results_written,
+                    "roster_members_added": roster_members_added,
+                    "meet_name": meet.name if meet else "",
+                }
+            )
+    return results
+
+
+def export_csv(
+    connection: sqlite3.Connection,
+    output_path: Path,
+    *,
+    source_files: Iterable[str] | None = None,
+) -> int:
+    rows = fetch_swimmer_rows(connection, source_files=source_files)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(CSV_HEADERS)
+        for row in rows:
+            writer.writerow([row[column] for column in CSV_HEADERS])
+    return len(rows)

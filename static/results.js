@@ -53,7 +53,7 @@ document.addEventListener("alpine:init", () => {
       const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
       try {
         const standards = await SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/national-standards"),
+          SwimLib.clubUrl("/api/query/standards.list"),
           { signal },
         );
         SwimLib.loadStandards(standards.standards);
@@ -145,7 +145,7 @@ document.addEventListener("alpine:init", () => {
         roster_key: this.rosterSeasonKey,
       });
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      return SwimLib.clubUrl(`/api/swimmers?${params.toString()}`);
+      return SwimLib.clubUrl(`/api/query/swimmer.list?${params.toString()}`);
     },
 
     async loadSwimmers() {
@@ -197,6 +197,7 @@ document.addEventListener("alpine:init", () => {
           eventName,
           course,
           ageGroups: [...this.ageGroupsSelected],
+          rosterKey: this.rosterSeasonKey,
         },
       }));
     },
@@ -230,7 +231,7 @@ document.addEventListener("alpine:init", () => {
       });
       for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      return SwimLib.clubUrl(`/api/swimmers/${this.selectedId}?${params.toString()}`);
+      return SwimLib.clubUrl(`/api/query/swimmer.detail?swimmer_id=${this.selectedId}&${params.toString()}`);
     },
 
     handleRosterSeasonChange() {

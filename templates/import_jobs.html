@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Your result files{% endblock %}
+{% block content %}
+<div class="content-page import-page" x-data="importJobStatus" data-job-ids="{{ jobs | map(attribute='job_id') | join(',') }}">
+  <header><h1>Your result files</h1><p>You can leave this page. Your files will keep moving through these steps.</p></header>
+  <p role="status" aria-live="polite" x-text="message">Checking your files…</p>
+  <div class="table-wrap"><table><thead><tr><th>File</th><th>Progress</th><th>Actions</th></tr></thead><tbody>
+  {% set labels = {'uploaded': 'Waiting to read results', 'parsing': 'Reading swim results', 'needs_review': 'Ready to review', 'ready': 'Waiting to save results', 'importing': 'Saving results', 'completed': 'Results added', 'failed': 'Needs attention', 'cancelled': 'Cancelled'} %}
+  {% for job in jobs %}
+  <tr><td>{{ job.source_file }}</td><td>{{ labels[job.status] }}{% if job.error_message %}<p role="alert">{{ job.error_message }}</p>{% endif %}</td><td>
+    {% if job.status in ['needs_review', 'completed'] %}<a href="{{ url_for('import_jobs_page', ids=job.job_id) }}">Open</a>{% endif %}
+    {% if job.status == 'failed' %}<form method="post" action="{{ url_for('import_job_action', job_id=job.job_id, action='retry') }}" data-pending-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Try again</button></form>{% endif %}
+    {% if job.status in ['uploaded','parsing','needs_review','ready','failed'] %}<form method="post" action="{{ url_for('import_job_action', job_id=job.job_id, action='cancel') }}" data-pending-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button>Cancel</button></form>{% endif %}
+  </td></tr>{% endfor %}
+  </tbody></table></div>
+  <a href="{{ url_for('import_upload') }}">Back to result files</a>
+</div>
+{% endblock %}

@@ -10,16 +10,8 @@ from access_parser import AccessParser
 from access_parser.parsing_primitives import parse_relative_object_metadata_struct
 from access_parser.utils import parse_type
 
-from hy3.importer import (
-    COURSE_LETTER_TO_CODE,
-    Hy3MeetInfo,
-    Hy3Result,
-    Hy3Swimmer,
-    STROKE_LETTER_TO_INT,
-    normalize_team_code,
-    normalize_text,
-    normalize_usaswimming_id,
-)
+from imports.models import ParsedMeet, ParsedResult, ParsedAthlete
+from imports.normalization import COURSE_LETTER_TO_CODE, STROKE_LETTER_TO_INT, normalize_team_code, normalize_text, normalize_usaswimming_id
 from shared.time_utils import event_age_label
 
 
@@ -183,7 +175,7 @@ def _positive_float(value: Any) -> float | None:
     return number if number > 0.001 else None
 
 
-def parse_meet_manager_file(path: Path) -> tuple[list[Hy3Swimmer], Hy3MeetInfo, list[Hy3Result]]:
+def parse_meet_manager_file(path: Path) -> tuple[list[ParsedAthlete], ParsedMeet, list[ParsedResult]]:
     try:
         size = path.stat().st_size
     except OSError as error:
@@ -228,18 +220,18 @@ def parse_meet_manager_file(path: Path) -> tuple[list[Hy3Swimmer], Hy3MeetInfo, 
         for row in team_rows
         if row.get("Team_no") is not None
     }
-    swimmers: list[Hy3Swimmer] = []
-    swimmers_by_number: dict[int, Hy3Swimmer] = {}
+    swimmers: list[ParsedAthlete] = []
+    swimmers_by_number: dict[int, ParsedAthlete] = {}
     source_file = str(path.resolve())
     for index, row in enumerate(athlete_rows, start=1):
         if row.get("Ath_no") is None:
             continue
         athlete_number = int(row["Ath_no"])
-        swimmer = Hy3Swimmer(
+        swimmer = ParsedAthlete(
             source_file=source_file,
             line_number=index,
             gender=normalize_text(str(row.get("Ath_Sex") or "")),
-            hy3_member_number=str(athlete_number),
+            source_member_number=str(athlete_number),
             last_name=normalize_text(str(row.get("Last_name") or "")),
             first_name=normalize_text(str(row.get("First_name") or "")),
             preferred_name=normalize_text(str(row.get("Pref_name") or "")),
@@ -260,7 +252,7 @@ def parse_meet_manager_file(path: Path) -> tuple[list[Hy3Swimmer], Hy3MeetInfo, 
         and row.get("Ind_rel") == "I"
         and row.get("Event_stroke") in STROKE_LETTER_TO_INT
     }
-    results: list[Hy3Result] = []
+    results: list[ParsedResult] = []
     for entry in entry_rows:
         athlete_number = entry.get("Ath_no")
         event_pointer = entry.get("Event_ptr")
@@ -291,7 +283,7 @@ def parse_meet_manager_file(path: Path) -> tuple[list[Hy3Swimmer], Hy3MeetInfo, 
             ):
                 continue
             results.append(
-                Hy3Result(
+                ParsedResult(
                     member_number=str(athlete_number),
                     team_code=swimmer.team_code,
                     distance=distance,
@@ -309,7 +301,7 @@ def parse_meet_manager_file(path: Path) -> tuple[list[Hy3Swimmer], Hy3MeetInfo, 
             )
 
     result_courses = {result.course for result in results}
-    meet = Hy3MeetInfo(
+    meet = ParsedMeet(
         name=normalize_text(str(meet_row.get("Meet_name1") or "")),
         venue=normalize_text(str(meet_row.get("Meet_location") or "")),
         start_date=_date_text(meet_row.get("Meet_start")),

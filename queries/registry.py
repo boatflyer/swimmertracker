@@ -1,0 +1,65 @@
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class QuerySpec:
+    name: str
+    capability: str
+    family_scopes: frozenset[str]
+    inputs: frozenset[str]
+    required: frozenset[str] = frozenset()
+    maximum_rows: int = 50000
+    sensitivity: str = "club-private"
+    cache_policy: str = "private, no-store"
+
+    @property
+    def row_scope(self):
+        return ROW_SCOPES[self.name]
+
+    @property
+    def response_fields(self):
+        return frozenset(RESPONSE_FIELDS[self.name])
+
+
+RESULTS = frozenset({"results_page"})
+SHEETS = frozenset({"spreadsheet_all", "spreadsheet_group"})
+
+
+def spec(name, capability, family, inputs="", required="", **kwargs):
+    return QuerySpec(name, capability, family, frozenset(inputs.split()), frozenset(required.split()), **kwargs)
+
+
+QUERY_SPECS = {item.name: item for item in (
+    spec("dashboard.summary", "dashboard.read", frozenset()),
+    spec("swimmer.list", "results.read", RESULTS, "search gender age_group roster_key"),
+    spec("swimmer.detail", "results.read", RESULTS, "swimmer_id event_search roster_key season_key meet_id pb_only age_group include event_name course", "swimmer_id"),
+    spec("group-times.options", "results.read", SHEETS),
+    spec("group-times.results", "results.read", SHEETS, "season season_id course gender age_group"),
+    spec("meet.entry-sheet", "results.read", frozenset(), "planned_meet_id gender age_group", "planned_meet_id"),
+    spec("relay.recommendations", "relays.read", frozenset(), "season gender age_group relay_type", "season gender age_group relay_type"),
+    spec("standards.list", "results.read", RESULTS | SHEETS, sensitivity="reference"),
+    spec("import.jobs", "imports.manage", frozenset(), "job_id"),
+    spec("import.status", "imports.manage", frozenset(), "import_run_id", "import_run_id"),
+)}
+
+
+ROW_SCOPES = {
+    "import.jobs": "Current club durable file status; no artifacts or identity decisions",
+    "dashboard.summary": "Current club; refreshed coach permissions",
+    "swimmer.list": "Selected club roster intersected with effective gender/age scope",
+    "swimmer.detail": "Same membership and scope as list; invisible ID returns 404",
+    "group-times.options": "Effective family/coach season, gender and age choices",
+    "group-times.results": "Selected club roster and participation; family season is authoritative",
+    "meet.entry-sheet": "Club-owned planned meet and roster; no family access",
+    "relay.recommendations": "Selected club roster and championship age context",
+    "standards.list": "Public reference dimensions behind results capability",
+    "import.status": "Exact import ID in the current club namespace; no private review evidence",
+}
+
+RESPONSE_FIELDS = {
+    "import.jobs": {"jobs"},
+    "dashboard.summary": {"counts"}, "swimmer.list": {"swimmers"}, "swimmer.detail": {"swimmer", "results"},
+    "group-times.options": {"seasons", "genders", "age_groups"}, "group-times.results": {"athletes", "filters"},
+    "meet.entry-sheet": {"swimmers"}, "relay.recommendations": set(), "standards.list": {"standards"},
+    "import.status": {"import_run_id", "status"},
+}

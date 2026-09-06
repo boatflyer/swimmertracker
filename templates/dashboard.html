@@ -16,6 +16,8 @@
     </div>
   </header>
 
+  {% if is_owner %}<a class="text-link" href="{{ url_for('orphan_results_preview') }}">Review unlinked result sources</a>{% endif %}
+
   {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
 
   {% if dashboard.setup_required %}
@@ -41,7 +43,7 @@
     <p>{{ dashboard.reminder.text }}</p>
     <div class="dashboard-task-actions">
       {% if dashboard.reminder.kind == 'results_due' %}
-        <a class="button-primary" href="{{ url_for('hy3_upload', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Add results</a>
+        <a class="button-primary" href="{{ url_for('import_upload', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Add results</a>
         <a class="button-secondary" href="{{ url_for('planned_meet_detail', planned_meet_id=dashboard.reminder.meet.planned_meet_id) }}">Open meet</a>
       {% elif dashboard.reminder.kind == 'identity_due' %}
         <a class="button-primary" href="{{ url_for('roster_page', edit_swimmer_id=dashboard.reminder.swimmer.swimmer_id) }}">Complete identity</a>

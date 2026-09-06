@@ -313,7 +313,7 @@ def register_swimmer_routes(
         )
         return redirect(url_for("roster_page", roster_imported="1", **summary.to_dict()))
 
-    @app.get("/api/swimmers")
+    @app.query("swimmer.list")
     def swimmers() -> Any:
         gender = request.args.get("gender", "")
         selected_age_groups = tuple(dict.fromkeys(request.args.getlist("age_group")))
@@ -339,7 +339,7 @@ def register_swimmer_routes(
         )
         return jsonify({"swimmers": payload})
 
-    @app.get("/api/swimmers/<int:swimmer_id>")
+    @app.query("swimmer.detail")
     def swimmer_detail(swimmer_id: int) -> Any:
         detail_age_groups = tuple(dict.fromkeys(request.args.getlist("age_group")))
         parent_permissions = getattr(g, "parent_permissions", None)
@@ -380,4 +380,8 @@ def register_swimmer_routes(
                 return jsonify({"error": "Swimmer not found"}), 404
             if allowed_age_group and allowed_age_group not in (swimmer.get("current_groups") or []):
                 return jsonify({"error": "Swimmer not found"}), 404
+        if "history" in request.args.get("include", "").split(","):
+            from .history import build_history_projection
+            payload["history"] = build_history_projection(payload, event_name=request.args.get("event_name", ""), course=request.args.get("course", ""))
+        payload["swimmer"].pop("standards_age", None)
         return jsonify(payload)

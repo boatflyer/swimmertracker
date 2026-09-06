@@ -97,12 +97,12 @@ def _execute_migration_sql(connection: sqlite3.Connection, sql_text: str) -> Non
         raise
 
 
-def run_migrations(connection: sqlite3.Connection, migrations_dir: Path) -> int:
+def run_migrations(connection: sqlite3.Connection, migrations_dir: Path, *, through_version: int | None = None) -> int:
     current_version = get_schema_version(connection)
     applied = 0
 
     for version, path in migration_files(migrations_dir):
-        if version <= current_version:
+        if version <= current_version or (through_version is not None and version > through_version):
             continue
         _execute_migration_sql(connection, path.read_text(encoding="utf-8"))
         set_schema_version(connection, version)

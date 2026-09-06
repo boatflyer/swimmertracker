@@ -21,15 +21,12 @@ def connect_results_db(
 ) -> sqlite3.Connection:
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
-    configure_sqlite_runtime(connection)
-    assert_schema_current(connection)
-
-    if club_slug:
-        install_club_namespace(
-            connection,
-            club_slug,
-            include_results_tables=True,
-            include_hy3_tables=True,
-        )
-
+    try:
+        configure_sqlite_runtime(connection)
+        assert_schema_current(connection)
+        if club_slug:
+            install_club_namespace(connection, club_slug, include_results_tables=True, include_hy3_tables=True)
+    except BaseException:
+        connection.close()
+        raise
     return connection

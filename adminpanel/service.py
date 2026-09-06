@@ -26,19 +26,6 @@ def refresh_tenant_configuration(app: Any, connection: sqlite3.Connection) -> Te
     return registry
 
 
-def _safe_count(connection: sqlite3.Connection, table_name: str) -> int:
-    if not table_name.replace("_", "").isalnum():
-        return 0
-    exists = connection.execute(
-        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
-        (table_name,),
-    ).fetchone()
-    if exists is None:
-        return 0
-    row = connection.execute(f'SELECT COUNT(*) FROM "{table_name}"').fetchone()
-    return int(row[0] or 0)
-
-
 def _format_bytes(value: int) -> str:
     numeric = float(max(0, value))
     for unit in ("B", "KB", "MB", "GB"):
@@ -76,24 +63,9 @@ def build_diagnostics(
 
     club_rows: list[dict[str, Any]] = []
     for tenant in registry.all():
-        prefix = f"club_{tenant.database_slug}__"
-        club_rows.append(
-            {
-                "slug": tenant.slug,
-                "name": tenant.display_name,
-                "namespace_slug": tenant.database_slug,
-                "swimmers": _safe_count(connection, f"{prefix}swimmers"),
-                "results": _safe_count(connection, f"{prefix}results"),
-                "hy3_members": _safe_count(connection, f"{prefix}hy3_members"),
-                "share_links": _safe_count(connection, f"{prefix}share_links"),
-                "coaches": int(
-                    connection.execute(
-                        "SELECT COUNT(*) FROM coach_accounts WHERE club_slug = ?",
-                        (tenant.slug,),
-                    ).fetchone()[0]
-                ),
-            }
-        )
+        from .repository import club_data_counts
+        club_rows.append({"slug":tenant.slug,"name":tenant.display_name,"namespace_slug":tenant.database_slug,
+                          **club_data_counts(connection,tenant.database_slug)})
 
     def file_info(path: Path) -> dict[str, Any]:
         try:

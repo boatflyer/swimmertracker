@@ -211,6 +211,7 @@ cd "$stage_dir"
 timestamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 backup_dir="$HOME/backups/swimresults/$timestamp"
 unit_path="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/${service_name}.service"
+worker_unit_path="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/${service_name}-imports.service"
 database_path="$project_dir/results/swimresults.sqlite"
 mkdir -p "$backup_dir/code" "$backup_dir/legacy"
 
@@ -220,6 +221,7 @@ rollback() {
   trap - ERR
   if [[ $rollback_active -eq 1 ]]; then
     echo "Deployment failed; restoring $backup_dir" >&2
+    systemctl --user stop "${service_name}-imports.service" || true
     systemctl --user stop "${service_name}.service" || true
     rsync -a --delete \
       --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
@@ -259,18 +261,27 @@ PY
     done
     cd "$project_dir"
     "$uv_bin" sync --frozen --no-dev --reinstall-package swimresults || true
+    if [[ -f "$backup_dir/${service_name}-imports.service" ]]; then
+      cp "$backup_dir/${service_name}-imports.service" "$worker_unit_path"
+    else
+      systemctl --user disable "${service_name}-imports.service" || true
+      rm -f "$worker_unit_path"
+    fi
     systemctl --user daemon-reload || true
     systemctl --user start "${service_name}.service" || true
+    if [[ -f "$worker_unit_path" ]]; then systemctl --user start "${service_name}-imports.service" || true; fi
   fi
   exit "$status"
 }
 trap rollback ERR
 
+if [[ -f "$worker_unit_path" ]]; then systemctl --user stop "${service_name}-imports.service"; fi
 systemctl --user stop "${service_name}.service"
 rsync -a \
   --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
   "$project_dir/" "$backup_dir/code/"
 if [[ -f "$unit_path" ]]; then cp "$unit_path" "$backup_dir/${service_name}.service"; fi
+if [[ -f "$worker_unit_path" ]]; then cp "$worker_unit_path" "$backup_dir/${service_name}-imports.service"; fi
 python3 - "$database_path" "$backup_dir/swimresults.sqlite" <<'PY'
 import sqlite3
 import sys
@@ -288,7 +299,7 @@ import sqlite3
 import sys
 connection = sqlite3.connect(sys.argv[1])
 tables = [row[0] for row in connection.execute(
-    "SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'club_*__*' OR name IN ('coach_accounts','clubs','audit_logs')) ORDER BY name"
+    "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('schema_version','roster_data_migration_markers') ORDER BY name"
 )]
 with open(sys.argv[2], "w", encoding="utf-8") as output:
     for table in tables:
@@ -322,7 +333,13 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (table,)
         ).fetchone()
         if exists is None:
-            raise SystemExit(f"migration removed protected table: {table}")
+            inventory = connection.execute("SELECT original_rows,destination FROM migration_inventory WHERE table_name=?", (table,)).fetchone()
+            if inventory is None or inventory[0] != before_count:
+                raise SystemExit(f"migration removed protected table without reconciliation: {table}")
+            if connection.execute('PRAGMA foreign_key_check').fetchone():
+                raise SystemExit('migration has broken foreign keys')
+            output.write(f"{table}\t{before_count}\n")
+            continue
         count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
         if table.endswith(("__team_rosters", "__team_roster_members")):
             if count < before_count:
@@ -393,7 +410,8 @@ scripts/install_systemd_service.sh \
   --project-dir "$project_dir" --host 127.0.0.1 --port 5000 \
   --trust-proxy-headers --no-start --no-status
 systemctl --user reset-failed "${service_name}.service" || true
-systemctl --user start "${service_name}.service"
+systemctl --user start "${service_name}.service" "${service_name}-imports.service"
+systemctl --user is-active --quiet "${service_name}-imports.service"
 
 for _attempt in {1..30}; do
   if curl -fsS "$local_health_url" >/dev/null; then break; fi

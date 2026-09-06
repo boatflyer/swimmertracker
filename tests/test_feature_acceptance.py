@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from tests._query_helpers import response_data
+
 import re
 import unittest
 
@@ -20,13 +22,13 @@ class FeatureAcceptanceTests(unittest.TestCase):
         self.fixture._coach_login(client)
 
         self.assertEqual(client.get("/club/fmc/").status_code, 200)
-        self.assertEqual(client.get("/club/fmc/api/swimmers").status_code, 200)
+        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 200)
 
         logout = client.get("/club/fmc/logout", follow_redirects=False)
 
         self.assertEqual(logout.status_code, 302)
         self.assertIn("/club/fmc/login", logout.headers["Location"])
-        self.assertEqual(client.get("/club/fmc/api/swimmers").status_code, 401)
+        self.assertEqual(client.get("/club/fmc/api/query/swimmer.list").status_code, 401)
         club_page = client.get("/club/fmc/", follow_redirects=False)
         self.assertEqual(club_page.status_code, 200)
         self.assertIn(b"Select your club", club_page.data)
@@ -63,9 +65,9 @@ class FeatureAcceptanceTests(unittest.TestCase):
         family = self.app.test_client()
         opened = family.get(share_path, follow_redirects=False)
         self.assertEqual(opened.status_code, 302)
-        family_results = family.get("/club/fmc/api/swimmers")
+        family_results = family.get("/club/fmc/api/query/swimmer.list")
         self.assertEqual(family_results.status_code, 200)
-        self.assertIn("Alice Example", [row["name"] for row in family_results.get_json()["swimmers"]])
+        self.assertIn("Alice Example", [row["name"] for row in response_data(family_results)["swimmers"]])
 
         revoked = coach.post(
             f"/club/fmc/share-links/{share_link_id}/revoke",
@@ -76,9 +78,9 @@ class FeatureAcceptanceTests(unittest.TestCase):
         self.assertIn(b"Acceptance Family", revoked.data)
         self.assertIn(b"Inactive", revoked.data)
 
-        self.assertEqual(family.get("/club/fmc/api/swimmers").status_code, 401)
+        self.assertEqual(family.get("/club/fmc/api/query/swimmer.list").status_code, 401)
         self.assertEqual(self.app.test_client().get(share_path).status_code, 403)
-        self.assertEqual(coach.get("/club/fmc/api/swimmers").status_code, 200)
+        self.assertEqual(coach.get("/club/fmc/api/query/swimmer.list").status_code, 200)
 
     def test_missing_pages_return_recoverable_user_and_api_errors(self) -> None:
         page_response = self.app.test_client().get("/club/fmc/not-a-real-page")
@@ -90,4 +92,4 @@ class FeatureAcceptanceTests(unittest.TestCase):
 
         api_response = self.app.test_client().get("/club/fmc/api/not-a-real-endpoint")
         self.assertEqual(api_response.status_code, 404)
-        self.assertEqual(api_response.get_json()["error"], "Not found")
+        self.assertEqual(response_data(api_response)["error"], "Not found")

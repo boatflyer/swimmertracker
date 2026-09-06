@@ -183,3 +183,13 @@ def save_meet_entries(
         visible_swimmer_ids=allowed_swimmer_ids,
     )
     return len(unique_entries)
+
+
+def delete_planned_meet(connection: sqlite3.Connection, planned_meet_id: int) -> dict[str, int]:
+    from infra.transactions import transaction
+    from .repository import delete_meet_rows, meet_deletion_summary
+
+    with transaction(connection):
+        summary = meet_deletion_summary(connection, planned_meet_id)
+        delete_meet_rows(connection, planned_meet_id)
+    return summary

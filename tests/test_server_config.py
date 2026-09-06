@@ -43,7 +43,7 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
         waitress_server_options(app, host="0.0.0.0", port=5000, threads=8)
 
 
-def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
+def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
     script = script_path.read_text(encoding="utf-8")
 
@@ -55,7 +55,8 @@ def test_deploy_script_excludes_local_databases_and_hy3_uploads() -> None:
     assert "Refusing to deploy uncommitted" not in script
     assert "version != 18" not in script
     assert 'migration_dir = Path(sys.argv[3])' in script
-    assert 'name GLOB \'club_*__*\'' in script
+    assert 'migration_inventory' in script
+    assert '${service_name}-imports.service' in script
     assert 'with open(sys.argv[4], encoding="utf-8")' in script
     assert 'table.endswith(("__team_rosters", "__team_roster_members"))' in script
     assert 'migration removed roster data from' in script

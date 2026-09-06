@@ -4,7 +4,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from infra.club_namespace import install_club_namespace
+from infra.club_namespace import provision_club_namespace
+from infra.legacy_namespace import provision_club_namespace as provision_legacy
+from tests._test_data import init_db
 from infra.database import connect_results_db, configure_sqlite_runtime
 from infra.migrations import get_schema_version, latest_migration_version, set_schema_version
 from infra.schema import (
@@ -36,8 +38,10 @@ class InfraDatabaseTests(unittest.TestCase):
             db_path = Path(tmpdir) / "version17.sqlite"
             connection = sqlite3.connect(db_path)
             initialize_control_schema(connection)
+            connection.execute("INSERT INTO clubs(slug,namespace_slug,display_name,created_at,updated_at,created_by) VALUES ('fmc','fmc','FMC','now','now','test')")
+            connection.commit()
             set_schema_version(connection, 17)
-            install_club_namespace(
+            provision_legacy(
                 connection,
                 "fmc",
                 include_results_tables=True,
@@ -67,7 +71,7 @@ class InfraDatabaseTests(unittest.TestCase):
             }
             self.assertFalse(set(TENANT_TABLES).intersection(tables))
             self.assertEqual(
-                connection.execute("SELECT name FROM club_fmc__swimmers WHERE swimmer_id = 1").fetchone()[0],
+                connection.execute("SELECT name FROM swimmers WHERE swimmer_id = 1").fetchone()[0],
                 "Migration Swimmer",
             )
             connection.close()
@@ -139,7 +143,9 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 19)
+        from infra.schema import _upgrade_tenant_course_season_rosters, _upgrade_tenant_roster_member_ages
+        _upgrade_tenant_course_season_rosters(connection)
+        _upgrade_tenant_roster_member_ages(connection)
         rosters = connection.execute(
             """
             SELECT team_roster_id, name, season_id, course_type
@@ -198,7 +204,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
         set_schema_version(connection, 20)
-        install_club_namespace(
+        provision_legacy(
             connection,
             "fmc",
             include_results_tables=True,
@@ -259,8 +265,8 @@ class InfraDatabaseTests(unittest.TestCase):
         rows = connection.execute(
             """
             SELECT member.swimmer_id, member.eligibility_age
-            FROM club_fmc__team_roster_members member
-            JOIN club_fmc__team_rosters roster USING(team_roster_id)
+            FROM team_roster_members member
+            JOIN team_rosters roster USING(team_roster_id)
             WHERE roster.season_id = 29 AND roster.course_type = 'short'
             ORDER BY member.swimmer_id
             """
@@ -269,7 +275,7 @@ class InfraDatabaseTests(unittest.TestCase):
         self.assertIsNone(
             connection.execute(
                 """
-                SELECT 1 FROM club_fmc__team_rosters
+                SELECT 1 FROM team_rosters
                 WHERE season_id = 30 AND course_type = 'short'
                 """
             ).fetchone()
@@ -317,7 +323,7 @@ class InfraDatabaseTests(unittest.TestCase):
             db_path = Path(tmpdir) / "current.sqlite"
             connection = sqlite3.connect(db_path)
             configure_sqlite_runtime(connection)
-            migrate_database(connection)
+            init_db(connection)
             connection.close()
 
             connection = connect_results_db(db_path, club_slug="fmc")
@@ -335,7 +341,7 @@ class InfraDatabaseTests(unittest.TestCase):
                 )
                 connection.commit()
                 self.assertEqual(
-                    connection.execute("SELECT name FROM club_fmc__swimmers").fetchone()[0],
+                    connection.execute("SELECT name FROM swimmers").fetchone()[0],
                     "Alias Swimmer",
                 )
             finally:
@@ -356,7 +362,10 @@ class InfraDatabaseTests(unittest.TestCase):
         source_file = Path("resources/Meet Results-2025 SC Illinois Senior Championships-06Mar2025-001.hy3").resolve()
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
-        migrate_database(connection)
+        from infra.migrations import run_migrations
+        from infra.schema import MIGRATIONS_DIR
+        initialize_control_schema(connection)
+        run_migrations(connection, MIGRATIONS_DIR, through_version=28)
         connection.execute(
             """
             INSERT INTO clubs (
@@ -366,7 +375,7 @@ class InfraDatabaseTests(unittest.TestCase):
             """
         )
         connection.commit()
-        install_club_namespace(connection, "fmc", include_results_tables=True, include_hy3_tables=True)
+        provision_legacy(connection, "fmc", include_results_tables=True, include_hy3_tables=True)
         connection.execute(
             """
             INSERT INTO swimmers (

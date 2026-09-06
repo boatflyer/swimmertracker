@@ -510,108 +510,25 @@ def connect_standards_db(db_path: Path) -> sqlite3.Connection:
 
 
 def init_standards_db(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS national_standards (
-            source TEXT NOT NULL,
-            source_url TEXT NOT NULL,
-            source_season TEXT NOT NULL DEFAULT '',
-            age_group TEXT NOT NULL,
-            gender TEXT NOT NULL,
-            event TEXT NOT NULL,
-            course TEXT NOT NULL,
-            standard TEXT NOT NULL,
-            time TEXT NOT NULL,
-            seconds REAL NOT NULL
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_national_lookup
-        ON national_standards (age_group, gender, event, course, seconds);
-
-        CREATE TABLE IF NOT EXISTS illinois_standards (
-            source TEXT NOT NULL,
-            source_url TEXT NOT NULL,
-            source_season TEXT NOT NULL DEFAULT '',
-            meet_level TEXT NOT NULL,
-            gender TEXT NOT NULL,
-            section TEXT NOT NULL,
-            age_group TEXT NOT NULL,
-            event TEXT NOT NULL,
-            event_normalized TEXT NOT NULL,
-            course TEXT NOT NULL,
-            time TEXT NOT NULL,
-            seconds REAL NOT NULL
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_illinois_lookup
-        ON illinois_standards (age_group, gender, event_normalized, course, meet_level, seconds);
-        """
-    )
-    for table in ("national_standards", "illinois_standards"):
-        columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
-        if "source_season" not in columns:
-            connection.execute(f"ALTER TABLE {table} ADD COLUMN source_season TEXT NOT NULL DEFAULT ''")
+    from standards.repository import create_schema
+    create_schema(connection)
     connection.commit()
 
 
 def write_standards_sqlite(db_path: Path, national_rows: Iterable[dict[str, str]], illinois_rows: Iterable[dict[str, str]]) -> Path:
-    national = list(national_rows)
-    illinois = list(illinois_rows)
+    from standards.repository import insert_rows
+    national, illinois = list(national_rows), list(illinois_rows)
     if not national or not illinois:
         raise ValueError("Both national and Illinois rows are required to write standards SQLite data.")
-
     connection = connect_standards_db(db_path)
     try:
         init_standards_db(connection)
-        connection.execute("DELETE FROM national_standards")
-        connection.execute("DELETE FROM illinois_standards")
-        connection.executemany(
-            """
-            INSERT INTO national_standards (
-                source, source_url, source_season, age_group, gender, event, course, standard, time, seconds
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                (
-                    row["source"],
-                    row["source_url"],
-                    row.get("source_season", ""),
-                    row["age_group"],
-                    row["gender"],
-                    row["event"],
-                    row["course"],
-                    row["standard"],
-                    row["time"],
-                    float(row["seconds"]),
-                )
-                for row in national
-            ],
-        )
-        connection.executemany(
-            """
-            INSERT INTO illinois_standards (
-                source, source_url, source_season, meet_level, gender, section, age_group, event,
-                event_normalized, course, time, seconds
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                (
-                    row["source"],
-                    row["source_url"],
-                    row.get("source_season", ""),
-                    row["meet_level"],
-                    row["gender"],
-                    row["section"],
-                    row["age_group"],
-                    row["event"],
-                    normalize_illinois_event_for_lookup(row["event"]),
-                    row["course"],
-                    row["time"],
-                    float(row["seconds"]),
-                )
-                for row in illinois
-            ],
-        )
+        connection.execute("DELETE FROM time_standards")
+        rows = [{**r, "family":"national", "source_season":r.get("source_season", "")} for r in national]
+        rows += [{**r, "family":"illinois", "source_season":r.get("source_season", ""), "event":normalize_illinois_event_for_lookup(r["event"])} for r in illinois]
+        insert_rows(connection, rows)
+        connection.execute("DROP TABLE IF EXISTS national_standards")
+        connection.execute("DROP TABLE IF EXISTS illinois_standards")
         connection.commit()
     finally:
         connection.close()

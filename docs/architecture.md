@@ -1,166 +1,69 @@
 # Architecture
 
-This is the implementation map for swimresults. It describes ownership and data flow; exact table columns live in [`db_schema.md`](db_schema.md), and security policy lives in [`security.md`](security.md).
+The application remains a Flask/Jinja application with Alpine and vanilla JavaScript. It has a registered JSON read boundary, explicit form/JSON mutations, and server-rendered pages; it is not a separately deployed frontend/backend pair. See [the illustrated structure and implementation report](structural-reform.html), [query reference](query-api.md), and [delivery roadmap](cleanup-roadmap.md).
 
-## Runtime composition
+## Runtime composition and boundaries
 
-`app/factory.py:create_app()` performs the full composition:
+`app/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `app/server.py` serves Waitress. `app/migrate.py` is the offline schema-changing command. `imports/worker.py` is a separate, durable worker process for the same result database.
 
-1. Load `.env`-style settings through `infra/bootstrap.py`.
-2. Configure Flask secrets, cookies, upload limits, DB paths, and the standards DB.
-3. Seed bootstrap clubs into the global `clubs` table, then rebuild the runtime tenant registry from persisted rows.
-4. Register request timing/IDs, security headers, error pages, request DB teardown, and Flask-Limiter.
-5. Register every domain's routes.
-
-`app/server.py` starts Flask's debug server only with `--debug`; otherwise it creates a Waitress server. It supports systemd `Type=notify` readiness and watchdog heartbeats against `/health`.
-
-`app/migrate.py` is the offline schema entry point. Normal application connections call `assert_schema_current()` and refuse stale databases.
-
-## Request path and tenant resolution
+Normal connections require schema 29. `infra/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
 
 ```text
-request /club/<slug>/...
-  → infra.club_routing captures and removes club_slug from Flask values
-  → infra.request_db.current_tenant resolves the persisted Tenant
-  → auth.web.enforce_authentication refreshes session/account and checks endpoint policy
-  → get_results_db opens one SQLite connection for the request
-  → infra.club_namespace installs temp base-name views/triggers for that namespace
-  → repository SQL reads/writes the selected club_<namespace>__* tables
-  → teardown closes the connection
+Browser → /club/<slug>/… → refreshed auth guard → domain web adapter
+  GET data → query registry → validated effective scope → service → repository
+  Mutation → CSRF + capability checks → service transaction → repository
+  SQLite → request-scoped views → club relationships + authorized canonical facts
 ```
 
-The public slug is routing identity. The namespace slug is stable storage identity. Global owner routes under `/admin/...` do not require club context; tenant pages and APIs do.
+The temporary views preserve club-local swimmer/meet/roster IDs and the established repository vocabulary. Physical canonical athlete IDs are distinct from those local IDs. There is no SQLite row-level-security engine: server-derived scope, qualified owner repositories, and integration tests enforce the boundary. Repositories for ordinary features must never query global facts directly.
 
 ## Domain ownership
 
-| Package | Responsibility |
+| Package | Ownership |
 | --- | --- |
-| `app/` | composition, runtime CLI, tenant registry types |
-| `infra/` | SQLite configuration, migrations, tenant aliases/routing, health, request connections, runtime bootstrap |
-| `auth/` | coach/owner login, signup, verification/reset, role/scope enforcement, Family Access |
-| `clubs/` | persisted club configuration and runtime registry construction |
-| `adminpanel/` | owner club CRUD and diagnostics UI/API |
-| `auditlog/` | safe structured audit insertion, pruning, filtering, summaries |
-| `dashboard/` | home-page season/meet/account snapshot and next-action selection |
-| `swimmers/` | roster page/API, durable swimmer identity, Individual Times query/service, roster-file parsing |
-| `seasonal_roster/` | course-season roster creation/copy/edit, Archive, membership and eligibility-age rules |
-| `meets/` | planned meet CRUD, event programs, entry sheets, imported-result links |
-| `imports/` | secure upload classification, preview, identity matching, import-run history, shared import orchestration |
-| `hy3/` | HY3 record parser, normalized result persistence, retained HY3 member evidence, upload web flow |
-| `meet_manager/` | bounded read-only Jet MDB parser for compatible Meet Manager databases |
-| `spreadsheet/` | Group Times queries/building, selected meet-entry editing, export endpoints |
-| `exports/` | XLSX/CSV/ZIP renderers and export-specific queries |
-| `standards/` | standards PDF import, SQLite loading/cache, classification and cut rows |
-| `analysis/` | swimmer event history, PB annotations, standards/cuts, age-up markers |
-| `relays/` | candidate queries and free/medley lineup solver |
-| `notifications/` | Resend-backed verification and reset messages |
-| `shared/` | season, course, championship age, event/time, roster scope, name sorting, CSRF/client IP helpers |
+| `app`, `infra` | Composition, connections, scoped views, schema cutover, runtime CLI |
+| `auth`, `clubs` | Authentication, global entry pages, family access, club configuration |
+| `athletes` | System-owner transfer preview/application, membership periods and history grants |
+| `dashboard`, `adminpanel`, `auditlog` | Season overview, owner operations, aggregate diagnostics and audit |
+| `swimmers`, `seasonal_roster` | Local identity profiles, rosters, Archive, Individual Times and shared chart projection |
+| `meets`, `spreadsheet`, `exports` | Planning, entries, Group Times, consistent CSV/XLSX selections |
+| `imports` | Upload web flow, normalized models, matching rules, repository writes, durable jobs and worker |
+| `hy3/parser.py`, `meet_manager/parser.py` | Format adapters; both return the same parsed athlete/meet/result types |
+| `queries` | Read registry, parameter validation, capability/family scope, envelopes and serialization |
+| `standards` | Offline reference import, unified runtime standard rows, existing classification rules |
+| `relays`, `shared`, `notifications` | Bounded solver, common age/season/security rules, email delivery |
 
-Most domains use `repository.py` for SQL, `service.py` for rules, `web.py` for Flask, and `models.py` for typed payloads. Some parser/renderer-heavy domains have purpose-specific modules such as `hy3/importer.py`, `spreadsheet/builder.py`, or `exports/service.py`.
+Historical namespace creation and repairs remain in `infra/legacy_namespace.py` and the pre-cutover portion of `infra/schema.py` solely for supported offline upgrades. They are not request/runtime compatibility layers.
 
-## Main data flows
+## Durable import
 
-### Course-season roster
+1. Receive and validate bounded uploads, including ZIP path/count/expansion/compression checks. Retain private source files in the established `results/hy3_uploads/<namespace>/` location.
+2. Store a unique job keyed by namespace, SHA-256 and parser version. Duplicate delivery returns its existing job. Browser upload uses measured XHR bytes; the response points to persisted progress.
+3. One worker per database claims a job with a token and lease. It parses outside a write transaction into a versioned private JSON artifact, then builds and persists a review. The CLI holds an exclusive filesystem lock; a separate heartbeat extends leases while parsing.
+4. Review uses the saved artifact/preview. Confirmation validates capability and CSRF, persists decisions and reviewer identity, and queues application.
+5. The worker applies identity decisions, source evidence, results, participation, roster eligibility, optional planned meet, links, completed snapshot and job completion in one transaction. Failure rolls back that file; other files retain their committed state.
+6. Completed reviews use saved snapshots even without source files. “Review decisions again” is explicit; the existing parser version reuses its artifact. A changed parser version creates a new job from the retained source.
 
-Roster setup accepts CSV/XLSX or copies an earlier roster. The strict import identity is First Name + Last Name + DOB + Gender + USA Swimming ID. Durable identity is stored in `swimmers` and `swimmer_identity_profiles`; membership and saved eligibility age are stored separately in `team_rosters` and `team_roster_members`.
+Timings retain receive/storage-extraction, hash verification, parse, matching, artifact encoding, writer wait and application durations. HTML responses include measured render `Server-Timing`. Receive/storage values are explicitly batch-level.
 
-The current dashboard roster year rolls over August 1. Its default course is Short Course August–December and Long Course January–July according to `course_type_for_date()`; imported meets use their competition date, with Long Course April–August and Short Course otherwise. Historical views must always scope against the selected roster rather than today's roster.
+Stages are `uploaded → parsing → needs_review → ready → importing → completed`. Failed work is retryable; uncommitted queued/reading/review work can be cancelled. Expired leases are reclaimed after a crashed worker releases its process lock. Readers report indeterminate progress while the parser cannot measure its internal work; batch labels count actual ready/finished files. Never synthesize a parsing percentage.
 
-Archive is a system roster. Archiving removes a swimmer from normal active surfaces while retaining the durable profile, identities, meet/result history, and historical seasonal memberships. Restore is owner-only.
+HY3 retains its D1-only roster-membership rule for a single-course meet. MDB membership remains based on participating result athletes. Those intentional differences are preserved inside the shared application flow.
 
-### Planned meet and entries
+## Shared facts and transfers
 
-`planned_meets` stores planning metadata independently from imported results. An empty `planned_meet_events` set means the full catalog is available; saved rows define a custom program and order. `planned_meet_entries` stores per-swimmer event selection and seed/notes.
+`athletes` owns canonical identity; `club_athletes` supplies club-local IDs and operational profile state. `athlete_profiles` remains private to its club; canonical birth date is restricted storage. `canonical_meets` and `result_facts` hold facts; `result_sources` and `result_grants` decide visibility. Saved rosters and entries are club-owned relationships.
 
-Group Times can switch into meet-entry mode. The server supplies roster-scoped swimmers, planned events, and saved entries; the browser edits a local matrix and sends a CSRF-protected replacement payload. CSV/XLSX export reads the same saved state.
+Migration merges trusted USA identifiers only when name/gender and known DOB agree and the identifier is unambiguous. Conflicts remain separate and enter `identity_conflicts`. Meet-name coincidence does not establish shared identity; retained source hashes provide stronger migration evidence. New parsed imports can supply complete meet metadata. Unknown facts retain conservative club-specific keys.
 
-### Results import
+System owners use `/admin/athletes/transfers` to preview a specific origin swimmer, destination club and destination seasonal roster. Confirmation records an effective membership period and either no history or a snapshot grant of currently visible results. It inserts no athlete or result-fact copies. Origin rosters/history remain available. Future results are not automatically granted, and future-dated transfers are rejected rather than silently applied early.
 
-```text
-upload (.hy3/.mdb/.zip)
-  → imports.upload validates names, archive contents, sizes, counts, paths, compression
-  → private per-namespace file storage
-  → imports.service parses HY3 or MDB into common swimmer/meet/result objects
-  → preview identifies club/external mode and proposes identity decisions
-  → coach confirms unresolved/unaffiliated decisions and optional planned meet
-  → importer writes swimmer aliases/profiles, results, meet participation,
-    event-age eligibility, seasonal membership evidence, import run, and planned-meet link
-```
+## Preserved feature rules
 
-HY3 parsing carries the most recent D1 swimmer into subsequent E2 result rows. Do not infer age or identity from E2 offsets used for seed/place. Meet Manager parsing selects only bounded fields from Meet, Team, Athlete, Event, and Entry tables and normalizes them to the HY3-shaped model.
-
-Re-import replacement is source-aware and also removes logically identical cross-format results. `import_runs.source_hash` supports duplicate warnings; identity aliases remember confirmed match/ignore choices per source kind/key.
-
-### Results, standards, and analysis
-
-Individual Times first loads a roster-scoped swimmer summary, then fetches one swimmer's results, available seasons/meets, derived course-specific PB filters, standard classification, and analysis links.
-
-Group Times requires season/course, gender, and one or more age groups. The builder combines selected-roster members, result rows, immediate previous-season bests, imported meet event-age eligibility, standards rows, and planned meet entries. Browser and export code must use the same eligibility rules.
-
-Championship membership and age are date-aware through `shared/championship_calendar.py`; imported age is the fallback when DOB is missing. National standards use B–AAAA tiers. Illinois labels depend on age, event, course, season, and meet level.
-
-Analysis returns event history, cumulative PB milestones, absolute fastest swim, age-up markers, national standards, and Illinois cuts. Charts render SVG strings from JavaScript rather than Alpine-cloned SVG templates.
-
-### Relay solver
-
-Relay queries use the selected seasonal roster and championship age context. Free relays evaluate combinations from the six fastest freestyle candidates. Medley relays take at most four candidates per stroke and evaluate at most `4^4 = 256` assignments with unique swimmers. The first leg uses the flat start; later legs receive the configured relay-start estimate.
-
-## Frontend runtime
-
-`templates/base.html` loads all shared scripts before deferred Alpine. Each interactive root declares an Alpine component registered during `alpine:init`.
-
-Key shared layers:
-
-- `static/lib.js` builds `window.SwimContext`, prefixes club URLs, wraps JSON fetches, formats data, supplies shared dialog/copy/pending-form behavior, and exposes common helpers.
-- `static/dynamic_pages.js` intercepts same-origin links/forms, fetches HTML, replaces `.app-shell`, updates meta context/history, supports downloads, and dispatches `swimresults:navigation`.
-- `static/team_results.js` keeps Individual Times and Group Times roots cached while switching tabs and URLs.
-- `static/nav.js` owns accessible mobile navigation and focus trapping.
-
-Consequences for page code:
-
-- Abort in-flight fetches and remove global listeners/timers/observers in `destroy()`.
-- Do not rely on `DOMContentLoaded` alone for page-specific rehydration; also handle Alpine initialization or `swimresults:navigation` as appropriate.
-- URL parameters are authoritative for deep links. Cached Team Results components implement `applyNavigationUrl()` so a reused root accepts the new URL state.
-- Use monotonically increasing request IDs and `AbortController` where stale responses can overwrite current filters.
-- `.app-main` does not scroll. Page roots such as `.content-page`, `.help-page`, `.sheet-root`, and `.results-root` own their overflow.
-- CSP blocks inline JavaScript and event attributes. Jinja passes data through meta/data/form/JSON nodes; JS reads and renders it.
-
-## Route groups
-
-- `/` — public club selection or authenticated redirect.
-- `/club/<slug>/...` — all tenant pages and APIs, including auth, roster, meets, results, spreadsheet, relays, imports, share links, and help.
-- `/admin/...` — global owner console, club CRUD, diagnostics.
-- `/health` and `/robots.txt` — public operational endpoints.
-- `/logout` — the only dual global/tenant auth route besides `/`'s dual registration.
-
-Use the Flask URL map or `tests/test_routes_auth_matrix.py` as the authoritative endpoint/access inventory; do not create bare `/api/...` aliases.
-
-## Testing strategy
-
-The suite uses real temporary SQLite databases and the real Flask app.
-
-| Test area | Files |
-| --- | --- |
-| broad routes, integration, tenancy, imports, exports | `tests/test_webapp.py` |
-| endpoint/role status matrix | `tests/test_routes_auth_matrix.py` |
-| JSON contracts | `tests/test_api_contracts.py` |
-| Playwright behavior/accessibility/responsive flows | `tests/test_browser_workflows.py` |
-| real HY3 end-to-end | `tests/test_real_hy3_pipeline.py` |
-| real Meet Manager parsing/import | `tests/test_meet_manager.py` |
-| migration and namespace behavior | `tests/test_infra_database.py` |
-| focused domain rules | remaining `tests/test_*service.py`, parser, season, security tests |
-
-Prefer adding real repository/service/Flask integration coverage over mocking the database. When a change crosses browser and server state, cover both the endpoint contract and the browser workflow.
-
-## Change checklist
-
-Before handing off a behavioral change, check the relevant items:
-
-- SQL is in a repository or schema module, and tenant schema/column aliases are updated.
-- New/renamed endpoints are registered and placed in the correct auth policy sets.
-- Mutations validate CSRF and record an audit event when the action is operationally significant.
-- Historical views use the selected course-season roster and shared age/season helpers.
-- Browser components clean up and survive dynamic navigation/cached Team Results reuse.
-- Exports match browser filtering/classification/eligibility.
-- Focused tests pass; broader tests are run in proportion to the change.
-- The affected active docs and `docs/bugs.md` item, when applicable, are updated.
+- Dashboard/roster years roll over August 1; meet/result years roll over September 1. Imported meet course is Long April–August, Short otherwise. Saved roster seasons remain authoritative.
+- Archive hides the club profile without deleting identity/history; restore is owner-only.
+- Individual Times and charts use `swimmer.detail?include=history,standards` and the same scoped rows. Browser-only PB milestones/age guides do not create another backend.
+- Group Times and exports share selected-roster and imported event-age eligibility rules. Empty meet programs still mean the full catalog.
+- Planned-meet deletion removes exact linked source contributions. Shared facts, other-club sources, explicit grants, durable identities and historical rosters survive.
+- The medley solver remains at four candidates per stroke and at most 256 assignments.
+- Alpine components register during `alpine:init` and clean up requests/timers/listeners in `destroy()`; dynamic navigation replaces `.app-shell`. No frontend build step was added.

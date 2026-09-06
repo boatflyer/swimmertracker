@@ -83,11 +83,6 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             values = normalize_club_form(**raw)
             connection = get_results_db()
             validate_unique_configuration(connection, values)
-            tenant_connection = current_app.config["CONNECT_RESULTS_DB"](
-                Path(current_app.config["RESULTS_DB_PATH"]),
-                club_slug=values["slug"],
-            )
-            tenant_connection.close()
             create_club(
                 connection,
                 namespace_slug=values["slug"],
