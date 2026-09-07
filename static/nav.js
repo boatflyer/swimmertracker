@@ -1,11 +1,9 @@
 document.addEventListener("alpine:init", () => {
   Alpine.data("appNav", () => ({
     mobileOpen: false,
-    collapsed: false,
-    storageKey: "swimresults.navCollapsed",
+    mobileTrigger: null,
 
     init() {
-      this.restoreCollapsedState();
       this.onResize = this.handleResize.bind(this);
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("resize", this.onResize);
@@ -26,54 +24,59 @@ document.addEventListener("alpine:init", () => {
     },
 
     handleKeydown(event) {
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && this.mobileOpen) {
+        event.preventDefault();
         this.closeMobile();
       }
     },
 
     isMobile() {
-      return window.matchMedia("(max-width: 768px)").matches;
+      return window.matchMedia("(max-width: 1040px)").matches;
     },
 
     handleResize() {
       if (!this.isMobile()) {
         this.closeMobile();
-        this.restoreCollapsedState();
       }
     },
 
-    restoreCollapsedState() {
-      if (this.isMobile()) {
-        this.collapsed = false;
-        return;
-      }
-      try {
-        this.collapsed = window.localStorage.getItem(this.storageKey) === "1";
-      } catch (error) {
-        this.collapsed = false;
-      }
-    },
-
-    openMobile() {
+    openMobile(trigger = null) {
       if (!this.isMobile()) {
         return;
       }
+      this.mobileTrigger = trigger;
       this.mobileOpen = true;
+      this.$nextTick(() => {
+        const firstLink = document.querySelector("#mobile-navigation a, #mobile-navigation button");
+        firstLink?.focus();
+      });
     },
 
     closeMobile() {
+      const shouldRestoreFocus = this.mobileOpen;
       this.mobileOpen = false;
+      if (shouldRestoreFocus) {
+        this.$nextTick(() => this.mobileTrigger?.focus());
+      }
     },
 
-    toggleCollapse() {
-      if (this.isMobile()) {
+    trapFocus(event) {
+      const drawer = document.getElementById("mobile-navigation");
+      if (!drawer) {
         return;
       }
-      this.collapsed = !this.collapsed;
-      try {
-        window.localStorage.setItem(this.storageKey, this.collapsed ? "1" : "0");
-      } catch (error) {
-        /* Ignore localStorage access issues. */
+      const focusable = [...drawer.querySelectorAll("a[href], button:not([disabled])")];
+      if (!focusable.length) {
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     },
   }));

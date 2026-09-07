@@ -1,48 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Manage · {{ current_club_short_name }}{% endblock %}
-{% block nav_manage %}is-active{% endblock %}
+{% block nav_manage %}active{% endblock %}
 {% block shell_class %}admin-shell{% endblock %}
-
-{% block extra_head %}
-    <script src="{{ url_for('static', filename='groups.js') }}"></script>
-{% endblock %}
 
 {% block content %}
 <div class="admin-page">
 <header class="hero">
   <div>
     <h1>Manage {{ current_club_short_name }}</h1>
-    <div class="top-gap admin-action-row">
-      <a class="button-secondary" href="{{ url_for('admin_dashboard') }}">Back to Admin Console</a>
-      <a class="button-secondary" href="{{ url_for('index') }}">Back to Club Results</a>
-      <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Back to Club Spreadsheet</a>
-    </div>
   </div>
 </header>
 
-<section class="panel detail">
-  <h2>Roster Import</h2>
-  <p class="muted">Upload a roster export as `.xlsx` or same-format `.csv` to create missing swimmer profiles for this club.</p>
-
-  {% if roster_import_summary %}
-  <div class="callout callout-info top-gap">
-    Imported roster:
-    {{ roster_import_summary.created_profiles }} created,
-    {{ roster_import_summary.updated_existing_profiles }} matched and updated,
-    {{ roster_import_summary.existing_profiles }} already existed,
-    {{ roster_import_summary.skipped_missing_id }} skipped without ID,
-    {{ roster_import_summary.skipped_non_swimmers }} non-swimmer rows ignored.
+<section class="panel detail manage-season-panel">
+  <div class="panel-head">
+    <div>
+      <span class="dashboard-kicker">Current season</span>
+      <h2>{{ current_season_label }}</h2>
+      <p class="muted">Choose the active swimmer roster and default course for this club.</p>
+    </div>
+    <div class="manage-season-actions">
+      <a class="button-primary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>
+      {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Open Archive</a>{% endif %}
+    </div>
   </div>
-  {% endif %}
-
-  <form class="upload-form top-gap" method="post" action="{{ url_for('club_manage_roster_import') }}" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <label>
-      <span>Roster file</span>
-      <input type="file" name="roster_file" accept=".xlsx,.csv" required>
-    </label>
-    <button class="button-primary" type="submit">Import Roster</button>
-  </form>
 </section>
 
 <section class="panel detail">
@@ -88,6 +68,7 @@
               {{ 'View' if account.scope_can_view else 'No View' }} ·
               {{ 'Share' if account.scope_can_share else 'No Share' }} ·
               {{ 'Upload' if account.scope_can_upload else 'No Upload' }}
+              · {{ 'Plan Meets' if account.scope_can_manage_meets else 'No Meet Planning' }}
               {% if account.scope_gender %} · {{ 'Male' if account.scope_gender == 'M' else 'Female' }}{% endif %}
               {% if account.scope_age_group %} · {{ account.scope_age_group }}{% endif %}
             </div>
@@ -125,6 +106,11 @@
                 <option value="{{ group }}" {% if account.scope_age_group == group %}selected{% endif %}>{{ group }}</option>
                 {% endfor %}
               </select>
+
+              <label class="checkbox-label">
+                <input type="checkbox" name="scope_can_manage_meets" {% if account.scope_can_manage_meets %}checked{% endif %}>
+                <span>Plan meets and entries</span>
+              </label>
 
               <button class="button-secondary" type="submit">Save Scope</button>
             </form>
@@ -172,134 +158,6 @@
       </tbody>
     </table>
   </div>
-</section>
-
-<section class="panel detail" x-data="groupsManager" x-init="init()">
-  <script id="groups-bootstrap-data" type="application/json">{{ groups | tojson }}</script>
-  <div class="panel-head">
-    <h2>Manage Groups</h2>
-    <button type="button" class="button-primary" @click="openCreate()">New Group</button>
-  </div>
-  <p class="muted">Coach-defined groups (e.g. "Senior 1", "Pre-Comp"). Use the editor to assign swimmers — filter and search to whittle the roster down, then check the swimmers you want.</p>
-
-  <div x-show="message" x-cloak class="callout callout-info top-gap" x-text="message"></div>
-  <div x-show="error" x-cloak class="callout top-gap" x-text="error"></div>
-
-  <div class="table-wrap top-gap">
-    <table>
-      <thead>
-        <tr>
-          <th>Name</th>
-          <th>Description</th>
-          <th>Members</th>
-          <th>Updated</th>
-          <th>Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <template x-for="group in groups" :key="group.group_id">
-          <tr>
-            <td x-text="group.name"></td>
-            <td class="muted" x-text="group.description || '—'"></td>
-            <td x-text="group.member_count"></td>
-            <td class="muted" x-text="group.updated_at_display || formatDate(group.updated_at)"></td>
-            <td>
-              <button type="button" class="button-secondary" @click="openEdit(group)">Edit</button>
-              <button type="button" class="button-secondary" @click="openMembers(group)">Members</button>
-              <button type="button" class="button-secondary" @click="confirmDelete(group)">Delete</button>
-            </td>
-          </tr>
-        </template>
-        <template x-if="!groups.length">
-          <tr><td colspan="5" class="muted">No groups yet — click "New Group" to create one.</td></tr>
-        </template>
-      </tbody>
-    </table>
-  </div>
-
-  {# ----- Create / edit group modal ----- #}
-  <div class="relay-editor-backdrop" x-show="editorOpen" x-cloak @click="closeEditor()"></div>
-  <section class="panel relay-editor-modal groups-editor" x-show="editorOpen" x-cloak>
-    <div class="panel-head">
-      <h2 x-text="editorMode === 'create' ? 'New Group' : `Edit · ${editorName || ''}`"></h2>
-      <button type="button" class="button-secondary" @click="closeEditor()">Close</button>
-    </div>
-
-    <div class="callout" x-show="editorError" x-cloak x-text="editorError"></div>
-
-    <form class="groups-meta-form" @submit.prevent="saveMeta()">
-      <label>
-        <span>Name</span>
-        <input type="text" x-model="editorName" required maxlength="80" placeholder="Senior 1">
-      </label>
-      <label>
-        <span>Description</span>
-        <input type="text" x-model="editorDescription" maxlength="200" placeholder="Optional">
-      </label>
-      <button class="button-primary" type="submit" x-text="editorMode === 'create' ? 'Create Group' : 'Save Details'"></button>
-    </form>
-
-    <template x-if="editorMode === 'edit' && editingGroupId">
-      <div class="groups-members-pane top-gap">
-        <h3>Members</h3>
-        <p class="muted" x-text="`${selectedIds.size} selected · ${filteredSwimmers.length} match the current filters`"></p>
-
-        <form class="filters" @submit.prevent>
-          <label>
-            <span>Search</span>
-            <input type="search" placeholder="Name" x-model.debounce.150ms="searchText">
-          </label>
-          <label>
-            <span>Gender</span>
-            <select x-model="filterGender">
-              <option value="">All</option>
-              <option value="M">Male</option>
-              <option value="F">Female</option>
-            </select>
-          </label>
-          <label>
-            <span>Age Group</span>
-            <select x-model="filterAgeGroup">
-              <option value="">All</option>
-              {% for group in age_groups %}
-              <option value="{{ group }}">{{ group }}</option>
-              {% endfor %}
-            </select>
-          </label>
-          <label>
-            <span>Show</span>
-            <select x-model="filterMembership">
-              <option value="all">All swimmers</option>
-              <option value="members">Current members only</option>
-              <option value="non_members">Non-members only</option>
-            </select>
-          </label>
-        </form>
-
-        <div class="groups-bulk-actions top-gap">
-          <label class="checkbox-label">
-            <input type="checkbox" :checked="allFilteredSelected" @change="toggleSelectAllFiltered($event.target.checked)">
-            <span x-text="`Select all matching (${filteredSwimmers.length})`"></span>
-          </label>
-          <button type="button" class="button-secondary" @click="clearSelection()">Clear all</button>
-          <button type="button" class="button-primary" @click="saveMembers()" :disabled="savingMembers">Save Members</button>
-        </div>
-
-        <div class="groups-swimmer-list" x-ref="swimmerList">
-          <template x-if="!swimmers.length">
-            <p class="muted">No swimmers in the roster yet.</p>
-          </template>
-          <template x-for="swimmer in filteredSwimmers" :key="swimmer.swimmer_id">
-            <label class="groups-swimmer-row">
-              <input type="checkbox" :checked="selectedIds.has(swimmer.swimmer_id)" @change="toggleOne(swimmer.swimmer_id, $event.target.checked)">
-              <span class="groups-swimmer-name" x-text="swimmer.name"></span>
-              <span class="muted" x-text="`${swimmer.gender || '—'} · ${swimmer.age_group || 'Unknown age'}`"></span>
-            </label>
-          </template>
-        </div>
-      </div>
-    </template>
-  </section>
 </section>
 
 </div>

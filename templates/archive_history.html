@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ swimmer.name }} History · {{ current_club_short_name }}{% endblock %}
+
+{% block content %}
+<div class="content-page archive-page">
+  <header class="hero"><div><p class="eyebrow">Archive history</p><h1>{{ swimmer.name }}</h1><p class="lede">{{ swimmer.meet_count }} meets · {{ swimmer.result_count }} results preserved.</p></div><a class="button-secondary page-back-button" data-smart-back href="{{ url_for('current_season_archive') }}">Back to Archive</a></header>
+  <section class="panel detail archive-history-summary">
+    <dl class="profile-details"><div><dt>Gender</dt><dd>{{ 'Female' if swimmer.gender == 'F' else 'Male' if swimmer.gender == 'M' else swimmer.gender }}</dd></div><div><dt>Date of birth</dt><dd>{{ swimmer.birth_date or 'Not recorded' }}</dd></div><div><dt>USA Swimming ID</dt><dd>{{ swimmer.usaswimming_id or 'Not recorded' }}</dd></div></dl>
+    <div class="app-dialog-actions"><form method="post" action="{{ url_for('current_season_archive_restore', swimmer_id=swimmer.swimmer_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button-primary" type="submit">Restore swimmer</button></form></div>
+  </section>
+  <section class="panel detail archive-history-list">
+    <div class="panel-head"><div><h2>Meet history</h2><p class="muted">{{ swimmer.meets|length }} meets preserved.</p></div></div>
+    {% for meet in swimmer.meets %}<div class="archive-history-row"><strong>{{ meet.meet_name }}</strong><span>{{ meet.meet_date or 'Date not recorded' }}</span></div>{% else %}<p class="muted">No meet records.</p>{% endfor %}
+  </section>
+  <section class="panel detail archive-history-list">
+    <div class="panel-head"><div><h2>Results history</h2><p class="muted">{{ swimmer.results|length }} results preserved.</p></div></div>
+    {% for result in swimmer.results %}<div class="archive-history-row"><strong>{{ result.event_name }}</strong><span>{{ result.time_text or '—' }} · {{ result.meet_name or 'Meet ' ~ result.meet_id }}</span></div>{% else %}<p class="muted">No result records.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

@@ -1,73 +1,55 @@
 from __future__ import annotations
 
 import sqlite3
+from datetime import datetime
 from typing import Any
+
+from infra.schema import initialize_control_schema
+from infra.transactions import transaction
+from shared.championship_calendar import contexts_for_age_groups, group_metadata
+from shared.roster_scope import active_swimmer_filter_sql
 
 
 def init_auth_db(connection: sqlite3.Connection) -> None:
-    connection.executescript(
-        """
-        CREATE TABLE IF NOT EXISTS share_links (
-            share_link_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            token_hash TEXT UNIQUE NOT NULL,
-            token_plaintext TEXT,
-            label TEXT NOT NULL,
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            last_used_at TEXT,
-            share_scope TEXT NOT NULL DEFAULT 'results_page',
-            allowed_season_id INTEGER,
-            allowed_gender TEXT,
-            allowed_age_group TEXT,
-            revoked_at TEXT
-        );
+    initialize_control_schema(connection)
 
-        CREATE INDEX IF NOT EXISTS idx_share_links_expires
-        ON share_links (expires_at);
 
-        CREATE TABLE IF NOT EXISTS coach_accounts (
-            coach_account_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            email TEXT NOT NULL,
-            club_slug TEXT NOT NULL,
-            password_hash TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            approved_at TEXT,
-            is_active INTEGER NOT NULL DEFAULT 0,
-            scope_can_view INTEGER NOT NULL DEFAULT 1,
-            scope_can_share INTEGER NOT NULL DEFAULT 1,
-            scope_can_upload INTEGER NOT NULL DEFAULT 1,
-            scope_gender TEXT NOT NULL DEFAULT '',
-            scope_age_group TEXT NOT NULL DEFAULT '',
-            role TEXT NOT NULL DEFAULT 'coach',
-            UNIQUE(email, club_slug)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_coach_accounts_club_email
-        ON coach_accounts (club_slug, email);
-
-        CREATE TABLE IF NOT EXISTS coach_email_verifications (
-            verification_id INTEGER PRIMARY KEY AUTOINCREMENT,
-            coach_account_id INTEGER NOT NULL,
-            token_hash TEXT UNIQUE NOT NULL,
-            created_at TEXT NOT NULL,
-            expires_at TEXT NOT NULL,
-            consumed_at TEXT,
-            FOREIGN KEY (coach_account_id) REFERENCES coach_accounts(coach_account_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_coach_email_verifications_account
-        ON coach_email_verifications (coach_account_id);
-        """
+def parent_group_swimmer_names(
+    connection: sqlite3.Connection,
+    *,
+    season_id: int,
+    gender: str,
+    age_group: str,
+) -> list[str]:
+    cycle_year = 1996 + int(season_id) + 1
+    contexts = tuple(
+        context
+        for course in ("SCY", "LCM")
+        for context in contexts_for_age_groups((age_group,), course=course, cycle_year=cycle_year)
     )
-    columns = {row[1] for row in connection.execute("PRAGMA table_info(coach_accounts)").fetchall()}
-    if "role" in columns:
-        connection.execute(
-            "CREATE INDEX IF NOT EXISTS idx_coach_accounts_role ON coach_accounts (role)"
-        )
-    if "email_verified_at" not in columns:
-        connection.execute("ALTER TABLE coach_accounts ADD COLUMN email_verified_at TEXT")
-    connection.commit()
+    active_sql, active_params = active_swimmer_filter_sql(
+        connection,
+        "s.swimmer_id",
+        season_id=season_id,
+    )
+    rows = connection.execute(
+        f"""
+        SELECT DISTINCT s.name, s.swimmer_age, p.birth_date AS _birth_date
+        FROM swimmers s
+        JOIN results r ON r.swimmer_id = s.swimmer_id
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+        WHERE r.season_id = ? AND s.gender = ? AND s.last_error IS NULL
+          AND {active_sql}
+        ORDER BY s.name
+        """,
+        (season_id, gender, *active_params),
+    ).fetchall()
+    return [
+        str(row["name"])
+        for row in rows
+        if row["name"]
+        and age_group in group_metadata(row["_birth_date"], row["swimmer_age"], contexts)["current_groups"]
+    ]
 
 
 def fetch_coach_account_by_email(
@@ -89,6 +71,7 @@ def fetch_coach_account_by_email(
                         scope_can_view,
                         scope_can_share,
                         scope_can_upload,
+                        scope_can_manage_meets,
                         scope_gender,
                         scope_age_group,
             role,
@@ -119,6 +102,7 @@ def fetch_coach_account_by_id(
             scope_can_view,
             scope_can_share,
             scope_can_upload,
+            scope_can_manage_meets,
             scope_gender,
             scope_age_group,
             role,
@@ -144,6 +128,7 @@ def list_coach_accounts(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             scope_can_view,
             scope_can_share,
             scope_can_upload,
+            scope_can_manage_meets,
             scope_gender,
             scope_age_group,
             role,
@@ -176,6 +161,7 @@ def list_coach_accounts_by_club(
             scope_can_view,
             scope_can_share,
             scope_can_upload,
+            scope_can_manage_meets,
             scope_gender,
             scope_age_group,
             role,
@@ -328,6 +314,7 @@ def set_coach_account_scope(
     can_view: bool,
     can_share: bool,
     can_upload: bool,
+    can_manage_meets: bool,
     allowed_gender: str,
     allowed_age_group: str,
 ) -> None:
@@ -344,6 +331,7 @@ def set_coach_account_scope(
                 scope_can_view = ?,
                 scope_can_share = ?,
                 scope_can_upload = ?,
+                scope_can_manage_meets = ?,
                 scope_gender = ?,
                 scope_age_group = ?
             WHERE coach_account_id = ?
@@ -352,6 +340,7 @@ def set_coach_account_scope(
                 1 if can_view else 0,
                 1 if can_share else 0,
                 1 if can_upload else 0,
+                1 if can_manage_meets else 0,
                 normalized_gender,
                 normalized_age_group,
                 coach_account_id,
@@ -370,10 +359,129 @@ def delete_coach_account(
     connection.execute("BEGIN IMMEDIATE")
     try:
         connection.execute(
+            "DELETE FROM coach_password_resets WHERE coach_account_id = ?",
+            (coach_account_id,),
+        )
+        connection.execute(
+            "DELETE FROM coach_email_verifications WHERE coach_account_id = ?",
+            (coach_account_id,),
+        )
+        connection.execute(
             "DELETE FROM coach_accounts WHERE coach_account_id = ?",
             (coach_account_id,),
         )
         connection.commit()
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def create_password_reset_token(
+    connection: sqlite3.Connection,
+    *,
+    coach_account_id: int,
+    token_hash: str,
+    created_at: str,
+    expires_at: str,
+) -> int:
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        connection.execute(
+            "DELETE FROM coach_password_resets WHERE coach_account_id = ? AND consumed_at IS NULL",
+            (coach_account_id,),
+        )
+        connection.execute(
+            """
+            INSERT INTO coach_password_resets (
+                coach_account_id, token_hash, created_at, expires_at
+            ) VALUES (?, ?, ?, ?)
+            """,
+            (coach_account_id, token_hash, created_at, expires_at),
+        )
+        row = connection.execute(
+            "SELECT reset_id FROM coach_password_resets WHERE token_hash = ?",
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("Password reset token was not saved.")
+        connection.commit()
+        return int(row[0])
+    except Exception:
+        connection.rollback()
+        raise
+
+
+def fetch_password_reset_token(
+    connection: sqlite3.Connection,
+    *,
+    token_hash: str,
+    club_slug: str,
+) -> dict[str, Any] | None:
+    row = connection.execute(
+        """
+        SELECT
+            reset.reset_id,
+            reset.coach_account_id,
+            reset.expires_at,
+            account.email,
+            account.club_slug
+        FROM coach_password_resets reset
+        JOIN coach_accounts account
+          ON account.coach_account_id = reset.coach_account_id
+        WHERE reset.token_hash = ?
+          AND reset.consumed_at IS NULL
+          AND account.club_slug = ?
+        """,
+        (token_hash, club_slug.strip().lower()),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def reset_password_with_token(
+    connection: sqlite3.Connection,
+    *,
+    token_hash: str,
+    club_slug: str,
+    password_hash: str,
+    reset_at: str,
+) -> dict[str, Any] | None:
+    def fetch_candidate() -> dict[str, Any] | None:
+        return fetch_password_reset_token(
+            connection,
+            token_hash=token_hash,
+            club_slug=club_slug,
+        )
+
+    def expired(record: dict[str, Any]) -> bool:
+        try:
+            expires_at = datetime.fromisoformat(str(record["expires_at"]).replace("Z", "+00:00"))
+            now = datetime.fromisoformat(reset_at.replace("Z", "+00:00"))
+            return expires_at <= now
+        except (TypeError, ValueError):
+            return True
+
+    candidate = fetch_candidate()
+    if candidate is None or expired(candidate):
+        return None
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        record = fetch_candidate()
+        if record is None or expired(record):
+            connection.rollback()
+            return None
+        account_id = int(record["coach_account_id"])
+        connection.execute(
+            "UPDATE coach_accounts SET password_hash = ? WHERE coach_account_id = ?",
+            (password_hash, account_id),
+        )
+        connection.execute(
+            "UPDATE coach_password_resets SET consumed_at = ? "
+            "WHERE coach_account_id = ? AND consumed_at IS NULL",
+            (reset_at, account_id),
+        )
+        connection.commit()
+        return record
     except Exception:
         connection.rollback()
         raise
@@ -429,28 +537,47 @@ def consume_email_verification_token(
     *,
     token_hash: str,
     consumed_at: str,
+    club_slug: str,
 ) -> dict[str, Any] | None:
-    """Look up a token and mark it consumed atomically.
-
-    Returns the verification row (with `coach_account_id`, `expires_at`) on
-    success, or None if the token is unknown / already consumed. Callers are
-    responsible for checking `expires_at` against the current time.
-    """
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    def fetch_candidate() -> dict[str, Any] | None:
         row = connection.execute(
             """
-            SELECT verification_id, coach_account_id, expires_at, consumed_at
-            FROM coach_email_verifications
-            WHERE token_hash = ?
+            SELECT
+                verification.verification_id,
+                verification.coach_account_id,
+                verification.expires_at,
+                verification.consumed_at,
+                account.club_slug
+            FROM coach_email_verifications verification
+            JOIN coach_accounts account
+              ON account.coach_account_id = verification.coach_account_id
+            WHERE verification.token_hash = ?
+              AND verification.consumed_at IS NULL
+              AND account.club_slug = ?
             """,
-            (token_hash,),
+            (token_hash, club_slug.strip().lower()),
         ).fetchone()
-        if row is None:
-            connection.rollback()
-            return None
-        record = dict(row)
-        if record.get("consumed_at"):
+        return dict(row) if row else None
+
+    def is_expired(record: dict[str, Any]) -> bool:
+        try:
+            expires_at = datetime.fromisoformat(str(record["expires_at"]).replace("Z", "+00:00"))
+            now = datetime.fromisoformat(consumed_at.replace("Z", "+00:00"))
+        except (TypeError, ValueError):
+            return True
+        try:
+            return expires_at <= now
+        except TypeError:
+            return True
+
+    candidate = fetch_candidate()
+    if candidate is None or is_expired(candidate):
+        return None
+
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        record = fetch_candidate()
+        if record is None or is_expired(record):
             connection.rollback()
             return None
         connection.execute(
@@ -577,8 +704,7 @@ def create_share_link(
     allowed_gender: str,
     allowed_age_group: str,
 ) -> int:
-    connection.execute("BEGIN IMMEDIATE")
-    try:
+    with transaction(connection):
         connection.execute(
             """
             INSERT INTO share_links (
@@ -607,12 +733,13 @@ def create_share_link(
                 allowed_age_group,
             ),
         )
-        row = connection.execute("SELECT last_insert_rowid()").fetchone()
-        connection.commit()
-        return int(row[0]) if row else 0
-    except Exception:
-        connection.rollback()
-        raise
+        row = connection.execute(
+            "SELECT share_link_id FROM share_links WHERE token_hash = ?",
+            (token_hash,),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("The access link was saved but could not be reopened.")
+        return int(row["share_link_id"])
 
 
 def list_share_links(connection: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -649,3 +776,8 @@ def revoke_share_link(connection: sqlite3.Connection, share_link_id: int, *, rev
     except Exception:
         connection.rollback()
         raise
+
+
+def login_clubs_for_email(connection, email):
+    return [dict(row) for row in connection.execute('''SELECT c.slug,c.display_name FROM main.coach_accounts a
+        JOIN main.clubs c ON c.slug=a.club_slug WHERE lower(a.email)=? AND c.retired_at IS NULL ORDER BY c.display_name''',(email,))]

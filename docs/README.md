@@ -1,219 +1,148 @@
 # swimresults
 
-Multi-tenant web app for browsing and analyzing swim meet results. Built around the **HY3 file format** (Hy-Tek meet management exports) — coaches upload an HY3 from each meet and the app instantly populates results, spreadsheet, and relay views.
+Swimresults is a Flask multi-tenant application for swim clubs. Coaches maintain course-season rosters and planned meets, import Hy-Tek HY3 or Meet Manager results, review individual and group time histories, export sheets, and create scoped read-only links for families.
 
-Features:
-- HY3 ingest: parses D1 (swimmers), E1/E2 (events + times), and B1/C1 (meet/team) records into a SQLite database. Auto-creates swimmer profiles keyed by USA Swimming ID.
-- Per-swimmer results page with national-standard color coding and Illinois Regional / Age Group cut indicators.
-- Group spreadsheet with sticky columns, immersive scroll mode, and a per-cell inspector showing the gap to the next standard.
-- Relay Manager that solves the optimal medley/free relay assignment from each season's best times.
-- Multi-club tenancy (`/club/<slug>/...`) so multiple clubs share one binary with isolated tables.
-- Three-tier auth: **coach** (per-club), **admin** (per-club admin + scope flags), **owner** (global). Self-service signup with admin approval gate.
-- Parent share links — read-only, scoped to a results page or spreadsheet group; the URL stays retrievable from the Manage Links page until the link is revoked.
-- Standalone Illinois and national time-standard exporters.
+The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is server-rendered Jinja plus Alpine.js 3.14.8 and vanilla JavaScript/CSS. There is no Node dependency or build step.
+
+## Local setup
+
+```bash
+uv sync --extra dev
+uv run swimresults-migrate
+SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
+```
+
+Open `http://127.0.0.1:5000/`. The root page selects a club or resumes a valid session; global `/login` finds club accounts by email and `/signup` selects a registration club; club workspaces live under `/club/<slug>/...`.
+
+Existing-club startup never upgrades schema; initial bootstrap and explicit new-club provisioning create the current tenant shape. Normal requests create only temporary aliases. If the database is behind the highest migration in `migrations/results/`, startup fails and tells the operator to run `swimresults-migrate` offline.
 
 ## Commands
 
-First sync the environment so project script entry points are installed:
-
 ```bash
-uv sync
-```
+# Install/update dependencies and console entry points
+uv sync --extra dev
 
-Command rule of thumb:
-- Preferred: `uv run <project-script>`
-- Fallback: `uv run python -m <module>`
+# Upgrade the default application database
+uv run swimresults-migrate
 
-Export standards:
+# Upgrade another database
+uv run swimresults-migrate --db /path/to/swimresults.sqlite
 
-```bash
-uv run export-standards
-```
+# Development server
+SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
 
-This writes a single standards database to `standards/standards.sqlite`.
+# Production-style local server (requires a real secret and secure-cookie context)
+uv run serve-swimresults-web --host 127.0.0.1 --port 5000 --threads 8
 
-Sync FMC results:
+# Tests
+uv run pytest tests/ -q
+uv run pytest tests/test_webapp.py -q
+uv run pytest tests/ -q -k "not real_hy3 and not browser_workflows"
 
-```bash
-uv run sync-fmc-times
-```
-
-Sync GoMotion My Results with login:
-
-```bash
-uv run sync-gomotion-results --user YOUR_USERNAME --password YOUR_PASSWORD
-```
-
-If you omit either argument, the script prompts for it interactively.
-
-Import HY3 swimmer roster rows into SQLite:
-
-```bash
-uv run import-hy3-swimmers path/to/meet.hy3
-```
-
-By default this writes to `results/hy3_swimmers.sqlite`.
-
-Optional CSV export for the imported rows:
-
-```bash
-uv run import-hy3-swimmers path/to/meet.hy3 --csv results/hy3_swimmers.csv
-```
-
-The web app can also trigger the same importer with a local POST request to `/api/hy3/import`
-using JSON like `{"paths":["resources/example.hy3"]}`. Imported HY3 tables are stored in a separate HY3 SQLite database.
-
-HY3 sandbox routes in the web app:
-- `http://127.0.0.1:5000/test/` for browsing imported HY3 members and raw roster rows
-- `http://127.0.0.1:5000/test/upload/` for uploading `.hy3` files into the app database
-
-The HY3 storage model is member-centered:
-- canonical swimmer identity uses `usaswimming_id` when the source row contains a valid 14-character USA Swimming ID
-- HY3 parser support now covers both observed D1 USA-ID layouts:
-  - legacy offset slice `[71:85]`
-  - newer offset slice `[69:83]` used by files with the new 14-character hex-style USA IDs
-- when a source row does not contain a valid USA Swimming ID, the app uses a deterministic fallback member key so sandbox uploads still import cleanly
-- HY3 imports are filtered to the current FMC roster when the destination database includes the local `swimmers` roster table
-- some HY3 meet-result exports (including the current IHSA sample files in `resources/`) still do not carry USA Swimming IDs in their `D1` swimmer rows, so those imports rely on FMC roster-name matching instead
-
-Playwright requires a browser install the first time:
-
-```bash
+# Browser runtime, needed only when Playwright Chromium is not installed
 uv run playwright install chromium
+
+# Rebuild standards/standards.sqlite from configured PDFs
+uv run export-standards
+
+# Generate a Werkzeug scrypt password hash
+uv run python -m app.config --generate-hash
 ```
 
-Run the local web app:
+Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository currently collects about 240 tests, including real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
+
+## Runtime files
+
+| Path | Purpose | Source-controlled? |
+| --- | --- | --- |
+| `results/swimresults.sqlite` | Writable application and control database | Runtime data; deployments exclude it |
+| `standards/standards.sqlite` | Read-mostly national/Illinois standards | Yes |
+| `results/hy3_uploads/<namespace>/` | Private retained HY3/MDB source files | No |
+| `mylogin.txt` | Bootstrap owner hash(es), optional secret on line 4 | No |
+| `.env` or `SWIMRESULTS_ENV_FILE` | Local environment overrides | No |
+| `~/.config/swimresults.env` | Production systemd environment | No |
+
+Uploaded files are stored under the stable club namespace, not the editable public slug. Application data uses canonical facts and club-owned relationships in one SQLite file; temporary views enforce the current club scope.
+
+## Supported workflows
+
+- Create or copy Short Course and Long Course seasonal rosters from CSV/XLSX; edit swimmer identity; preserve historical membership.
+- Create planned meets, configure an optional event program, select entries, and export meet-entry CSV/XLSX.
+- Upload direct `.hy3` or `.mdb` files, HY3 ZIPs, or Meet Manager backup ZIPs containing one MDB.
+- Preview team and swimmer identity matches, remember match/ignore decisions, import legal individual results, and link them to a planned meet.
+- Browse Individual Times, swimmer analysis, Group Times, time standards, current/previous bests, and experimental relay lineups.
+- Export a selected Group Times view to formatted XLSX or a ZIP of CSV sheets.
+- Create expiring/revocable Family Access links for Individual Times, all Group Times, or one season/gender/age-group sheet.
+- Manage clubs and coach permissions; inspect owner-only diagnostics and audit history.
+
+Meet Manager support is intentionally read-only and bounded. It imports individual entry/result data from compatible MM6–MM8 Access schemas. Relay, split, contact, and unrelated administrative data are not imported.
+
+## Configuration
+
+The app loads a simple dotenv file before creating Flask configuration. Existing process environment values win.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `SWIMRESULTS_ENV_FILE` | `.env` | Dotenv path |
+| `SWIMRESULTS_LOCAL_DEV` | `0` | Allows the local fallback secret and insecure cookies; development only |
+| `SWIMRESULTS_SECRET_KEY` | none | Flask session secret; production-required unless line 4 of `mylogin.txt` supplies it |
+| `SWIMRESULTS_INSECURE_COOKIES` | `0` | Disables `Secure` session cookies; local development only |
+| `SWIMRESULTS_DEFAULT_TENANT` | `fmc` | Bootstrap default public slug |
+| `SWIMRESULTS_DEFAULT_TENANT_LABEL` | `FMC Swim` | Bootstrap display name |
+| `SWIMRESULTS_CLUBS` | built-in FMC + RISE | Bootstrap comma list such as `fmc:FMC Swim,rise:Rise Aquatic Club` |
+| `SWIMRESULTS_COACH_EMAIL_DOMAINS` | persisted/bootstrap club values | Comma list such as `fmcaquatic.com:fmc` |
+| `SWIMRESULTS_ADMIN_LOGIN_FILE` | `mylogin.txt` | Bootstrap owner file |
+| `SWIMRESULTS_ADMIN_EMAIL` | none | Optional bootstrap owner email instead of/in addition to the file |
+| `SWIMRESULTS_ADMIN_PASSWORD_HASH` | none | Matching bootstrap owner hash |
+| `SWIMRESULTS_HY3_UPLOAD_DIR` | sibling `hy3_uploads/` under the DB directory | Retained meet-file root |
+| `SWIMRESULTS_MAX_UPLOAD_MB` | `100` | Maximum selected upload payload in MB, capped at 100; Flask/Waitress allow a small multipart-envelope margin |
+| `SWIMRESULTS_MAX_HY3_FILES` | `100` | Maximum meet files per upload batch, capped at 100 |
+| `SWIMRESULTS_UPLOAD_RATE_MBPS` | `5` | Per-request meet-file upload throttle in MB/s, capped at 5 |
+| `SWIMRESULTS_HY3_STORAGE_FILES` | `2000` | Retained files per club |
+| `SWIMRESULTS_HY3_STORAGE_MB` | `512` | Retained bytes per club |
+| `SWIMRESULTS_THREADS` | `8` | Waitress worker threads |
+| `SWIMRESULTS_TRUST_PROXY_HEADERS` | `0` | Trust one loopback reverse proxy for forwarded client IP/protocol |
+| `SWIMRESULTS_AUDIT_RETENTION_DAYS` | `90` | Audit-log retention |
+| `RESEND_API_KEY` | none | Resend credential; email becomes a logged no-op when absent |
+| `SWIMRESULTS_FROM_EMAIL` | `noreply@example.invalid` | Transactional sender |
+
+`ADMIN_LOGIN` and `ADMIN_PASSWORD_HASH` remain accepted as legacy aliases for the two `SWIMRESULTS_ADMIN_*` credential variables. New configuration should use the prefixed names.
+
+Server path/bind settings are command-line arguments:
 
 ```bash
-uv run serve-fmc-web --host 127.0.0.1 --port 5000
+uv run serve-swimresults-web \
+  --db results/swimresults.sqlite \
+  --standards-db standards/standards.sqlite \
+  --host 127.0.0.1 \
+  --port 5000 \
+  --threads 8
 ```
 
-Run via systemd user service (recommended for deploy-host/server):
+## Documentation map
+
+- [`features.md`](features.md) — user-visible capabilities, access levels, workflows, and key implementation files.
+- [`feature_test_matrix.md`](feature_test_matrix.md) — outcome-focused acceptance coverage for every catalog feature.
+- [`test_timing_summary.md`](test_timing_summary.md) — latest full-suite timing baseline and regeneration commands.
+- [`test_timings.csv`](test_timings.csv) — measured duration estimate for every collected top-level test.
+- [`architecture.md`](architecture.md) — code ownership, request/data flows, frontend lifecycle, testing.
+- [`db_schema.md`](db_schema.md) — control and tenant tables, namespace aliases, migrations, standards DB.
+- [`security.md`](security.md) — roles, endpoint policy, CSRF/CSP, tokens, upload limits, known trade-offs.
+- [`multi-club.md`](multi-club.md) — slug/namespace identity, routing, isolation, club lifecycle.
+- [`design.md`](design.md) — current product language, navigation, interaction and responsive rules.
+- [`hosting.md`](hosting.md) — deployment host systemd/Caddy deployment and rollback.
+- [`email.md`](email.md) — Resend verification/reset behavior.
+- [`bugs.md`](bugs.md) — current user-reported backlog, not an architecture reference.
+- [`bug_plan.md`](bug_plan.md) — prioritized repair order and pinpoint regression criteria for the active backlog.
+
+## Deployment
+
+deployment host uses a user-level systemd service bound to `127.0.0.1:5000` behind Caddy. The deployment helper stages the current workspace, syncs locked dependencies, snapshots code/unit/database, stops the service, migrates offline, verifies protected table counts and schema head, promotes the release, and runs health/auth routing smoke checks. Failures after the snapshot trigger rollback.
 
 ```bash
-./scripts/install_systemd_service.sh --host 127.0.0.1 --port 5000
+scripts/rsync_deploy-host.sh --deploy
 ```
 
-On deploy-host, if you are not running from the repo root, pass the deploy path explicitly:
+See [`hosting.md`](hosting.md) before changing the unit, migration policy, database validation, or deploy exclusions.
 
-```bash
-./scripts/install_systemd_service.sh --project-dir /home/boatflyer/swimresults --host 127.0.0.1 --port 5000
-```
-
-Then manage it with:
-
-```bash
-systemctl --user status swimresults-web.service
-systemctl --user restart swimresults-web.service
-journalctl --user -u swimresults-web.service -f
-```
-
-If this is a headless server and the user service does not survive logout/reboot, enable lingering:
-
-```bash
-sudo loginctl enable-linger $USER
-```
-
-Credential note:
-- The env-based `example@example.com / 1234` override has been **removed**. All coach login is DB-backed; the bootstrap admin/owner is sourced from `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` + `SWIMRESULTS_ADMIN_PASSWORD_HASH`).
-- Set `SWIMRESULTS_LOCAL_DEV=1` for local-loopback runs; the app then accepts an empty `SWIMRESULTS_SECRET_KEY`, sets `SESSION_COOKIE_SECURE=False`, and skips HSTS.
-- Non-local runs **must** provide a strong `SWIMRESULTS_SECRET_KEY` (or, equivalently, line 4 of `mylogin.txt`). The app aborts at boot otherwise.
-
-`mylogin.txt` format (next to the app, or `SWIMRESULTS_ADMIN_LOGIN_FILE`):
-
-```
-me@example.com:scrypt:32768:8:1$....$....   # line 1: bootstrap owner email + werkzeug password hash
-# optional second admin
-                                            # blank line OK
-<flask-secret-key-on-line-4>                # line 4: Flask SECRET_KEY (production fallback)
-```
-
-Generate the password hash:
-```bash
-uv run python -c "from werkzeug.security import generate_password_hash; print(generate_password_hash('YOUR_PASSWORD'))"
-```
-
-By default the web app reads results from `results/swimresults.sqlite`, reads and writes HY3 data in the same file (`SWIMRESULTS_SINGLE_DB=1`), reads standards from `standards/standards.sqlite`, and binds to port `80` unless overridden.
-
-Recommended local dev URL is `http://127.0.0.1:5000` using `--host 127.0.0.1 --port 5000`.
-
-Equivalent module form (also valid):
-
-```bash
-uv run python -m webapp
-```
-
-If needed, you can override the HY3 database path separately:
-
-```bash
-uv run serve-fmc-web --hy3-db results/hy3_swimmers.sqlite
-```
-
-You can also override the standards database path:
-
-```bash
-uv run serve-fmc-web --standards-db standards/standards.sqlite
-```
-
-Project layout note:
-- runtime entrypoint is a thin compatibility shim at `webapp.py`
-- app composition/runtime wiring lives in `app/factory.py`
-- compatibility exports used by tests/scripts live in `app/compat.py`
-- frontend assets/templates live in `static/` and `templates/`
-- data intake modules live under `intake/`: `intake/fmc.py`, `intake/gomotion.py`, `intake/hy3tosqlite.py`, `intake/standards.py`
-
-Available views (replace `<slug>` with your tenant — `fmc` is the default):
-- Club selector: `http://127.0.0.1:5000/`
-- Coach login: `http://127.0.0.1:5000/club/<slug>/login`
-- Coach signup: `http://127.0.0.1:5000/club/<slug>/signup` (lands inactive — needs admin approval)
-- Results: `http://127.0.0.1:5000/club/<slug>/`
-- Spreadsheet: `http://127.0.0.1:5000/club/<slug>/spreadsheet`
-- Relay Manager: `http://127.0.0.1:5000/club/<slug>/relays`
-- HY3 Upload: `http://127.0.0.1:5000/club/<slug>/upload/`
-- HY3 Member Profiles: `http://127.0.0.1:5000/club/<slug>/test/`
-- Manage Links: `http://127.0.0.1:5000/club/<slug>/share-links` (coach only)
-- Manage Club: `http://127.0.0.1:5000/club/<slug>/manage` (club admin / owner only)
-- Help: `http://127.0.0.1:5000/club/<slug>/help`
-- Admin login: `http://127.0.0.1:5000/admin/login`
-- Admin Console: `http://127.0.0.1:5000/admin/` (admin / owner)
-- Health: `http://127.0.0.1:5000/health`
-
-See [`db_schema.md`](db_schema.md) for the full database schema and tenant table conventions.
-
-## Deploy
-
-Rsync the repo to the remote `deploy-host` host without copying local virtualenvs or cache directories:
-
-```bash
-./scripts/rsync_deploy-host.sh
-```
-
-Optional overrides:
-
-```bash
-REMOTE_USER=YOUR_USER REMOTE_DIR=~/apps/swimresults ./scripts/rsync_deploy-host.sh
-```
-
-If you want the remote tree pruned to match the local repo, use:
-
-```bash
-./scripts/rsync_deploy-host.sh --delete
-```
-
-## VS Code Remote Debugging
-
-For a remote SSH VS Code environment, this repo now includes:
-- `.vscode/launch.json` with a `Swimresults Webapp` debug config
-- `.vscode/tasks.json` with a `Run Swimresults Webapp` task
-
-The debug config launches:
-
-```bash
-python -m webapp --host 127.0.0.1 --port 5000 --debug
-```
-
-The task runs:
-
-```bash
-uv run serve-fmc-web --host 127.0.0.1 --port 5000
-```
+Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). The current [API V1 boundary](api-v1.md) requires schema 30; the web server owns import processing; production promotion remains separate. The [illustrated reform report](structural-reform.html) includes the current API boundary and schema-30 catalog.

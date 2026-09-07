@@ -1,0 +1,89 @@
+from __future__ import annotations
+
+from fnmatch import fnmatchcase
+from pathlib import Path
+import subprocess
+import tomllib
+
+import pytest
+from flask import Flask
+
+from app.server import waitress_server_options
+
+
+def test_waitress_rejects_bodies_at_the_flask_upload_limit() -> None:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+
+    options = waitress_server_options(app, host="127.0.0.1", port=5000, threads=8)
+
+    assert options["max_request_body_size"] == 25 * 1024 * 1024
+    assert options["max_request_header_size"] == 64 * 1024
+
+
+def test_waitress_preserves_proxy_headers_only_from_loopback_caddy() -> None:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+    app.config["TRUST_PROXY_HEADERS"] = "1"
+
+    options = waitress_server_options(app, host="127.0.0.1", port=5000, threads=8)
+
+    assert options["trusted_proxy"] == "127.0.0.1"
+    assert options["trusted_proxy_count"] == 1
+    assert options["trusted_proxy_headers"] == "x-forwarded-for x-forwarded-host x-forwarded-proto"
+    assert options["clear_untrusted_proxy_headers"] is True
+
+
+def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 25 * 1024 * 1024
+    app.config["TRUST_PROXY_HEADERS"] = "1"
+
+    with pytest.raises(ValueError, match="loopback"):
+        waitress_server_options(app, host="0.0.0.0", port=5000, threads=8)
+
+
+def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
+    script = script_path.read_text(encoding="utf-8")
+
+    assert "--exclude=/results/*.sqlite" in script
+    assert "--exclude=/results/*.sqlite-*" in script
+    assert "--exclude=/results/hy3_uploads/" in script
+    assert "sync --frozen --no-dev --reinstall-package swimresults" in script
+    assert "git status --porcelain" not in script
+    assert "Refusing to deploy uncommitted" not in script
+    assert "version != 18" not in script
+    assert 'migration_dir = Path(sys.argv[3])' in script
+    assert 'migration_inventory' in script
+    assert '${service_name}-imports.service' in script
+    assert 'with open(sys.argv[4], encoding="utf-8")' in script
+    assert 'table.endswith(("__team_rosters", "__team_roster_members"))' in script
+    assert 'migration removed roster data from' in script
+    assert 'official-fmc-2025-2026-long-roster-v3' in script
+    assert 'before_count - count in {4, 8}' in script
+    assert 'expected_removed = 4 * (1 + len(current_counts))' in script
+    assert 'long_count == 276' in script
+    assert 'all(current_count == 276 for current_count in current_counts)' in script
+    assert 'Applying every pending database migration before promotion.' in script
+    assert 'cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"' not in script
+    assert "flock -n 9" in script
+    assert "RSYNC_RETRIES" in script
+    subprocess.run(["bash", "-n", str(script_path)], check=True)
+
+
+def test_all_top_level_python_packages_are_included_in_distribution() -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    config = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
+    include_patterns = config["tool"]["setuptools"]["packages"]["find"]["include"]
+    top_level_packages = {
+        init_file.parent.name for init_file in project_root.glob("*/__init__.py")
+    }
+
+    omitted = {
+        package
+        for package in top_level_packages
+        if not any(fnmatchcase(package, pattern) for pattern in include_patterns)
+    }
+
+    assert omitted == set()

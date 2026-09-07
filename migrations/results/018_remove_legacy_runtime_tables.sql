@@ -1,0 +1,14 @@
+DROP TABLE IF EXISTS swimmers;
+DROP TABLE IF EXISTS swimmer_meets;
+DROP TABLE IF EXISTS results;
+DROP TABLE IF EXISTS swimmer_identity_profiles;
+DROP TABLE IF EXISTS swimmer_identity_aliases;
+DROP TABLE IF EXISTS import_runs;
+DROP TABLE IF EXISTS planned_meets;
+DROP TABLE IF EXISTS planned_meet_events;
+DROP TABLE IF EXISTS planned_meet_entries;
+DROP TABLE IF EXISTS planned_meet_result_links;
+DROP TABLE IF EXISTS share_links;
+DROP TABLE IF EXISTS hy3_imports;
+DROP TABLE IF EXISTS hy3_members;
+DROP TABLE IF EXISTS hy3_swimmer_records;

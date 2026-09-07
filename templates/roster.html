@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon %}
+{% block title %}Roster · {{ current_club_short_name }}{% endblock %}
+{% block nav_roster %}active{% endblock %}
+
+{% block content %}
+{% set can_open_roster_setup = coach_can_manage_meets and roster_settings.is_current %}
+{% set can_manage_roster = roster_settings.is_current and current_season_configured %}
+{% set roster_payload = {
+  "swimmers": roster,
+  "season_label": roster_settings.season_label,
+  "age_groups": age_groups
+} %}
+<div class="content-page roster-page" x-data="rosterPage" data-roster-url="{{ url_for('roster_page', roster_key=roster_settings.season_id ~ ':' ~ roster_settings.course_type) }}">
+  <script id="roster-page-data" type="application/json">{{ roster_payload | tojson }}</script>
+
+  <header class="hero roster-hero">
+    <h1>Roster</h1>
+  </header>
+
+  {% if message %}<div class="callout callout-info" role="status">{{ message }}</div>{% endif %}
+  {% if error %}<div class="callout" role="alert">{{ error }}</div>{% endif %}
+  {% if roster_import_summary %}
+  <div class="callout callout-info" role="status">
+    Roster imported: {{ roster_import_summary.created_profiles }} created,
+    {{ roster_import_summary.updated_existing_profiles }} updated,
+    {{ roster_import_summary.existing_profiles }} already matched.
+  </div>
+  {% endif %}
+  {% if can_manage_roster %}
+  <dialog id="add-swimmer-dialog" class="app-dialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><div><h2>Add swimmer</h2><p class="muted">All five identity fields are required.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <form class="roster-profile-form app-form" method="post" action="{{ url_for('roster_swimmer_create') }}" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label><span>First name</span><input name="first_name" required maxlength="80"></label>
+        <label><span>Last name</span><input name="last_name" required maxlength="80"></label>
+        <label><span>Preferred name</span><input name="preferred_name" maxlength="80"></label>
+        <label><span>Gender</span><select name="gender" required><option value="">Select</option><option value="F">Female</option><option value="M">Male</option></select></label>
+        <label><span>Date of birth</span><input name="birth_date" type="date" required></label>
+        <label><span>USA Swimming ID</span><input name="usaswimming_id" maxlength="32" autocomplete="off" required></label>
+        <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit">Add swimmer</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog id="import-roster-dialog" class="app-dialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><div><h2>Import roster</h2><p class="muted">Upload a CSV or Excel roster with complete swimmer identity fields.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <form class="app-form" method="post" action="{{ url_for('roster_import') }}" enctype="multipart/form-data" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label><span>Roster file</span><input name="roster_file" type="file" accept=".csv,.xlsx" required></label>
+        <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit" data-pending-label="Importing…">Import roster</button></div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog class="app-dialog" x-ref="editDialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><div><h2>Edit swimmer</h2><p class="muted" x-text="editForm.name"></p></div><button class="dialog-close" type="button" @click="closeEdit()" aria-label="Close">×</button></div>
+      <form class="roster-profile-form app-form" method="post" :action="editAction" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <label><span>First name</span><input name="first_name" x-model="editForm.first_name" required maxlength="80"></label>
+        <label><span>Last name</span><input name="last_name" x-model="editForm.last_name" required maxlength="80"></label>
+        <label><span>Preferred name</span><input name="preferred_name" x-model="editForm.preferred_name" maxlength="80"></label>
+        <label><span>Gender</span><select name="gender" x-model="editForm.gender" required><option value="F">Female</option><option value="M">Male</option></select></label>
+        <label><span>Date of birth</span><input name="birth_date" type="date" x-model="editForm.birth_date" required></label>
+        <label><span>USA Swimming ID</span><input name="usaswimming_id" x-model="editForm.usaswimming_id" maxlength="32" autocomplete="off" required></label>
+        <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeEdit()">Cancel</button><button class="button-primary" type="submit">Save swimmer</button></div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+
+  <div class="roster-workspace">
+    <aside class="roster-customizer" aria-label="Roster filters">
+      <div class="roster-filter-group">
+        <label for="roster-season-filter">Season</label>
+        <form method="get" action="{{ url_for('roster_page') }}">
+          <select id="roster-season-filter" class="workspace-season-select" name="roster_key" aria-label="Roster season" @change="rememberRosterSeason($event)">
+            {% for season in roster_settings.available %}
+            {% set roster_key = season.season_id ~ ':' ~ season.course_type %}
+            <option value="{{ roster_key }}" {% if season.season_id == roster_settings.season_id and season.course_type == roster_settings.course_type %}selected{% endif %}>{{ season.label }}</option>
+            {% endfor %}
+          </select>
+        </form>
+      </div>
+
+      <fieldset class="roster-gender-filter">
+        <legend>Gender</legend>
+        <div role="group" aria-label="Gender filter">
+          <button type="button" :class="{ 'is-active': gender === '' }" :aria-pressed="(gender === '').toString()" @click="setGender('')">All</button>
+          <button type="button" :class="{ 'is-active': gender === 'M' }" :aria-pressed="(gender === 'M').toString()" @click="setGender('M')">Male</button>
+          <button type="button" :class="{ 'is-active': gender === 'F' }" :aria-pressed="(gender === 'F').toString()" @click="setGender('F')">Female</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="multi-filter roster-age-filter">
+        <legend>Age group</legend>
+        <div>
+          <template x-for="age in ageGroups" :key="age">
+            <label><input type="checkbox" :value="age" x-model="ageGroupsSelected"><span x-text="age"></span></label>
+          </template>
+        </div>
+        <small>Leave all unchecked to include every age group.</small>
+      </fieldset>
+
+      <label class="roster-search-field">
+        <span>Find swimmer</span>
+        <input type="search" x-model.debounce.120ms="search" placeholder="Name or USA Swimming ID">
+      </label>
+    </aside>
+
+    <section class="roster-table-panel" aria-labelledby="roster-table-title">
+      <div class="roster-table-toolbar">
+        <div>
+          <span class="dashboard-kicker">{{ 'Current roster' if roster_settings.is_current else roster_settings.season_label }}</span>
+          <h2 id="roster-table-title">Swimmers (<span x-text="filteredSwimmers.length"></span>)</h2>
+        </div>
+        <div class="roster-table-actions">
+          {% if can_manage_roster %}
+          <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
+          <button class="button-secondary" type="button" data-dialog-open="import-roster-dialog">Import roster</button>
+          <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkRemove()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
+          {% endif %}
+          {% if can_open_roster_setup %}<a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>{% endif %}
+          {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Archive</a>{% endif %}
+        </div>
+      </div>
+
+      <div class="roster-table-scroll">
+        <table class="roster-table">
+          <thead>
+            <tr>
+              <th class="roster-select-column">
+                <input
+                  type="checkbox"
+                  aria-label="Select all filtered swimmers"
+                  :checked="allFilteredSelected"
+                  x-effect="$el.indeterminate = someFilteredSelected"
+                  @change="toggleFilteredSelection()"
+                  {% if not can_manage_roster %}disabled{% endif %}
+                >
+              </th>
+              <th :aria-sort="sortAria('name')"><button class="table-sort-button" type="button" @click="toggleSort('name')">Name<span aria-hidden="true" x-text="sortIndicator('name')"></span></button></th>
+              <th :aria-sort="sortAria('birth_date')"><button class="table-sort-button" type="button" @click="toggleSort('birth_date')">Date of birth<span aria-hidden="true" x-text="sortIndicator('birth_date')"></span></button></th>
+              <th :aria-sort="sortAria('usaswimming_id')"><button class="table-sort-button" type="button" @click="toggleSort('usaswimming_id')">USA Swimming ID<span aria-hidden="true" x-text="sortIndicator('usaswimming_id')"></span></button></th>
+              <th class="roster-actions-column" aria-label="Actions"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="swimmer in filteredSwimmers" :key="swimmer.swimmer_id">
+              <tr>
+                <td class="roster-select-column">
+                  <input
+                    type="checkbox"
+                    :aria-label="`Select ${swimmer.name}`"
+                    :checked="isSelected(swimmer.swimmer_id)"
+                    @change="toggleSelection(swimmer.swimmer_id, $event.currentTarget.checked)"
+                    {% if not can_manage_roster %}disabled{% endif %}
+                  >
+                </td>
+                <td>
+                  <a class="roster-table-name roster-row-profile" :href="profileUrl(swimmer.swimmer_id)" data-no-dynamic @click="activateProfileLink($event, swimmer)">
+                    <strong x-text="swimmer.name"></strong>
+                    <small x-text="swimmer.gender === 'M' ? 'Male' : swimmer.gender === 'F' ? 'Female' : 'Gender not set'"></small>
+                  </a>
+                </td>
+                <td x-text="formatBirthDate(swimmer.birth_date)"></td>
+                <td class="roster-id-cell" x-text="swimmer.usaswimming_id || '—'"></td>
+                <td class="roster-actions-column"><button class="icon-menu-button" type="button" @click.stop="openActions(swimmer)" :aria-label="`More actions for ${swimmer.name}`">{{ icon('more') }}</button></td>
+              </tr>
+            </template>
+            <tr x-show="!filteredSwimmers.length" x-cloak><td colspan="5" class="roster-table-empty">No swimmers match those filters.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <dialog class="app-dialog profile-dialog" x-ref="profileDialog" @close="profileClosed()">
+    <div class="app-dialog-card" x-show="selectedSwimmer" x-cloak>
+      <div class="panel-head"><div><span class="dashboard-kicker">Swimmer profile</span><h2 x-text="selectedSwimmer?.name"></h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <dl class="profile-details">
+        <div><dt>Gender and age group</dt><dd x-text="selectedSwimmer ? meta(selectedSwimmer) : ''"></dd></div>
+        <div><dt>Identity status</dt><dd x-text="selectedSwimmer?.identity_status || '—'"></dd></div>
+        <div><dt>USA Swimming ID</dt><dd x-text="selectedSwimmer?.usaswimming_id || 'Not added'"></dd></div>
+      </dl>
+      <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Close</button><a class="button-primary" :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">Open individual times</a></div>
+    </div>
+  </dialog>
+
+  <dialog class="app-dialog action-dialog" x-ref="actionDialog">
+    <div class="app-dialog-card" x-show="selectedSwimmer" x-cloak>
+      <div class="panel-head"><div><h2 x-text="selectedSwimmer?.name"></h2><p class="muted">Swimmer actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="action-dialog-list">
+        <button type="button" @click="$refs.actionDialog.close(); openProfile(selectedSwimmer)">View profile</button>
+        <a :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">View individual times</a>
+        {% if can_manage_roster %}<button type="button" @click="$refs.actionDialog.close(); startEdit(selectedSwimmer)">Edit swimmer</button>{% endif %}
+        {% if can_manage_roster %}<form method="post" :action="removeAction"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="danger-action" type="submit" data-confirm="Remove this swimmer from the current roster? Their identity and history will be preserved.">Remove from roster</button></form>{% endif %}
+      </div>
+    </div>
+  </dialog>
+
+  {% if can_manage_roster %}
+  <dialog class="app-dialog action-dialog roster-bulk-dialog" x-ref="bulkRemoveDialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><div><span class="dashboard-kicker">Confirm removal</span><h2>Remove selected swimmers?</h2></div><button class="dialog-close" type="button" @click="closeBulkRemove()" aria-label="Close">×</button></div>
+      <p class="roster-bulk-copy"><strong x-text="selectedCount"></strong> selected <span x-text="selectedCount === 1 ? 'swimmer will' : 'swimmers will'"></span> be removed from the current roster. Their identities and history will be preserved.</p>
+      <form method="post" action="{{ url_for('roster_swimmers_remove_selected') }}" data-pending-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <template x-for="swimmerId in selectedIds" :key="swimmerId"><input type="hidden" name="swimmer_id" :value="swimmerId"></template>
+        <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeBulkRemove()">Cancel</button><button class="button-danger" type="submit" data-pending-label="Removing…">Remove selected</button></div>
+      </form>
+    </div>
+  </dialog>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,8 +1,9 @@
 .gh-cli/
-tests/
 .vscode/
 .env
 .env*
+deprecated/*
+
 
 # Python-generated files
 __pycache__/
@@ -13,3 +14,7 @@ wheels/
 *.egg-info
 # Virtual environments
 .venv
+
+# Runtime database backups
+# results/*.bak
+results

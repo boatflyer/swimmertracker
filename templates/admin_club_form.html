@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}{{ 'New Club' if is_new else 'Edit Club' }} · Swimresults{% endblock %}
+{% block nav_admin %}active{% endblock %}
+{% block shell_class %}admin-shell{% endblock %}
+
+{% block content %}
+<div class="admin-page">
+  <header class="hero">
+    <div>
+      <p class="eyebrow">Admin Console</p>
+      <h1>{{ 'Create Club' if is_new else 'Edit Club' }}</h1>
+    </div>
+  </header>
+
+  <section class="panel detail admin-club-editor">
+    {% if error %}<div class="callout">{{ error }}</div>{% endif %}
+    <form class="upload-form top-gap" method="post" action="{{ url_for('admin_club_create') if is_new else url_for('admin_club_update', slug=club.slug) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        <span>Club name</span>
+        <input type="text" name="display_name" maxlength="100" value="{{ club.display_name if club else '' }}" required>
+      </label>
+      <label>
+        <span>Club web address</span>
+        <input type="text" name="slug" maxlength="32" value="{{ club.slug if club else '' }}" placeholder="example_aquatics" required>
+      </label>
+      <p class="muted">This is the short name used in links, such as <code>/club/example_aquatics/</code>. Changing it keeps the club's results, but old bookmarks and shared links using the previous address will stop working.</p>
+      <label>
+        <span>HY3 team codes</span>
+        <input type="text" name="team_codes" value="{{ club.team_codes if club else '' }}" placeholder="EXA, ILEXA" required>
+      </label>
+      <label>
+        <span>Coach email domains</span>
+        <input type="text" name="coach_email_domains" value="{{ club.coach_email_domains if club else '' }}" placeholder="exampleaquatics.org">
+      </label>
+      <p class="muted">Separate multiple team codes or email domains with commas. Email domains control which club coaches can sign up for.</p>
+      <button class="button-primary" type="submit">{{ 'Create Club' if is_new else 'Save Club' }}</button>
+    </form>
+  </section>
+
+  {% if not is_new %}
+  <section class="panel detail top-gap admin-danger-zone">
+    <p class="eyebrow">Danger Zone</p>
+    <h2>Delete Club</h2>
+    {% if club.is_default %}
+    <p class="muted">The primary club cannot be deleted. Make another club primary at the database level before removing this one.</p>
+    {% else %}
+    <p class="muted">This removes the club from the website and deletes its coach accounts. Meet results, uploaded HY3 data, and the club's data tables are retained so an operator can recover an accidental deletion.</p>
+    <form class="upload-form top-gap" method="post" action="{{ url_for('admin_club_delete', slug=club.slug) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <label>
+        <span>Type “{{ club.display_name }}” to confirm</span>
+        <input type="text" name="confirm_name" autocomplete="off" required>
+      </label>
+      <button class="btn btn-danger" type="submit" data-confirm="Delete this club from the website and remove all of its coach accounts?">Delete Club</button>
+    </form>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

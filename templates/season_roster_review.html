@@ -1,0 +1,32 @@
+<div class="season-roster-filters" aria-label="Roster filters">
+  <label>
+    <span>Search roster</span>
+    <input type="search" x-model.debounce.120ms="rosterSearch" placeholder="Name or USA Swimming ID">
+  </label>
+  <label>
+    <span>Gender</span>
+    <select x-model="rosterGender"><option value="">All genders</option><option value="F">Female</option><option value="M">Male</option></select>
+  </label>
+  <label>
+    <span>Identity</span>
+    <select x-model="rosterIdentity"><option value="">All identities</option><option value="complete">Complete</option><option value="incomplete">Incomplete</option></select>
+  </label>
+  <button class="button-secondary" type="button" @click="resetRosterFilters()">Clear filters</button>
+</div>
+<fieldset class="season-review-list">
+  <legend>{{ roster_legend }}</legend>
+  {% for swimmer in roster_members %}
+  {% set identity_complete = swimmer.first_name and swimmer.last_name and swimmer.birth_date and swimmer.gender and swimmer.usaswimming_id %}
+  <label
+    class="season-review-row"
+    data-roster-search="{{ swimmer.name }} {{ swimmer.usaswimming_id or '' }}"
+    data-roster-gender="{{ swimmer.gender or '' }}"
+    data-roster-identity="{{ 'complete' if identity_complete else 'incomplete' }}"
+    x-show="matchesRosterRow($el)"
+    x-cloak
+  >
+    <input type="checkbox" name="retained_swimmer_id" value="{{ swimmer.swimmer_id }}" checked>
+    <span><strong>{{ swimmer.name }}</strong><small>{{ swimmer.gender }} · {{ swimmer.birth_date or 'DOB missing' }} · {{ swimmer.usaswimming_id or 'USA ID missing' }}</small></span>
+  </label>
+  {% else %}<p class="season-empty-roster">No swimmers are available.</p>{% endfor %}
+</fieldset>

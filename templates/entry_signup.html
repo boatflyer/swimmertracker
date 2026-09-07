@@ -1,0 +1,6 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+{% block content %}
+<section class="panel auth-panel"><h1>Select your club to register</h1><p>Your club sets its allowed email domains and account approval process.</p><ul>{% for club in clubs %}<li><a href="{{ url_for('signup',club_slug=club.slug) }}">{{ club.display_name }}</a></li>{% endfor %}</ul><a href="{{ url_for('entry_login') }}">Sign in instead</a></section>
+{% endblock %}

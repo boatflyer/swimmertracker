@@ -5,15 +5,16 @@
   </button>
 
   <div class="context-share-backdrop" x-show="isOpen" x-transition.opacity @click="closeModal()" x-cloak></div>
-  <section class="context-share-modal panel" x-show="isOpen" :style="modalStyle" x-cloak>
+  <section class="context-share-modal panel" x-show="isOpen" :style="modalStyle" role="dialog" aria-modal="true" aria-label="Quick Share" @keydown.escape.prevent="closeModal()" x-cloak>
     <div class="panel-head">
       <h2>Quick Share</h2>
-      <button type="button" class="button-secondary" @click="closeModal()">Close</button>
+      <button type="button" class="button-secondary" x-ref="closeButton" @click="closeModal()">Close</button>
     </div>
 
     <div class="context-share-scope">
       <span class="context-share-scope-label">Scope</span>
       <strong class="context-share-scope-value" x-text="scopeLabel"></strong>
+      <p class="muted" x-text="scopeDescription"></p>
     </div>
 
     <label>

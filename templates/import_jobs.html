@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Your result files{% endblock %}
+{% block content %}
+<div class="content-page import-page" x-data="importJobStatus" data-job-ids="{{ jobs | map(attribute='job_id') | join(',') }}">
+  <header><h1>Your result files</h1><p>You can leave this page and return to review your files when they are ready.</p></header>
+  <p role="status" aria-live="polite" x-text="message">Checking your files…</p>
+  {% set ready_jobs = jobs | selectattr('status', 'equalto', 'needs_review') | list %}
+  <section class="panel import-queue-bar">
+    <strong>Files in progress <span class="status-pill">{{ jobs | length }}</span></strong>
+    {% if ready_jobs %}<a class="button-primary" data-pending-label="Opening review…" href="{{ url_for('import_jobs_page', ids=ready_jobs | map(attribute='job_id') | join(',')) }}">Review all ready files ({{ ready_jobs | length }})</a>{% else %}<span>Preparing files for review</span>{% endif %}
+  </section>
+  <div class="table-wrap"><table><thead><tr><th>File</th><th>Progress</th><th>Actions</th></tr></thead><tbody>
+  {% set labels = {'uploaded': 'Waiting to read results', 'parsing': 'Reading swim results', 'needs_review': 'Ready to review', 'ready': 'Waiting to save results', 'importing': 'Saving results', 'completed': 'Results added', 'failed': 'Needs attention', 'cancelled': 'Cancelled'} %}
+  {% for job in jobs %}
+  <tr><td>{{ job.source_file }}</td><td>{{ labels[job.status] }}{% if job.error_message %}<p role="alert">{{ job.error_message }}</p>{% endif %}</td><td>
+    {% if job.status in ['needs_review', 'completed'] %}<a href="{{ url_for('import_jobs_page', ids=job.job_id) }}">Open</a>{% endif %}
+    {% if job.status == 'failed' %}<button type="button" @click="act({{ job.job_id }}, 'retry')">Try again</button>{% endif %}
+    {% if job.status == 'cancelled' %}<button type="button" @click="act({{ job.job_id }}, 'reprocess')">Start again</button>{% endif %}
+    {% if job.status in ['uploaded','parsing','needs_review','ready','failed'] %}<button type="button" @click="act({{ job.job_id }}, 'cancel')">Cancel</button>{% endif %}
+  </td></tr>{% endfor %}
+  </tbody></table></div>
+  <a href="{{ url_for('import_upload') }}">Back to result files</a>
+</div>
+{% endblock %}

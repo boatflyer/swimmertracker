@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Admin · Swimresults{% endblock %}
+{% block nav_admin %}active{% endblock %}
 {% block shell_class %}admin-shell{% endblock %}
 
 {% block content %}
@@ -7,15 +8,27 @@
 <header class="hero">
   <div>
     <h1>Admin Console</h1>
+    <div class="top-gap admin-action-row">
+      <a class="button-secondary" href="{{ url_for('admin_diagnostics') }}">Diagnostics</a>
+      {% if is_owner %}<a class="button-secondary" href="{{ url_for('athlete_transfers') }}">Athlete transfers</a>{% endif %}
+      {% if is_owner %}<a class="button-primary" href="{{ url_for('admin_club_new') }}">New Club</a>{% endif %}
+    </div>
   </div>
 </header>
+
+{% if preferred_club %}
+<section class="panel admin-primary-club">
+  <div><span class="eyebrow">Your club workspace</span><h2>{{ preferred_club.name }}</h2><p>Open the normal coach dashboard for meet planning, roster work, and team results.</p></div>
+  <a class="button-primary" href="{{ preferred_club.dashboard_url }}">Open {{ preferred_club.name }} dashboard</a>
+</section>
+{% endif %}
 
 <section class="panel detail">
   <h2>Clubs</h2>
   <div class="table-wrap top-gap">
     <table>
       <thead>
-        <tr><th>Club</th><th>Slug</th><th>Open</th></tr>
+        <tr><th>Club</th><th>Web address</th><th>Open</th></tr>
       </thead>
       <tbody>
         {% for club in clubs %}
@@ -23,10 +36,11 @@
           <td>{{ club.name }}</td>
           <td><code>{{ club.slug }}</code></td>
           <td>
-            <a class="button-secondary" href="{{ club.results_url }}">Results</a>
-            <a class="button-secondary" href="{{ club.spreadsheet_url }}">Spreadsheet</a>
-            <a class="button-secondary" href="{{ club.share_links_url }}">Links</a>
-            <a class="button-primary" href="{{ club.manage_url }}">Manage</a>
+            <a class="button-secondary" href="{{ club.results_url }}" aria-label="Open {{ club.name }} individual times">Individual Times</a>
+            <a class="button-secondary" href="{{ club.spreadsheet_url }}" aria-label="Open {{ club.name }} group times">Group Times</a>
+            <a class="button-secondary" href="{{ club.share_links_url }}" aria-label="Open {{ club.name }} family access">Family Access</a>
+            <a class="button-primary" href="{{ club.manage_url }}" aria-label="Manage {{ club.name }}">Manage</a>
+            {% if is_owner %}<a class="button-secondary" href="{{ club.edit_url }}" aria-label="Edit {{ club.name }} club settings">Edit Club</a>{% endif %}
           </td>
         </tr>
         {% endfor %}

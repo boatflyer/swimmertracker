@@ -3,46 +3,37 @@
 {% block body_attrs %}class="results-page"{% endblock %}
 {% block nav_results %}active{% endblock %}
 
-{% block extra_head %}
-    <script src="{{ url_for('static', filename='results.js') }}"></script>
-    <script src="{{ url_for('static', filename='analysis.js') }}"></script>
-{% endblock %}
-
 {% block content %}
-  <div class="results-root" x-data="resultsApp">
-      <header class="hero">
-        <div>
-          <div class="hero-title-row">
-            <h1>Swimmer Results</h1>
-          </div>
-          <p class="lede">Browse swimmer profiles, filter by gender and age group, and inspect result rows colored by national standards with Illinois regional and age-group qualifiers.</p>
-        </div>
-        <div class="legend">
-          <span class="status-pill standard-b">B</span>
-          <span class="status-pill standard-bb">BB</span>
-          <span class="status-pill standard-a">A</span>
-          <span class="status-pill standard-aa">AA</span>
-          <span class="status-pill standard-aaa">AAA</span>
-          <span class="status-pill standard-aaaa">AAAA</span>
-          <span class="status-pill cutoff-regional">Regionals</span>
-          <span class="status-pill cutoff-age-group">Age Groups</span>
-          <span class="status-pill standard-none">None</span>
-        </div>
-      </header>
-
+  <div class="results-root" x-data="resultsApp" data-team-results-page="swimmers">
+      <script id="results-page-data" type="application/json">{{ {"roster_seasons": roster_season_options | default([], true), "default_roster_season_key": default_roster_season_key | default('', true)} | tojson }}</script>
+      <h1 class="sr-only">Individual Times</h1>
       <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
 
-      <main class="layout" :class="{ 'detail-active': detailActive }">
-        <aside class="panel sidebar">
+      <div class="layout" :class="{ 'detail-active': detailActive }">
+        <aside class="panel sidebar" aria-label="Swimmer list and filters">
+          {% if is_coach %}
+          <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views">
+            <a class="active" data-team-results-view="swimmers" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="page">Individual Times</a>
+            <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
+          </nav>
+          {% endif %}
           <div class="panel-head">
             <h2>Roster</h2>
             <div class="panel-head-actions">
-              <span class="muted" x-text="`${swimmers.length} swimmers`"></span>
+              <span class="muted" x-text="`${displaySwimmers.length} swimmers`"></span>
               {% include "_context_share.html" %}
             </div>
           </div>
 
           <form class="filters" @submit.prevent>
+            {% if is_coach %}
+            <label class="results-roster-season">
+              <span>Roster season</span>
+              <select name="roster_key" x-model="rosterSeasonKey" @change="handleRosterSeasonChange()">
+                {% for season in roster_season_options | default([], true) %}<option value="{{ season.value }}">{{ season.label }}</option>{% endfor %}
+              </select>
+            </label>
+            {% endif %}
             <label>
               <span>Search</span>
               <input name="search" type="search" placeholder="Name" x-model="search" @input.debounce.200ms="loadSwimmers()">
@@ -55,17 +46,7 @@
                 <option value="F">Female</option>
               </select>
             </label>
-            <label>
-              <span>Age Group</span>
-              <select name="age_group" x-model="ageGroup" @change="loadSwimmers()">
-                <option value="">All</option>
-                <option value="10 &amp; under">10 &amp; under</option>
-                <option value="11-12">11-12</option>
-                <option value="13-14">13-14</option>
-                <option value="15-16">15-16</option>
-                <option value="17-18">17-18</option>
-              </select>
-            </label>
+            <fieldset class="multi-filter results-age-filter"><legend>Age groups</legend><div>{% for age in age_groups | default(['9 & under', '10', '11', '12', '13', '14', '15-16', '17-18', '>18'], true) %}<label><input type="checkbox" value="{{ age }}" x-model="ageGroupsSelected" @change="loadSwimmers()"><span>{{ age }}</span></label>{% endfor %}</div><small>Leave all unchecked to include every age group.</small></fieldset>
           </form>
 
           <div class="swimmer-list">
@@ -81,30 +62,32 @@
               </div>
             </template>
 
-            <template x-if="!swimmersLoading && swimmers.length === 0">
-              <div class="empty-state"><p>No swimmers match the current filters.</p></div>
+            <template x-if="!swimmersLoading && displaySwimmers.length === 0">
+              <div class="empty-state"><h2>No swimmers found</h2><p>Clear a filter, or add the club roster from Manage Club if this is a new setup.</p></div>
             </template>
 
-            <template x-if="!swimmersLoading && swimmers.length > 0">
-              <div>
-                <template x-for="(swimmer, idx) in swimmers" :key="swimmer.swimmer_id">
-                  <article
+            <template x-if="!swimmersLoading && displaySwimmers.length > 0">
+              <div role="list">
+                <template x-for="swimmer in displaySwimmers" :key="swimmer.swimmer_id">
+                  <a
                     class="swimmer-card"
+                    role="listitem"
                     :class="{ active: selectedId === swimmer.swimmer_id }"
-                    :style="`animation-delay: ${Math.min(idx * 30, 300)}ms`"
-                    @click="selectSwimmer(swimmer.swimmer_id)"
+                    :href="swimmerUrl(swimmer.swimmer_id)"
+                    data-no-dynamic
+                    @click="activateSwimmerLink($event, swimmer.swimmer_id)"
                   >
                     <div class="swimmer-meta">
                       <span x-text="swimmer.gender || '—'"></span>
                       <span x-text="swimmer.age_group || 'Unknown age group'"></span>
                     </div>
-                    <h3 x-text="swimmer.name"></h3>
+                    <strong class="swimmer-card-name" x-text="swimmer.name"></strong>
                     <div class="swimmer-stats">
                       <span x-text="`${swimmer.result_count} results`"></span>
                       <span x-text="`${swimmer.event_count} events`"></span>
                       <span x-text="`${swimmer.meet_count} meets`"></span>
                     </div>
-                  </article>
+                  </a>
                 </template>
               </div>
             </template>
@@ -112,7 +95,7 @@
         </aside>
 
         <section class="panel detail">
-          <button class="mobile-back" @click="backToRoster()">Back to roster</button>
+          <button class="mobile-back" @click="backToRoster()">Swimmer list</button>
 
           <div class="detail-loading-overlay" x-show="detailLoading && selectedId" x-cloak>
             <div class="detail-spinner"></div>
@@ -161,23 +144,32 @@
                 <input type="search" placeholder="Event name" x-model="eventSearch" @input.debounce.200ms="loadDetail()">
               </label>
               <label>
-                <span>Course</span>
-                <select x-model="courseFilter" @change="loadDetail()">
-                  <option value="">All</option>
-                  <template x-for="course in availableCourses" :key="course">
-                    <option :value="course" x-text="course"></option>
-                  </template>
-                </select>
-              </label>
-              <label>
                 <span>Season</span>
-                <select x-model="seasonFilter" @change="loadDetail()">
-                  <option value="">All</option>
-                  <template x-for="season in availableSeasons" :key="season">
-                    <option :value="String(season)" x-text="seasonLabel(season)"></option>
+                <select x-model="resultSeasonKey" @change="handleResultSeasonChange($event.target.value)">
+                  <option value="" :selected="!resultSeasonKey">All seasons</option>
+                  <template x-for="season in availableSeasonOptions" :key="season.value">
+                    <option :value="season.value" :selected="String(season.value) === String(resultSeasonKey)" x-text="season.label"></option>
                   </template>
                 </select>
               </label>
+              <div class="results-meet-filter" @click.outside="meetMenuOpen = false" @keydown.escape.window="meetMenuOpen = false">
+                <span class="results-filter-label">Meet</span>
+                <button class="results-meet-trigger" type="button" @click="meetMenuOpen = !meetMenuOpen" :aria-expanded="meetMenuOpen.toString()" aria-haspopup="listbox">
+                  <span x-text="meetFilterLabel()"></span><span aria-hidden="true">▾</span>
+                </button>
+                <div class="results-meet-menu" x-show="meetMenuOpen" x-cloak role="group" aria-label="Filter by meet">
+                  <div class="results-meet-menu-head"><strong>Meets</strong><button type="button" @click="clearMeetFilter()" :disabled="!selectedMeetIds.length">Clear</button></div>
+                  <div class="results-meet-options">
+                    <template x-for="meet in availableMeets" :key="meet.meet_id">
+                      <label>
+                        <input type="checkbox" :value="String(meet.meet_id)" x-model="selectedMeetIds" @change="handleMeetFilterChange()">
+                        <span><strong x-text="meet.name"></strong><small x-text="formatDate(meet.start_date)"></small></span>
+                      </label>
+                    </template>
+                    <p x-show="!availableMeets.length" class="muted">No meets are available for this season.</p>
+                  </div>
+                </div>
+              </div>
               <label class="checkbox-label">
                 <span>Personal Bests</span>
                 <input type="checkbox" x-model="pbOnly" @change="loadDetail()">
@@ -186,7 +178,7 @@
 
             <div x-show="detailError || swimmer?.last_error" class="callout" x-text="detailError || swimmer?.last_error" x-cloak></div>
 
-            <div class="table-wrap">
+            <div class="table-wrap results-desktop-table">
               <table>
                 <thead>
                   <tr>
@@ -265,14 +257,26 @@
                 </tbody>
               </table>
             </div>
+            <div class="results-mobile-cards" aria-label="Swimmer results">
+              <p x-show="results.length === 0">No results match the current filters.</p>
+              <template x-for="(result, idx) in results" :key="`mobile-${result.result_id || `${result.meet_id}-${result.event_id}-${idx}`}`">
+                <article class="result-mobile-card" :class="classifyStandard(result).cssClass">
+                  <div><strong x-text="result.event_name || 'Unknown event'"></strong><span class="course-pill" x-text="result.event_course || '—'"></span></div>
+                  <p><span x-text="formatTime(result)"></span><span class="time-delta" :class="improvementClass(idx)" x-show="improvementLabel(idx)" x-text="improvementLabel(idx)"></span></p>
+                  <dl><div><dt>Meet</dt><dd x-text="result.meet_name || 'Unknown meet'"></dd></div><div><dt>Date</dt><dd x-text="formatDate(result.meet_date)"></dd></div><div><dt>Round</dt><dd x-text="result.round_name || '—'"></dd></div><div><dt>Place</dt><dd x-text="result.place_text || '—'"></dd></div></dl>
+                  <div class="result-mobile-status"><div class="standard-badge-stack"><template x-for="badge in standardBadges(result)" :key="`mobile-${result.meet_id}-${result.event_id}-${badge.label}`"><span class="status-pill" :class="badge.cssClass" x-text="badge.label"></span></template></div><span x-text="result.flags || 'No flags'"></span></div>
+                  <button type="button" class="button-secondary" @click="openAnalysisForResult(result)">Analyze this event</button>
+                </article>
+              </template>
+            </div>
           </div>
         </section>
-      </main>
+      </div>
 
       {# ----- Slide-in analysis panel ----- #}
-      <div x-data="analysisPanel" x-init="init()">
+      <div x-data="analysisPanel">
         <div class="analysis-backdrop" x-show="open" x-cloak x-transition.opacity @click="close()"></div>
-        <aside class="panel analysis-pane" :class="{ open: open }" x-cloak>
+        <aside class="panel analysis-pane" :class="{ open: open }" aria-label="Swimmer analysis" x-cloak>
           <header class="analysis-pane-head">
             <div>
               <p class="eyebrow">Analysis</p>

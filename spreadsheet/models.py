@@ -6,9 +6,13 @@ from typing import Any, TypedDict
 class SpreadsheetFilters(TypedDict):
     season_id: int | None
     season_label: str
+    previous_season_id: int | None
+    previous_season_label: str
     gender: str
     age_group: str
+    age_groups: list[str]
     course: str
+    course_code: str
 
 
 class SpreadsheetPayload(TypedDict):

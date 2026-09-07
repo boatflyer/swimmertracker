@@ -7,6 +7,14 @@ from typing import Callable
 
 from flask import Flask
 
+from shared.upload_limits import (
+    MAX_MEET_FILES_PER_UPLOAD,
+    MAX_MEET_UPLOAD_BYTES,
+    MEBIBYTE,
+    UPLOAD_MULTIPART_OVERHEAD_BYTES,
+    UPLOAD_THROTTLE_BYTES_PER_SECOND,
+)
+
 
 _DEV_SECRET_FALLBACK = "swimresults-local-dev-secret"
 _SECRET_KEY_LINE = 4  # 1-indexed line in mylogin.txt that holds the Flask secret key
@@ -95,11 +103,9 @@ def configure_runtime_app(
     app: Flask,
     *,
     db_path: Path,
-    hy3_db_path: Path,
     standards_db_path: Path,
     set_active_standards_db_path_fn: Callable[[Path], None],
     ensure_standards_db_fn: Callable[[Path], None],
-    migrate_hy3_tables_fn: Callable[..., None],
 ) -> None:
     load_env_file()
     secret_key = os.getenv("SWIMRESULTS_SECRET_KEY", "").strip()
@@ -126,12 +132,36 @@ def configure_runtime_app(
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(days=7)
     app.config["DB_PATH"] = str(db_path)
     app.config["RESULTS_DB_PATH"] = str(db_path)
-    app.config["HY3_DB_PATH"] = str(hy3_db_path)
     app.config["STANDARDS_DB_PATH"] = str(standards_db_path)
+    try:
+        max_upload_mb = max(1, min(100, int(os.getenv("SWIMRESULTS_MAX_UPLOAD_MB", "100"))))
+    except ValueError:
+        max_upload_mb = MAX_MEET_UPLOAD_BYTES // MEBIBYTE
+    app.config["MAX_UPLOAD_BYTES"] = max_upload_mb * MEBIBYTE
+    app.config["MAX_CONTENT_LENGTH"] = app.config["MAX_UPLOAD_BYTES"] + UPLOAD_MULTIPART_OVERHEAD_BYTES
+    try:
+        max_hy3_files = max(
+            1,
+            min(MAX_MEET_FILES_PER_UPLOAD, int(os.getenv("SWIMRESULTS_MAX_HY3_FILES", "100"))),
+        )
+    except ValueError:
+        max_hy3_files = MAX_MEET_FILES_PER_UPLOAD
+    try:
+        upload_rate_mbps = max(1, min(5, int(os.getenv("SWIMRESULTS_UPLOAD_RATE_MBPS", "5"))))
+    except ValueError:
+        upload_rate_mbps = UPLOAD_THROTTLE_BYTES_PER_SECOND // MEBIBYTE
+    try:
+        hy3_storage_mb = max(1, int(os.getenv("SWIMRESULTS_HY3_STORAGE_MB", "512")))
+    except ValueError:
+        hy3_storage_mb = 512
+    try:
+        hy3_stored_file_limit = max(1, int(os.getenv("SWIMRESULTS_HY3_STORAGE_FILES", "2000")))
+    except ValueError:
+        hy3_stored_file_limit = 2_000
+    app.config["MAX_HY3_FILES"] = max_hy3_files
+    app.config["UPLOAD_RATE_BYTES_PER_SECOND"] = upload_rate_mbps * MEBIBYTE
+    app.config["HY3_STORED_FILE_LIMIT"] = hy3_stored_file_limit
+    app.config["HY3_STORAGE_LIMIT_BYTES"] = hy3_storage_mb * 1024 * 1024
 
     set_active_standards_db_path_fn(Path(app.config["STANDARDS_DB_PATH"]))
     ensure_standards_db_fn(Path(app.config["STANDARDS_DB_PATH"]))
-    migrate_hy3_tables_fn(
-        results_db_path=Path(app.config["RESULTS_DB_PATH"]),
-        hy3_db_path=Path(app.config["HY3_DB_PATH"]),
-    )

@@ -1,111 +1,57 @@
-## Bugs 4/24
-Here's a list of bugs I want you to fix:
-- [x] ~~Somehow rise and fmc's db are not independent, their swimmers overlap. can you clear the swimresults.sqlite swimmer times and info db~~
-  - Fixed by isolating FMC/RISE into club-prefixed tenant tables and verifying RISE pulls RISE data. Existing FMC/RISE data was preserved rather than cleared.
-- [x] ~~the scope of the parent share links is incorrect, and the share link ui gets cut off in swimmer results page~~
-  - Fixed results share links to carry active roster filters (`gender`, `age_group`) and moved the share modal to a fixed overlay so it does not get clipped.
-- [x] ~~rise's share links show up in fmc~~
-  - Fixed by tenant-scoping share links and parent sessions with `tenant_slug`.
-- [x] ~~make sure fmc and rise are actually two independent clubs that share db, but they should not interfere~~
-  - Added session tenant checks and verified `club_fmc__*` and `club_rise__*` tables use matching schema but separate rows.
-- [x] ~~If i log out add a button to that login screen so I can go back to the club selection~~
-- [x] ~~in the top right corner just list the clubs name, like FMC or RISE~~
-- [x] ~~remove 'ready results only'~~
-- [x] ~~add [x] for the view in swimmer to close that swimmer's view~~
-- [x] ~~remove the number of uses thing~~
-  - Removed use count/max uses from UI, service logic, repository code, and schema migration. Kept `last_used_at`.
-- [x] ~~custom scope in share button for results to add a checkbox field to only share the current swimmer view, but make sure if no swimmer is currently selected that checkbox greys out and if seen by the server default to tossing it out~~
-  - Reworked per the later plan: no checkbox/current-swimmer sharing. Results links now automatically include only active roster filters (`gender`, `age_group`).
-- [x] ~~configure the upload to allow multiselect in the file manager ui~~
-  - Confirmed the HY3 file input already has `multiple`; no behavioral change needed.
+# Current backlog
 
-## Bugs found and fixed while working
-- [x] RISE login looked like it failed because the post-login page still showed FMC branding in the title/nav. Fixed templates to use the current club name/short name.
-- [x] A stale FMC session could make `/club/rise/login` render as already authenticated. Fixed context/session checks so auth UI only trusts sessions matching the current tenant.
-- [x] Old bare page endpoints like `/login`, `/results`, `/relays`, `/spreadsheet`, `/share-links`, and `/test/` could default into FMC. Deprecated those page endpoints and redirect them to club selection.
-- [x] Bare `/api/...` was briefly blocked, which broke existing frontend calls like relay options. Fixed it so bare API routes remain available but resolve through the authenticated session's tenant.
-- [x] Share-link activation redirected parents to bare `/` or `/spreadsheet`, which could drop tenant context. Fixed redirects to preserve `/club/<slug>/...`.
-- [x] Added regression coverage for RISE login, FMC/RISE route symmetry, FMC/RISE schema symmetry, tenant-scoped bare API behavior, and deprecated bare page routes.
+This file is the active user-reported bug/UX queue. It is intentionally terse and may describe desired behavior rather than the current implementation. When an item is completed, mark it `[x]` with strikethrough and add one concise sub-bullet covering root cause, fix, and touched files.
 
-## plans 4/24
-- [ ] test signup and doesn't go to spam
-- [x] admin roles and coach hierarchy (implemented role-based model with owner/admin/coach and club manage controls)
-  - [ ] properties for each user
-    - [ ] name
-    - [x] email
-    - [ ] email is verified
-    - [x] club
-    - [x] position in club (role)
-- [ ] data analysis for each swimmer
-  - [ ] So there is a historical graph for the event you click on.
-  - [ ] can hover over points to view meet and time.
-  - [ ] also has table list showing diff between events
-  - [ ] search the web for swimmer time prediction algos, and then create a js to help estimate a goal time for next meet
-  - [ ] essentially when clicking on a time the current swimmer time view is replaced by the data analysis view, and then there's a back button to go back.
-  - [ ] you don't have to click on a specific event to look at the ui, there should be buttons on the swimmer's profile to open analysis page, and filters inside that page to select event
+Priorities, acceptance criteria, likely files, and regression-test plans are in [`bug_plan.md`](bug_plan.md). No item is complete merely because a broader feature smoke test passes.
 
-## bugs 4/25
- - [x] ~~the right pane for each time is broken~~
-   - [x] ~~**Inspector "Regionals: —" / "Age Groups: —" never resolves to a time-gap.** `static/sheet.js` `cutText()` looks up `top_cut_rows` rows by `item.label === "Regionals"`, but `spreadsheet/builder.py:build_top_cut_rows` emits age-suffixed labels like `"Regionals 11"`.~~
-     - Fixed by passing `athlete` to `cutText()` and looking up `${baseLabel} ${illinoisAgeLabel(swimmer_age)}`. Added an `illinoisAgeLabel` helper in `static/sheet.js` that mirrors the Python rule. Inspector now shows `"Regionals: 1.45s away"` for non-qualifiers.
-   - [x] ~~**15+ qualifying cells get no cut row at all.**~~ Root cause was upstream: `parse_e2_line` was reading `swimmer_age` from random bytes at offset [27:30] of the E2 line (place/seed numbers, not age). 15-year-old swimmers were getting `swimmer_age=8`, which fell into Illinois `"9&U"` cuts and produced bogus `regional_qualified=True` flags.
-     - Fixed `_parse_hy3_stream_full` in `intake/hy3tosqlite.py` to track `last_swimmer` across D1 rows and pass `last_swimmer.age` to `parse_e2_line` instead of reading garbage from the E2 line. Now `regional_qualified` only fires when the swimmer's actual age has cuts in the data, and `top_cut_rows` is consistent with the cell flags.
-     - Note: existing rows in `results/swimresults.sqlite` still hold the bad `swimmer_age` values until the HY3 file is re-imported.
+- [x] ~~Uploaded meets report completion but swimmer results are missing from the database/result views.~~
+  - Cancelled/re-uploaded jobs reused parser paths, so identity lookups found no result swimmers; evidence now uses the current source, with exact database/history regression coverage and recovery of 16 approved local imports (`imports/repository.py`, `tests/test_submission_api.py`).
+- [ ] UI/UX breaks under CSP; identify the remaining failing interaction.
+  - No violations reproduced on local Meets, Upload, saved review, Individual/Group Times or Roster; interactive review now captures CSP/page errors in Chromium, and all three agent guides document actual Alpine/CSP constraints. Awaiting a specific remaining control/page.
+- [x] ~~Remove the redundant Complete/Results added summary and Review decisions again button from saved upload review.~~
+  - Saved snapshots reused completion UI and active-review exit warnings; read-only review now omits both controls and unsaved prompts while preserving separate completion/legacy summaries (`templates/import_upload.html`, `imports/web.py`, `static/imports.js`, Flask/browser tests).
+- [x] ~~Expand import and browser tests to verify persisted results and working user interactions.~~
+  - Status-only acceptance missed reused-path data loss; tests now assert exact fresh-connection results/history, duplicate replay, confirmed-versus-cancelled times, disabled saved controls, legacy summaries and CSP/page errors (`tests/test_submission_api.py`, `tests/test_browser_workflows.py`, `tests/test_cleanup_workflows.py`, `tests/test_webapp.py`).
+- [x] ~~Update active docs to match the diagnosed import behavior and review workflow.~~
+  - References still described the removed reprocess UI and omitted artifact-path/CSP regression requirements; updated architecture, features, design, security, acceptance matrix, bug plan and synchronized agent guides.
 
-   Regression coverage: `tests/test_real_hy3_pipeline.py` — 11 tests that import the real `2025 SC Illinois Senior Championships` file end-to-end and validate the inspector's data dependencies (lookup keys, cut-row labels, qualifier consistency, 4-leg relays, swimmer detail standards, populated cells).
 
-### What works (verified by `tests/test_real_hy3_pipeline.py`)
- The new test suite imports `2025 SC Illinois Senior Championships` end-to-end through `/club/fmc/api/hy3/import` and validates real outputs:
-  - 71 FMC swimmers + 313 result rows imported.
-  - Spreadsheet cells all carry `time_text` AND `time_seconds > 0` (inspector won't bail out of `parseCellSeconds`).
-  - The inspector lookup key `[athlete.age_group, "Female", column_event, "SCY"]` resolves to a real entry in `/api/national-standards` for every column in the 15-16 F sheet — so `classifyCell` *does* find a label like "AAA Standard" for qualifying swims. The "no standard achieved" complaint is specifically the cut-gap issue above, not the standard label.
-  - Swimmer detail rows carry server-side `standard_label` / `standard_class`.
-  - Relays endpoint returns a complete 4-leg `optimal` lineup for at least one age/gender/relay combo.
-  - All swimmers visible in `/club/fmc/api/swimmers`.
-  - Spreadsheet columns include all common SCY events (50/100 FR, 100 BK/BR/FL).
+# Finished
 
-## Bugs 4/30
-- [x] ~~Quick Share creates `Invalid request token.`~~
-  - Browser audit showed the share modal opens, but creating a link fails because `window.SwimContext.csrfToken` is never set.
-  - Root cause: CSP blocks the inline script in `templates/base.html`, and the app logs CSP errors on every page.
-  - Fixed by moving `SwimContext` values into CSP-safe meta tags, initializing them from `static/lib.js`, and replacing inline `onclick` handlers with shared data-attribute handlers.
-- [x] ~~Package metadata misses current app packages.~~
-  - `uv run serve-fmc-web ...` fails with `ModuleNotFoundError: No module named 'analysis'` unless `PYTHONPATH=.` is set.
-  - Fixed by including `analysis*` and `groups*` in package discovery, adding `relays/__init__.py`, and setting pytest's local `pythonpath` so normal test collection can import shared test helpers; verified `uv run serve-fmc-web --help` imports successfully.
-- [x] ~~Per-swimmer analysis chart collapses same-day swims.~~
-  - Two swims on the same meet date produce an almost blank chart because the date-based x-axis has no range.
-  - Fixed by falling back to swim order when all chart dates are identical, while keeping the shared meet date as the x-axis label.
-- [x] ~~Spreadsheet and relay default selections can open empty/partial views even when real data exists.~~
-  - The first options can land on `10 & under` standards with no athlete rows, or a relay with only open lanes.
-  - Fixed by filtering spreadsheet age-group options to groups with results, auto-opening the first populated spreadsheet view, and having Relay Manager pick the first complete lineup before falling back to partial lineups.
-- [ ] Static/frontend optimization follow-up.
-  - Consider Vite for local bundled assets, Alpine CSP cleanup, selective htmx for server-rendered fragments, and caching for standards/spreadsheet payloads.
+- [x] ~~Re-uploading 25 deleted meet files skips review and does not restore the meets.~~
+  - Content deduplication reused completed jobs even when their linked import runs were deleted; the upload command now reopens those jobs unapproved with refreshed source/context, while intact imports remain deduplicated (`imports/commands.py`, `imports/repository.py`, 25-file API and Chromium lifecycle regressions).
 
-## Bugs 5/3
-- [x] **Hover tooltip overflows the pane on the right edge.** `static/analysis.js:onChartMove` anchors the floating `.analysis-hover-tip` at the marker's screen X via `left: <screenX>px` + `transform: translate(-50%, …)`. When the hovered point sits near the right edge of the chart (e.g. the most recent swim, which is always at `pad.left + innerW`), the tooltip's right half extends past the chart-wrap and even past the analysis pane itself. Need to clamp the tooltip's horizontal position so it stays inside the chart-wrap.
-- [x] **Chart point markers don't match the new design.** New CSS targets `.analysis-chart .point` (filled accent) and `.analysis-chart .point-pb` (filled gold) for small dots, but the SVG strings in `static/analysis.js:pointsSvg` still emit `<rect class="analysis-point">` / `<circle class="analysis-point">` with shape variants for Prelims/Finals/Swim-off and a paper-fill / ink-stroke styling left over from the old design. Result: outlined squares + a single accent-filled circle for PB instead of the new uniform colored dots.
-- [x] **Hover tooltip always shows the PB pill.** `hoverTooltipLines()` in `static/analysis.js` reads `s.is_pb` (the server's cumulative flag — true on every milestone PB) instead of the absolute-PB check `isPbSwim(s)` that the swim-history table uses. The pill should only appear on the actual fastest swim.
-- [x] ~~update the verify email ui to match the current ui~~
-  - The `/verify-email/<token>` endpoint returned a bare `Response` with plain text on failure and a redirect on success — no styled UI on either path.
-  - Added `templates/verify_email.html` (extends `base.html`, uses `auth-shell` + `auth-panel` to match login/signup), and updated `auth/web.py:verify_email` to render it on both success ("You're all set" → Sign In button) and failure ("Link invalid or expired" → Sign Up Again / Back to Sign In). Updated `tests/test_webapp.py` to expect the rendered template (200) instead of a redirect (302).
-- [x] ~~the dropdowns shouldnt autofill in relays and spreadsheet~~
-  - Both pages auto-picked the first valid season/gender/age-group combination on load (added in 4/30 to avoid empty initial views), so users would land on a pre-filled view instead of being prompted to pick.
-  - Removed `autoSelectInitialSheet()` and `autoSelectInitialRelay()` from `static/sheet.js` and `static/relays.js` (and the now-unused helper `isCompleteLineup`). Cleared the hard-coded `courseFilter: "Y"` default in spreadsheet so all four dropdowns start empty, and added a `<option value="">Select course</option>` placeholder in `templates/spreadsheet.html` to match the other selects. Now both pages open with all dropdowns at their "Select …" placeholder until the user picks.
-- [x] ~~no close button for share link after it is generated~~
-  - Once `createdLinkUrl` was populated, the Quick Share modal showed the link callout but the only way to dismiss it was the small "Close" button up in the panel head.
-  - In `templates/_context_share.html`, hid the "Create Link" button while the success callout is visible and added a primary "Done" button next to "Copy Link" inside the success block. After creating, "Copy Link" + "Done" sit together as the obvious next step.
-- [x] ~~share link should default to never~~
-  - `static/share.js` defaulted `expiresOption` to `"7d"` and the modal's `<select>` listed 24h/7d/30d/Never in that order, so "7 days" was preselected.
-  - Changed `expiresOption` default to `"never"` and reordered the modal options so "Never" is first. Same backend mapping (`"never"` → 100 years).
-- [x] ~~help page is non scrollable~~
-  - `.app-main` is `overflow: hidden` so each page must define its own scroll container; `.help-page` was just a `width: min(...); margin: 0 auto`, so anything below the fold was clipped.
-  - Made `.help-page` a flex-grow scroll container (`flex: 1; min-height: 0; overflow-y: auto;`) with horizontal `--shell-pad-x` padding, and centered its children with `width: min(100%, 62rem); margin-left/right: auto`.
-- [x] ~~spreadsheet doesn't display prelim finals -- for that, keep the best time from the meet but in the event history do put both of these results~~
-  - Spreadsheet cells already collapse to the meet's best time, but the inspector's "History" only had one row per meet — prelim/finals were invisible.
-  - Added `r.round_name` to `spreadsheet/repository.py` SELECT and `round_name` to the cell payload (`standards/service.py`). Updated `spreadsheet/builder.py` to accumulate every round into a `rounds` list on the meet cell while still picking the fastest as the headline. The spreadsheet inspector now shows a sub-list of round name + time under each meet when there are multiple rounds (`templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`). Updated `tests/test_api_contracts.py` to expect the new keys.
-- [x] ~~this share link error is popping up again — "Save the URL at creation — it can't be retrieved later."~~
-  - `auth/web.py:create_share_link_submission` was passing `token_plaintext=None` to the DB, so the Manage Links page could never retrieve the URL after the first render — it always fell back to the warning text. The schema already has a `token_plaintext` column.
-  - Now persists the plaintext token at creation. The Manage Links page renders the live URL for every link with a plaintext token. Retained a softer "URL not stored" message for legacy rows that pre-date this change. Updated `tests/test_webapp.py::test_share_link_url_only_displays_at_creation_time` (renamed to `test_share_link_url_is_retrievable_after_creation`) to verify the new behavior.
-- [x] ~~headers of share links and upload are stuck on the edge of the screen, make it have margins same as spreadsheet~~
-  - `share_links.html` and `hy3_upload.html` rendered their content directly under `{% block content %}` with no horizontal padding wrapper, so the hero was flush to the viewport edge — unlike spreadsheet/relays/results which wrap in a root with `padding: 0 var(--shell-pad-x)`.
-  - Added a generic `.content-page` class in `static/app.css` (flex-grow scroll container with `--shell-pad-x` padding) and wrapped both templates' content in `<div class="content-page">…</div>`. Now both pages match the spreadsheet's inset.
+- [x] ~~Meet-result review navigation breaks after processing a pane; remove unused review wiring and connections.~~
+  - Navigation ignored processed panes, stale-refresh errors could escape, and heartbeat connections relied on garbage collection; shared individual actions now retain choices, reveal errors and advance safely, unused mode wiring/imports are removed, and heartbeat connections close explicitly (`static/imports.js`, import template/API/web/worker, browser and SQLite tests).
+
+- [x] ~~Increase meet-result uploads to 100 files or 100 MB, explain rejected uploads, enforce limits in the browser and server, and throttle uploads to 5 MB/s.~~
+  - Defaults were 20 files/25 MB with server-only generic failures; shared capped limits now allow 100 files/100 MB, client and server return exact reasons, ZIP expansion is rechecked, and upload request streams are paced to 5 MB/s (`shared/upload_limits.py`, `infra/upload_throttle.py`, runtime/import/UI code, security/design docs, service/Flask/browser/throttle tests).
+- [x] ~~Multiple HY3 uploads all appear to overwrite one meet, and the review UI does not support moving safely between uploaded meets.~~
+  - A global planned-meet context was rendered for every preview; multi-file reviews now keep independent meet targets, show one compact meet card at a time with progress/navigation and an elevated pinned action bar with scroll clearance, hide history throughout active reviews, and confirm unsaved exits (`hy3/web.py`, import template/JS/CSS/icons/dynamic navigation, Flask/browser tests).
+- [x] ~~Group Times is showing Senior meets for younger groups and younger meets for Senior groups~~
+  - Meet inclusion used imported event-age eligibility instead of selected-roster participation; Group Times and exports now include only meets attended by the selected current-age group, then show that meet with blanks for every group teammate (`spreadsheet/builder.py`, `spreadsheet/service.py`, `spreadsheet/repository.py`, `exports/service.py`, exact API/export/age-up tests).
+- [x] ~~Can still see 2026-2027 Long Course in a swimmer profile in Individual Times~~
+  - The profile query expanded every discovered season year into both course types; it now returns only course-season pairs backed by that swimmer's results or roster memberships (`swimmers/repository.py`, exact Flask and browser regressions).
+- [x] ~~Fix roster import; it currently says the USA Swimming ID conflicts~~
+  - Matching USA Swimming IDs incorrectly rejected legitimate name changes; the ID now remains the durable match while DOB/gender conflicts are rejected and valid name/profile changes are updated (`swimmers/roster_import.py`, exact Flask and browser regressions).
+
+- [x] ~~Editing the meet and then saving will reopen the edit meet panel~~
+  - Dynamic navigation initialized Alpine against the stale query string; history now updates before initialization, successful saves clear `edit=1`, and validation failures retain it (`static/dynamic_pages.js`, `meets/web.py`, browser regression tests).
+- [x] ~~The season select is broken. The dropdown from top to bottom should be Long Course then Short Course. Please make a course one month before it actually starts.~~
+  - Course ordering was Short-first and roster dates switched too early; shared season rules now order Long before Short and switch on March 1/August 1 (`shared/season.py`, roster/spreadsheet repositories and tests).
+- [x] ~~age group select should just show all possible age groups~~
+  - Roster and Group Times derived options from present swimmers; coach controls now use the complete canonical list while scoped users remain restricted (`shared/constants.py`, `spreadsheet/web.py`, `swimmers/web.py`, roster/results templates and tests).
+- [x] ~~switching between indiv and group times should not preserve filters~~
+  - Cross-view links and cached components copied or retained filter state; navigation now opens the destination with clean defaults (`static/results.js`, `static/sheet.js`, browser regression tests).
+- [x] ~~all seasons filter in indiv times will instantly change the current season that I am viewing~~
+  - One state value controlled both roster membership and result history; separate roster/result season keys now keep All seasons scoped to results (`static/results.js`, `swimmers/web.py`, `swimmers/service.py`, browser regression tests).
+- [x] ~~apparently indiv times has a season property? just add a season dropdown so i can view a specific season's roster's indiv times~~
+  - The roster-season state was hidden inside the result filter; Individual Times now exposes a roster selector backed by exact seasonal membership and URL state (`templates/index.html`, `static/results.js`, `swimmers/web.py`, browser regression tests).
+- [x] ~~allow editing the roster without archive: archive is very invasive right now and will remove all past records of teh swimmer from the club. So remove archive, instead just allow remove swimmer from roster from the current roster, so that past results will be saved~~
+  - Ordinary removal moved swimmers into the owner Archive; roster actions and season edits now delete only current membership and preserve identities, other rosters, and results (`seasonal_roster/service.py`, `swimmers/web.py`, roster UI and exact SQLite tests).
+- [x] ~~swimmer entries should be automatically be filled in past meets using the hy3 files data~~
+  - Reconstructed entries used today's active roster scope; result-derived entries now use the planned meet's historical season/course roster and remain deduplicated on re-import (`meets/repository.py`, real HY3 regression test).
+- [x] ~~edit entries find swimmer and gender filter styling broken due to csp~~
+  - Controls lacked dedicated stylesheet rules and search rendered before its debounced model changed; CSS-backed controls and corrected event timing now provide working search/gender filtering without CSP violations (`templates/spreadsheet.html`, `static/sheet.css`, browser regression test).
+- [x] ~~importing roster says method not allowed~~
+  - The POST route existed without a usable Roster-page multipart form; coaches now get an Import roster dialog that submits to the registered route and displays the import result (`templates/roster.html`, browser regression test).

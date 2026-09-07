@@ -10,9 +10,14 @@ class Tenant:
     slug: str
     display_name: str
     results_db_path: Path
-    hy3_db_path: Path
     standards_db_path: Path
     team_codes: frozenset[str] = frozenset({"FMC", "ILFMC"})
+    namespace_slug: str = ""
+    coach_email_domains: frozenset[str] = frozenset()
+
+    @property
+    def database_slug(self) -> str:
+        return self.namespace_slug or self.slug
 
 
 class TenantRegistry:

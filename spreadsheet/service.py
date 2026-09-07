@@ -4,22 +4,19 @@ import logging
 import sqlite3
 import time
 
+from shared.championship_calendar import contexts_for_age_groups, group_metadata, standards_age_for_contexts
 from shared.constants import (
-    FMC_TEAM_MEET_MIN_SWIMMERS,
+    AGE_GROUPS,
     SPREADSHEET_COURSE,
     SPREADSHEET_COURSE_ALIASES,
     SPREADSHEET_COURSE_CODE,
     SPREADSHEET_COURSE_LABELS,
 )
-from shared.meet_filters import (
-    include_manual_spreadsheet_meet,
-    likely_fmc_team_meet,
-    manual_spreadsheet_meet_filters,
-)
+from shared.season import roster_season_label
 from shared.time_utils import (
     age_group_for_age,
     illinois_age_label,
-    season_label,
+    standards_age_group_for_coach_band,
     standards_event_name,
 )
 from standards.service import (
@@ -29,8 +26,14 @@ from standards.service import (
     spreadsheet_standard_rows,
 )
 
-from .builder import build_athletes_payload, build_top_cut_rows
-from .repository import fetch_spreadsheet_rows
+from .builder import build_athletes_payload, build_top_cut_rows, filter_meets_for_group_participation
+from .repository import (
+    fetch_spreadsheet_planned_entries,
+    fetch_spreadsheet_planned_meets,
+    fetch_previous_best_rows,
+    fetch_spreadsheet_roster_rows,
+    fetch_spreadsheet_rows,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -42,89 +45,136 @@ def build_spreadsheet_payload(
     season_id: str = "",
     gender: str = "",
     age_group: str = "",
+    age_groups: tuple[str, ...] = (),
     course: str = SPREADSHEET_COURSE_CODE,
 ) -> dict:
     started_at = time.perf_counter()
     season_id_value = int(season_id) if season_id else None
-    course_code = course if course in SPREADSHEET_COURSE_LABELS else SPREADSHEET_COURSE_CODE
+    requested_course = str(course or SPREADSHEET_COURSE_CODE).strip().upper()
+    requested_course = {"M": "S"}.get(requested_course, requested_course)
+    course_code = next((code for code, label in SPREADSHEET_COURSE_LABELS.items() if requested_course in {code, label}), None)
+    if course_code is None:
+        raise ValueError("Choose a valid course.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
-    columns = spreadsheet_columns(age_group, gender, course=course_label)
+    roster_course_type = "long" if course_code == "L" else "short"
+    requested_age_groups = tuple(dict.fromkeys(age_groups or ((age_group,) if age_group else ())))
+    selected_age_groups = tuple(group for group in AGE_GROUPS if group in requested_age_groups) + tuple(
+        group for group in requested_age_groups if group not in AGE_GROUPS
+    )
+    cycle_year = 1996 + season_id_value + 1 if season_id_value is not None else None
+    age_contexts = contexts_for_age_groups(
+        selected_age_groups,
+        course=course_code,
+        cycle_year=cycle_year,
+    )
+    standards_age_groups = tuple(
+        dict.fromkeys(
+            group
+            for age_band in selected_age_groups
+            if (group := standards_age_group_for_coach_band(age_band))
+        )
+    )
+    column_age_groups = standards_age_groups
+    if ">18" in selected_age_groups and "17-18" not in column_age_groups:
+        column_age_groups = (*column_age_groups, "17-18")
+    columns = list(dict.fromkeys(
+        event
+        for standards_age_group in column_age_groups
+        for event in spreadsheet_columns(standards_age_group, gender, course=course_label)
+    ))
+    standard_rows: list[dict] = []
+    for standards_age_group in standards_age_groups:
+        rows = spreadsheet_standard_rows(standards_age_group, gender, columns, course=course_label)
+        if len(standards_age_groups) > 1:
+            rows = [{**row, "label": f"{row['label']} · {standards_age_group}"} for row in rows]
+        standard_rows.extend(rows)
     payload: dict = {
         "filters": {
             "season_id": season_id_value,
-            "season_label": season_label(season_id_value),
+            "season_label": roster_season_label(season_id_value, course_code),
+            "previous_season_id": season_id_value - 1 if season_id_value is not None else None,
+            "previous_season_label": (
+                roster_season_label(season_id_value - 1, course_code)
+                if season_id_value is not None
+                else ""
+            ),
             "gender": gender,
-            "age_group": age_group,
+            "age_group": selected_age_groups[0] if len(selected_age_groups) == 1 else "",
+            "age_groups": list(selected_age_groups),
             "course": course_label,
             "course_code": course_code,
         },
         "columns": columns,
-        "standard_rows": spreadsheet_standard_rows(age_group, gender, columns, course=course_label),
+        "standard_rows": standard_rows,
         "top_cut_rows": [],
         "athletes": [],
     }
-    if season_id_value is None or not gender or not age_group or not columns:
+    if season_id_value is None or not gender or not selected_age_groups or not columns:
         return payload
 
     rows = fetch_spreadsheet_rows(
         connection,
         season_id=season_id_value,
+        course_type=roster_course_type,
         gender=gender,
-        age_group=age_group,
+        age_groups=selected_age_groups,
+        course_aliases=course_aliases,
+        age_contexts=age_contexts,
     )
-    if not rows:
-        return payload
-
-    manual_filters = manual_spreadsheet_meet_filters(season_id=season_id_value, age_group=age_group)
-    filtered_rows: list[dict] = []
-    meet_swimmer_ids: dict[int, set[int]] = {}
-    meet_meta: dict[int, dict] = {}
-
-    for row in rows:
-        if row.get("event_course") not in course_aliases:
-            continue
-        if manual_filters and not include_manual_spreadsheet_meet(
-            filters=manual_filters,
-            meet_name=row.get("meet_name"),
-            meet_date=row.get("meet_date"),
-        ):
-            continue
-
-        filtered_rows.append(row)
-        meet_id = row["meet_id"]
-        meet_swimmer_ids.setdefault(meet_id, set()).add(row["swimmer_id"])
-        meet_meta.setdefault(
-            meet_id,
-            {
-                "meet_name": row.get("meet_name"),
-                "meet_date": row.get("meet_date"),
-            },
-        )
-
-    if not filtered_rows:
-        return payload
-
-    if manual_filters:
-        allowed_meet_ids = set(meet_swimmer_ids.keys())
-    else:
-        allowed_meet_ids = {
-            meet_id
-            for meet_id, swimmer_ids in meet_swimmer_ids.items()
-            if len(swimmer_ids) >= FMC_TEAM_MEET_MIN_SWIMMERS or likely_fmc_team_meet(meet_meta[meet_id].get("meet_name"))
-        }
-        if not allowed_meet_ids:
-            allowed_meet_ids = set(meet_swimmer_ids.keys())
-
-    payload["athletes"] = build_athletes_payload(
-        filtered_rows=filtered_rows,
-        allowed_meet_ids=allowed_meet_ids,
-        columns=columns,
+    previous_best_rows = fetch_previous_best_rows(
+        connection,
+        season_id=season_id_value,
+        course_type=roster_course_type,
         gender=gender,
-        age_group_for_age_fn=age_group_for_age,
-        standards_event_name_fn=standards_event_name,
-        spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
-        spreadsheet_course_codes=course_aliases,
+        age_groups=selected_age_groups,
+        course_aliases=course_aliases,
+        age_contexts=age_contexts,
+    )
+    roster_rows = fetch_spreadsheet_roster_rows(
+        connection,
+        season_id=season_id_value,
+        course_type=roster_course_type,
+        gender=gender,
+        age_groups=selected_age_groups,
+        age_contexts=age_contexts,
+    )
+    for row in (*rows, *previous_best_rows, *roster_rows):
+        metadata = group_metadata(row.get("_birth_date"), row.get("current_swimmer_age"), age_contexts)
+        row.update(metadata)
+        effective_age = standards_age_for_contexts(
+            row.get("_birth_date"),
+            row.get("current_swimmer_age"),
+            age_contexts,
+        )
+        if effective_age is not None:
+            row["current_swimmer_age"] = effective_age
+        row.pop("_birth_date", None)
+    planned_meets = fetch_spreadsheet_planned_meets(
+        connection,
+        season_id=season_id_value,
+        course_type=roster_course_type,
+        course_aliases=course_aliases,
+    )
+    planned_meet_ids = tuple(int(row["planned_meet_id"]) for row in planned_meets)
+    planned_entries = fetch_spreadsheet_planned_entries(
+        connection,
+        planned_meet_ids=planned_meet_ids,
+    )
+
+    payload["athletes"] = filter_meets_for_group_participation(
+        build_athletes_payload(
+            result_rows=rows,
+            previous_best_rows=previous_best_rows,
+            roster_rows=roster_rows,
+            planned_meets=planned_meets,
+            planned_entries=planned_entries,
+            columns=columns,
+            gender=gender,
+            age_group_for_age_fn=age_group_for_age,
+            standards_event_name_fn=standards_event_name,
+            spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
+        )
     )
 
     payload["top_cut_rows"] = build_top_cut_rows(
@@ -142,10 +192,10 @@ def build_spreadsheet_payload(
 
     elapsed_ms = (time.perf_counter() - started_at) * 1000
     logger.info(
-        "built spreadsheet payload season_id=%s gender=%s age_group=%s course=%s athletes=%s columns=%s elapsed_ms=%.2f",
+        "built spreadsheet payload season_id=%s gender=%s age_groups=%s course=%s athletes=%s columns=%s elapsed_ms=%.2f",
         season_id_value,
         gender,
-        age_group,
+        selected_age_groups,
         course_code,
         len(payload["athletes"]),
         len(columns),

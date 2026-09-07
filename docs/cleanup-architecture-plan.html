@@ -1,0 +1,1036 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Swimresults — cleanup architecture plan</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #153347;
+      --muted: #506b7a;
+      --line: #d5e2e8;
+      --blue: #075f8b;
+      --teal: #087a70;
+      --navy: #10364a;
+      --green-bg: #e8f5f0;
+      --amber-bg: #fff3df;
+      --red-bg: #fff0ed;
+      --paper: #ffffff;
+      --bg: #f2f6f8;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 16px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    a { color: var(--blue); text-underline-offset: 3px; }
+    a:focus-visible, button:focus-visible, summary:focus-visible {
+      outline: 3px solid #c16c00;
+      outline-offset: 4px;
+    }
+    code, pre {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+    code { font-size: .86em; overflow-wrap: anywhere; }
+    pre {
+      margin: 18px 0;
+      padding: 16px;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #edf3f6;
+      font-size: 13px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+    h1, h2, h3 { line-height: 1.2; }
+    h2 { margin: 0 0 12px; font-size: 30px; letter-spacing: -.5px; }
+    h3 { margin: 30px 0 10px; font-size: 21px; }
+    p { max-width: 900px; }
+    ul, ol { max-width: 920px; }
+    li + li { margin-top: 7px; }
+
+    .skip {
+      position: absolute;
+      left: -9999px;
+    }
+    .skip:focus {
+      left: 20px;
+      top: 10px;
+      z-index: 10;
+      padding: 10px;
+      background: white;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 250px minmax(0, 1fr);
+      max-width: 1580px;
+      margin: auto;
+    }
+    aside {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      padding: 30px 22px;
+      overflow-y: auto;
+      border-right: 1px solid var(--line);
+    }
+    aside strong { display: block; margin-bottom: 4px; font-size: 21px; }
+    aside nav { margin: 24px 0; }
+    aside nav a {
+      display: block;
+      padding: 6px 0;
+      font-size: 14px;
+      text-decoration: none;
+    }
+    aside button {
+      padding: 9px 12px;
+      border: 1px solid #8faab8;
+      border-radius: 7px;
+      background: white;
+      color: var(--ink);
+      font: inherit;
+      cursor: pointer;
+    }
+    main { min-width: 0; padding: 36px 48px 80px; }
+    header {
+      padding: 38px;
+      border-radius: 22px;
+      background: var(--navy);
+      color: white;
+    }
+    header h1 {
+      max-width: 900px;
+      margin: 12px 0 18px;
+      font-size: clamp(34px, 5vw, 58px);
+      letter-spacing: -1.8px;
+    }
+    header p { color: #d5e9ef; }
+    section { padding: 44px 0; border-bottom: 1px solid var(--line); }
+    footer { padding-top: 28px; color: var(--muted); font-size: 13px; }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--teal);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+    }
+    header .eyebrow { color: #91ded2; }
+    .deck { margin: 0 0 26px; color: var(--muted); font-size: 18px; }
+    .small { color: var(--muted); font-size: 13px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 28px;
+    }
+    .stat {
+      padding: 14px;
+      border: 1px solid #ffffff30;
+      border-radius: 12px;
+      background: #ffffff0d;
+    }
+    .stat b { display: block; font-size: 28px; }
+    .stat span { color: #d5e9ef; font-size: 13px; }
+    .callout {
+      max-width: 1000px;
+      margin: 22px 0;
+      padding: 20px 24px;
+      border-left: 4px solid var(--teal);
+      border-radius: 0 12px 12px 0;
+      background: var(--green-bg);
+    }
+    .callout.warning { border-color: #b46b07; background: var(--amber-bg); }
+    .callout.danger { border-color: #a83a27; background: var(--red-bg); }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin: 22px 0;
+    }
+    .card {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: var(--paper);
+    }
+    .card h3 { margin-top: 0; }
+    .card p { margin-bottom: 0; }
+    .tag {
+      display: inline-block;
+      margin: 2px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      background: #e4efef;
+      color: #185553;
+      font-size: 11px;
+      font-weight: 750;
+    }
+    .table-wrap {
+      max-width: 100%;
+      margin: 20px 0;
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: white;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th {
+      background: #eaf1f5;
+      font-size: 12px;
+      letter-spacing: .3px;
+      text-align: left;
+    }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    tr:last-child td { border-bottom: 0; }
+    td { overflow-wrap: anywhere; }
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 24px 0;
+      counter-reset: flow;
+    }
+    .flow > div {
+      position: relative;
+      min-height: 130px;
+      padding: 18px;
+      border: 1px solid #9bbdca;
+      border-radius: 14px;
+      background: #edf5fa;
+    }
+    .flow > div:nth-child(even) { background: #eaf5f0; }
+    .flow > div::before {
+      counter-increment: flow;
+      content: counter(flow);
+      display: inline-grid;
+      width: 27px;
+      height: 27px;
+      margin-bottom: 10px;
+      place-items: center;
+      border-radius: 50%;
+      background: var(--navy);
+      color: white;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .flow b { display: block; margin-bottom: 4px; }
+    .flow span { color: var(--muted); font-size: 14px; }
+    .architecture {
+      display: grid;
+      grid-template-columns: 1fr 44px 1fr 44px 1fr;
+      align-items: stretch;
+      margin: 24px 0;
+    }
+    .architecture .column {
+      padding: 20px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: white;
+    }
+    .architecture .arrow {
+      display: grid;
+      place-items: center;
+      color: var(--teal);
+      font-size: 28px;
+      font-weight: 800;
+    }
+    .architecture h3 { margin-top: 0; }
+    .progress-demo {
+      max-width: 720px;
+      margin: 22px 0;
+      padding: 22px;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: white;
+      box-shadow: 0 8px 24px #17384a12;
+    }
+    .progress-demo + .progress-demo { margin-top: 14px; }
+    .progress-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 8px;
+    }
+    .progress-heading strong:last-child { color: var(--teal); font-variant-numeric: tabular-nums; }
+    .progress-track {
+      height: 13px;
+      overflow: hidden;
+      border-radius: 999px;
+      background: #dfe9ed;
+    }
+    .progress-track span {
+      display: block;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, var(--blue), var(--teal));
+    }
+    .progress-note { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+    .loading-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 720px;
+      margin: 16px 0;
+      padding: 16px 18px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: white;
+    }
+    .spinner {
+      width: 22px;
+      height: 22px;
+      flex: 0 0 auto;
+      border: 3px solid #cfe0e7;
+      border-top-color: var(--teal);
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    details {
+      max-width: 1000px;
+      margin: 14px 0;
+      padding: 14px 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: white;
+    }
+    summary { cursor: pointer; font-weight: 700; }
+
+    @media (max-width: 1080px) {
+      .layout { grid-template-columns: 195px minmax(0, 1fr); }
+      main { padding: 28px; }
+      .cards { grid-template-columns: 1fr; }
+      .flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .architecture { grid-template-columns: 1fr; gap: 8px; }
+      .architecture .arrow { transform: rotate(90deg); }
+    }
+    @media (max-width: 720px) {
+      .layout { display: block; }
+      aside {
+        position: static;
+        height: auto;
+        padding: 20px;
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+      aside nav { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+      aside nav a { padding: 2px 0; }
+      main { padding: 18px; }
+      header { padding: 26px; }
+      .stats, .flow { grid-template-columns: 1fr; }
+      section { padding: 34px 0; }
+      h2 { font-size: 26px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .spinner { animation: none; border-color: var(--teal); }
+    }
+    @media print {
+      body { background: white; font-size: 11px; }
+      .layout { display: block; }
+      aside, .skip { display: none; }
+      main { padding: 0; }
+      header { border: 1px solid var(--line); background: white; color: var(--ink); }
+      header p, header .eyebrow, .stat span { color: var(--ink); }
+      .stats { grid-template-columns: repeat(4, 1fr); }
+      .stat { border-color: var(--line); }
+      section { padding: 20px 0; }
+      .card, tr, .flow > div { break-inside: avoid; }
+      .table-wrap { overflow: visible; }
+      a { color: inherit; }
+      h2, h3 { break-after: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#summary">Skip to plan</a>
+  <div class="layout">
+    <aside>
+      <strong>Swimresults</strong>
+      <span class="small">Cleanup architecture plan</span>
+      <nav aria-label="Plan sections">
+        <a href="#summary">01 · Direction</a>
+        <a href="#query-api">02 · Query API</a>
+        <a href="#analysis">03 · Analysis cleanup</a>
+        <a href="#database">04 · Compact database</a>
+        <a href="#tenancy">05 · Global data & isolation</a>
+        <a href="#naming">06 · Generic naming</a>
+        <a href="#entry">07 · Login & registration</a>
+        <a href="#imports">08 · Import queue</a>
+        <a href="#review">09 · Upload review</a>
+        <a href="#deletion">10 · Meet deletion</a>
+        <a href="#modules">11 · Code organization</a>
+        <a href="#roadmap">12 · Delivery roadmap</a>
+        <a href="#acceptance">13 · Acceptance criteria</a>
+      </nav>
+      <p class="small">Proposal<br>September 5, 2026</p>
+      <button id="print-report" type="button">Print / save PDF</button>
+    </aside>
+
+    <main>
+      <header>
+        <p class="eyebrow">PROPOSED CLEANUP · SEPTEMBER 2026</p>
+        <h1>A simpler, faster, transfer-ready Swimresults</h1>
+        <p>A concrete plan for a unified read-query API, a compact canonical data model, strict club isolation, parse-once imports, durable upload review, and complete meet deletion.</p>
+        <p class="small">This document is a proposal grounded in the current repository. It does not claim that the target architecture has been implemented.</p>
+        <div class="stats">
+          <div class="stat"><b>1</b><span>read-query gateway</span></div>
+          <div class="stat"><b>1</b><span>canonical athlete identity</span></div>
+          <div class="stat"><b>1</b><span>database writer for imports</span></div>
+          <div class="stat"><b>0</b><span>source-file reparses for history</span></div>
+        </div>
+      </header>
+
+      <section id="summary">
+        <p class="eyebrow">DIRECTION</p>
+        <h2>One cleanup program, not a collection of unrelated rewrites</h2>
+        <p class="deck">Keep the Flask modular monolith, strengthen its internal boundaries, and change storage only behind those boundaries.</p>
+
+        <div class="callout">
+          <strong>Recommended target:</strong> one read-only query gateway, shared canonical athlete/meet/result facts, explicit club relationships and visibility, one durable import worker, and thin HTTP handlers over domain services and repositories.
+        </div>
+
+        <div class="architecture" aria-label="Proposed target architecture">
+          <div class="column">
+            <h3>Browser adapters</h3>
+            <p>Jinja pages, progressive forms, Alpine components, CSV/XLSX downloads.</p>
+            <span class="tag">HTML</span><span class="tag">query API</span><span class="tag">mutations</span>
+          </div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="column">
+            <h3>Application boundaries</h3>
+            <p>Typed access context, query registry, use cases, transaction ownership, pure domain rules.</p>
+            <span class="tag">access</span><span class="tag">validation</span><span class="tag">transactions</span>
+          </div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="column">
+            <h3>Persistence and adapters</h3>
+            <p>Scoped repositories, global canonical facts, club relationships, HY3/MDB parsers, private artifacts.</p>
+            <span class="tag">SQLite</span><span class="tag">HY3</span><span class="tag">MDB</span>
+          </div>
+        </div>
+
+        <div class="cards">
+          <div class="card"><h3>Simplify reads</h3><p>Replace separate browser-facing GET APIs with registered query types and a single authorization path.</p></div>
+          <div class="card"><h3>Simplify data</h3><p>Store each athlete, meet, result, import, and standard once; connect clubs through explicit relationship rows.</p></div>
+          <div class="card"><h3>Simplify work</h3><p>Parse uploads once, serialize result-database writes, and render completed review pages from persisted data.</p></div>
+        </div>
+
+        <p>Relevant current references: <a href="architecture.md">architecture.md</a>, <a href="db_schema.md">db_schema.md</a>, <a href="multi-club.md">multi-club.md</a>, <a href="security.md">security.md</a>, and <a href="current-project-structure.html">current-project-structure.html</a>.</p>
+      </section>
+
+      <section id="query-api">
+        <p class="eyebrow">READ SURFACE</p>
+        <h2>A single registered query API</h2>
+        <p class="deck">Use one Flask route for read-only browser data while retaining domain-specific handlers behind it.</p>
+
+        <pre><code>GET /club/&lt;slug&gt;/api/query/&lt;query_type&gt;
+
+/api/query/dashboard.summary
+/api/query/swimmer.list
+/api/query/swimmer.detail
+/api/query/group-times.options
+/api/query/group-times.results
+/api/query/meet.entry-sheet
+/api/query/relay.recommendations
+/api/query/standards.list
+/api/query/import.status</code></pre>
+
+        <h3>Registry contract</h3>
+        <pre><code>QuerySpec(
+    name="swimmer.detail",
+    required_capability="results.read",
+    allowed_family_scopes={"results_page"},
+    input_schema=SwimmerDetailQuery,
+    handler=fetch_swimmer_detail,
+    maximum_rows=5000,
+)</code></pre>
+
+        <p>Each query declares its capability, family-link compatibility, validated inputs, row limits, sensitivity, caching policy, and response serializer. Tests and internal API documentation should be generated from the same registry so authorization lists cannot drift away from routes.</p>
+
+        <h3>Server-derived access context</h3>
+        <p>The dispatcher constructs an <code>AccessContext</code> from the explicit club route, authenticated session or family link, refreshed account record, and current roster request. It contains:</p>
+        <ul>
+          <li>principal ID and role;</li>
+          <li>resolved <code>club_id</code>;</li>
+          <li>capabilities such as <code>results.read</code>, <code>meets.manage</code>, or <code>imports.manage</code>;</li>
+          <li>allowed gender and age-group constraints;</li>
+          <li>selected season, course, and roster;</li>
+          <li>family-link scope, expiry, and revocation state.</li>
+        </ul>
+
+        <div class="callout warning">
+          <strong>Scope is not a trusted client input.</strong> The browser may request filters, but it may not assert its role, club, family scope, or permission boundary. The server intersects requested filters with effective access.
+        </div>
+
+        <p>A response may include safe effective-scope metadata for debugging and UI clarity:</p>
+        <pre><code>{
+  "query": "swimmer.detail",
+  "data": { ... },
+  "meta": {
+    "effective_scope": {
+      "club": "rise",
+      "gender": "F",
+      "age_group": "13-14"
+    }
+  }
+}</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Query</th><th>Required capability</th><th>Family access</th><th>Important row scope</th></tr></thead>
+            <tbody>
+              <tr><td><code>dashboard.summary</code></td><td><code>dashboard.read</code></td><td>None</td><td>Current club and coach scope</td></tr>
+              <tr><td><code>swimmer.list</code></td><td><code>results.read</code></td><td>Results links</td><td>Club membership, roster, gender, age</td></tr>
+              <tr><td><code>swimmer.detail</code></td><td><code>results.read</code></td><td>Results links</td><td>Same scope as list; out-of-scope IDs return not found</td></tr>
+              <tr><td><code>group-times.options</code></td><td><code>results.read</code></td><td>Spreadsheet links</td><td>Allowed season/gender/age group</td></tr>
+              <tr><td><code>group-times.results</code></td><td><code>results.read</code></td><td>Spreadsheet links</td><td>Roster eligibility and imported event eligibility</td></tr>
+              <tr><td><code>meet.entry-sheet</code></td><td><code>meets.read</code></td><td>None</td><td>Current club meet and historical roster</td></tr>
+              <tr><td><code>relay.recommendations</code></td><td><code>relays.read</code></td><td>None</td><td>Selected club roster and age context</td></tr>
+              <tr><td><code>standards.list</code></td><td><code>results.read</code></td><td>Results/spreadsheet links</td><td>Requested public reference dimensions only</td></tr>
+              <tr><td><code>import.status</code></td><td><code>imports.manage</code></td><td>None</td><td>Import must belong to current club</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>What remains outside the query API</h3>
+        <p>Mutations stay explicit and CSRF-protected: meet creation/deletion, roster changes, entry saving, import confirmation, share-link changes, and account administration. The gateway never accepts SQL and never becomes a generic command API.</p>
+      </section>
+
+      <section id="analysis">
+        <p class="eyebrow">ANALYSIS</p>
+        <h2>Remove the separate analysis data contract</h2>
+        <p class="deck">Preserve the chart, but make it another projection of the same swimmer result history used by Individual Times.</p>
+
+        <p>The current swimmer-detail payload already provides result history, available meets/seasons, PB filtering, and standards classifications. The analysis endpoint adds an event catalog, chronological history, cumulative PB flags, age-up markers, and standards overlays. The browser then recalculates several of those values again.</p>
+
+        <p>Replace the analysis route with a shared query such as:</p>
+        <pre><code>/api/query/swimmer.detail
+  ?swimmer_id=42
+  &amp;event=100%20Free
+  &amp;course=Y
+  &amp;include=history,standards</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Responsibility</th><th>Owner after cleanup</th></tr></thead>
+            <tbody>
+              <tr><td>Access, roster scope, historical age, standards classification</td><td>Server result-history service</td></tr>
+              <tr><td>Chronological result rows and canonical event/course identity</td><td>Server result-history repository</td></tr>
+              <tr><td>Chart coordinates, goal line, recent-trend copy</td><td>Browser analysis component</td></tr>
+              <tr><td>Cumulative PB milestones and age-change guides</td><td>Derive once in the browser, unless another server consumer needs them</td></tr>
+              <tr><td>Exports and Group Times classifications</td><td>Shared server standards/result services</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>The <code>analysis/</code> package can then disappear as a backend domain. Analysis remains a frontend feature consuming the same results contract. Preserve the behavior documented as F23 in <a href="features.md#individual-times-and-analysis">features.md</a>.</p>
+      </section>
+
+      <section id="database">
+        <p class="eyebrow">DATA MODEL</p>
+        <h2>Compact the database by removing repeated physical schemas</h2>
+        <p class="deck">Reduce physical duplication and overlapping concepts without flattening relationships that preserve history.</p>
+
+        <p>Today, each club has its own physical set of tables such as <code>club_fmc__swimmers</code> and <code>club_rise__swimmers</code>. That isolates clubs, but it makes global athlete identity, transfers, migrations, reporting, and deduplication harder.</p>
+
+        <div class="callout">
+          <strong>Direct answer: no, duplicate meet and swimmer tables per club are not necessary.</strong> One shared table can hold rows for every club when each tenant-owned row has a required <code>club_id</code> and every normal query is automatically limited to the current club. The current per-club tables are an isolation strategy, not a database requirement.
+        </div>
+
+        <p>A single <code>owner</code> column is enough for records that truly belong to exactly one club, such as a club's roster, planned entries, share links, and uploads. It is not quite enough for athletes, meets, and results because those facts may legitimately be connected to more than one club after a transfer or when multiple clubs attend/import the same meet.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Kind of data</th><th>Recommended ownership</th><th>Example</th></tr></thead>
+            <tbody>
+              <tr><td>Belongs to one club</td><td>One shared table with a required <code>club_id</code></td><td>Rosters, entries, share links, uploads, club meet notes</td></tr>
+              <tr><td>Can span clubs</td><td>One shared fact plus a club relationship/access table</td><td>Athletes, meets, results</td></tr>
+              <tr><td>Shared reference data</td><td>No club owner; read according to product permissions</td><td>National and Illinois standards</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>This gives the compact master-table design without forcing a transferred swimmer or shared meet to have one misleading permanent owner. In user-facing language, clubs still see “their swimmers” and “their results”; the relationship is enforced behind the scenes.</p>
+
+        <h3>Proposed canonical facts</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Table</th><th>Purpose</th><th>Why it is global</th></tr></thead>
+            <tbody>
+              <tr><td><code>athletes</code></td><td>Canonical person and restricted profile fields</td><td>One athlete can move between clubs without being copied</td></tr>
+              <tr><td><code>athlete_identifiers</code></td><td>USA Swimming and future identifier types</td><td>Stable matching across sources and clubs</td></tr>
+              <tr><td><code>meets</code></td><td>Canonical name, dates, venue, course</td><td>Multiple clubs/imports can refer to one competition</td></tr>
+              <tr><td><code>results</code></td><td>Athlete, meet, event, round, time, flags</td><td>One factual swim can have multiple source confirmations</td></tr>
+              <tr><td><code>result_sources</code></td><td>Import/source provenance per result</td><td>Supports deduplication, reimport, and safe deletion</td></tr>
+              <tr><td><code>time_standards</code></td><td>National/Illinois program, level, season, event, course, time</td><td>Shared read-only reference data</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Proposed club relationships</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Table</th><th>Purpose</th><th>Isolation rule</th></tr></thead>
+            <tbody>
+              <tr><td><code>club_athletes</code></td><td>Membership/status/history between club and athlete</td><td>Every normal athlete query begins here</td></tr>
+              <tr><td><code>rosters</code></td><td>Season/course roster and Archive identity</td><td>Always carries <code>club_id</code></td></tr>
+              <tr><td><code>roster_members</code></td><td>Roster membership and frozen eligibility age</td><td>Roster must belong to current club</td></tr>
+              <tr><td><code>club_meets</code></td><td>Planning status, deadline, notes, club workflow</td><td>Club owns its planning record</td></tr>
+              <tr><td><code>meet_events</code></td><td>Program, order, gender and age eligibility</td><td>Attached through the club meet/import context</td></tr>
+              <tr><td><code>meet_entries</code></td><td>Selected athlete/event entries</td><td>Athlete and meet must both be visible to club</td></tr>
+              <tr><td><code>imports</code></td><td>Source, hash, state, counts, parser version, timings</td><td>Always belongs to one club</td></tr>
+              <tr><td><code>import_identities</code></td><td>Source identity and reviewed match/ignore decision</td><td>Source evidence remains club-private</td></tr>
+              <tr><td><code>share_links</code></td><td>Read-only family scope and expiry</td><td>Always belongs to one club</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Current-to-target consolidation</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Current concepts</th><th>Proposed target</th><th>Important note</th></tr></thead>
+            <tbody>
+              <tr><td><code>swimmers</code> + <code>swimmer_identity_profiles</code></td><td><code>athletes</code></td><td>Public serializers must explicitly omit DOB and restricted fields</td></tr>
+              <tr><td><code>hy3_imports</code> + <code>import_runs</code></td><td><code>imports</code></td><td>One durable lifecycle row per uploaded source</td></tr>
+              <tr><td><code>hy3_members</code> + identity aliases</td><td><code>import_identities</code></td><td>Generic source identity and review decision</td></tr>
+              <tr><td><code>hy3_swimmer_records</code></td><td>Generic evidence or private staged artifact</td><td>Retain only evidence needed for audit/backfill</td></tr>
+              <tr><td>Meet metadata repeated in <code>swimmer_meets</code></td><td><code>meets</code> + optional <code>meet_participants</code></td><td>Participation remains distinct when no legal result exists</td></tr>
+              <tr><td><code>planned_meets</code> + result-link bridge</td><td><code>club_meets</code> attached to <code>meets</code></td><td>Club planning fields stay separate from canonical meet facts</td></tr>
+              <tr><td>National + Illinois standards tables</td><td><code>time_standards</code></td><td>Different programs become dimensions rather than table names</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout warning">
+          <strong>Do not optimize for table count alone.</strong> Identity versus roster membership, entries versus results, club planning versus canonical meet facts, and imports versus results are intentionally different lifecycles.
+        </div>
+      </section>
+
+      <section id="tenancy">
+        <p class="eyebrow">TENANCY</p>
+        <h2>Global facts with explicit club visibility</h2>
+        <p class="deck">A globally stored athlete or result is not globally readable.</p>
+
+        <div class="architecture" aria-label="Club-scoped access path">
+          <div class="column"><h3>Access context</h3><p>Authenticated principal, explicit route club, capabilities, family restrictions.</p></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="column"><h3>Club relationships</h3><p><code>club_athletes</code>, rosters, club meets, result visibility/source ownership.</p></div>
+          <div class="arrow" aria-hidden="true">→</div>
+          <div class="column"><h3>Canonical facts</h3><p>Athletes, meets, results, standards. Never listed directly by a normal tenant query.</p></div>
+        </div>
+
+        <p>Because SQLite does not provide native row-level security, reinforce the boundary in several layers:</p>
+        <ul>
+          <li>resolve the numeric club from the explicit <code>/club/&lt;slug&gt;/</code> route;</li>
+          <li>create connection-local scoped views over global tables;</li>
+          <li>make tenant repositories query only scoped views;</li>
+          <li>keep owner-only global repositories separate;</li>
+          <li>reject bare tenant APIs;</li>
+          <li>test same-ID and out-of-scope access across at least two clubs;</li>
+          <li>return not found, rather than confirming that another club's athlete exists.</li>
+        </ul>
+
+        <h3>Transfer workflow</h3>
+        <ol>
+          <li>Find or explicitly match the canonical athlete.</li>
+          <li>Create a new <code>club_athletes</code> relationship with effective dates.</li>
+          <li>Keep the old club relationship as history rather than moving the athlete row.</li>
+          <li>Explicitly decide which historical result grants transfer to the destination club.</li>
+          <li>Audit the actor, source club, destination club, athlete, and visibility choice.</li>
+          <li>Do not copy athlete or result facts.</li>
+        </ol>
+
+        <p>Explicit result grants are safer than making all history visible automatically. If two clubs import the same factual result, <code>result_sources</code> can retain both sources while the result itself remains deduplicated.</p>
+      </section>
+
+      <section id="naming">
+        <p class="eyebrow">LANGUAGE</p>
+        <h2>Remove FMC- and HY3-shaped names from shared code</h2>
+        <p class="deck">Source-specific language belongs inside format adapters; club-specific language belongs in configuration or data.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Current name</th><th>Generic replacement</th></tr></thead>
+            <tbody>
+              <tr><td><code>fmc_swimmer_id</code></td><td><code>athlete_id</code></td></tr>
+              <tr><td><code>fmc_name</code></td><td><code>athlete_name</code>, or remove the duplicate</td></tr>
+              <tr><td><code>hy3_member_number</code></td><td><code>source_member_number</code></td></tr>
+              <tr><td><code>hy3_members</code></td><td><code>import_identities</code></td></tr>
+              <tr><td><code>hy3_swimmer_records</code></td><td><code>import_identity_evidence</code></td></tr>
+              <tr><td><code>hy3_imports</code></td><td>Fold into <code>imports</code></td></tr>
+              <tr><td><code>DEFAULT_ALLOWED_TEAM_CODES</code></td><td>Remove; read configured team codes from the club</td></tr>
+              <tr><td><code>likely_fmc_team_meet</code></td><td><code>likely_club_team_meet</code></td></tr>
+              <tr><td><code>FMC_*</code> meet/standards rules</td><td>Configured club/program rules stored as data</td></tr>
+              <tr><td>HY3-shaped models shared with MDB</td><td><code>ParsedAthlete</code>, <code>ParsedMeet</code>, <code>ParsedResult</code></td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <pre><code>HY3 adapter ─────────┐
+                     ├──&gt; ParsedMeetBundle ──&gt; import use case
+Meet Manager adapter ┘</code></pre>
+      </section>
+
+      <section id="entry">
+        <p class="eyebrow">ENTRY EXPERIENCE</p>
+        <h2>Resume sessions automatically; make signed-out entry generic</h2>
+        <p class="deck">The index route should feel automatic without weakening authentication.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Situation</th><th>Desired behavior</th></tr></thead>
+            <tbody>
+              <tr><td>Valid coach session</td><td>Refresh the account and redirect from <code>/</code> to the club dashboard</td></tr>
+              <tr><td>Valid family session</td><td>Redirect to its allowed Results or Group Times surface</td></tr>
+              <tr><td>Valid global owner session</td><td>Open the preferred club/dashboard or global console according to a documented rule</td></tr>
+              <tr><td>Revoked/invalid session</td><td>Clear it and show generic sign-in</td></tr>
+              <tr><td>No session</td><td>Show a generic club directory with Sign in and Register actions</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Global sign-in</h3>
+        <ul>
+          <li><code>/login</code> becomes the email-first sign-in page.</li>
+          <li>If the email has exactly one club account, select that club automatically.</li>
+          <li>If the email has accounts in multiple clubs, ask which account to open.</li>
+          <li>Existing club login URLs may preselect a club and redirect into this flow.</li>
+          <li>Never authenticate solely from an email address, selected club, or remembered tenant cookie.</li>
+        </ul>
+
+        <h3>Registration</h3>
+        <ul>
+          <li><code>/signup</code> begins with “Select your club to register.”</li>
+          <li>The chosen club controls allowed email domains and approval workflow.</li>
+          <li>The page names the selected club and offers a clear Change club action.</li>
+          <li>Family links bypass this chooser and continue directly to their club-bound access flow.</li>
+        </ul>
+      </section>
+
+      <section id="imports">
+        <p class="eyebrow">IMPORT PIPELINE</p>
+        <h2>Parse once, queue durably, write atomically</h2>
+        <p class="deck">A queue helps responsiveness, but explicit phases and transaction ownership provide the real reliability improvement.</p>
+
+        <div class="flow" aria-label="Proposed import lifecycle">
+          <div><b>Receive</b><span>Validate, stream to private storage, hash during the write, create the import record.</span></div>
+          <div><b>Parse</b><span>One worker decodes HY3/MDB into a versioned neutral representation outside a DB transaction.</span></div>
+          <div><b>Review</b><span>Match identities using short reads and persist human decisions without reparsing.</span></div>
+          <div><b>Apply</b><span>One <code>BEGIN IMMEDIATE</code> transaction writes meet, results, roster evidence, and summary.</span></div>
+        </div>
+
+        <h3>Durable states</h3>
+        <pre><code>uploaded
+  → parsing
+  → needs_review
+  → ready
+  → importing
+  → completed
+
+Any active state → failed or cancelled</code></pre>
+
+        <h3>Concurrency policy</h3>
+        <ul>
+          <li>Start with one import worker for the shared results database.</li>
+          <li>Only one job writes meet/result data at a time.</li>
+          <li>Parsing occurs before the write transaction and does not hold a SQLite lock.</li>
+          <li>A failed file rolls back completely; another file in the same batch remains independent.</li>
+          <li>Use a persistent lease/heartbeat so a worker restart can recover abandoned jobs.</li>
+          <li>Make retries idempotent with <code>(club_id, source_hash, parser_version)</code>.</li>
+        </ul>
+
+        <div class="callout warning">
+          <strong>SQLite detail:</strong> WAL supports concurrent reads. The larger current risk is fragmented or overlapping writes, including commits during identity resolution and persistent table/index creation on request connections.
+        </div>
+
+        <p>Persistent tenant table/index materialization and Archive seeding should run only through migration/provisioning. Normal request connections should validate schema and create temporary aliases, not enter a main-database <code>BEGIN IMMEDIATE</code> merely to open a page.</p>
+
+        <h3>Transaction ownership</h3>
+        <p>The import application service owns the transaction. Parser adapters return data; repositories perform statements; neither identity-resolution helpers nor repositories call <code>commit()</code>. Each source file has explicit all-or-nothing semantics.</p>
+      </section>
+
+      <section id="review">
+        <p class="eyebrow">UPLOAD PERFORMANCE</p>
+        <h2>Review persisted imports without reopening source files</h2>
+        <p class="deck">A retained source is evidence and a reprocessing input, not the primary read model for upload history.</p>
+
+        <h3>Always show visible progress</h3>
+        <p>Uploading or opening an upload must never look frozen. Show immediate feedback from the moment the user chooses Upload, opens a saved upload, confirms an import, retries, or moves between files in a batch.</p>
+
+        <div class="progress-demo" aria-label="Example upload progress">
+          <div class="progress-heading"><strong>Uploading your files</strong><strong>62%</strong></div>
+          <div class="progress-track" role="progressbar" aria-label="Uploading your files" aria-valuemin="0" aria-valuemax="100" aria-valuenow="62"><span style="width: 62%"></span></div>
+          <p class="progress-note">You can leave this page after the upload finishes.</p>
+        </div>
+
+        <div class="progress-demo" aria-label="Example file-reading progress">
+          <div class="progress-heading"><strong>Reading swim results</strong><strong>38%</strong></div>
+          <div class="progress-track" role="progressbar" aria-label="Reading swim results" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38"><span style="width: 38%"></span></div>
+          <p class="progress-note">Checking swimmers, meets, and times so they are ready to review.</p>
+        </div>
+
+        <div class="loading-row" role="status" aria-live="polite">
+          <span class="spinner" aria-hidden="true"></span>
+          <div><strong>Opening your upload…</strong><br><span class="small">Getting the saved details ready.</span></div>
+        </div>
+
+        <div class="callout">
+          <strong>User-facing wording stays simple.</strong> Say “Uploading your files,” “Reading swim results,” “Ready to review,” and “Saving results.” Do not expose terms such as parser, queue, hash, database lock, transaction, staging artifact, or worker in normal page copy.
+        </div>
+
+        <h3>Progress behavior</h3>
+        <ul>
+          <li>Upload percentage is based on bytes actually sent, not an animation or timer.</li>
+          <li>“Reading swim results” percentage is based on real file/record work completed and moves forward to 100%.</li>
+          <li>For several files, show one overall percentage and a short label such as “File 3 of 8.”</li>
+          <li>Never leave a determinate bar stuck at 99%; if the remaining work cannot be measured, switch to a clear loading indicator and name the current action.</li>
+          <li>When a saved upload is being opened, show the loading state immediately and keep it visible until the review content is ready.</li>
+          <li>Disable repeated Upload/Import clicks while work is active, but keep Back or Leave available when it is safe.</li>
+          <li>If processing continues after navigation, tell the user they may leave and make the Imports page show the current percentage when they return.</li>
+          <li>Announce stage and percentage changes accessibly; do not rely on color or animation alone.</li>
+          <li>When work fails, replace the bar with a plain explanation and a specific Retry action.</li>
+        </ul>
+
+        <p>The current upload path parses to render preview, confirmation parses again before writing, completed-summary rendering may parse again, and old-upload review parses again. The target has two read paths:</p>
+
+        <div class="cards">
+          <div class="card"><h3>Pending import</h3><p>Read a versioned normalized staging artifact plus persisted identity decisions.</p></div>
+          <div class="card"><h3>Completed import</h3><p>Read <code>imports → import_identities → result_sources → results → meets</code>.</p></div>
+          <div class="card"><h3>Explicit reprocess</h3><p>Only this action reopens the HY3/MDB file and runs the current parser version.</p></div>
+        </div>
+
+        <h3>Persist enough information to render history</h3>
+        <ul>
+          <li>source filename, kind, hash, size, parser version, and timestamps;</li>
+          <li>meet name/date/course and selected planned/club meet;</li>
+          <li>swimmer/result/team counts;</li>
+          <li>matched, created, ignored, unaffiliated, unresolved, and other-team counts;</li>
+          <li>identity decisions and source keys;</li>
+          <li>result IDs or result-source relationships;</li>
+          <li>phase timings, error code, safe error detail, and retry count.</li>
+        </ul>
+
+        <h3>Faster intake</h3>
+        <ul>
+          <li>Hash during the upload stream rather than rereading the file.</li>
+          <li>Check for an existing hash/parser-version pair before parsing.</li>
+          <li>Return/redirect to a job page as soon as secure storage completes.</li>
+          <li>Display transfer progress separately from parse/import progress.</li>
+          <li>Keep the existing archive traversal, expansion, size, and member-count protections.</li>
+          <li>Instrument receive, extraction, parse, identity matching, DB wait, and DB write separately.</li>
+        </ul>
+
+        <p>The configured 5 MB/s request throttle means a 100 MB upload takes at least roughly 20 seconds before parsing. That security/operations policy should be reviewed independently from parser performance; the UI should make the phase visible either way.</p>
+      </section>
+
+      <section id="deletion">
+        <p class="eyebrow">DATA INTEGRITY</p>
+        <h2>Deleting a meet must remove its visible times</h2>
+        <p class="deck">The current operation deletes the planned meet and its links but leaves result and participation rows behind.</p>
+
+        <div class="callout danger">
+          <strong>Current root cause:</strong> <code>delete_planned_meet()</code> removes planned entries, planned events, result links, and the planned-meet row. It does not delete <code>results</code>, <code>swimmer_meets</code>, imported eligibility, or import provenance.
+        </div>
+
+        <h3>Future deletion transaction</h3>
+        <ol>
+          <li>Resolve every import and result source attached to the current club meet.</li>
+          <li>Show a confirmation summary: imports, swimmers, entries, and result count.</li>
+          <li>Delete entries, event-program rows, participant rows, and club result visibility.</li>
+          <li>Delete result-source relationships supplied by the selected club meet/imports.</li>
+          <li>Delete canonical result facts that no longer have another valid source.</li>
+          <li>Delete or detach the import records according to the documented retention policy.</li>
+          <li>Delete the club-meet row and commit once.</li>
+          <li>Retain a bounded audit tombstone containing counts and identifiers, not sensitive raw data.</li>
+        </ol>
+
+        <p>If another club or import still supports the same canonical result, remove only the current club's visibility/source relationship. The time disappears from that club without destroying another club's evidence.</p>
+
+        <h3>Existing ghost cleanup</h3>
+        <p>Add an owner-only preview report that groups possible orphan results using import history, source association, meet name/date, and audit events. Require explicit confirmation. Do not delete historical results based only on a generated <code>meet_id</code>, because cross-format deduplication and ID collisions need to be considered.</p>
+
+        <h3>Integrity rules</h3>
+        <ul>
+          <li>Add real foreign keys and indexes in the replacement schema.</li>
+          <li>Use <code>ON DELETE CASCADE</code> only for unambiguously owned child rows.</li>
+          <li>Use explicit service logic for shared canonical results.</li>
+          <li>After deletion, PBs and summaries derive naturally from remaining result rows.</li>
+          <li>Track roster evidence provenance before deciding whether meet deletion should remove inferred membership.</li>
+        </ul>
+      </section>
+
+      <section id="modules">
+        <p class="eyebrow">CODE ORGANIZATION</p>
+        <h2>Keep domain folders; sharpen their boundaries</h2>
+        <p class="deck">This is an incremental modular-monolith cleanup, not a microservice or frontend rewrite.</p>
+
+        <pre><code>queries/
+  registry.py
+  access.py
+  dispatcher.py
+  schemas.py
+
+athletes/
+  models.py
+  repository.py
+  service.py
+
+results/
+  models.py
+  repository.py
+  service.py
+  projections.py
+
+imports/
+  models.py
+  repository.py
+  service.py
+  queue.py
+  web.py
+  adapters/
+    hy3.py
+    meet_manager.py</code></pre>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Current concentration</th><th>Cleanup</th></tr></thead>
+            <tbody>
+              <tr><td><code>hy3/web.py</code> owns upload orchestration</td><td>Move HTTP/import workflow to <code>imports/web.py</code>; HY3 remains a format adapter</td></tr>
+              <tr><td><code>hy3/importer.py</code> mixes parsing, SQL, identity, and results</td><td>Split adapter, matcher, import use case, and repositories</td></tr>
+              <tr><td><code>swimmers/</code> owns identity, roster-facing behavior, and result queries</td><td>Move canonical identity to <code>athletes/</code> and result history to <code>results/</code></td></tr>
+              <tr><td>Analysis and relay services contain SQL</td><td>Move SQL into repositories; remove analysis backend after query consolidation</td></tr>
+              <tr><td><code>auth/web.py</code> contains route sets and several account workflows</td><td>Separate access policy, account lifecycle, family access, and club management</td></tr>
+              <tr><td>Commits occur across repositories/helpers/services</td><td>Application use case owns exactly one transaction boundary</td></tr>
+              <tr><td>Club-specific constants in shared code</td><td>Move product configuration to club/program data</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Layer rule</h3>
+        <pre><code>web.py        HTTP parsing, response shape, redirects
+service.py    use cases, domain decisions, transaction ownership
+repository.py SQL and persistence statements; no commit
+models.py     typed commands, queries, and result objects
+adapters/     source-format and external-system translation</code></pre>
+      </section>
+
+      <section id="roadmap">
+        <p class="eyebrow">DELIVERY</p>
+        <h2>Implement in bounded phases</h2>
+        <p class="deck">Address visible correctness and latency first, then use the new boundaries to make the global schema migration safer.</p>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Phase</th><th>Work</th><th>Exit condition</th></tr></thead>
+            <tbody>
+              <tr>
+                <td>1 · Correctness and measurement</td>
+                <td>Persist completed import summaries; stop completed-history reparsing; add phase timings; make each import atomic; implement linked-result deletion and a ghost preview; move persistent schema creation out of requests.</td>
+                <td>Review works from DB state, failed imports leave no partial rows, normal requests do no persistent DDL, and linked meet deletion removes visible times.</td>
+              </tr>
+              <tr>
+                <td>2 · Query and permission boundary</td>
+                <td>Add typed <code>AccessContext</code>, query registry, dispatcher, input schemas, standardized errors, and generated access tests/docs. Migrate existing read APIs.</td>
+                <td>Every query declares capability and row scope; cross-club and family-scope matrix passes.</td>
+              </tr>
+              <tr>
+                <td>3 · Analysis consolidation</td>
+                <td>Add shared result-history projection, migrate the chart, remove duplicate calculations and the analysis endpoint/package.</td>
+                <td>Individual Times and analysis use one result contract; F23 behavior remains covered.</td>
+              </tr>
+              <tr>
+                <td>4 · Import architecture</td>
+                <td>Add neutral parsed models, format adapters, durable states, one worker, leases/recovery, progress queries, and explicit reprocess behavior.</td>
+                <td>Each source/hash/parser version is parsed once; only one job writes the result DB; restart/retry is idempotent.</td>
+              </tr>
+              <tr>
+                <td>5 · Canonical global schema</td>
+                <td>Create global facts and club relationships, backfill on a copy, report identity conflicts and counts, cut repositories over, and verify isolation.</td>
+                <td>No duplicated physical club schemas remain; every tenant query is relationship-scoped; row/result counts reconcile.</td>
+              </tr>
+              <tr>
+                <td>6 · Transfers and cleanup</td>
+                <td>Add audited transfer workflow, explicit history grants, generic names, and remove obsolete tables/routes/modules.</td>
+                <td>Transfers do not copy facts, other-club data remains invisible, and no compatibility/dead code remains.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Schema migration approach</h3>
+        <ol>
+          <li>Back up and rehearse against a disposable database copy.</li>
+          <li>Inventory every tenant namespace and legacy table before transformation.</li>
+          <li>Create the new schema through the offline migration command only.</li>
+          <li>Backfill athletes by trusted identifier; report conflicts instead of guessing.</li>
+          <li>Backfill club memberships, rosters, meets, results, source provenance, and shares.</li>
+          <li>Validate counts, hashes, uniqueness, orphan checks, and representative exports.</li>
+          <li>Switch repositories in one controlled cutover rather than retaining indefinite dual writes.</li>
+          <li>Remove old tables only after verified backup and acceptance coverage.</li>
+        </ol>
+      </section>
+
+      <section id="acceptance">
+        <p class="eyebrow">DONE MEANS</p>
+        <h2>Acceptance criteria for the full cleanup</h2>
+
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Area</th><th>Required outcome</th></tr></thead>
+            <tbody>
+              <tr><td>Query API</td><td>All registered read queries validate input, declare capability/family scope, apply effective row scope, and return a consistent envelope.</td></tr>
+              <tr><td>Isolation</td><td>A coach/family cannot discover or fetch another club's athlete, result, meet, import, roster, entry, or share data by changing IDs or filters.</td></tr>
+              <tr><td>Global identity</td><td>One athlete can hold historical/current relationships with multiple clubs without duplicated athlete rows.</td></tr>
+              <tr><td>Results</td><td>One result may have multiple sources and club visibility grants; removing one source does not destroy another club's supported result.</td></tr>
+              <tr><td>Analysis</td><td>No separate analysis API is required; chart and Individual Times use the same scoped history rows and standards rules.</td></tr>
+              <tr><td>Imports</td><td>Upload request ends after secure storage/queueing; one source is parsed once; DB application is atomic and idempotent.</td></tr>
+              <tr><td>Progress UI</td><td>Upload and result-reading stages show real percentages and bars; every upload/review transition gives immediate plain-language loading feedback.</td></tr>
+              <tr><td>Review</td><td>Completed import review works when the original source file is absent; file parsing occurs only for new processing or explicit reprocessing.</td></tr>
+              <tr><td>Performance</td><td>Timings distinguish transfer, extraction, parse, matching, lock wait, write, and render; regressions are evaluated from measured baselines.</td></tr>
+              <tr><td>Meet deletion</td><td>Deleting a club meet removes all associated times visible only through that meet and leaves no participation/eligibility/link ghosts.</td></tr>
+              <tr><td>Migration</td><td>Fresh and upgraded databases reach the same schema; row counts and historical roster/results behavior reconcile.</td></tr>
+              <tr><td>Code hygiene</td><td>Generic shared names, thin web modules, SQL in repositories, transaction ownership in services, and no abandoned compatibility paths.</td></tr>
+              <tr><td>Documentation</td><td>Architecture, schema, security, multi-club, feature, deployment, and test-matrix references match the implemented behavior.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Essential regression coverage</h3>
+        <ul>
+          <li>fresh database and supported-version upgrade;</li>
+          <li>FMC/RISE—or equivalent two-club—query isolation;</li>
+          <li>coach gender/age scope and every family share scope;</li>
+          <li>duplicate HY3/MDB and cross-format result sources;</li>
+          <li>worker crash before parse, during review, and during transaction;</li>
+          <li>reimport idempotency and parser-version reprocessing;</li>
+          <li>planned meet with one/multiple imports and shared results;</li>
+          <li>meet deletion followed by Individual Times, Group Times, PB, relay, and export checks;</li>
+          <li>transfer with and without historical result permission;</li>
+          <li>old import review after retained source removal.</li>
+        </ul>
+
+        <div class="callout">
+          <strong>Recommended first slice:</strong> persist import summaries, eliminate completed-upload reparsing, centralize one-file import transactions, and make meet deletion remove its linked results. This directly addresses current lag and ghost times while preparing the seams needed for the larger query and schema work.
+        </div>
+      </section>
+
+      <footer>
+        <p>Grounded in the repository's active architecture, schema, security, multi-club, features, design, import, results, and meet-deletion implementation as inspected September 5, 2026. Proposed structures and names remain subject to migration design and test validation.</p>
+      </footer>
+    </main>
+  </div>
+
+  <script>
+    document.getElementById("print-report").addEventListener("click", () => window.print());
+  </script>
+</body>
+</html>

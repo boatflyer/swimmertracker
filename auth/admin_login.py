@@ -21,6 +21,8 @@ from pathlib import Path
 
 from werkzeug.security import check_password_hash
 
+from auth.service import is_bounded_auth_password
+
 logger = logging.getLogger(__name__)
 
 
@@ -89,7 +91,7 @@ def verify_password_with_optional_pepper(password_hash: str, password: str) -> b
     either `password` or `password + secret_key`.
     """
 
-    if not password_hash or not password:
+    if not password_hash or not is_bounded_auth_password(password):
         return False
     try:
         for candidate in _password_candidates(password):

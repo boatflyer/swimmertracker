@@ -1,65 +1,225 @@
-# Security Audit Notes
+# Security model
 
-Last updated: 2026-04-26
+The [V1 API contract](api-v1.md) requires JSON commands, CSRF, refreshed authorization and idempotency keys; uploads use multipart. Meet edits and review confirmation also require revisions. All V1 errors carry the same JSON envelope and request ID. Removed endpoints have no compatibility adapters.
 
-## Scope
+This document records the current code-level security model and deliberate trade-offs. It is not a substitute for host/TLS patching or production secret management.
 
-This document summarizes a defensive security review of example.invalid and the codebase in this repository, plus the remediation status of each item.
+## Trust boundaries
 
-## Good (still applies)
+- The public internet reaches Caddy, which terminates TLS and proxies to loopback-bound Waitress.
+- The application, its secret key, writable SQLite database, and retained upload directory share one host trust boundary.
+- Club coaches are authenticated editors with optional feature/data restrictions.
+- Families possess bearer links and receive a narrowly scoped read-only session.
+- Global owners are trusted operators who can configure clubs and inspect diagnostics/audit data.
+- Imported HY3/MDB/ZIP and roster CSV/XLSX files are untrusted input.
 
-- Auth routes enforce CSRF token checks on login/signup and sensitive POST actions.
-- Session/role checks are centralized in `before_request`, with parent scope restrictions applied to endpoints.
-- Parent access is constrained by scoped permissions (results-only vs spreadsheet scopes).
-- Coach-only endpoints are explicitly denied for parent sessions; admin-only endpoints reject coach/parent sessions.
-- Open redirect handling for `next` uses path-only validation (must start with `/` and not `//`).
-- Share links are looked up by SHA-256 token hash and include expiry/revocation checks.
-- Login and share access have rate-limit hooks (`10/minute` and `20/minute` defaults).
-- TLS certificate is valid and TLS 1.2/1.3 are available (legacy TLS 1.0/1.1 disabled).
+## Authentication and authorization
 
-## Fixed in 2026-04-26
+### Roles
 
-| Issue | Status | Where |
-| --- | --- | --- |
-| `SWIMRESULTS_SECRET_KEY` had insecure hardcoded fallback | **Fixed** | `infra/bootstrap.py` aborts at boot if the key is missing/default and `SWIMRESULTS_LOCAL_DEV` is not set. Production fallback reads line 4 of `mylogin.txt`. |
-| `SESSION_COOKIE_SECURE = False` always | **Fixed** | Now defaults `True`. Local dev opt-out via `SWIMRESULTS_LOCAL_DEV=1` or `SWIMRESULTS_INSECURE_COOKIES=1`. |
-| Fallback `example@example.com / 1234` env login | **Removed** | The whole `verify_coach_credentials` env path is gone. All coach login is DB-backed. |
-| Self-service signup created active accounts | **Fixed** | `coach_accounts.is_active` defaults to `0`. New signups land inactive and need an admin to approve via `/club/<slug>/manage` or `/admin/`. |
-| Plaintext share tokens persisted in DB | **Trade-off, intentional (2026-05-04)** | The `token_plaintext` column is now populated at creation so coaches can re-fetch the URL from `/club/<slug>/share-links` instead of revoke-and-recreate. `token_hash` is still the lookup key, expiry/revocation still apply. Anyone with read access to the SQLite file can read live share tokens — acceptable for this app's threat model since the file is on the same trust boundary as the secret key. |
-| Missing HSTS / CSP / Permissions-Policy | **Fixed (defense in depth)** | Headers set both at the app level (`app/factory.py:_register_security_headers`) and at the edge (`/etc/caddy/Caddyfile` on deploy-host). |
-| Alpine.js requires `'unsafe-eval'` | **Fixed** | `script-src` includes `'unsafe-eval'`. Without it the entire reactive UI silently fails. The cost: any script-injection bug can also `new Function()`. Mitigated by `default-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`. Switching to Alpine's CSP build (`cdn-csp.min.js`) would let us drop `'unsafe-eval'` if/when we're willing to constrain expression syntax. |
+`coach_accounts.role` is one of:
 
-## Auth model
+- `coach` — tenant-bound access controlled by `scope_can_view`, `scope_can_share`, `scope_can_upload`, `scope_can_manage_meets`, and optional gender/age group.
+- `admin` — club coach access plus `/club/<slug>/manage` account approval/removal/role/scope operations.
+- `owner` — club-admin capability plus the global `/admin/` console, club CRUD, Diagnostics, and owner-only Archive restore/history actions.
 
-Three roles live in `coach_accounts.role`:
+An email-verified but inactive account can authenticate with forced read-only coach scope. Approval activates its assigned permissions. Protected requests refresh database-backed coach/owner rows; deletion, demotion, deactivation, and scope changes therefore take effect without waiting for the seven-day session expiry.
 
-- **coach** — tenant-scoped UI access. Cannot manage other accounts.
-- **admin** — coach access plus `/club/<slug>/manage` (approve/deny coach signups, set per-coach scope flags).
-- **owner** — admin access plus `/admin/` (every club at once, including admin promotion/demotion).
+Bootstrap owner credentials come from `mylogin.txt` or `SWIMRESULTS_ADMIN_EMAIL` + `SWIMRESULTS_ADMIN_PASSWORD_HASH`. File-backed owner membership is also rechecked on protected requests. Passwords are Werkzeug scrypt hashes. Auth inputs are bounded to 254-character email and 128-character password; signup/reset require at least eight characters.
 
-Bootstrap owner credentials live in `mylogin.txt` (or `SWIMRESULTS_ADMIN_EMAIL` + `SWIMRESULTS_ADMIN_PASSWORD_HASH`). The first time that identity signs in, a `coach_accounts` row with `role='owner'` is materialized so the same identity is referenceable from the UI.
+### Central endpoint policy
 
-## Verification checklist (current state)
+`auth/web.py:enforce_authentication` is the single authorization chokepoint. It distinguishes:
 
-- [x] Response headers include `Strict-Transport-Security`, `Content-Security-Policy`, `Permissions-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`.
-- [x] `Set-Cookie` includes `HttpOnly`, `Secure`, `SameSite=Lax`.
-- [x] Startup aborts if `SWIMRESULTS_SECRET_KEY` is missing/default and `SWIMRESULTS_LOCAL_DEV` is not set.
-- [x] No env-based coach login; only DB-backed authentication.
-- [x] New coach signups cannot authenticate until approved.
-- [x] Share tokens are stored alongside their hash so coaches can retrieve the URL again — intentional UX choice; see trade-off note above.
-- [x] `/admin/*` endpoints require `auth_role='admin'`; `/club/<slug>/manage` requires admin or owner role on that club.
+- public endpoints (club chooser/auth/token activation/health/static/robots/logout);
+- global owner endpoints;
+- club manager endpoints;
+- owner-only Archive endpoints;
+- coach-only share/import/dashboard endpoints;
+- feature-scoped coach endpoints;
+- family Results versus Group Times endpoint sets.
 
-## Open items / known trade-offs
+Tenant endpoints require an explicit `/club/<slug>/...` URL. Bare tenant APIs fail closed. Coach sessions are bound to `tenant_slug`; family sessions are bound to both tenant and live share-link row.
 
-- [ ] **`'unsafe-eval'` in CSP.** Required by current Alpine.js build. Tracked above; not a blocker for shipping.
-- [ ] **No password reset flow.** Coaches who forget their password need an admin to reset/recreate the row.
-- [ ] **No audit log.** Approve/revoke/promote actions don't yet write to a log table; only the immediate row state is observable.
-- [ ] **HY3 import is local-only.** No remote URL ingest, no scheduled sync — coaches must upload each meet's HY3 file manually.
+When adding or renaming an endpoint, update the appropriate sets and extend `tests/test_routes_auth_matrix.py`.
 
-## How to verify in production
+## Sessions and cookies
 
-```bash
-curl -sI https://www.example.invalid/ | grep -iE "strict-transport|content-security|permissions-policy|x-frame|x-content|referrer-policy|set-cookie"
+Flask's signed cookie session is configured with:
+
+```text
+HttpOnly = true
+SameSite = Lax
+Secure = true in normal operation
+Permanent lifetime = 7 days
 ```
 
-Should show all six security headers and `Set-Cookie: ... Secure; HttpOnly; SameSite=Lax`.
+Production startup aborts when it cannot obtain a non-default `SWIMRESULTS_SECRET_KEY` from the environment or line 4 of `mylogin.txt`. `SWIMRESULTS_LOCAL_DEV=1` allows the known local secret and insecure cookies; `SWIMRESULTS_INSECURE_COOKIES=1` is another development-only opt-out.
+
+Changing the secret invalidates all signed sessions. Keep the secret out of source control and logs.
+
+## CSRF and request validation
+
+The session CSRF token is rendered in `<meta name="swimresults-csrf-token">`. `static/lib.js` exposes it as `window.SwimContext.csrfToken`. `shared/web_security.is_valid_csrf_request()` accepts the token from:
+
+- form field `csrf_token`;
+- `X-CSRF-Token` header;
+- JSON object field `csrf_token`.
+
+State-changing domain routes call this validator or a local wrapper before mutation. Malformed non-object JSON is rejected instead of being treated as a dictionary.
+
+Open-redirect targets use `is_safe_next_path()`: the value must start with `/` and must not start with `//`.
+
+## Family Access bearer links
+
+Share activation is `/club/<slug>/share/access/<token>`. The database lookup uses SHA-256 `token_hash`; activation rejects missing, expired, or revoked rows and then creates a permanent family session.
+
+Supported scopes:
+
+- `results_page` — Individual Times, swimmer detail/analysis, standards, help; optional gender/age filter.
+- `spreadsheet_all` — read-only Group Times app.
+- `spreadsheet_group` — one season, gender, and age group.
+
+Family sessions cannot issue non-GET requests or open coach-only endpoints. Each protected request reloads the share-link row, so revocation/expiry takes effect immediately.
+
+Intentional trade-off: new share rows store `token_plaintext` as well as the hash so an authorized coach can retrieve the live URL later. Anyone with read access to the application database can therefore use unrevoked share links. The database already lives on the same host trust boundary as the session secret; operators must treat its backups as sensitive. Revoke/recreate to rotate a link.
+
+## Verification and password-reset tokens
+
+Signup verification and password reset use random URL-safe tokens whose SHA-256 hashes are stored in global token tables.
+
+- Verification: club-bound, one-time, 24-hour expiry, 30 GETs/hour per client IP. Verification enables read-only login and makes the account eligible for admin approval.
+- Reset: club-bound, one-time, one-hour expiry. A new request invalidates older unused resets; success consumes all outstanding resets for the account. Requests return a generic response for unknown/ineligible email addresses.
+
+Matched request paths are logged as Flask route templates. Fallback redaction replaces token values under `share/access`, `verify-email`, and `reset-password`.
+
+## Rate limits
+
+Flask-Limiter uses an in-memory store and the shared resolved client IP:
+
+| Action | Default |
+| --- | --- |
+| Coach login POST | 10/minute |
+| Signup POST | 5/hour |
+| Email verification GET | 30/hour |
+| Password reset request POST | 5/hour |
+| Reset-token GET/POST | 20/hour |
+| Share activation GET | 20/minute |
+| Meet-file upload POST | 30/hour |
+| JSON HY3 re-import POST | 60/hour |
+
+Limits reset when the process restarts and are not shared across multiple app processes. Current production uses one Waitress process, so this is an accepted operational limit rather than distributed abuse protection.
+
+By default the rate limiter/audit log uses the socket peer. `SWIMRESULTS_TRUST_PROXY_HEADERS=1` trusts the rightmost `X-Forwarded-For` value only in the intended one-proxy topology. Waitress refuses trusted-proxy mode on a non-loopback bind and clears untrusted forwarded headers.
+
+## Security headers and CSP
+
+`app/factory.py` sets defense-in-depth headers even if Caddy also sets them:
+
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `Referrer-Policy: no-referrer`
+- `Permissions-Policy` disabling unused device/browser capabilities
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains` when secure cookies are enabled
+- `Content-Security-Policy`
+
+Current CSP:
+
+```text
+default-src 'self'
+script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net
+style-src 'self' https://fonts.googleapis.com 'unsafe-inline'
+font-src 'self' https://fonts.gstatic.com data:
+img-src 'self' data:
+connect-src 'self'
+frame-ancestors 'none'
+base-uri 'self'
+form-action 'self'
+object-src 'none'
+```
+
+Inline JavaScript and `onclick=`-style handlers are blocked. Alpine's standard CDN build requires `'unsafe-eval'` for expressions; this increases the impact of a script-injection bug. Moving to Alpine's CSP build would permit removing it but requires an explicit expression-compatibility migration. Inline styles are currently permitted; application UI should still prefer classes, while transactional email intentionally uses inline CSS.
+
+Browser acceptance must capture `securitypolicyviolation` and JavaScript page errors under these actual response headers, including dynamic navigation into saved review. Assert usable controls and visible layout as well as the absence of violations; a clean console alone does not establish working UX.
+
+## Upload and parser boundaries
+
+### Request and storage limits
+
+- Selected payload: 100 MB by default and at most 100 MB; Flask and Waitress allow only a 2 MB multipart-envelope margin above it.
+- Batch: 100 meet files by default and at most 100, including extracted files inside ZIP archives.
+- Upload intake: each meet-file request is paced at no more than 5 MB/s by the WSGI input wrapper, including clients that bypass browser validation.
+- Retained per club: 2,000 files and 512 MB by default.
+- Upload directories: mode `0700`; retained files: mode `0600`; service `UMask=0077`.
+- Saved names are flattened, timestamped, randomized, and stored under the active stable namespace.
+- Symlinks are ignored/rejected and partial failed batches are rolled back.
+
+### ZIP validation
+
+- At most 100 archive entries.
+- No encryption, symlinks, traversal/absolute paths, nested ZIPs, mixed HY3/MDB content, or unsupported compression.
+- At most 100 extracted meet files.
+- HY3 member limit 16 MB; MDB member limit 64 MB; combined expanded meet data limit 100 MB.
+- Unsafe compression ratios are rejected.
+- Meet Manager backup ZIPs must contain exactly one MDB; supported metadata recognizes MM6–MM8.
+
+The archive is streamed member-by-member to newly created private files; archive paths are never used as output paths.
+
+### MDB parser
+
+The pure-Python parser opens at most a 64 MB Access database and caps parsed table rows at 100,000. It requires bounded Meet, Team, Athlete, Event, and Entry fields and does not persist contacts. Only individual entries/results are normalized; relay and split data are outside the supported import.
+
+### HY3 parser/API
+
+The multipart `/club/<slug>/api/v1/meet-results/submissions` route accepts HY3/MDB/ZIP files into the current namespace upload directory. It retains existing upload/ZIP limits and requires CSRF and an idempotency key. Client-selected server paths are not accepted. D1 raw records and birth dates remain restricted storage, not public API fields.
+
+External or multi-team imports auto-select only retained aliases, exact USA Swimming ID matches, or one exact roster-name match. Fuzzy candidates remain for human review. Confirmed match/ignore decisions are tenant-scoped.
+
+### Roster files
+
+Roster CSV/XLSX parsing caps data at 10,000 rows. XLSX validation caps 1,000 archive entries and 32 MB expanded data and rejects encryption/unsafe compression. Strict season imports require First Name, Last Name, DOB, Gender, and USA Swimming ID.
+
+## Audit, diagnostics, and errors
+
+Operational mutations and unhandled application exceptions call `record_audit_event()`. Rows include request ID, route-template path, actor, club, resolved IP, status, safe metadata, and bounded traceback. Keys containing password/token/CSRF/secret/authorization/cookie are discarded; bodies are never copied.
+
+Audit insertion uses a separate short-lived SQLite connection so it is not coupled to a tenant temp namespace. Rows are pruned to the configured retention during insertion. Diagnostics and audit browsing are global-owner-only.
+
+Unhandled API errors return a generic JSON error plus request ID. HTML errors render controlled 404/413/500 templates. `/health` opens only the application DB in SQLite read-only/query-only mode and returns `{"status":"ok"}`; it does not disclose schema or row counts.
+
+## Known trade-offs and follow-up
+
+- `'unsafe-eval'` remains in CSP for the current Alpine build.
+- Share-link plaintext is recoverable from the database for coach UX.
+- Rate limiting is in-memory/single-process rather than a shared external store.
+- `/logout` accepts GET as well as POST for simple session termination; new data mutations should not copy this exception.
+- Audit rows may contain administrator email/IP/user-agent and exception tracebacks; access and backups must remain owner/private.
+- Upload/import is local-file workflow only; there is no remote URL ingestion or scheduled external sync.
+
+## Production verification
+
+```bash
+curl -sI https://www.example.invalid/ \
+  | grep -iE "strict-transport|content-security|permissions-policy|x-frame|x-content|referrer-policy|set-cookie"
+
+curl -fsS https://www.example.invalid/health
+```
+
+The app should expose the listed headers, secure/HttpOnly/SameSite cookies after session creation, and only `{"status":"ok"}` from health.
+
+## Query and import boundaries after cleanup
+
+The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `auth.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing. `queries/access.py` derives effective capabilities and restrictions; `queries/dispatcher.py` validates transport parameters; `queries/service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
+
+Persisted import review snapshots and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed reviews work after source removal and are disabled/read-only. Correcting results requires a corrected upload or an explicit CSRF-protected reprocess action. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
+
+`/club/<slug>/meets/orphan-results` is owner-only and read-only; unmatched provenance is a review candidate, never sufficient authorization for automatic deletion. Meet-delete confirmation includes affected result/entry counts. Mutation remains POST + CSRF, with source-aware deletion and bounded audit counts.
+
+
+## Shared facts, durable jobs and transfers
+
+Schema 29 scopes ordinary repository views by server-resolved numeric club ID. Canonical athlete identity alone does not grant result visibility: a club needs its own source or an explicit `result_grants` row. Transfer projections replace origin source paths with neutral references. Global fact access is confined to control/owner repositories; SQLite does not provide native row-level security.
+
+Jobs, artifacts, decisions and archived legacy payloads are private database data. Status queries expose only job IDs, safe filenames, lifecycle dates and bounded user-facing failures. Confirmation persists the actual reviewer identity. Cancellation invalidates a lease token; a late parser cannot publish. Application and completion commit together. The worker processes already authorized durable commands and does not accept client-selected server paths or parser code.
+
+Only system owners can preview/apply transfers; POST requires CSRF. History policy is explicit and grants only the result snapshot visible at transfer time, never future results. Club retirement retains referenced facts while removing routing/accounts. Global email lookup is rate-limited and CSRF-protected; selecting an email/club never authenticates the user.

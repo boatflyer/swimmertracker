@@ -1,0 +1,250 @@
+document.addEventListener("alpine:init", () => {
+  Alpine.data("rosterPage", () => ({
+    swimmers: [],
+    seasonLabel: "",
+    ageGroups: [],
+    search: "",
+    gender: "",
+    ageGroupsSelected: [],
+    selectedIds: [],
+    editForm: {},
+    selectedSwimmer: null,
+    sortKey: "name",
+    sortDirection: "asc",
+
+    init() {
+      const node = document.getElementById("roster-page-data");
+      try {
+        const parsed = JSON.parse(node?.textContent || "{}");
+        this.swimmers = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.swimmers) ? parsed.swimmers : []);
+        this.seasonLabel = Array.isArray(parsed) ? "" : String(parsed.season_label || "");
+        this.ageGroups = Array.isArray(parsed.age_groups) ? parsed.age_groups.map(String) : [];
+      } catch (error) {
+        this.swimmers = [];
+      }
+      const saved = this.savedFilters();
+      this.gender = ["", "M", "F"].includes(saved.gender) ? saved.gender : "";
+      this.search = typeof saved.search === "string" ? saved.search : "";
+      this.sortKey = ["name", "birth_date", "usaswimming_id"].includes(saved.sortKey) ? saved.sortKey : "name";
+      this.sortDirection = ["asc", "desc"].includes(saved.sortDirection) ? saved.sortDirection : "asc";
+      const availableAgeGroups = new Set(this.ageGroups);
+      this.ageGroupsSelected = Array.isArray(saved.ageGroupsSelected)
+        ? saved.ageGroupsSelected.filter((group) => availableAgeGroups.has(group))
+        : [];
+      this.saveFilters();
+      for (const key of ["gender", "search", "ageGroupsSelected", "sortKey", "sortDirection"]) {
+        this.$watch(key, () => this.saveFilters());
+      }
+      const editSwimmerId = new URLSearchParams(window.location.search).get("edit_swimmer_id");
+      const editSwimmer = this.swimmers.find(
+        (row) => String(row.swimmer_id) === String(editSwimmerId || ""),
+      );
+      if (editSwimmer) this.$nextTick(() => this.openEdit(editSwimmer));
+    },
+
+    filterStorageKey() {
+      return `swimresults.rosterFilters:${window.SwimContext?.clubPrefix || "default"}`;
+    },
+
+    savedFilters() {
+      try {
+        const saved = JSON.parse(window.localStorage.getItem(this.filterStorageKey()) || "{}");
+        return saved && typeof saved === "object" ? saved : {};
+      } catch (_error) {
+        return {};
+      }
+    },
+
+    saveFilters(overrides = {}) {
+      try {
+        window.localStorage.setItem(this.filterStorageKey(), JSON.stringify({
+          gender: this.gender,
+          search: this.search,
+          ageGroupsSelected: this.ageGroupsSelected,
+          sortKey: this.sortKey,
+          sortDirection: this.sortDirection,
+          ...overrides,
+        }));
+      } catch (_error) {
+        return;
+      }
+    },
+
+    rememberRosterSeason(event) {
+      const select = event.currentTarget;
+      if (!(select instanceof HTMLSelectElement)) return;
+      select.form?.requestSubmit();
+    },
+
+    get filteredSwimmers() {
+      const query = this.search.trim().toLocaleLowerCase();
+      const filtered = this.swimmers.filter((swimmer) => {
+        const identity = `${swimmer.name || ""} ${swimmer.usaswimming_id || ""}`.toLocaleLowerCase();
+        const groups = Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
+          ? swimmer.current_groups
+          : [swimmer.age_group];
+        return (!query || identity.includes(query))
+          && (!this.gender || swimmer.gender === this.gender)
+          && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)));
+      });
+      return filtered.sort((left, right) => this.compareSwimmers(left, right));
+    },
+
+    compareSwimmers(left, right) {
+      const direction = this.sortDirection === "desc" ? -1 : 1;
+      const leftValue = this.sortKey === "name"
+        ? SwimLib.personNameSortKey(left.name).join("\u001f")
+        : String(left[this.sortKey] || "");
+      const rightValue = this.sortKey === "name"
+        ? SwimLib.personNameSortKey(right.name).join("\u001f")
+        : String(right[this.sortKey] || "");
+      const primary = leftValue.localeCompare(rightValue, undefined, { numeric: true, sensitivity: "base" });
+      if (primary) return primary * direction;
+      return String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" });
+    },
+
+    toggleSort(key) {
+      if (this.sortKey === key) {
+        this.sortDirection = this.sortDirection === "asc" ? "desc" : "asc";
+      } else {
+        this.sortKey = key;
+        this.sortDirection = "asc";
+      }
+    },
+
+    sortAria(key) {
+      if (this.sortKey !== key) return "none";
+      return this.sortDirection === "asc" ? "ascending" : "descending";
+    },
+
+    sortIndicator(key) {
+      if (this.sortKey !== key) return "";
+      return this.sortDirection === "asc" ? "↑" : "↓";
+    },
+
+    get selectedCount() {
+      return this.selectedIds.length;
+    },
+
+    get filteredSwimmerIds() {
+      return this.filteredSwimmers.map((swimmer) => Number(swimmer.swimmer_id));
+    },
+
+    get allFilteredSelected() {
+      return this.filteredSwimmerIds.length > 0
+        && this.filteredSwimmerIds.every((swimmerId) => this.selectedIds.includes(swimmerId));
+    },
+
+    get someFilteredSelected() {
+      return !this.allFilteredSelected
+        && this.filteredSwimmerIds.some((swimmerId) => this.selectedIds.includes(swimmerId));
+    },
+
+    get editAction() {
+      return this.editForm.swimmer_id ? SwimLib.clubUrl(`/roster/swimmers/${this.editForm.swimmer_id}`) : "";
+    },
+
+    get removeAction() {
+      return this.selectedSwimmer ? SwimLib.clubUrl(`/roster/swimmers/${this.selectedSwimmer.swimmer_id}/remove`) : "";
+    },
+
+    setGender(value) {
+      this.gender = value;
+    },
+
+    isSelected(swimmerId) {
+      return this.selectedIds.includes(Number(swimmerId));
+    },
+
+    toggleSelection(swimmerId, checked) {
+      const id = Number(swimmerId);
+      if (checked && !this.selectedIds.includes(id)) {
+        this.selectedIds.push(id);
+      } else if (!checked) {
+        this.selectedIds = this.selectedIds.filter((value) => value !== id);
+      }
+    },
+
+    toggleFilteredSelection() {
+      const filteredIds = this.filteredSwimmerIds;
+      if (this.allFilteredSelected) {
+        this.selectedIds = this.selectedIds.filter((value) => !filteredIds.includes(value));
+        return;
+      }
+      this.selectedIds = [...new Set([...this.selectedIds, ...filteredIds])];
+    },
+
+    openBulkRemove() {
+      if (this.selectedCount) this.$refs.bulkRemoveDialog?.showModal();
+    },
+
+    closeBulkRemove() {
+      this.$refs.bulkRemoveDialog?.close();
+    },
+
+    formatBirthDate(value) {
+      const match = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      return match ? `${match[2]}/${match[3]}/${match[1]}` : "—";
+    },
+
+    resultsUrl(swimmerId) {
+      return SwimLib.clubUrl(`/team-results/swimmers?swimmer_id=${encodeURIComponent(swimmerId)}`);
+    },
+
+    profileUrl(swimmerId) {
+      const base = this.$root.dataset.rosterUrl || SwimLib.clubUrl("/roster");
+      const url = new URL(base, window.location.origin);
+      return `${url.pathname}${url.search}`;
+    },
+
+    activateProfileLink(event, swimmer) {
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      this.openProfile(swimmer);
+    },
+
+    meta(swimmer) {
+      const gender = swimmer.gender === "F" ? "Female" : swimmer.gender === "M" ? "Male" : "Gender not set";
+      const groups = Array.isArray(swimmer.current_groups) ? swimmer.current_groups : [];
+      const groupLabel = groups.join(", ") || swimmer.age_group || "—";
+      const parts = [gender, `Age group ${groupLabel}`];
+      if (swimmer.birth_date) parts.push(`Born ${swimmer.birth_date}`);
+      if (swimmer.usaswimming_id) parts.push(swimmer.usaswimming_id);
+      return parts.filter(Boolean).join(" · ");
+    },
+
+    startEdit(swimmer) {
+      this.editForm = {
+        swimmer_id: swimmer.swimmer_id,
+        name: swimmer.name || "",
+        first_name: swimmer.first_name || "",
+        last_name: swimmer.last_name || "",
+        preferred_name: swimmer.preferred_name || "",
+        gender: swimmer.gender || "",
+        birth_date: swimmer.birth_date || "",
+        usaswimming_id: swimmer.usaswimming_id || "",
+      };
+      this.$nextTick(() => this.$refs.editDialog?.showModal());
+    },
+
+    closeEdit() {
+      this.$refs.editDialog?.close();
+      this.editForm = {};
+    },
+
+    openProfile(swimmer) {
+      this.selectedSwimmer = swimmer;
+      this.$nextTick(() => this.$refs.profileDialog?.showModal());
+    },
+
+    profileClosed() {
+      if (!this.selectedSwimmer) return;
+      this.selectedSwimmer = null;
+    },
+
+    openActions(swimmer) {
+      this.selectedSwimmer = swimmer;
+      this.$nextTick(() => this.$refs.actionDialog?.showModal());
+    },
+  }));
+});

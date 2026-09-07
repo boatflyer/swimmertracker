@@ -3,28 +3,32 @@ document.addEventListener("alpine:init", () => {
     open: false,
     swimmerId: null,
     swimmerName: "",
+    ageGroups: [],
+    rosterKey: "",
     loading: false,
     error: "",
     payload: null,
+    payloadAbortController: null,
+    payloadRequestId: 0,
     selectedEventKey: "",     // "<event_name>|<course>"
     goalText: "",
     goalSeconds: null,
     hoverPoint: null,         // { swim, screenX, screenY } for tooltip
 
     init() {
-      window.addEventListener("swimresults:open-analysis", (event) => {
+      this.openAnalysisListener = (event) => {
         const detail = event.detail || {};
-        this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course);
-      });
+        this.openFor(detail.swimmerId, detail.swimmerName, detail.eventName, detail.course, detail.ageGroups, detail.rosterKey);
+      };
+      window.addEventListener("swimresults:open-analysis", this.openAnalysisListener);
     },
 
-    clubPrefix() {
-      const match = window.location.pathname.match(/^\/club\/[^/]+/);
-      return match ? match[0] : "";
-    },
-
-    url(path) {
-      return `${this.clubPrefix()}${path}`;
+    destroy() {
+      if (this.openAnalysisListener) {
+        window.removeEventListener("swimresults:open-analysis", this.openAnalysisListener);
+      }
+      this.payloadAbortController?.abort();
+      this.payloadRequestId += 1;
     },
 
     eventKey(eventName, course) {
@@ -36,9 +40,11 @@ document.addEventListener("alpine:init", () => {
       return `${entry.event_name} · ${entry.course_label} (${entry.swim_count})`;
     },
 
-    async openFor(swimmerId, swimmerName, eventName = "", course = "") {
+    async openFor(swimmerId, swimmerName, eventName = "", course = "", ageGroups = [], rosterKey = "") {
       this.swimmerId = swimmerId;
+      this.rosterKey = rosterKey || "";
       this.swimmerName = swimmerName || "";
+      this.ageGroups = Array.isArray(ageGroups) ? [...new Set(ageGroups.map(String))] : [];
       this.error = "";
       this.payload = null;
       this.goalText = "";
@@ -53,6 +59,10 @@ document.addEventListener("alpine:init", () => {
 
     async loadPayload(eventName, course) {
       if (!this.swimmerId) return;
+      const requestId = ++this.payloadRequestId;
+      this.payloadAbortController?.abort();
+      const controller = new AbortController();
+      this.payloadAbortController = controller;
       this.loading = true;
       this.error = "";
       this.hoverPoint = null;
@@ -60,19 +70,36 @@ document.addEventListener("alpine:init", () => {
         const params = new URLSearchParams();
         if (eventName) params.set("event_name", eventName);
         if (course) params.set("course", course);
-        const path = `/api/swimmers/${this.swimmerId}/analysis${params.toString() ? "?" + params : ""}`;
-        const data = await SwimLib.fetchJson(this.url(path));
-        this.payload = data;
-        const sel = data?.selection;
+        for (const ageGroup of this.ageGroups) params.append("age_group", ageGroup);
+        if (this.rosterKey) params.set("roster_key", this.rosterKey);
+        params.set("include", "history,standards");
+        const path = `/api/v1/athletes/${this.swimmerId}?${params}`;
+        const data = await SwimLib.fetchJson(
+          SwimLib.clubUrl(path),
+          { signal: controller.signal },
+        );
+        if (requestId !== this.payloadRequestId) return;
+        this.payload = data.history;
+        let best = Infinity;
+        for (const swim of this.payload.swims) {
+          swim.is_pb = Number.isFinite(swim.time_seconds) && swim.time_seconds < best;
+          if (swim.is_pb) best = swim.time_seconds;
+        }
+        const sel = this.payload?.selection;
         // Wait for x-for to mount the new <option> list before assigning
         // x-model — otherwise the browser's native <select> falls back to
         // showing the first option since our value matches nothing yet.
         await this.$nextTick();
+        if (requestId !== this.payloadRequestId) return;
         this.selectedEventKey = sel ? this.eventKey(sel.event_name, sel.course) : "";
       } catch (err) {
+        if (requestId !== this.payloadRequestId || err?.name === "AbortError") return;
         this.error = err.message || "Failed to load analysis.";
       } finally {
-        this.loading = false;
+        if (requestId === this.payloadRequestId) {
+          this.loading = false;
+          if (this.payloadAbortController === controller) this.payloadAbortController = null;
+        }
       }
     },
 
@@ -138,10 +165,6 @@ document.addEventListener("alpine:init", () => {
     },
 
     isPbSwim(swim) {
-      // Only the actual fastest swim is the PB. The server's `is_pb`
-      // marks every cumulative best (each time a personal best was
-      // set), which is useful for chart milestones but mislabels older
-      // milestones as "PB" in the swim history.
       const pb = this.pbSeconds;
       if (pb === null) return false;
       return Number(swim.time_seconds) === pb;
@@ -276,6 +299,16 @@ document.addEventListener("alpine:init", () => {
           time: cuts.age_group.time,
           y: yFor(cuts.age_group.seconds),
           cssClass: "cutoff-age-group",
+        });
+      }
+      for (const cut of (cuts.senior || [])) {
+        if (!inYRange(cut.seconds)) continue;
+        illinoisLines.push({
+          label: cut.label,
+          seconds: cut.seconds,
+          time: cut.time,
+          y: yFor(cut.seconds),
+          cssClass: cut.css_class || "cutoff-age-group",
         });
       }
 
@@ -507,7 +540,7 @@ document.addEventListener("alpine:init", () => {
       const s = this.hoverPoint.swim;
       const lines = [];
       // First line carries the time and the PB pill. Use isPbSwim() (only
-      // the absolute fastest) — the server's `is_pb` flags every cumulative
+      // the absolute fastest) — the chart's `is_pb` flags every cumulative
       // milestone, which would mark every early swim as PB too.
       lines.push({ kind: "time", text: s.time_text, isPb: this.isPbSwim(s) });
       lines.push({ kind: "date", text: this.formatDate(s.meet_date) });
