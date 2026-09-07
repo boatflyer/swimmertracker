@@ -1,6 +1,9 @@
 def response_data(response):
+    assert 200 <= response.status_code < 300
+    assert response.is_json
     payload = response.get_json()
-    if isinstance(payload, dict) and "data" in payload and payload.get("error") is None:
-        data = payload["data"]
-        return data.get("history", data) if isinstance(data, dict) else data
-    return payload
+    assert isinstance(payload, dict) and set(payload) == {"data", "error", "meta"}
+    assert payload["error"] is None
+    assert payload["meta"]["request_id"] == response.headers["X-Request-ID"]
+    assert "no-store" in response.headers["Cache-Control"]
+    return payload["data"]

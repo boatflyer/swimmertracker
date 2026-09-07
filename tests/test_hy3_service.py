@@ -8,7 +8,7 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import pytest
 from werkzeug.datastructures import FileStorage
 
-from imports.upload import MAX_FILES_PER_UPLOAD, save_uploaded_meet_files
+from swimresults.imports.upload import MAX_FILES_PER_UPLOAD, save_uploaded_meet_files
 
 
 def _upload(name: str, contents: bytes) -> FileStorage:
@@ -116,11 +116,11 @@ def test_upload_rejects_unsafe_or_unhelpful_zip_archives(tmp_path: Path, monkeyp
     with pytest.raises(ValueError, match="including files inside ZIP"):
         save_uploaded_meet_files(upload_dir, [_zip_upload({"one.hy3": b"1", "two.hy3": b"2"})], max_files=1)
 
-    monkeypatch.setattr("imports.upload.MAX_ZIP_ENTRIES", 1)
+    monkeypatch.setattr("swimresults.imports.upload.MAX_ZIP_ENTRIES", 1)
     with pytest.raises(ValueError, match="limited to 1 entries"):
         save_uploaded_meet_files(upload_dir, [_zip_upload({"one.hy3": b"1", "notes.txt": b"2"})])
-    monkeypatch.setattr("imports.upload.MAX_ZIP_ENTRIES", 100)
-    monkeypatch.setattr("imports.upload.MAX_ZIP_COMPRESSION_RATIO", 1)
+    monkeypatch.setattr("swimresults.imports.upload.MAX_ZIP_ENTRIES", 100)
+    monkeypatch.setattr("swimresults.imports.upload.MAX_ZIP_COMPRESSION_RATIO", 1)
     with pytest.raises(ValueError, match="unsafe compression ratio"):
         save_uploaded_meet_files(upload_dir, [_zip_upload({"large.hy3": b"A" * (2 * 1024 * 1024)})])
 
@@ -145,12 +145,12 @@ def test_upload_rejects_zip_symlinks(tmp_path: Path) -> None:
 def test_upload_rejects_zip_expansion_limits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     upload_dir = tmp_path / "hy3_uploads" / "fmc"
 
-    monkeypatch.setattr("imports.upload.MAX_HY3_MEMBER_BYTES", 3)
+    monkeypatch.setattr("swimresults.imports.upload.MAX_HY3_MEMBER_BYTES", 3)
     with pytest.raises(ValueError, match="16 MB safety limit"):
         save_uploaded_meet_files(upload_dir, [_zip_upload({"large.hy3": b"1234"})])
 
-    monkeypatch.setattr("imports.upload.MAX_HY3_MEMBER_BYTES", 10)
-    monkeypatch.setattr("imports.upload.MAX_ZIP_UNCOMPRESSED_BYTES", 5)
+    monkeypatch.setattr("swimresults.imports.upload.MAX_HY3_MEMBER_BYTES", 10)
+    monkeypatch.setattr("swimresults.imports.upload.MAX_ZIP_UNCOMPRESSED_BYTES", 5)
     with pytest.raises(ValueError, match="ZIP expands beyond the 5 bytes limit"):
         save_uploaded_meet_files(upload_dir, [_zip_upload({"one.hy3": b"123", "two.hy3": b"456"})])
 

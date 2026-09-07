@@ -106,7 +106,13 @@
     <div><span class="dashboard-kicker">Saved upload</span><strong>{{ previews[0].filename }}</strong><small>{% if selected_planned_meet %}Connected to {{ selected_planned_meet.name }}{% else %}Not connected to a planned meet{% endif %}</small></div>
   </section>
   {% endif %}
-  {% if saved_review %}<p class="callout callout-info">These are the decisions saved for this import. Upload a corrected file to change results.</p>{% endif %}
+  {% if saved_review %}
+  {% if saved_run.status == 'deleted' %}
+  <p class="callout callout-warning">This meet and its imported results were removed. These decisions are kept as a historical snapshot; upload the source file again to add the results back.</p>
+  {% else %}
+  <p class="callout callout-info">These are the decisions saved for this import. Upload a corrected file to change results.</p>
+  {% endif %}
+  {% endif %}
   <form class="import-review-form" method="post" @submit="confirmReviews($event)">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}

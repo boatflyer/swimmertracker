@@ -1,12 +1,12 @@
 # Architecture
 
-The application remains a Flask/Jinja application with Alpine and vanilla JavaScript. All existing JSON consumers, meet creation/editing, and meet-result submissions use `/club/{club_slug}/api/v1`. Flask serves both the API and presentation pages in one release. See [the current API contract and remaining scope](api-v1.md). See [the illustrated structure and implementation report](structural-reform.html), [query reference](query-api.md), and [delivery roadmap](cleanup-roadmap.md).
+The application remains a Flask/Jinja application with Alpine and vanilla JavaScript. All existing JSON consumers, meet creation/editing, and meet-result submissions use `/club/{club_slug}/api/v1`. Flask serves both the API and presentation pages in one release. See [the current API contract and remaining scope](api-v1.md). See [the illustrated structure and implementation report](structural-reform.html), [query reference](query-api.md), and [cleanup references](cleanup-roadmap.md).
 
 ## Runtime composition and boundaries
 
-`app/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `app/server.py` serves Waitress. `app/migrate.py` is the offline schema-changing command. `imports/runtime.py` supervises one short-lived child per durable import stage inside the backend server lifecycle. Parser/application heaps are released on child exit. The parent polls only lightweight queue metadata and stops processing with the server. `imports/worker.py` executes persisted jobs against the same result database. Only the web service needs supervision.
+`src/swimresults/runtime/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `src/swimresults/runtime/server.py` serves Waitress. `src/swimresults/runtime/migrate.py` is the offline schema-changing command. `src/swimresults/imports/runtime.py` supervises one short-lived child per durable import stage inside the backend server lifecycle. Parser/application heaps are released on child exit. The parent polls only lightweight queue metadata and stops processing with the server. `src/swimresults/imports/worker.py` executes persisted jobs against the same result database. Only the web service needs supervision.
 
-Normal connections require schema 30. `infra/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
+Normal connections require schema 30. `src/swimresults/platform/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
 
 ```text
 Browser → /club/<slug>/… → refreshed auth guard → domain web adapter
@@ -19,21 +19,22 @@ The temporary views preserve club-local swimmer/meet/roster IDs and the establis
 
 ## Domain ownership
 
+The backend has 11 direct packages under `src/swimresults/`; Python imports use `swimresults.<package>`. See the [complete source ownership and dependency rules](source-layout.md). Setuptools discovers that namespace from `src`. `shared/paths.py` resolves templates, static assets, SQL migrations, and reference resources from the deployed checkout root. Writable results and retained uploads retain their existing locations.
+
 | Package | Ownership |
 | --- | --- |
-| `app`, `infra` | Composition, connections, scoped views, schema cutover, runtime CLI |
-| `auth`, `clubs` | Authentication, global entry pages, family access, club configuration |
-| `athletes` | System-owner transfer preview/application, membership periods and history grants |
-| `dashboard`, `adminpanel`, `auditlog` | Season overview, owner operations, aggregate diagnostics and audit |
-| `swimmers`, `seasonal_roster` | Local identity profiles, rosters, Archive, Individual Times and shared chart projection |
-| `meets`, `spreadsheet`, `exports` | Planning, entries, Group Times, consistent CSV/XLSX selections |
+| `runtime`, `platform` | Composition and CLI; connections, tenant definitions/routing, scoped views, schema and health |
+| `access`, `clubs` | Authentication, accounts, family access and email; club configuration and dashboard |
+| `admin` | Owner and coach-management routes, diagnostics and audit |
+| `athletes` | Individual Times/history, profiles, seasonal rosters, Archive, canonical transfers and grants |
+| `meets` | Planning, programs, entries and meet-entry exports |
 | `imports` | Upload web flow, normalized models, matching rules, repository writes, durable jobs and worker |
-| `hy3/parser.py`, `meet_manager/parser.py` | Format adapters; both return the same parsed athlete/meet/result types |
-| `queries` | Read registry, parameter validation, capability/family scope, envelopes and serialization |
-| `standards` | Offline reference import, unified runtime standard rows, existing classification rules |
-| `relays`, `shared`, `notifications` | Bounded solver, common age/season/security rules, email delivery |
+| `src/swimresults/imports/formats/hy3.py`, `src/swimresults/imports/formats/meet_manager.py` | Format adapters; both return the same parsed athlete/meet/result types |
+| `api` | Read registry and dispatch, parameter validation, capability/family scope, envelopes, idempotency and serialization |
+| `results` | Group Times, result exports, standards reference/classification and bounded relay solver |
+| `shared` | Common age/season/security rules, export formatting and resource paths |
 
-Historical namespace creation and repairs remain in `infra/legacy_namespace.py` and the pre-cutover portion of `infra/schema.py` solely for supported offline upgrades. They are not request/runtime compatibility layers.
+Historical namespace creation and repairs remain in `src/swimresults/platform/legacy_namespace.py` and the pre-cutover portion of `src/swimresults/platform/schema.py` solely for supported offline upgrades. They are not request/runtime compatibility layers.
 
 ## Durable import
 
@@ -69,3 +70,9 @@ System owners use `/admin/athletes/transfers` to preview a specific origin swimm
 - Planned-meet deletion removes exact linked source contributions. Shared facts, other-club sources, explicit grants, durable identities and historical rosters survive.
 - The medley solver remains at four candidates per stroke and at most 256 assignments.
 - Alpine components register during `alpine:init` and clean up requests/timers/listeners in `destroy()`; dynamic navigation replaces `.app-shell`. No frontend build step was added.
+
+## Result presentation and read work
+
+Individual Times holds the complete authorized list and detail collection for the chosen server scope. Name and event text derive visible rows locally. Server roster/gender/age and result season/meet/PB filters retain their independent API contracts. List replacement and detail each have a latest-request owner; close, scope change and destruction invalidate outstanding detail. Initial and cached URL application share one state parser.
+
+Selected roster membership is exact. Once the detail object is admitted, result rows and options query tenant-visible facts without selecting a second roster from the result season. Historical eligibility age is projected with a scalar membership lookup in the existing swimmer query, preserving aggregate cardinality; rejected status/age avoids result queries. Identity reads and season-profile writes live in the profile repository, while restoration, collision and import decisions stay in their owning services.

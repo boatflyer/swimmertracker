@@ -47,21 +47,22 @@ Never pass `--timeout` to pytest.
 
 ## Non-negotiable architecture
 
-- `app/factory.py:create_app()` composes the app; `app/server.py` serves it; `app/migrate.py` is the only schema-changing runtime command.
-- Keep SQL in `<domain>/repository.py`, business rules in `service.py`, and Flask in `web.py`. Register new domains/routes in `app/factory.py`.
-- Put cross-domain rules in `shared/` and infrastructure in `infra/`; reuse existing season, age, roster-scope, naming, time, and security helpers.
+- Backend code has 11 groups under `src/swimresults/`: `runtime`, `platform`, `api`, `access`, `admin`, `clubs`, `athletes`, `meets`, `imports`, `results`, `shared`. Use cohesive subpackages inside these groups; see `docs/source-layout.md`. Imports use `swimresults.<group>`. `shared/paths.py` owns checkout resources; the standards seed is `resources/standards.sqlite`.
+- `src/swimresults/runtime/factory.py:create_app()` composes the app; `src/swimresults/runtime/server.py` serves it; `src/swimresults/runtime/migrate.py` is the only schema-changing runtime command.
+- Keep SQL in `<domain>/repository.py`, business rules in `service.py`, and Flask in `web.py`. Register new domains/routes in `src/swimresults/runtime/factory.py`.
+- Put cross-domain rules in `src/swimresults/shared/` and infrastructure in `src/swimresults/platform/`; reuse existing season, age, roster-scope, naming, time, and security helpers. Shared rules never import features; features never import runtime or another group's web adapters.
 - Use one request connection from `get_results_db()`; never cache SQLite connections globally.
-- `auth/web.py:enforce_authentication` is the access chokepoint. New/renamed endpoints must enter the correct public/admin/manager/coach/parent sets.
+- `src/swimresults/access/web.py:enforce_authentication` is the access chokepoint. New/renamed endpoints must enter the correct public/admin/manager/coach/parent sets.
 
 ## Data invariants
 
 - Tenant pages/APIs require `/club/<slug>/...`; bare tenant APIs fail closed. Browser requests use `SwimLib.clubUrl()`.
-- Repositories query base names such as `swimmers`; `infra/club_namespace.py` scopes them by numeric club ID over shared storage. New tables/columns require matching `infra/table_specs.py` and `infra/shared_schema.py` changes.
+- Repositories query base names such as `swimmers`; `src/swimresults/platform/club_namespace.py` scopes them by numeric club ID over shared storage. New tables/columns require matching `src/swimresults/platform/table_specs.py` and `src/swimresults/platform/shared_schema.py` changes.
 - Add schema changes as `migrations/results/NNN_description.sql`; apply offline with `swimresults-migrate`. Existing-club startup validates the detected head; new-club/bootstrap provisioning inserts owned rows into the existing shared schema. Normal connections install temporary aliases only.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
 - Date rules differ intentionally: dashboard/current-roster year rolls over August 1; meet/result year September 1; meet course season is Long April–August, Short otherwise.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
-- HY3 E2 contains result fields, not swimmer identity/age. `hy3/parser.py` must carry the preceding D1 swimmer into E2 parsing.
+- HY3 E2 contains result fields, not swimmer identity/age. `src/swimresults/imports/formats/hy3.py` must carry the preceding D1 swimmer into E2 parsing.
 - Canonical identity is not a visibility grant. Transfers must preserve local IDs/history and explicitly grant existing result facts; never copy athletes/results or expose origin private source paths.
 - Persist import identity evidence under the current source path, never a path embedded in a reused parser artifact; cancellation/re-upload can change that path. Verify exact committed times and swimmer history after confirmation, not just completed job status.
 - Imports retain event low/high age eligibility. Group Times and exports must share eligibility and selected-roster rules.
@@ -79,16 +80,19 @@ Never pass `--timeout` to pytest.
 
 ## Ownership map
 
-- Auth/sharing: `auth/`, `static/auth.js`, `static/share.js`.
-- Clubs/admin/diagnostics: `clubs/`, `adminpanel/`, `auditlog/`.
-- Roster/season: `swimmers/`, `seasonal_roster/`, `shared/season.py`, `shared/roster_scope.py`.
-- Meets/entries: `meets/`, `spreadsheet/`, `static/meets.js`, `static/sheet.js`.
-- Imports: `imports/` owns web/jobs/matching/writes; `hy3/parser.py` and `meet_manager/parser.py` are format adapters. Transfers/canonical membership: `athletes/`.
-- Results/analysis: `swimmers/`, `swimmers/history.py`, `queries/`, `static/results.js`, `static/analysis.js`.
-- Group Times/exports/standards: `spreadsheet/`, `exports/`, `standards/`.
-- Relays: `relays/`, `static/relays.js`. Runtime/tenancy/migrations: `app/`, `infra/`, `migrations/results/`.
+- Auth/sharing: `src/swimresults/access/`, `static/auth.js`, `static/share.js`.
+- Clubs/admin/diagnostics: `src/swimresults/clubs/`, `src/swimresults/admin/`, `src/swimresults/admin/audit/`.
+- Roster/season: `src/swimresults/athletes/profiles/`, `src/swimresults/athletes/rosters/`, `src/swimresults/shared/season.py`, `src/swimresults/shared/roster_scope.py`.
+- Meets/entries: `src/swimresults/meets/`, including `entries_web.py`, `application.py`, and `exports.py`; `static/meets.js`, `static/sheet.js`.
+- Imports: `src/swimresults/imports/` owns web/jobs/matching/writes; `src/swimresults/imports/formats/hy3.py` and `src/swimresults/imports/formats/meet_manager.py` are format adapters. Transfers/canonical membership: `src/swimresults/athletes/transfers/`.
+- Results/analysis: `src/swimresults/athletes/`, `src/swimresults/athletes/history.py`, `src/swimresults/api/`, `static/results.js`, `static/analysis.js`.
+- Group Times/exports/standards: `src/swimresults/results/groups/`, `src/swimresults/results/exports/`, `src/swimresults/results/standards/`.
+- Relays: `src/swimresults/results/relays/`, `static/relays.js`. Runtime/tenancy/migrations: `src/swimresults/runtime/`, `src/swimresults/platform/`, `migrations/results/`.
 
 ## Tests, style, and hygiene
+
+- Prefer simplifying or replacing an existing execution path over adding a parallel one. When code is superseded, check callers/contracts and remove obsolete handlers, requests, state, branches and implementation-specific tests in the touched area.
+- When the browser holds the complete authorized dataset for a presentation-only interaction, derive search, sort and display state locally. Preserve server scope and independent API contracts; test zero unnecessary requests across direct and dynamic navigation.
 
 - Prefer real SQLite + Flask integration tests; never mock the DB. Browser behavior belongs in `tests/test_browser_workflows.py`.
 - Iterate with focused tests, then run a risk-proportionate broader suite.

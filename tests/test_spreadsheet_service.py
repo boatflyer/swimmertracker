@@ -6,9 +6,10 @@ from io import BytesIO
 
 from openpyxl import load_workbook
 
-from exports.service import render_current_view_csv, render_meet_entries_csv, render_meet_entries_xlsx, render_xlsx_export
-from spreadsheet.builder import build_athletes_payload, filter_meets_for_group_participation
-from spreadsheet.service import build_spreadsheet_payload
+from swimresults.results.exports.service import render_current_view_csv, render_xlsx_export
+from swimresults.meets.exports import render_meet_entries_csv, render_meet_entries_xlsx
+from swimresults.results.groups.builder import build_athletes_payload, filter_meets_for_group_participation
+from swimresults.results.groups.service import build_spreadsheet_payload
 
 
 class SpreadsheetServiceTests(unittest.TestCase):

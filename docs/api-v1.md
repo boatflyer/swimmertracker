@@ -20,7 +20,7 @@ flowchart TD
     Repositories --> SQLite[Tenant-scoped SQLite storage]
 ```
 
-`queries/service.py` applies query authorization and serialization; `queries/application.py` coordinates read projections without Flask request objects. HTTP routes no longer invoke other Flask handlers or mutate `request.args`. `imports/commands.py` owns submission transitions and typed review decisions; `imports/application.py` owns atomic result application. `meets/commands.py` owns meet updates and revisions. `spreadsheet/application.py` shares entry filtering and save commands between presentation and API adapters.
+`src/swimresults/api/query_service.py` applies query authorization and serialization, dispatching to `queries.py` handlers owned by athletes, meets, imports, clubs, and results. HTTP routes never invoke other Flask handlers or mutate `request.args`. `src/swimresults/imports/commands.py` owns submission transitions and typed review decisions; `src/swimresults/imports/application.py` owns atomic result application. `src/swimresults/meets/commands.py` owns meet updates and revisions. `src/swimresults/meets/application.py` shares entry filtering and save commands between presentation and API adapters. The [source ownership map](source-layout.md) lists all 11 groups.
 
 ## Response contract
 
@@ -88,7 +88,7 @@ See [query-api.md](query-api.md) for the exact athlete, standards, dashboard, Gr
 
 ## Verification and operation
 
-The web server owns processing through `imports/runtime.py`; only one systemd unit is installed. `tests/test_import_runtime.py` exercises the actual server command and HTTP upload, then verifies queued confirmation resumes after server restart. Browser tests use the same runtime instead of a separate test-only worker loop. No database migration is needed for this lifecycle change.
+The web server owns processing through `src/swimresults/imports/runtime.py`; only one systemd unit is installed. `tests/test_import_runtime.py` exercises the actual server command and HTTP upload, then verifies queued confirmation resumes after server restart. Browser tests use the same runtime instead of a separate test-only worker loop. No database migration is needed for this lifecycle change.
 
 Each parse/apply stage now runs in a short-lived child owned by the backend, so its parser/application heap is returned to the OS on exit. The parent holds the processor lock, passes it to the child, and waits for completion; systemd still manages one service. Saved artifacts remain on disk for retry and provenance. Status polling and history lists select metadata rather than artifact/review blobs.
 
@@ -115,3 +115,5 @@ CPU/review validation: **274 non-browser/non-real-HY3 tests and 150 subtests pas
 The review UI confirms only the current pane through the individual submission confirmation endpoint. Add and skip share one request handler with an in-flight guard and idempotency key. Skipping invokes the submission cancel command, preserving already applied result history. Other panes retain their choices until acted on. The batch API remains available for API consumers.
 
 Re-upload after meet deletion: a completed submission whose latest import run is deleted returns to unapproved review when its file is uploaded again. The upload command refreshes the source location and meet context, reuses the saved parser artifact, and clears prior approval. Intact completed imports remain deduplicated; reviewing does not restore a meet until confirmation.
+
+Individual Times browser name/event search is local, but the V1 `search` and `event_search` inputs remain supported, including SQL `LIKE` wildcard behavior. Browser text matching is literal instead. History consumers explicitly select `data.history`; `data.results` remains the detailed table projection. Read success metadata is assembled before serialization; the shared HTTP hook still normalizes authentication/framework errors and other V1 producers.

@@ -25,8 +25,8 @@ def insert_coach_account(
     email_verified_at: str | None = None,
 ) -> None:
     """Insert an active coach account row directly into the DB so tests can
-    log in via the regular coach login flow (POST /club/<slug>/login)."""
-    from infra.database import connect_results_db
+    log in via the regular coach login flow (POST /login)."""
+    from swimresults.platform.database import connect_results_db
 
     bootstrap = connect_results_db(db_path)
     bootstrap.close()

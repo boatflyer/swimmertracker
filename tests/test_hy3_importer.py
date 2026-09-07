@@ -5,10 +5,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from tests._test_data import init_db as init_results_db
-from imports.models import ParsedMeet, ParsedResult
-from imports.service import export_csv, import_source_paths
-from hy3.parser import parse_d1_line, parse_hy3_file_full, parse_hy3_stream
-from imports.repository import replace_source_swimmers, write_meet_results
+from swimresults.imports.models import ParsedMeet, ParsedResult
+from swimresults.imports.service import export_csv, import_source_paths
+from swimresults.imports.formats.hy3 import parse_d1_line, parse_hy3_file_full, parse_hy3_stream
+from swimresults.imports.repository import replace_source_swimmers, write_meet_results
 
 
 def init_full_db(connection: sqlite3.Connection) -> None:

@@ -10,10 +10,10 @@ import pytest
 from werkzeug.datastructures import FileStorage
 from werkzeug.security import generate_password_hash
 
-from app.factory import create_app
-from imports.service import file_sha256
-from imports.upload import save_uploaded_meet_files
-from meet_manager.parser import meet_manager_version_from_filename, parse_meet_manager_file
+from swimresults.runtime.factory import create_app
+from swimresults.imports.service import file_sha256
+from swimresults.imports.upload import save_uploaded_meet_files
+from swimresults.imports.formats.meet_manager import meet_manager_version_from_filename, parse_meet_manager_file
 from tests._test_auth_helpers import insert_coach_account
 from tests._test_data import connect_test_db
 
@@ -121,10 +121,10 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
     app = create_app(database)
     app.config.update(TESTING=True)
     client = app.test_client()
-    login_page = client.get("/club/fmc/login")
+    login_page = client.get("/login")
     token = login_page.data.decode().split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
     login = client.post(
-        "/club/fmc/login",
+        "/login",
         data={"csrf_token": token, "email": "coach@example.com", "password": "password"},
     )
     assert login.status_code == 302

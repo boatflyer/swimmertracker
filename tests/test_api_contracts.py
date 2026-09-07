@@ -11,7 +11,7 @@ from werkzeug.security import generate_password_hash
 os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
 from tests._test_auth_helpers import insert_coach_account
-from app.factory import create_app
+from swimresults.runtime.factory import create_app
 
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
@@ -105,9 +105,9 @@ class ApiContractTests(unittest.TestCase):
         return html.split(marker, 1)[1].split('"', 1)[0]
 
     def _coach_login(self) -> None:
-        csrf_token = self._csrf_token("/club/fmc/login")
+        csrf_token = self._csrf_token("/login")
         response = self.client.post(
-            "/club/fmc/login",
+            "/login",
             data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
             follow_redirects=False,
         )
@@ -239,7 +239,10 @@ class ApiContractTests(unittest.TestCase):
         self._coach_login()
         response = self.client.get("/club/fmc/api/v1/athletes/1?include=history,standards")
         self.assertEqual(response.status_code, 200)
-        payload = response_data(response)
+        data = response_data(response)
+        self.assertIn("results", data)
+        self.assertEqual(data["swimmer"]["swimmer_id"], data["history"]["swimmer"]["swimmer_id"])
+        payload = data["history"]
         self.assertEqual(
             set(payload.keys()),
             {

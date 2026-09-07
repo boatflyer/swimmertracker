@@ -425,10 +425,10 @@ curl -fsS http://127.0.0.1:5000/club/rise/login >/dev/null
 "$project_dir/.venv/bin/python" - "$project_dir" <<'PY'
 import sys
 from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from app.factory import create_app
-from auth.admin_login import admin_login_file_emails
-app = create_app(Path(sys.argv[1]) / "results/swimresults.sqlite", Path(sys.argv[1]) / "standards/standards.sqlite")
+sys.path.insert(0, str(Path(sys.argv[1]) / "src"))
+from swimresults.runtime.factory import create_app
+from swimresults.access.admin_login import admin_login_file_emails
+app = create_app(Path(sys.argv[1]) / "results/swimresults.sqlite", Path(sys.argv[1]) / "resources/standards.sqlite")
 app.config["TESTING"] = True
 client = app.test_client()
 owner_emails = admin_login_file_emails()

@@ -5,13 +5,8 @@ from unittest.mock import patch
 
 from flask import Flask
 
-from auditlog.service import configure_audit_defaults
-from shared.web_security import (
-    get_or_create_csrf_token,
-    is_valid_csrf_request,
-    request_client_ip,
-    safe_request_path,
-)
+from swimresults.admin.audit.service import configure_audit_defaults
+from swimresults.shared.web_security import get_or_create_csrf_token, is_valid_csrf_request, request_client_ip, safe_request_path
 
 
 def _app() -> Flask:

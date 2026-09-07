@@ -1,9 +1,7 @@
 """Exercise the same API sequence as the browser, with explicit worker steps."""
 from uuid import uuid4
-from pathlib import Path
-from bs4 import BeautifulSoup
 
-from imports.worker import process_next
+from swimresults.imports.worker import process_next
 
 BASE='/club/fmc/api/v1/meet-results/submissions'
 

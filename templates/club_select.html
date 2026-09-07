@@ -1,34 +1,18 @@
 {% extends "base.html" %}
-{% block title %}Select Your Club{% endblock %}
+{% block title %}Swimresults{% endblock %}
 {% block shell_class %}auth-shell{% endblock %}
 
 {% block content %}
-      <section class="panel auth-panel">
-        <p class="eyebrow">Swimresults</p>
-        <h1>Select your club</h1>
-        <p class="lede">Plan meets, manage entries, review swimmer progress, and share read-only results with families.</p>
-        <p class="muted">Coaches choose a club below. Families use the private link sent by their coach. For access help, contact your club administrator.</p>
-
-        <p><a class="button-primary" href="{{ url_for('entry_login') }}">Sign in with email</a> <a href="{{ url_for('entry_signup') }}">Register</a></p>
-        <div class="table-wrap top-gap">
-          <table>
-            <thead>
-              <tr>
-                <th>Club</th>
-                <th>Sign In</th>
-                <th>Coach Signup</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for club in clubs %}
-              <tr>
-                <td>{{ club.name }}</td>
-                <td><a class="button-secondary" href="{{ club.login_url }}">Sign In</a></td>
-                <td><a class="button-primary" href="{{ club.signup_url }}">Sign Up</a></td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
+      <section class="auth-panel login-panel auth-gateway" aria-labelledby="gateway-title">
+        <header class="login-header">
+          <p class="eyebrow">Swimresults</p>
+          <h1 id="gateway-title">Your swim team workspace</h1>
+          <p>Plan meets, manage entries, and follow swimmer progress in one place.</p>
+        </header>
+        <a class="button-primary auth-submit auth-gateway-signin" href="{{ url_for('login') }}">Sign in</a>
+        <footer class="login-footer">
+          <span>Don't have an account?</span>
+          <a href="{{ url_for('entry_signup') }}">Sign up</a>
+        </footer>
       </section>
 {% endblock %}

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from infra.health import _probe_database
+from swimresults.platform.health import _probe_database
 
 
 def test_probe_database_reads_the_sqlite_schema_without_writing(tmp_path: Path) -> None:

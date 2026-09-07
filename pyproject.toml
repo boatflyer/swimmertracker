@@ -27,16 +27,17 @@ dev = [
 ]
 
 [project.scripts]
-export-standards = "standards.importer:main"
-serve-swimresults-web = "app.server:main"
-swimresults-migrate = "app.migrate:main"
+export-standards = "swimresults.results.standards.importer:main"
+serve-swimresults-web = "swimresults.runtime.server:main"
+swimresults-migrate = "swimresults.runtime.migrate:main"
 
 [tool.uv]
 package = true
 
 [tool.setuptools]
 [tool.setuptools.packages.find]
-include = ["api*", "athletes*", "adminpanel*", "app*", "auditlog*", "auth*", "clubs*", "dashboard*", "exports*", "hy3*", "imports*", "infra*", "meet_manager*", "meets*", "notifications*", "relays*", "queries*", "seasonal_roster*", "shared*", "spreadsheet*", "standards*", "swimmers*"]
+where = ["src"]
+include = ["swimresults*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["."]
+pythonpath = [".", "src"]

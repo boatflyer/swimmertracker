@@ -23,6 +23,7 @@ def browser_app(
     configure_current: bool = False,
     include_summer_scy: bool = False,
     include_relay_results: bool = False,
+    include_insight_results: bool = False,
     split_rosters: bool = False,
 ):
     fixture = webapp_fixture.WebAppTests(methodName="runTest")
@@ -72,6 +73,15 @@ def browser_app(
             )
             """
         )
+    if include_insight_results:
+        connection.execute("""
+            INSERT INTO results (swimmer_id, meet_id, season_id, swimmer_age, event_age,
+                event_id, event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, source_url)
+            VALUES (1, 10, 29, 15, '15-16', '1|100|Y|1', '100 Y Free', 'Y', 100, '1', 1,
+                'Finals', '50.10', 50.1, 'browser-insight')
+        """)
+        connection.execute("UPDATE results SET round_name='Prelims' WHERE swimmer_id=1 AND time_seconds=52.1")
     if include_relay_results:
         for swimmer_id, swimmer_age, time_seconds in (
             (7, 15, 58.0),
@@ -161,7 +171,7 @@ def browser_app(
     server = make_server("127.0.0.1", 0, app, threaded=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    from imports.runtime import import_processing
+    from swimresults.imports.runtime import import_processing
     try:
         with import_processing(fixture.db_path):
             yield f"http://127.0.0.1:{server.server_port}/club/fmc", planned_meet_id
@@ -209,11 +219,100 @@ def launch_browser(playwright):
 
 
 def login(page, base_url: str) -> None:
-    page.goto(f"{base_url}/login")
+    origin, club_path = base_url.split("/club/", 1)
+    page.goto(f"{origin}/login?next=/club/{club_path}/")
     page.fill('input[name="email"]', "example@example.com")
     page.fill('input[name="password"]', "1234")
     page.click('button[type="submit"]')
     expect(page.locator(".topnav-logout")).to_be_attached()
+
+
+def test_login_password_toggle_survives_dynamic_navigation_and_csp() -> None:
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        page_errors: list[str] = []
+        data_requests: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.on(
+            "request",
+            lambda request: data_requests.append(request.url)
+            if request.resource_type in {"xhr", "fetch"}
+            else None,
+        )
+        page.add_init_script(
+            """
+            window.__loginCspViolations = [];
+            document.addEventListener('securitypolicyviolation', event => {
+              window.__loginCspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
+            });
+            """
+        )
+
+        origin, club_path = base_url.split("/club/", 1)
+        page.goto(f"{origin}/signup")
+        expect(page.get_by_role("heading", name="Select your club to register")).to_be_visible()
+        club_search = page.get_by_label("Search clubs")
+        fmc_row = page.locator('tr[data-club-name="FMC Swim"]')
+        rise_row = page.locator('tr[data-club-name="Rise Aquatic Club"]')
+        expect(fmc_row).to_be_visible()
+        expect(rise_row).to_be_visible()
+        requests_before_search = len(data_requests)
+        club_search.fill("rise")
+        expect(fmc_row).to_be_hidden()
+        expect(rise_row).to_be_visible()
+        club_search.fill("not a club")
+        expect(page.get_by_text("No clubs match your search.", exact=True)).to_be_visible()
+        assert len(data_requests) == requests_before_search
+
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(page.locator('.login-form input[name="email"]')).to_have_count(1)
+        password = page.locator('.login-form input[name="password"]')
+        toggle = page.get_by_role("button", name="Show password")
+        expect(password).to_have_attribute("type", "password")
+        expect(toggle.locator("svg")).to_have_count(2)
+        toggle.click()
+        expect(password).to_have_attribute("type", "text")
+        expect(page.get_by_role("button", name="Hide password")).to_be_visible()
+
+        page.get_by_role("link", name="Sign up", exact=True).click()
+        expect(page.get_by_role("heading", name="Select your club to register")).to_be_visible()
+        requests_before_search = len(data_requests)
+        page.get_by_label("Search clubs").fill("fmc")
+        expect(page.locator('tr[data-club-name="Rise Aquatic Club"]')).to_be_hidden()
+        assert len(data_requests) == requests_before_search
+        page.get_by_role("link", name="Register for FMC Swim").click()
+        expect(page.get_by_role("heading", name="Create FMC Swim account")).to_be_visible()
+        signup_password = page.locator('input[name="password"]')
+        signup_confirmation = page.locator('input[name="confirm_password"]')
+        expect(signup_password).to_have_attribute("type", "password")
+        expect(signup_confirmation).to_have_attribute("type", "password")
+        page.get_by_role("button", name="Show password", exact=True).click()
+        expect(signup_password).to_have_attribute("type", "text")
+        expect(signup_confirmation).to_have_attribute("type", "password")
+        page.get_by_role("button", name="Show password confirmation").click()
+        expect(signup_confirmation).to_have_attribute("type", "text")
+
+        page.goto(f"{origin}/club/{club_path}/signup")
+        expect(page.get_by_role("heading", name="Create FMC Swim account")).to_be_visible()
+        page.get_by_role("button", name="Show password confirmation").click()
+        expect(page.locator('input[name="confirm_password"]')).to_have_attribute("type", "text")
+        page.get_by_role("link", name="Sign in", exact=True).click()
+        expect(page.get_by_role("heading", name="Sign in", exact=True)).to_be_visible()
+        dynamic_password = page.locator('.login-form input[name="password"]')
+        page.get_by_role("button", name="Show password").click()
+        expect(dynamic_password).to_have_attribute("type", "text")
+
+        page.fill('input[name="email"]', "example@example.com")
+        page.fill('input[name="password"]', "1234")
+        page.get_by_role("button", name="Sign In", exact=True).click()
+        expect(page.get_by_role("heading", name="Choose an account")).to_be_visible()
+        page.get_by_role("button", name="FMC Swim", exact=True).click()
+        expect(page.locator(".topnav-logout")).to_be_attached()
+
+        assert page_errors == []
+        assert page.evaluate("window.__loginCspViolations") == []
+        browser.close()
 
 
 def test_mobile_navigation_keeps_focus_and_club_context() -> None:
@@ -1433,4 +1532,180 @@ def test_25_file_review_returns_after_meet_deletion() -> None:
         expect(page.get_by_role('button', name='Next meet', exact=True)).to_be_disabled()
         assert not page.evaluate('window.cspErrors')
         assert not errors
+        browser.close()
+
+
+@pytest.mark.parametrize("width", [1280, 390])
+def test_individual_local_search_preserves_selection_and_row_insights(width) -> None:
+    with browser_app(configure_current=True, include_summer_scy=True, include_insight_results=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        errors, requests = [], []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("document.addEventListener('securitypolicyviolation', e => { window.cspErrors = [...(window.cspErrors || []), e.violatedDirective]; });")
+        login(page, base_url)
+        page.on('request', lambda request: requests.append(request.url) if '/api/v1/athletes' in request.url else None)
+        page.goto(f'{base_url}/team-results/swimmers?swimmer_id=1')
+        root = page.locator('.results-root')
+        page.wait_for_function("Alpine.$data(document.querySelector('.results-root')).detail?.results.length === 4")
+        assert len(requests) == 2
+        baseline = root.evaluate("node => Alpine.$data(node).results.map(r => ({event: r.event_name, insight: {...r.insight}}))")
+        assert any(row['insight']['improvementSeconds'] == 2 for row in baseline)
+        assert any(row['insight']['sparklinePoints'] for row in baseline)
+        if width == 390:
+            page.get_by_role('button', name='Swimmer list').click()
+        name_input = page.locator('input[name="search"]')
+        name_input.fill('  BROWSER  ')
+        assert root.evaluate("node => Alpine.$data(node).displaySwimmers.every(s => s.name.includes('Browser'))")
+        assert root.evaluate("node => Alpine.$data(node).selectedId") == 1
+        name_input.fill('%')
+        assert root.evaluate("node => Alpine.$data(node).displaySwimmers.length") == 0
+        name_input.fill('')
+        if width == 390:
+            page.locator('.swimmer-card').filter(has_text='Alice Example').click()
+        event_input = page.get_by_placeholder('Event name')
+        event_input.fill('  BACK  ')
+        visible = '.results-mobile-cards' if width == 390 else '.results-desktop-table'
+        expect(page.locator(visible)).to_contain_text('100 Y Back')
+        assert root.evaluate("node => Alpine.$data(node).displayResults.map(r => ({event: r.event_name, insight: {...r.insight}}))") == [r for r in baseline if 'Back' in r['event']]
+        event_input.fill('no such event')
+        expect(page.locator(visible)).to_contain_text('No results match')
+        event_input.fill('')
+        page.wait_for_timeout(300)
+        assert len(requests) == 2
+        assert root.evaluate("node => Alpine.$data(node).results.map(r => ({event: r.event_name, insight: {...r.insight}}))") == baseline
+        root.evaluate("node => Alpine.$data(node).applyNavigationUrl(location.href)")
+        assert len(requests) == 2
+        if width == 390:
+            page.get_by_role('button', name='Swimmer list').click()
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        expect(page.locator('.sheet-root')).to_be_visible()
+        page.locator('a[data-team-results-view="swimmers"]:visible').click()
+        expect(root).to_be_visible()
+        page.wait_for_timeout(300)
+        assert len(requests) == 2
+        assert errors == []
+        assert page.evaluate('window.cspErrors || []') == []
+        browser.close()
+
+
+def test_individual_replacement_requests_and_closed_detail_ignore_late_responses() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("""const realFetch = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await realFetch(...args);
+            if (window.holdResponse && String(args[0]).includes(window.holdResponse)) {
+              window.holdResponse = null;
+              await new Promise(resolve => { window.releaseResponse = resolve; });
+            }
+            return response;
+          };
+          document.addEventListener('securitypolicyviolation', e => { window.cspErrors = [...(window.cspErrors || []), e.violatedDirective]; });
+        """)
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/swimmers')
+        root = page.locator('.results-root')
+        page.wait_for_function("!Alpine.$data(document.querySelector('.results-root')).swimmersLoading")
+        root.evaluate("node => { window.holdResponse = 'gender=F'; const app = Alpine.$data(node); app.gender = 'F'; void app.handleScopeChange(); }")
+        page.wait_for_function('Boolean(window.releaseResponse)')
+        root.evaluate("node => { const app = Alpine.$data(node); app.gender = 'M'; void app.handleScopeChange(); }")
+        page.wait_for_function("!Alpine.$data(document.querySelector('.results-root')).swimmersLoading")
+        page.evaluate('window.releaseResponse(); window.releaseResponse = null;')
+        page.wait_for_timeout(100)
+        assert root.evaluate("node => Alpine.$data(node).swimmers.every(s => s.gender === 'M')")
+        root.evaluate("node => { const app = Alpine.$data(node); app.gender = ''; void app.handleScopeChange(); }")
+        page.wait_for_function("!Alpine.$data(document.querySelector('.results-root')).swimmersLoading")
+        root.evaluate("node => { window.holdResponse = '/athletes/1?'; void Alpine.$data(node).selectSwimmer(1); }")
+        page.wait_for_function('Boolean(window.releaseResponse)')
+        root.evaluate('node => Alpine.$data(node).closeSwimmer()')
+        page.evaluate('window.releaseResponse(); window.releaseResponse = null;')
+        page.wait_for_timeout(100)
+        assert root.evaluate("node => { const app = Alpine.$data(node); return [app.selectedId, app.detail, app.detailLoading, app.detailError]; }") == [None, None, False, None]
+        assert errors == [] and page.evaluate('window.cspErrors || []') == []
+        browser.close()
+
+
+def test_first_dynamic_selected_swimmer_loads_once_and_history_reuses_scope() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/group-sheet')
+        expect(page.locator('.sheet-root')).to_be_visible()
+        requests, errors = [], []
+        page.on('request', lambda request: requests.append(request.url) if '/api/v1/athletes' in request.url else None)
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        link = page.locator('a[data-team-results-view="swimmers"]:visible')
+        link.evaluate("node => { node.href += '?swimmer_id=1'; }")
+        link.click()
+        expect(page.locator('.results-root')).to_be_visible()
+        page.wait_for_function("Alpine.$data(document.querySelector('.results-root')).detail?.swimmer.swimmer_id === 1")
+        assert len(requests) == 2
+        page.go_back()
+        expect(page.locator('.sheet-root')).to_be_visible()
+        page.go_forward()
+        expect(page.locator('.detail-view')).to_be_visible()
+        page.wait_for_timeout(200)
+        assert len(requests) == 2
+        assert errors == []
+        browser.close()
+
+
+def test_closing_detail_during_first_dynamic_initialization_stays_closed() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/group-sheet')
+        expect(page.locator('.sheet-root')).to_be_visible()
+        page.evaluate("""() => {
+          const realFetch = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await realFetch(...args);
+            if (String(args[0]).includes('/athletes/1?') && !window.heldInitialDetail) {
+              window.heldInitialDetail = true;
+              await new Promise(resolve => { window.releaseInitialDetail = resolve; });
+            }
+            return response;
+          };
+        }""")
+        link = page.locator('a[data-team-results-view="swimmers"]:visible')
+        link.evaluate("node => { node.href += '?swimmer_id=1'; }")
+        link.click()
+        page.wait_for_function('Boolean(window.releaseInitialDetail)')
+        page.locator('.results-root').evaluate('node => Alpine.$data(node).closeSwimmer()')
+        page.evaluate('window.releaseInitialDetail()')
+        expect(page.locator('.results-root')).to_be_visible()
+        page.wait_for_timeout(250)
+        assert page.locator('.results-root').evaluate('node => Alpine.$data(node).selectedId') is None
+        browser.close()
+
+
+def test_initial_standards_response_cannot_reset_early_scope_choices() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.add_init_script("""const originalFetch = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await originalFetch(...args);
+            if (String(args[0]).endsWith('/api/v1/standards')) {
+              await new Promise(resolve => { window.releaseStandards = resolve; });
+            }
+            return response;
+          };
+        """)
+        page.goto(f'{base_url}/team-results/swimmers')
+        page.wait_for_function('Boolean(window.releaseStandards)')
+        page.locator('.results-age-filter label:has(input[value="10"]) span').click()
+        page.locator('.results-age-filter label:has(input[value="12"]) span').click()
+        page.evaluate('window.releaseStandards()')
+        page.locator('.results-root').evaluate('node => Alpine.$data(node).initialization')
+        expect(page.locator('.results-age-filter input:checked')).to_have_count(2)
+        page.wait_for_function("!Alpine.$data(document.querySelector('.results-root')).swimmersLoading")
+        assert page.locator('.results-root').evaluate("node => Alpine.$data(node).swimmers.every(s => s.current_groups.some(g => ['10', '12'].includes(g)))")
         browser.close()

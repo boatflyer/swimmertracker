@@ -5,18 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from werkzeug.security import generate_password_hash
 
-from auth.service import (
-    build_parent_permissions,
-    can_activate_share_link,
-    hash_share_token,
-    is_bounded_auth_password,
-    is_expired,
-    is_share_link_active,
-    is_valid_auth_email,
-    normalize_parent_share_scope,
-    verify_coach_credentials,
-)
-from shared.constants import PARENT_SHARE_SCOPE_RESULTS_PAGE, PARENT_SHARE_SCOPE_SPREADSHEET_GROUP
+from swimresults.access.service import build_parent_permissions, can_activate_share_link, hash_share_token, is_bounded_auth_password, is_expired, is_share_link_active, is_valid_auth_email, normalize_parent_share_scope, verify_coach_credentials
+from swimresults.shared.constants import PARENT_SHARE_SCOPE_RESULTS_PAGE, PARENT_SHARE_SCOPE_SPREADSHEET_GROUP
 
 
 class AuthServiceTests(unittest.TestCase):

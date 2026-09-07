@@ -5,12 +5,12 @@ import sys
 import textwrap
 import hashlib
 
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from infra.schema import migrate_database
-from infra.shared_schema import STORAGE
-from queries.registry import QUERY_SPECS, API_PATHS
+sys.path.insert(0,str(Path(__file__).resolve().parents[1] / "src"))
+from swimresults.platform.schema import migrate_database
+from swimresults.platform.shared_schema import STORAGE
+from swimresults.api.registry import QUERY_SPECS, API_PATHS
 
-VALIDATION = 'Integrated processing: 19 targeted tests passed, including actual backend startup/restart and browser upload. Earlier API V1 full suite: 306 passed, 1 skipped, 150 subtests passed (227.92 seconds), including browser and populated HY3/MDB workflows. Final API/privacy/authorization checks: 18 passed, 117 subtests passed. Disposable schema-30 rehearsal preserved 36 unaffected tables / 17,152 rows with no foreign-key violations. No live migration or deployment.'
+VALIDATION = 'Source consolidation and C01–C11 cleanup, September 7, 2026: 373 passed, 1 skipped, 150 subtests passed in 326.73 seconds; only two pre-existing import-lifecycle failures remain, both reproduced on the original code. Includes all Chromium workflows, real imports and backend startup/restart. All 89 route rules and nine query contracts are preserved. See SwimResults_release_cleanup_handoff.md for exact failures and measurements. No live migration or deployment.'
 
 
 def table(headers,rows):
@@ -40,6 +40,24 @@ def flow(title, labels):
 def render():
     sections=[]
     def section(id,title,body):sections.append(f'<section id="{id}"><h2>{escape(title)}</h2>{body}</section>')
+    section('source', 'Source ownership: 11 groups',
+        '<p>Backend code lives under <code>src/swimresults/</code>. See <a href="source-layout.md">the source ownership map</a> for modules and dependency rules. URLs and command names are preserved.</p>'
+        + table(['Group', 'Owner'], [
+            ['runtime', 'Application composition, server and offline CLI'],
+            ['platform', 'SQLite, tenancy, schema and operational infrastructure'],
+            ['api', 'Query contracts, authorization boundary and envelopes'],
+            ['access', 'Authentication, accounts and family links'],
+            ['admin', 'Club/coach management, diagnostics and audit'],
+            ['clubs', 'Club configuration and dashboard'],
+            ['athletes', 'Profiles, Individual Times, rosters and transfers'],
+            ['meets', 'Meet planning, programs, entries and entry exports'],
+            ['imports', 'Durable result submissions and format adapters'],
+            ['results', 'Group Times, exports, standards and relays'],
+            ['shared', 'Cross-group rules and checkout resource paths'],
+        ]))
+    section('release-cleanup', 'Release cleanup: ownership and local presentation',
+        '<p>Roster removal validates every requested member and championship scope inside one writer transaction. Explicit Individual Times roster selection is exact; result filters do not reselect membership. Name/event text filters browser-owned authorized rows locally, with stable row insights and latest-request guards. V1 search inputs, object authorization, family season rules, exports and analysis remain independent contracts.</p>'
+        '<p>Historical eligibility is projected with the swimmer row; identity SQL belongs to the profile repository. Read metadata is built before serialization. See <a href="SwimResults_release_cleanup_handoff.md">the release cleanup handoff</a> for validation and limitations.</p>')
     section('api-v1', 'API V1: current implementation',
         '<p>All existing JSON consumers, meet creation/editing and result submissions now use /club/{club_slug}/api/v1. Browser and backend ship together; removed routes have no fallback. Remaining roster, account, transfer and meet-deletion forms are a subsequent API step. Archive/withdrawal and personalized result visibility remain deferred. See <a href="api-v1.md">the complete current contract</a>.</p>'
         + flow('One application boundary for HTTP commands and durable processing', ['Browser JSON / files', 'V1 + authorization', 'Application commands', 'Scoped repositories', 'SQLite + processor'])
@@ -125,7 +143,7 @@ def render():
     nav=''.join(f'<a href="#{id}">{label}</a>' for id,label in [('overview','Overview'),('features','Features'),('reads','API'),('imports','Imports'),('schema','Data model'),('transfers','Transfers'),('migration','Roadmap'),('catalog','Schema catalog'),('validation','Validation')])
     return '''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Swimresults · Structural reform and current architecture</title><style>
 :root{font-family:system-ui,sans-serif;color:#173447;background:#f3f6f8;font-size:16px;line-height:1.6}body{margin:0}header{background:#143b50;color:white;padding:48px max(24px,calc((100vw - 1260px)/2))}header p{color:#cce2ea;margin:8px 0}h1{font-size:clamp(28px,4vw,48px);line-height:1.15;max-width:1050px;margin:12px 0}nav{display:flex;gap:18px;flex-wrap:wrap;padding:18px 24px;background:white;border-bottom:1px solid #dce6eb}nav a,a{color:#126b80}main{max-width:1260px;margin:32px auto;padding:0 22px}section{background:white;border:1px solid #dce6eb;border-radius:16px;padding:30px;margin-bottom:26px;scroll-margin-top:20px}h2{font-size:27px;margin:0 0 18px;line-height:1.25}.lede{font-size:20px;max-width:1000px}.table-wrap{overflow:auto;margin:18px 0}table{border-collapse:collapse;width:100%;font-size:14px}th{background:#edf3f6;text-align:left;color:#164158}th,td{padding:12px 14px;border-bottom:1px solid #dde7eb;vertical-align:top}tbody tr:nth-child(even){background:#f8fafb}code{font-size:.9em;background:#edf3f6;padding:2px 5px;border-radius:4px}.diagram{overflow:auto;margin:22px 0;border:1px solid #dfeaea;border-radius:12px;background:#fafdfd}.diagram svg{width:100%;min-width:740px;display:block}.diagram text{font:16px system-ui;fill:#173447}.diagram .edge{font-size:13px}.diagram-caption{font-size:14px;margin:0;padding:12px 18px;border-top:1px solid #dfeaea;color:#365c6d}details{border:1px solid #dce6eb;border-radius:9px;margin:10px 0;padding:12px 16px}summary{cursor:pointer;font-weight:650}small{font-weight:400;color:#587080}footer{padding:24px;text-align:center;color:#567080}@media print{body{background:white}header{padding:18px;background:white;color:#173447}header p{color:#365c6d}nav{display:none}main{padding:0;margin:0}section{break-inside:auto;border:none;padding:12px 0}svg,tr{break-inside:avoid}.diagram svg{min-width:0}details{break-inside:avoid}}
-</style></head><body><header><p>SWIMRESULTS · SEPTEMBER 6, 2026 · SCHEMA 30</p><h1>Current architecture and structural reform</h1><p>Components, user flows, API boundaries, canonical data, and the phases 4–6 implementation.</p></header><nav aria-label="Report sections">'''+nav+'</nav><main>'+''.join(sections)+'''</main><footer>Generated by scripts/document_structure.py · See cleanup-roadmap.md, architecture.md, db_schema.md and query-api.md for the active references.</footer></body></html>'''
+</style></head><body><header><p>SWIMRESULTS · SEPTEMBER 7, 2026 · SCHEMA 30</p><h1>Current architecture and structural reform</h1><p>Components, user flows, API boundaries, canonical data, and the phases 4–6 implementation.</p></header><nav aria-label="Report sections">'''+nav+'</nav><main>'+''.join(sections)+'''</main><footer>Generated by scripts/document_structure.py · See cleanup-roadmap.md, architecture.md, db_schema.md and query-api.md for the active references.</footer></body></html>'''
 
 
 if __name__=='__main__':

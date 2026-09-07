@@ -3,8 +3,8 @@ from uuid import uuid4
 
 from bs4 import BeautifulSoup
 
-from imports.worker import process_next
-from infra.database import connect_results_db
+from swimresults.imports.worker import process_next
+from swimresults.platform.database import connect_results_db
 from tests.test_cleanup_workflows import populated, source_file
 
 BASE='/club/fmc/api/v1/meet-results/submissions'
@@ -122,7 +122,7 @@ def test_malformed_commands_and_pagination_return_json_errors(populated):
 
 
 def test_batch_review_is_atomic_and_completed_files_leave_active_queue(populated):
-    from imports.repository import submission_page
+    from swimresults.imports.repository import submission_page
     fixture, app, client = populated
     ids = [upload(client, source_file(fixture, name=name).read_bytes()).json['data']['submissions'][0]['id']
            for name in ('First batch meet', 'Second batch meet')]
@@ -195,12 +195,12 @@ def test_worker_process_and_lease_recovery(populated):
     connection=connect_results_db(fixture.db_path,club_slug='fmc')
     connection.execute("UPDATE import_jobs SET status='parsing',lease_token='lost',lease_until=0 WHERE job_id=?",(job_id,))
     connection.commit()
-    completed=subprocess.run([sys.executable,'-m','imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
+    completed=subprocess.run([sys.executable,'-m','swimresults.imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
     assert completed.returncode==0
     assert client.get(f'{BASE}/{job_id}').json['data']['status']=='needs_review'
     review=client.get(f'{BASE}/{job_id}/review')
     assert client.post(f'{BASE}/{job_id}/confirm',json={},headers=headers(client,**{'If-Match':review.headers['ETag']})).status_code==202
-    completed=subprocess.run([sys.executable,'-m','imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
+    completed=subprocess.run([sys.executable,'-m','swimresults.imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
     assert completed.returncode==0
     assert client.get(f'{BASE}/{job_id}').json['data']['status']=='completed'
     connection.close()
@@ -229,7 +229,7 @@ def test_source_and_result_history_survive_failed_reprocessing(populated):
 
 def test_api_migration_preserves_populated_results_and_translates_saved_commands(populated):
     import json
-    from infra.schema import migrate_database
+    from swimresults.platform.schema import migrate_database
     fixture,app,client=populated
     item=upload(client,source_file(fixture).read_bytes()).json['data']['submissions'][0]
     c=connect_results_db(fixture.db_path,club_slug='fmc')
@@ -250,7 +250,7 @@ def test_api_migration_preserves_populated_results_and_translates_saved_commands
 
 def test_cancelled_parsed_upload_reuses_artifact_and_persists_visible_times(populated):
     from pathlib import Path
-    from imports.repository import fetch_job
+    from swimresults.imports.repository import fetch_job
 
     fixture, app, client = populated
     contents = source_file(fixture).read_bytes()

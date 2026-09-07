@@ -10,18 +10,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from imports.repository import upsert_identity_profile
+from swimresults.imports.repository import upsert_identity_profile
 from tests._test_data import MeetReference, SwimResult, Swimmer, connect_test_db, init_db, replace_swimmer_results, upsert_swimmers
 from werkzeug.security import generate_password_hash
 
 os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
-from auth.repository import parent_group_swimmer_names
-from infra.database import connect_results_db
-from exports.service import build_export_sheets, render_current_view_csv, render_xlsx_export
-from spreadsheet.service import build_spreadsheet_payload
+from swimresults.access.repository import parent_group_swimmer_names
+from swimresults.platform.database import connect_results_db
+from swimresults.results.exports.service import build_export_sheets, render_current_view_csv, render_xlsx_export
+from swimresults.results.groups.service import build_spreadsheet_payload
 from tests._test_auth_helpers import insert_coach_account
-from app.factory import create_app
+from swimresults.runtime.factory import create_app
 
 
 class ChampionshipAgeIntegrationTests(unittest.TestCase):
@@ -117,10 +117,10 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def _coach_login(self) -> None:
-        login_page = self.client.get("/club/fmc/login")
+        login_page = self.client.get("/login")
         csrf_token = login_page.data.decode("utf-8").split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
         response = self.client.post(
-            "/club/fmc/login",
+            "/login",
             data={"csrf_token": csrf_token, "email": "coach@example.com", "password": "1234"},
             follow_redirects=False,
         )
@@ -162,7 +162,7 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
 
         analysis = response_data(self.client.get(
             "/club/fmc/api/v1/athletes/1?include=history,standards&event_name=100%20Y%20Free&course=Y&age_group=12"
-        ))
+        ))["history"]
         self.assertEqual(analysis["swimmer"]["age_group"], "11-12")
         self.assertEqual(analysis["swimmer"]["current_groups"], ["12"])
         self._assert_no_dob(analysis)

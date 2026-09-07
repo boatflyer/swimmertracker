@@ -21,7 +21,7 @@ os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
 from tests._test_auth_helpers import insert_coach_account
 from tests._test_data import connect_test_db
-from app.factory import create_app
+from swimresults.runtime.factory import create_app
 
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
@@ -73,9 +73,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         return html.split(marker, 1)[1].split('"', 1)[0]
 
     def _coach_login(self) -> None:
-        token = self._csrf_token("/club/fmc/login")
+        token = self._csrf_token("/login")
         response = self.client.post(
-            "/club/fmc/login",
+            "/login",
             data={"csrf_token": token, "email": "example@example.com", "password": "1234"},
             follow_redirects=False,
         )
@@ -344,9 +344,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         Exercises the builder directly to avoid depending on the imported
         HY3 file containing a swimmer in the 9-14 age range.
         """
-        from shared.time_utils import illinois_age_label
-        from spreadsheet.builder import build_top_cut_rows
-        from standards.service import spreadsheet_cut_rows
+        from swimresults.shared.time_utils import illinois_age_label
+        from swimresults.results.groups.builder import build_top_cut_rows
+        from swimresults.results.standards.service import spreadsheet_cut_rows
 
         rows = build_top_cut_rows(
             athletes=[

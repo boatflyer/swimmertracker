@@ -3,11 +3,11 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from standards.service import classify_illinois_qualifiers, classify_standard, spreadsheet_cell_payload, spreadsheet_columns
+from swimresults.results.standards.service import classify_illinois_qualifiers, classify_standard, spreadsheet_cell_payload, spreadsheet_columns
 
 
 class StandardsServiceTests(unittest.TestCase):
-    @patch("standards.service.load_national_standards")
+    @patch("swimresults.results.standards.service.load_national_standards")
     def test_classify_standard_uses_national_fallback(self, mock_national) -> None:
         mock_national.return_value = {
             ("15-16", "Female", "100 FR", "SCY"): [
@@ -28,7 +28,7 @@ class StandardsServiceTests(unittest.TestCase):
         self.assertEqual(result["standard_label"], "AAA")
         self.assertEqual(result["standard_profile"], "usa_motivational")
 
-    @patch("standards.service.load_national_standards")
+    @patch("swimresults.results.standards.service.load_national_standards")
     def test_classify_standard_prefers_current_swimmer_age(self, mock_national) -> None:
         mock_national.return_value = {
             ("10 & under", "Male", "100 FL", "SCY"): [
@@ -57,7 +57,7 @@ class StandardsServiceTests(unittest.TestCase):
         self.assertEqual(result["standard_label"], "AA")
         self.assertEqual(result["standard_class"], "standard-aa")
 
-    @patch("standards.service.load_illinois_standards")
+    @patch("swimresults.results.standards.service.load_illinois_standards")
     def test_illinois_qualifiers_use_current_senior_age(self, mock_illinois) -> None:
         mock_illinois.return_value = {
             ("15-18", "Female", "100 FR", "SCY", "winter_senior_regional"): {
@@ -92,8 +92,8 @@ class StandardsServiceTests(unittest.TestCase):
             [("winter_senior_regional", True), ("winter_senior_champs", False)],
         )
 
-    @patch("standards.service.load_national_standards")
-    @patch("standards.service.load_illinois_standards")
+    @patch("swimresults.results.standards.service.load_national_standards")
+    @patch("swimresults.results.standards.service.load_illinois_standards")
     def test_spreadsheet_standards_prefer_group_age(self, mock_illinois, mock_national) -> None:
         mock_illinois.return_value = {}
         mock_national.return_value = {
@@ -122,8 +122,8 @@ class StandardsServiceTests(unittest.TestCase):
         self.assertEqual(payload["standard_label"], "AAAA")
         self.assertEqual(payload["standard_class"], "standard-aaaa")
 
-    @patch("standards.service.load_national_standards")
-    @patch("standards.service.load_illinois_standards")
+    @patch("swimresults.results.standards.service.load_national_standards")
+    @patch("swimresults.results.standards.service.load_illinois_standards")
     def test_championship_meet_keeps_national_standard_for_current_senior(self, mock_illinois, mock_national) -> None:
         mock_illinois.return_value = {
             ("13", "Female", "100 FR", "SCY", "age_group_champs"): {"time": "0:56.09", "seconds": 56.09},
@@ -146,7 +146,7 @@ class StandardsServiceTests(unittest.TestCase):
         self.assertEqual(result["standard_class"], "standard-none")
         self.assertEqual(result["standard_profile"], "usa_motivational")
 
-    @patch("standards.service.classify_illinois_qualifiers")
+    @patch("swimresults.results.standards.service.classify_illinois_qualifiers")
     def test_spreadsheet_cell_payload_includes_qualifiers(self, mock_qualifiers) -> None:
         mock_qualifiers.return_value = {
             "illinois_age_label": "13",

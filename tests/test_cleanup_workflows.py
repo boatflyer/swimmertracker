@@ -4,19 +4,19 @@ import sqlite3
 
 import pytest
 
-from app.factory import create_app
-from imports.models import ParsedMeet, ParsedResult
-from imports.normalization import build_meet_id
-from imports.repository import write_meet_results
-from imports.application import confirm_import
-from imports.commands import ReviewDecision
-from infra.club_namespace import install_club_namespace
-from infra.database import connect_results_db
-from infra.transactions import transaction
-from meets.repository import create_planned_meet, link_imported_meet
-from meets.service import delete_planned_meet, validate_meet_form
-from queries.registry import QUERY_SPECS, API_PATHS
-from queries.service import HANDLERS
+from swimresults.runtime.factory import create_app
+from swimresults.imports.models import ParsedMeet, ParsedResult
+from swimresults.imports.normalization import build_meet_id
+from swimresults.imports.repository import write_meet_results
+from swimresults.imports.application import confirm_import
+from swimresults.imports.commands import ReviewDecision
+from swimresults.platform.club_namespace import install_club_namespace
+from swimresults.platform.database import connect_results_db
+from swimresults.platform.transactions import transaction
+from swimresults.meets.repository import create_planned_meet, link_imported_meet
+from swimresults.meets.service import delete_planned_meet, validate_meet_form
+from swimresults.api.registry import QUERY_SPECS, API_PATHS
+from swimresults.api.query_service import HANDLERS
 from tests import test_webapp as fixtures
 
 
@@ -195,7 +195,7 @@ def test_every_registered_query_requires_authentication(populated, query_name):
 
 def test_all_query_specs_have_registered_handlers_and_scope_contracts(populated):
     fixture, app, client = populated
-    assert set(HANDLERS) | {"dashboard.summary", "import.status"} == set(QUERY_SPECS)
+    assert set(HANDLERS) == set(QUERY_SPECS)
     for spec in QUERY_SPECS.values():
         assert spec.row_scope and spec.capability and spec.maximum_rows > 0
         assert spec.cache_policy == "private, no-store"
@@ -268,8 +268,8 @@ def test_deleting_one_plan_preserves_a_source_linked_to_another_plan(populated):
 
 def test_populated_version_26_upgrade_preserves_rows_and_backfills_evidence(tmp_path):
     from tests._legacy import legacy_database
-    from infra.legacy_namespace import install_club_namespace as install_legacy
-    from infra.schema import migrate_database, LATEST_SCHEMA_VERSION
+    from swimresults.platform.legacy_namespace import install_club_namespace as install_legacy
+    from swimresults.platform.schema import migrate_database, LATEST_SCHEMA_VERSION
     connection = sqlite3.connect(tmp_path / 'legacy.sqlite')
     connection.row_factory = sqlite3.Row
     legacy_database(connection)

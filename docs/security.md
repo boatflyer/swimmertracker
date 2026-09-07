@@ -29,7 +29,7 @@ Bootstrap owner credentials come from `mylogin.txt` or `SWIMRESULTS_ADMIN_EMAIL`
 
 ### Central endpoint policy
 
-`auth/web.py:enforce_authentication` is the single authorization chokepoint. It distinguishes:
+`src/swimresults/access/web.py:enforce_authentication` is the single authorization chokepoint. It distinguishes:
 
 - public endpoints (club chooser/auth/token activation/health/static/robots/logout);
 - global owner endpoints;
@@ -42,6 +42,10 @@ Bootstrap owner credentials come from `mylogin.txt` or `SWIMRESULTS_ADMIN_EMAIL`
 Tenant endpoints require an explicit `/club/<slug>/...` URL. Bare tenant APIs fail closed. Coach sessions are bound to `tenant_slug`; family sessions are bound to both tenant and live share-link row.
 
 When adding or renaming an endpoint, update the appropriate sets and extend `tests/test_routes_auth_matrix.py`.
+
+Single and bulk roster removal use the same server-derived gender/championship-age rule. The service acquires `BEGIN IMMEDIATE` before reading membership and profile scope, validates every requested member, and rolls back the entire operation for a missing or forbidden member. It deletes current membership only; identities, results, other rosters and grants remain intact. CSRF and refreshed feature capability remain HTTP obligations.
+
+Registered query filters use normalized `AccessContext` restrictions once at the query boundary. Detail still checks object gender/age, family Group Times still enforces its allowed season, and entry commands retain their own scope checks. Browser search only filters already-authorized data and never grants access.
 
 ## Sessions and cookies
 
@@ -60,7 +64,7 @@ Changing the secret invalidates all signed sessions. Keep the secret out of sour
 
 ## CSRF and request validation
 
-The session CSRF token is rendered in `<meta name="swimresults-csrf-token">`. `static/lib.js` exposes it as `window.SwimContext.csrfToken`. `shared/web_security.is_valid_csrf_request()` accepts the token from:
+The session CSRF token is rendered in `<meta name="swimresults-csrf-token">`. `static/lib.js` exposes it as `window.SwimContext.csrfToken`. `src/swimresults/shared/web_security.is_valid_csrf_request()` accepts the token from:
 
 - form field `csrf_token`;
 - `X-CSRF-Token` header;
@@ -114,7 +118,7 @@ By default the rate limiter/audit log uses the socket peer. `SWIMRESULTS_TRUST_P
 
 ## Security headers and CSP
 
-`app/factory.py` sets defense-in-depth headers even if Caddy also sets them:
+`src/swimresults/runtime/factory.py` sets defense-in-depth headers even if Caddy also sets them:
 
 - `X-Content-Type-Options: nosniff`
 - `X-Frame-Options: DENY`
@@ -209,7 +213,7 @@ The app should expose the listed headers, secure/HttpOnly/SameSite cookies after
 
 ## Query and import boundaries after cleanup
 
-The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `auth.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing. `queries/access.py` derives effective capabilities and restrictions; `queries/dispatcher.py` validates transport parameters; `queries/service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
+The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `access.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing; `access/context.py` supplies shared session predicates. `src/swimresults/api/access.py` derives effective capabilities and restrictions; `src/swimresults/api/dispatcher.py` validates transport parameters; `src/swimresults/api/query_service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
 
 Persisted import review snapshots and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed reviews work after source removal and are disabled/read-only. Correcting results requires a corrected upload or an explicit CSRF-protected reprocess action. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
 

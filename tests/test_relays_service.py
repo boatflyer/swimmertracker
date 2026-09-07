@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 import unittest
 
-from relays.service import build_relay_payload
+from swimresults.results.relays.service import build_relay_payload
 
 
 class RelayServiceTests(unittest.TestCase):

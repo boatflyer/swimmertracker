@@ -27,11 +27,12 @@ class FeatureAcceptanceTests(unittest.TestCase):
         logout = client.get("/club/fmc/logout", follow_redirects=False)
 
         self.assertEqual(logout.status_code, 302)
-        self.assertIn("/club/fmc/login", logout.headers["Location"])
+        self.assertEqual(logout.headers["Location"], "/login")
         self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 401)
         club_page = client.get("/club/fmc/", follow_redirects=False)
         self.assertEqual(club_page.status_code, 200)
-        self.assertIn(b"Select your club", club_page.data)
+        self.assertIn(b"Your swim team workspace", club_page.data)
+        self.assertNotIn(b"<table", club_page.data)
         self.assertNotIn(b"Log out", club_page.data)
 
     def test_revoking_a_family_link_ends_current_and_future_access(self) -> None:
@@ -92,4 +93,4 @@ class FeatureAcceptanceTests(unittest.TestCase):
 
         api_response = self.app.test_client().get("/club/fmc/api/not-a-real-endpoint")
         self.assertEqual(api_response.status_code, 404)
-        self.assertEqual(response_data(api_response)["error"], "Not found")
+        self.assertEqual(api_response.get_json()["error"], "Not found")

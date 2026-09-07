@@ -1,6 +1,6 @@
 from io import BytesIO
 
-from infra.upload_throttle import RateLimitedInput, UploadThrottleMiddleware
+from swimresults.platform.upload_throttle import RateLimitedInput, UploadThrottleMiddleware
 
 
 class FakeClock:

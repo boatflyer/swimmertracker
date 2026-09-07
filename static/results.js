@@ -25,14 +25,19 @@ document.addEventListener("alpine:init", () => {
     pendingDetailRequestId: 0,
     initAbortController: null,
     detailAbortController: null,
-    resultInsights: [],
+    listAbortController: null,
+    pendingListRequestId: 0,
+    navigationRequestId: 0,
+    loadedListKey: "",
+    loadedDetailKey: "",
+    pendingDetailKey: "",
+    initialization: null,
+    destroyed: false,
     standardsWarning: "",
 
-    async init() {
+    init() {
       this.initAbortController = new AbortController();
-      const { signal } = this.initAbortController;
-      const initialParams = new URLSearchParams(window.location.search);
-      const pageDataNode = document.getElementById("results-page-data");
+      const pageDataNode = this.$root.querySelector("#results-page-data");
       try {
         const pageData = JSON.parse(pageDataNode?.textContent || "{}");
         this.rosterSeasonOptions = Array.isArray(pageData.roster_seasons) ? pageData.roster_seasons : [];
@@ -41,34 +46,20 @@ document.addEventListener("alpine:init", () => {
         this.rosterSeasonOptions = [];
         this.defaultRosterSeasonKey = "";
       }
-      this.gender = initialParams.get("gender") || "";
-      this.ageGroupsSelected = [...new Set(initialParams.getAll("age_group"))];
-      const requestedRosterKey = initialParams.get("roster_key") || "";
-      const validRosterKeys = new Set(this.rosterSeasonOptions.map((option) => String(option.value)));
-      this.rosterSeasonKey = validRosterKeys.has(requestedRosterKey)
-        ? requestedRosterKey
-        : this.defaultRosterSeasonKey;
-      this.resultSeasonKey = initialParams.get("result_season_key") || "";
-      this.selectedMeetIds = [...new Set(initialParams.getAll("meet_id"))];
-      const initialSwimmerId = Number(initialParams.get("swimmer_id") || 0);
+      this.initialization = this.initialize(this.readNavigationState(window.location.href));
+    },
+
+    async initialize(selection) {
+      const { signal } = this.initAbortController;
       try {
-        const standards = await SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/v1/standards"),
-          { signal },
-        );
+        const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/v1/standards"), { signal });
         SwimLib.loadStandards(standards.standards);
       } catch (error) {
         if (error?.name === "AbortError") return;
         this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
         console.error(error);
       }
-      if (signal.aborted) return;
-      this.updateShareContext();
-      await this.loadSwimmers();
-      if (signal.aborted) return;
-      if (initialSwimmerId && this.swimmers.some((swimmer) => swimmer.swimmer_id === initialSwimmerId)) {
-        this.selectSwimmer(initialSwimmerId);
-      }
+      if (!signal.aborted) await this.loadNavigationSelection(selection);
     },
 
     groupSheetUrl() {
@@ -94,26 +85,48 @@ document.addEventListener("alpine:init", () => {
     },
 
     async applyNavigationUrl(value) {
-      const url = new URL(value, window.location.href);
-      const params = url.searchParams;
+      await this.initialization;
+      if (!this.destroyed) await this.applyResultsUrl(value);
+    },
+
+    async applyResultsUrl(value) {
+      await this.loadNavigationSelection(this.readNavigationState(value));
+    },
+
+    readNavigationState(value) {
+      const navigationId = ++this.navigationRequestId;
+      const params = new URL(value, window.location.href).searchParams;
       this.search = "";
+      this.eventSearch = "";
       this.gender = params.get("gender") || "";
       this.ageGroupsSelected = [...new Set(params.getAll("age_group"))];
       const requestedRosterKey = params.get("roster_key") || "";
       const validRosterKeys = new Set(this.rosterSeasonOptions.map((option) => String(option.value)));
-      this.rosterSeasonKey = validRosterKeys.has(requestedRosterKey)
-        ? requestedRosterKey
-        : this.defaultRosterSeasonKey;
-      this.resultSeasonKey = params.get("result_season_key") || "";
-      this.selectedMeetIds = [...new Set(params.getAll("meet_id"))];
-      this.eventSearch = "";
-      this.pbOnly = false;
+      this.rosterSeasonKey = validRosterKeys.has(requestedRosterKey) ? requestedRosterKey : this.defaultRosterSeasonKey;
       const swimmerId = Number(params.get("swimmer_id") || 0);
-      if (!swimmerId) this.closeSwimmer();
-      await this.loadSwimmers();
-      if (swimmerId && this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId)) {
-        this.selectSwimmer(swimmerId);
+      const resultSeason = params.get("result_season_key") || "";
+      const meetIds = [...new Set(params.getAll("meet_id"))];
+      return { navigationId, swimmerId, resultSeason, meetIds };
+    },
+
+    async loadNavigationSelection({ navigationId, swimmerId, resultSeason, meetIds }) {
+      if (this.destroyed || navigationId !== this.navigationRequestId) return;
+      if (this.loadedListKey !== this.swimmerQuery()) {
+        this.closeSwimmer();
+        if (!await this.loadSwimmers()) return;
       }
+      if (this.destroyed || navigationId !== this.navigationRequestId) return;
+      if (!swimmerId || !this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId)) {
+        this.closeSwimmer();
+        return;
+      }
+      this.selectedId = swimmerId;
+      this.resultSeasonKey = resultSeason;
+      this.selectedMeetIds = meetIds;
+      this.pbOnly = false;
+      this.detailActive = true;
+      this.updateShareContext();
+      await this.loadDetail();
     },
 
     updateShareContext() {
@@ -140,7 +153,6 @@ document.addEventListener("alpine:init", () => {
 
     swimmerQuery() {
       const params = new URLSearchParams({
-        search: this.search.trim(),
         gender: this.gender,
         roster_key: this.rosterSeasonKey,
       });
@@ -150,34 +162,44 @@ document.addEventListener("alpine:init", () => {
 
     async loadSwimmers() {
       this.updateShareContext();
+      const requestId = ++this.pendingListRequestId;
+      this.listAbortController?.abort();
+      const controller = new AbortController();
+      this.listAbortController = controller;
+      const query = this.swimmerQuery();
       this.swimmersLoading = true;
-      const signal = this.initAbortController?.signal;
       try {
-        const data = await SwimLib.fetchJson(this.swimmerQuery(), signal ? { signal } : {});
-        if (signal?.aborted) return;
+        const data = await SwimLib.fetchJson(query, { signal: controller.signal });
+        if (this.destroyed || controller.signal.aborted || requestId !== this.pendingListRequestId) return false;
         this.swimmers = data.swimmers || [];
-        if (this.selectedId && !this.swimmers.some((swimmer) => swimmer.swimmer_id === this.selectedId)) {
-          this.selectedId = null;
-        }
-        if (this.selectedId) {
-          await this.loadDetail();
-        } else {
-          this.detail = null;
-          this.detailError = null;
-        }
+        this.loadedListKey = query;
+        if (this.selectedId && !this.swimmers.some((swimmer) => swimmer.swimmer_id === this.selectedId)) this.closeSwimmer();
+        this.updateShareContext();
+        return true;
       } catch (error) {
-        if (error?.name === "AbortError") return;
+        if (this.destroyed || requestId !== this.pendingListRequestId || error?.name === "AbortError") return false;
         this.swimmers = [];
-        this.selectedId = null;
-        this.detail = null;
+        this.loadedListKey = "";
+        this.closeSwimmer();
         this.detailError = "Unable to load swimmers.";
         console.error(error);
+        return false;
       } finally {
-        if (!signal?.aborted) this.swimmersLoading = false;
+        if (requestId === this.pendingListRequestId && !this.destroyed) {
+          this.swimmersLoading = false;
+          this.listAbortController = null;
+        }
       }
     },
 
-    selectSwimmer(id) {
+    async handleScopeChange() {
+      this.navigationRequestId += 1;
+      this.invalidateDetail();
+      this.replacePageUrl();
+      if (await this.loadSwimmers() && this.selectedId) await this.loadDetail();
+    },
+
+    async selectSwimmer(id) {
       if (this.selectedId !== Number(id)) {
         this.selectedMeetIds = [];
         this.meetMenuOpen = false;
@@ -185,7 +207,7 @@ document.addEventListener("alpine:init", () => {
       this.selectedId = Number(id);
       this.detailActive = true;
       this.updateShareContext();
-      void this.loadDetail();
+      await this.loadDetail();
     },
 
     openAnalysis(eventName = "", course = "") {
@@ -212,11 +234,11 @@ document.addEventListener("alpine:init", () => {
     },
 
     closeSwimmer() {
+      this.invalidateDetail();
       this.selectedId = null;
       this.detail = null;
       this.detailError = null;
       this.detailActive = false;
-      this.resultInsights = [];
       this.selectedMeetIds = [];
       this.meetMenuOpen = false;
       this.updateShareContext();
@@ -224,7 +246,6 @@ document.addEventListener("alpine:init", () => {
 
     detailQuery() {
       const params = new URLSearchParams({
-        event_search: this.eventSearch.trim(),
         roster_key: this.rosterSeasonKey,
         season_key: this.resultSeasonKey,
         pb_only: this.pbOnly ? "1" : "",
@@ -235,12 +256,8 @@ document.addEventListener("alpine:init", () => {
     },
 
     handleRosterSeasonChange() {
-      this.selectedId = null;
-      this.detail = null;
-      this.detailActive = false;
-      this.selectedMeetIds = [];
-      this.replacePageUrl();
-      void this.loadSwimmers();
+      this.closeSwimmer();
+      void this.handleScopeChange();
     },
 
     handleResultSeasonChange(value = this.resultSeasonKey) {
@@ -283,24 +300,40 @@ document.addEventListener("alpine:init", () => {
       return `${this.selectedMeetIds.length} meets selected`;
     },
 
+    invalidateDetail() {
+      this.pendingDetailRequestId += 1;
+      this.detailAbortController?.abort();
+      this.detailAbortController = null;
+      this.pendingDetailKey = "";
+      this.loadedDetailKey = "";
+      this.detail = null;
+      this.detailLoading = false;
+      this.detailError = null;
+    },
+
     async loadDetail() {
       if (!this.selectedId) {
-        this.detail = null;
-        this.detailError = null;
+        this.invalidateDetail();
         return;
       }
+      const query = this.detailQuery();
+      if ((this.detail && this.loadedDetailKey === query) || (this.detailAbortController && this.pendingDetailKey === query)) return;
       const requestId = ++this.pendingDetailRequestId;
       this.detailAbortController?.abort();
       const controller = new AbortController();
       this.detailAbortController = controller;
+      this.pendingDetailKey = query;
       this.detailLoading = true;
+      this.detail = null;
+      this.loadedDetailKey = "";
       this.detailError = null;
       try {
-        const payload = await SwimLib.fetchJson(this.detailQuery(), { signal: controller.signal });
-        if (requestId !== this.pendingDetailRequestId) {
+        const payload = await SwimLib.fetchJson(query, { signal: controller.signal });
+        if (this.destroyed || controller.signal.aborted || requestId !== this.pendingDetailRequestId) {
           return;
         }
         this.detail = payload;
+        this.loadedDetailKey = query;
         this.rebuildResultInsights();
         const seasonValues = new Set(
           (payload.available_season_options || []).map((option) => String(option.value)),
@@ -324,21 +357,26 @@ document.addEventListener("alpine:init", () => {
           return;
         }
         this.detail = null;
-        this.resultInsights = [];
         this.detailError = "We couldn't load this swimmer's results. Refresh the page and try again.";
         console.error(error);
       } finally {
         if (requestId === this.pendingDetailRequestId) {
           this.detailLoading = false;
-          if (this.detailAbortController === controller) this.detailAbortController = null;
+          if (this.detailAbortController === controller) {
+            this.detailAbortController = null;
+            this.pendingDetailKey = "";
+          }
         }
       }
     },
 
     destroy() {
+      this.destroyed = true;
+      this.navigationRequestId += 1;
+      this.pendingListRequestId += 1;
+      this.listAbortController?.abort();
       this.initAbortController?.abort();
-      this.detailAbortController?.abort();
-      this.pendingDetailRequestId += 1;
+      this.invalidateDetail();
     },
 
     get swimmer() {
@@ -350,7 +388,13 @@ document.addEventListener("alpine:init", () => {
     },
 
     get displaySwimmers() {
-      return this.swimmers;
+      const query = this.search.trim().toLocaleLowerCase();
+      return query ? this.swimmers.filter((swimmer) => String(swimmer.name || "").toLocaleLowerCase().includes(query)) : this.swimmers;
+    },
+
+    get displayResults() {
+      const query = this.eventSearch.trim().toLocaleLowerCase();
+      return query ? this.results.filter((result) => String(result.event_name || "").toLocaleLowerCase().includes(query)) : this.results;
     },
 
     eventKey(result) {
@@ -379,7 +423,7 @@ document.addEventListener("alpine:init", () => {
 
     rebuildResultInsights() {
       const results = this.results;
-      this.resultInsights = results.map(() => ({ improvementSeconds: null, sparklinePoints: "" }));
+      results.forEach((result, index) => { result.insight = { key: index, improvementSeconds: null, sparklinePoints: "" }; });
 
       // Same-day prelims always swim before finals, so order rounds
       // chronologically when meet dates tie.
@@ -430,8 +474,8 @@ document.addEventListener("alpine:init", () => {
         for (let index = 1; index < entries.length; index += 1) {
           const previous = entries[index - 1];
           const current = entries[index];
-          this.resultInsights[current.index] = {
-            ...this.resultInsights[current.index],
+          results[current.index].insight = {
+            ...results[current.index].insight,
             improvementSeconds: previous.seconds - current.seconds,
           };
         }
@@ -439,20 +483,20 @@ document.addEventListener("alpine:init", () => {
         const sparklineValues = entries.slice(-5).map((entry) => entry.seconds);
         const sparklinePoints = this.buildSparklinePoints(sparklineValues);
         for (const entry of entries) {
-          this.resultInsights[entry.index] = {
-            ...this.resultInsights[entry.index],
+          results[entry.index].insight = {
+            ...results[entry.index].insight,
             sparklinePoints,
           };
         }
       }
     },
 
-    resultInsight(index) {
-      return this.resultInsights[index] || { improvementSeconds: null, sparklinePoints: "" };
+    resultInsight(result) {
+      return result?.insight || { improvementSeconds: null, sparklinePoints: "" };
     },
 
-    improvementLabel(index) {
-      const delta = Number(this.resultInsight(index).improvementSeconds);
+    improvementLabel(result) {
+      const delta = Number(this.resultInsight(result).improvementSeconds);
       if (Number.isNaN(delta) || Math.abs(delta) < 0.01) {
         return "";
       }
@@ -460,16 +504,16 @@ document.addEventListener("alpine:init", () => {
       return `${direction} ${Math.abs(delta).toFixed(2)}s`;
     },
 
-    improvementClass(index) {
-      const delta = Number(this.resultInsight(index).improvementSeconds);
+    improvementClass(result) {
+      const delta = Number(this.resultInsight(result).improvementSeconds);
       if (Number.isNaN(delta) || Math.abs(delta) < 0.01) {
         return "";
       }
       return delta > 0 ? "faster" : "slower";
     },
 
-    sparklinePoints(index) {
-      return this.resultInsight(index).sparklinePoints || "";
+    sparklinePoints(result) {
+      return this.resultInsight(result).sparklinePoints || "";
     },
 
     standardTooltip(label) {

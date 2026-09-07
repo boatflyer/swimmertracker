@@ -11,10 +11,10 @@ import statistics
 import string
 import time
 
-from imports.models import ParsedAthlete
-from imports.normalization import build_member_key
-from imports.repository import create_import_swimmer, save_identity_alias, upsert_identity_profile
-from imports.service import preview_meet_file
+from swimresults.imports.models import ParsedAthlete
+from swimresults.imports.normalization import build_member_key
+from swimresults.imports.repository import create_import_swimmer, save_identity_alias, upsert_identity_profile
+from swimresults.imports.service import preview_meet_file
 from tests._test_data import init_db
 
 

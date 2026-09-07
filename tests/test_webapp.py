@@ -25,7 +25,7 @@ from tests._test_data import (
     upsert_swimmers,
 )
 from openpyxl import load_workbook
-from shared.constants import AGE_GROUPS, STANDARD_TIER_FILLS
+from swimresults.shared.constants import AGE_GROUPS, STANDARD_TIER_FILLS
 from werkzeug.security import generate_password_hash
 
 from tests._test_auth_helpers import insert_coach_account, write_admin_login_file
@@ -35,18 +35,13 @@ os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
-from app.factory import create_app
-from infra.club_namespace import install_club_namespace
-from exports.service import build_export_sheets
-from spreadsheet.service import build_spreadsheet_payload
-from standards.service import (
-    classify_illinois_qualifiers,
-    classify_standard,
-    spreadsheet_cell_payload,
-    spreadsheet_cut_rows,
-)
-from seasonal_roster.service import archive_swimmer, current_season_defaults, current_season_id
-from swimmers.service import fetch_swimmer_detail, fetch_swimmer_summaries
+from swimresults.runtime.factory import create_app
+from swimresults.platform.club_namespace import install_club_namespace
+from swimresults.results.exports.service import build_export_sheets
+from swimresults.results.groups.service import build_spreadsheet_payload
+from swimresults.results.standards.service import classify_illinois_qualifiers, classify_standard, spreadsheet_cell_payload, spreadsheet_cut_rows
+from swimresults.athletes.rosters.service import archive_swimmer, current_season_defaults, current_season_id
+from swimresults.athletes.service import fetch_swimmer_detail, fetch_swimmer_summaries
 
 
 def build_c1_line(team_code: str = "FMC ") -> str:
@@ -246,7 +241,7 @@ class WebAppTests(unittest.TestCase):
         connection.commit()
         connection.close()
 
-        from infra.database import connect_results_db as _connect
+        from swimresults.platform.database import connect_results_db as _connect
 
         _connect(self.db_path).close()
         for slug in ("fmc", "rise"):
@@ -273,19 +268,19 @@ class WebAppTests(unittest.TestCase):
         return match.group(1)
 
     def _coach_login(self, client: Any) -> None:
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
         response = client.post(
-            "/club/fmc/login",
-            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            "/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": "/club/fmc/"},
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 302)
 
     def _coach_login_custom(self, client: Any, *, club_slug: str, email: str, password: str) -> None:
-        csrf_token = self._csrf_token(client, f"/club/{club_slug}/login")
+        csrf_token = self._csrf_token(client, "/login")
         response = client.post(
-            f"/club/{club_slug}/login",
-            data={"csrf_token": csrf_token, "email": email, "password": password},
+            "/login",
+            data={"csrf_token": csrf_token, "email": email, "password": password, "next": f"/club/{club_slug}/"},
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 302)
@@ -377,7 +372,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
 
         response = client.post(
-            "/club/fmc/login",
+            "/login",
             data={"email": "example@example.com", "password": "1234"},
             follow_redirects=False,
         )
@@ -387,33 +382,44 @@ class WebAppTests(unittest.TestCase):
     def test_auth_errors_preserve_email_and_explain_club_context(self) -> None:
         app = create_app(self.db_path)
         client = app.test_client()
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
 
         response = client.post(
-            "/club/fmc/login",
+            "/login",
             data={"csrf_token": csrf_token, "email": "Coach@Example.com", "password": "wrong"},
         )
         soup = BeautifulSoup(response.data, "html.parser")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(soup.select_one("h1").get_text(strip=True), "Sign in to FMC Swim")
+        self.assertEqual(soup.select_one("h1").get_text(strip=True), "Sign in")
         self.assertEqual(soup.select_one('input[name="email"]')["value"], "coach@example.com")
         self.assertIsNotNone(soup.select_one('[role="alert"][data-focus-on-load]'))
-        self.assertIsNotNone(soup.select_one(".password-field button"))
+        password_toggle = soup.select_one(".login-password-field .password-toggle")
+        self.assertIsNotNone(password_toggle)
+        self.assertEqual(len(password_toggle.select("svg")), 2)
+        self.assertEqual(
+            [link.get_text(strip=True) for link in soup.select(".login-footer a")],
+            ["Sign up"],
+        )
+        self.assertNotIn(b"Change club", response.data)
+        self.assertNotIn(b"Forgot password", response.data)
 
         signup = client.get("/club/fmc/signup")
         self.assertIn(b"@fmcaquatic.com", signup.data)
         self.assertNotIn(b"@riseaquaticclub.com", signup.data)
-        self.assertIn(b"Change club", signup.data)
+        signup_soup = BeautifulSoup(signup.data, "html.parser")
+        self.assertEqual(len(signup_soup.select(".registration-form .password-toggle")), 2)
+        self.assertIsNotNone(signup_soup.select_one('input[name="confirm_password"][type="password"]'))
+        self.assertIn(b"Choose another club", signup.data)
 
     def test_audit_log_uses_trusted_forwarded_client_ip(self) -> None:
         app = create_app(self.db_path)
         app.config["TRUST_PROXY_HEADERS"] = "1"
         client = app.test_client()
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
 
         response = client.post(
-            "/club/fmc/login",
-            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            "/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": "/club/fmc/"},
             headers={"X-Forwarded-For": "203.0.113.9, 198.51.100.25"},
             follow_redirects=False,
         )
@@ -431,11 +437,11 @@ class WebAppTests(unittest.TestCase):
     def test_login_rate_limit_blocks_after_ten_attempts(self) -> None:
         app = create_app(self.db_path)
         client = app.test_client()
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
 
         responses = [
             client.post(
-                "/club/fmc/login",
+                "/login",
                 data={"csrf_token": csrf_token, "email": "example@example.com", "password": "wrong"},
                 follow_redirects=False,
             )
@@ -449,7 +455,7 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        for path in ("/club/fmc/login", "/club/fmc/signup", "/admin/login"):
+        for path in ("/login", "/club/fmc/signup", "/admin/login"):
             with self.subTest(path=path):
                 response = client.post(path, json=["unexpected"])
                 self.assertEqual(response.status_code, 400)
@@ -489,9 +495,9 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(oversized_signup.status_code, 200)
         self.assertIn(b"128 characters or fewer", oversized_signup.data)
 
-        login_csrf = self._csrf_token(second_client, "/club/fmc/login")
+        login_csrf = self._csrf_token(second_client, "/login")
         oversized_login = second_client.post(
-            "/club/fmc/login",
+            "/login",
             data={
                 "csrf_token": login_csrf,
                 "email": "example@example.com",
@@ -1624,7 +1630,7 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
         health_response = client.get("/health")
         self.assertEqual(health_response.status_code, 200)
-        health_payload = response_data(health_response)
+        health_payload = health_response.get_json()
         self.assertEqual(health_payload, {"status": "ok"})
         results_connector = app.config["CONNECT_RESULTS_DB"]
         app.config["CONNECT_RESULTS_DB"] = lambda *args, **kwargs: self.fail("health used results connector")
@@ -1900,13 +1906,15 @@ class WebAppTests(unittest.TestCase):
         client = app.test_client()
 
         response = client.get("/club/fmc/login")
-        self.assertEqual(response.status_code, 200)
-        html = response.data.decode("utf-8")
-        self.assertIn('action="/club/fmc/login"', html)
-        soup = BeautifulSoup(response.data, "html.parser")
+        self.assertEqual(response.status_code, 302)
+        self.assertIn("/login?", response.headers["Location"])
+        login = client.get(response.headers["Location"])
+        html = login.data.decode("utf-8")
+        self.assertIn('action="/login"', html)
+        soup = BeautifulSoup(login.data, "html.parser")
         prefix_meta = soup.find("meta", attrs={"name": "swimresults-club-prefix"})
         self.assertIsNotNone(prefix_meta)
-        self.assertEqual(prefix_meta.get("content"), "/club/fmc")
+        self.assertEqual(prefix_meta.get("content"), "")
 
         unknown = client.get("/club/unknown/login")
         self.assertEqual(unknown.status_code, 404)
@@ -2017,10 +2025,10 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        csrf_token = self._csrf_token(client, "/club/rise/login")
+        csrf_token = self._csrf_token(client, "/login")
         login_response = client.post(
-            "/club/rise/login",
-            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            "/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": "/club/rise/"},
             follow_redirects=False,
         )
 
@@ -2044,10 +2052,10 @@ class WebAppTests(unittest.TestCase):
         ):
             with self.subTest(club=slug):
                 client = app.test_client()
-                csrf_token = self._csrf_token(client, f"/club/{slug}/login")
+                csrf_token = self._csrf_token(client, "/login")
                 login_response = client.post(
-                    f"/club/{slug}/login",
-                    data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+                    "/login",
+                    data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": f"/club/{slug}/"},
                     follow_redirects=False,
                 )
                 self.assertEqual(login_response.status_code, 302)
@@ -2080,35 +2088,38 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
         login_response = client.post(
-            "/club/fmc/login",
-            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            "/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": "/club/fmc/"},
             follow_redirects=False,
         )
         self.assertEqual(login_response.status_code, 302)
 
         rise_login_response = client.get("/club/rise/login")
-        self.assertEqual(rise_login_response.status_code, 200)
-        html = rise_login_response.data.decode("utf-8")
-        self.assertIn('action="/club/rise/login"', html)
-        self.assertNotIn("app-topnav", html)
-        self.assertNotIn("Log out", html)
+        self.assertEqual(rise_login_response.status_code, 302)
+        self.assertIn("/login?", rise_login_response.headers["Location"])
         rise_root_response = client.get("/club/rise/")
         self.assertEqual(rise_root_response.status_code, 200)
-        self.assertIn(b"Select Your Club", rise_root_response.data)
+        self.assertIn(b"Your swim team workspace", rise_root_response.data)
+        self.assertNotIn(b"<table", rise_root_response.data)
         self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 200)
 
-    def test_public_homepage_shows_club_selection(self) -> None:
+    def test_public_homepage_shows_auth_gateway_without_club_table(self) -> None:
         app = create_app(self.db_path)
         client = app.test_client()
 
         response = client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Select Your Club", response.data)
-        self.assertIn(b"/club/fmc/login", response.data)
-        self.assertIn(b"/club/rise/login", response.data)
+        self.assertIn(b"Your swim team workspace", response.data)
+        self.assertEqual(response.data.count(b'href="/login"'), 1)
+        self.assertEqual(response.data.count(b'href="/signup"'), 1)
+        self.assertNotIn(b"<table", response.data)
+        self.assertNotIn(b'href="/club/fmc/signup"', response.data)
+        self.assertNotIn(b'href="/club/rise/signup"', response.data)
+        self.assertNotIn(b"/club/fmc/login", response.data)
+        self.assertNotIn(b"/club/rise/login", response.data)
 
     def test_public_homepage_redirects_authenticated_coach_to_club(self) -> None:
         app = create_app(self.db_path)
@@ -2139,10 +2150,10 @@ class WebAppTests(unittest.TestCase):
         app = create_app(self.db_path)
         client = app.test_client()
 
-        csrf_token = self._csrf_token(client, "/club/rise/login")
+        csrf_token = self._csrf_token(client, "/login")
         login_response = client.post(
-            "/club/rise/login",
-            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            "/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": "/club/rise/"},
             follow_redirects=False,
         )
         self.assertEqual(login_response.status_code, 302)
@@ -2209,7 +2220,7 @@ class WebAppTests(unittest.TestCase):
 
         csrf_token = self._csrf_token(client, "/club/fmc/signup")
         # Patch the verification email send so tests don't hit Resend.
-        with patch("notifications.email.send_email", return_value=True):
+        with patch("swimresults.access.email.send_email", return_value=True):
             good_signup_response = client.post(
                 "/club/fmc/signup",
                 data={
@@ -2221,14 +2232,14 @@ class WebAppTests(unittest.TestCase):
                 follow_redirects=False,
             )
         self.assertEqual(good_signup_response.status_code, 302)
-        self.assertIn("/club/fmc/login", good_signup_response.location)
+        self.assertIn("/login", good_signup_response.location)
 
         # Self-service signup creates an unverified, inactive account that
         # cannot log in until the email is verified AND an admin approves
         # for full access.
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
         login_response = client.post(
-            "/club/fmc/login",
+            "/login",
             data={
                 "csrf_token": csrf_token,
                 "email": "coach@fmcaquatic.com",
@@ -2254,9 +2265,9 @@ class WebAppTests(unittest.TestCase):
         finally:
             connection.close()
 
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
         verified_login = client.post(
-            "/club/fmc/login",
+            "/login",
             data={
                 "csrf_token": csrf_token,
                 "email": "coach@fmcaquatic.com",
@@ -2280,9 +2291,9 @@ class WebAppTests(unittest.TestCase):
         finally:
             connection.close()
 
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
         approved_login = client.post(
-            "/club/fmc/login",
+            "/login",
             data={
                 "csrf_token": csrf_token,
                 "email": "coach@fmcaquatic.com",
@@ -2304,7 +2315,7 @@ class WebAppTests(unittest.TestCase):
             captured["verify_url"] = verify_url
             return True
 
-        with patch("auth.web.send_verification_email", side_effect=fake_send):
+        with patch("swimresults.access.accounts_web.send_verification_email", side_effect=fake_send):
             app = create_app(self.db_path)
             client = app.test_client()
             token = self._csrf_token(client, "/club/fmc/signup")
@@ -2330,9 +2341,9 @@ class WebAppTests(unittest.TestCase):
             self.assertIn(b"You're all set", verify_resp.data)
 
             # Verified-but-unapproved coach can log in with view-only scope.
-            csrf = self._csrf_token(client, "/club/fmc/login")
+            csrf = self._csrf_token(client, "/login")
             login_resp = client.post(
-                "/club/fmc/login",
+                "/login",
                 data={
                     "csrf_token": csrf,
                     "email": "verifier@fmcaquatic.com",
@@ -2372,7 +2383,7 @@ class WebAppTests(unittest.TestCase):
             captured.update(to=to, club_name=club_name, reset_url=reset_url)
             return True
 
-        with patch("auth.web.send_password_reset_email", side_effect=fake_send):
+        with patch("swimresults.access.accounts_web.send_password_reset_email", side_effect=fake_send):
             app = create_app(self.db_path)
             client = app.test_client()
             csrf_token = self._csrf_token(client, "/club/fmc/forgot-password")
@@ -2399,10 +2410,10 @@ class WebAppTests(unittest.TestCase):
             self.assertIn("password_reset=1", reset_response.headers["Location"])
             self.assertEqual(client.get(reset_path).status_code, 403)
 
-            old_csrf = self._csrf_token(client, "/club/fmc/login")
+            old_csrf = self._csrf_token(client, "/login")
             old_login = client.post(
-                "/club/fmc/login",
-                data={"csrf_token": old_csrf, "email": "example@example.com", "password": "1234"},
+                "/login",
+                data={"csrf_token": old_csrf, "email": "example@example.com", "password": "1234", "next": "/club/fmc/"},
             )
             self.assertEqual(old_login.status_code, 200)
             self.assertIn(b"Invalid coach credentials", old_login.data)
@@ -2424,7 +2435,7 @@ class WebAppTests(unittest.TestCase):
             is_active=0,
             approved_at=None,
         )
-        with patch("auth.web.send_password_reset_email") as send_reset:
+        with patch("swimresults.access.accounts_web.send_password_reset_email") as send_reset:
             app = create_app(self.db_path)
             for email in ("unknown@fmcaquatic.com", "not-verified@fmcaquatic.com"):
                 client = app.test_client()
@@ -2773,7 +2784,7 @@ class WebAppTests(unittest.TestCase):
         os.environ["SWIMRESULTS_ADMIN_LOGIN_FILE"] = str(login_file)
         try:
             app = create_app(self.db_path)
-            from infra.club_routing import TenantRoutes
+            from swimresults.platform.club_routing import TenantRoutes
 
             @TenantRoutes(app).get("/_test/forced-crash")
             def forced_crash() -> None:
@@ -5286,7 +5297,7 @@ class WebAppTests(unittest.TestCase):
             connection.close()
         response = client.get("/club/fmc/spreadsheet", follow_redirects=False)
         self.assertEqual(response.status_code, 302)
-        self.assertIn("/club/fmc/login", response.headers.get("Location", ""))
+        self.assertIn("/login", response.headers.get("Location", ""))
 
     def test_inactive_verified_admin_account_is_read_only(self) -> None:
         email = "pending-admin@fmcaquatic.com"

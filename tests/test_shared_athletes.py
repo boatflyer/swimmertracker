@@ -1,13 +1,13 @@
 import sqlite3
 import pytest
-from athletes.service import transfer_athlete
-from infra.database import connect_results_db
-from infra.club_namespace import install_club_namespace
-from infra.schema import migrate_database
+from swimresults.athletes.transfers.service import transfer_athlete
+from swimresults.platform.database import connect_results_db
+from swimresults.platform.club_namespace import install_club_namespace
+from swimresults.platform.schema import migrate_database
 from tests.test_cleanup_workflows import populated
 from tests._test_data import connect_test_db
 from tests._legacy import legacy_database
-from infra.legacy_namespace import install_club_namespace as install_legacy
+from swimresults.platform.legacy_namespace import install_club_namespace as install_legacy
 
 
 def prepare_destination(fixture):
@@ -39,8 +39,8 @@ def test_transfer_keeps_single_identity_and_explicit_result_grants(populated,pol
         assert connection.execute('SELECT count(*) FROM swimmer_meets').fetchone()[0]>0
     assert connection.execute('SELECT count(*) FROM team_roster_members WHERE swimmer_id=?',(result['swimmer_id'],)).fetchone()[0]==1
     viewer=app.test_client()
-    token=fixture._csrf_token(viewer,'/club/rise/login')
-    assert viewer.post('/club/rise/login',data={'csrf_token':token,'email':'example@example.com','password':'1234'}).status_code==302
+    token=fixture._csrf_token(viewer,'/login')
+    assert viewer.post('/login',data={'csrf_token':token,'email':'example@example.com','password':'1234','next':'/club/rise/'}).status_code==302
     detail=viewer.get(f"/club/rise/api/v1/athletes/{result['swimmer_id']}?include=history,standards")
     assert detail.status_code==200
     assert len(detail.json['data']['results'])==(origin if policy=='existing' else 0)

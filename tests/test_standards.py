@@ -1,6 +1,6 @@
 import unittest
 
-from standards.importer import parse_illinois_senior_text, parse_illinois_text, parse_national_text
+from swimresults.results.standards.importer import parse_illinois_senior_text, parse_illinois_text, parse_national_text
 
 
 class StandardsParsingTests(unittest.TestCase):

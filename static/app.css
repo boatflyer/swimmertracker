@@ -2525,6 +2525,331 @@ a.is-pending[aria-busy="true"] {
   margin-top: 6px;
 }
 
+/* The coach login intentionally stays focused: credentials, submit, signup. */
+.auth-shell .app-main {
+  width: 100%;
+  justify-content: center;
+  overflow-y: auto;
+  padding: clamp(20px, 6vh, 56px) var(--shell-pad-x);
+  background:
+    radial-gradient(circle at 12% 15%, rgba(181, 67, 35, 0.07), transparent 30rem),
+    radial-gradient(circle at 88% 85%, rgba(45, 110, 108, 0.07), transparent 28rem),
+    var(--paper);
+}
+.login-panel {
+  position: relative;
+  width: min(100%, 27rem);
+  margin: auto;
+  padding: clamp(28px, 7vw, 38px);
+  overflow: hidden;
+  border-color: rgba(200, 192, 173, 0.78);
+  border-radius: 14px;
+  box-shadow: 0 20px 55px rgba(22, 20, 15, 0.1), 0 2px 8px rgba(22, 20, 15, 0.04);
+}
+.login-panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 4px;
+  background: linear-gradient(90deg, var(--accent), #d08a55 58%, var(--teal));
+}
+.login-header {
+  margin-bottom: 28px;
+  text-align: center;
+}
+.login-header .eyebrow {
+  margin: 0 0 9px;
+}
+.login-panel .login-header h1 {
+  margin: 0;
+  font-size: clamp(23px, 5vw, 27px);
+  font-weight: 650;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+.login-header > p:last-child {
+  max-width: 34rem;
+  margin: 10px auto 0;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.login-panel .callout {
+  margin: 0 0 18px;
+}
+.login-form {
+  gap: 18px;
+}
+.login-field {
+  display: grid;
+  gap: 7px;
+}
+.login-form .login-field > label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ink-2);
+}
+.login-form .login-field > input,
+.login-form .login-password-field > input {
+  width: 100%;
+  height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 15px;
+  transition: border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+}
+.login-form .login-field > input:hover,
+.login-form .login-password-field > input:hover {
+  border-color: var(--ink-4);
+}
+.login-form .login-field > input:focus,
+.login-form .login-password-field > input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(181, 67, 35, 0.13);
+}
+.login-password-field {
+  position: relative;
+  display: block;
+}
+.login-form .login-password-field > input {
+  padding-right: 52px;
+}
+.login-form .password-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-3);
+}
+.login-form .password-toggle:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.login-form .password-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.login-form .auth-submit {
+  height: 48px;
+  margin-top: 2px;
+  border-radius: 8px;
+  font-size: 14px;
+  box-shadow: 0 5px 12px rgba(181, 67, 35, 0.18);
+}
+.login-form .auth-submit:hover {
+  box-shadow: 0 7px 16px rgba(181, 67, 35, 0.22);
+}
+.login-footer {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-3);
+  font-size: 13px;
+  text-align: center;
+}
+.login-footer a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.auth-gateway-signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 48px;
+  border-radius: 8px;
+  box-shadow: 0 5px 12px rgba(181, 67, 35, 0.18);
+}
+.club-directory-panel {
+  width: min(100%, 43rem);
+}
+.club-directory-header {
+  margin-bottom: 22px;
+}
+.club-search-field {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 16px;
+}
+.club-search-field label {
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.club-search-field input {
+  width: 100%;
+  height: 48px;
+  padding: 10px 12px 10px 42px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background:
+    #fff
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23746f64' stroke-width='1.8' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m16 16 5 5'/%3E%3C/svg%3E")
+    no-repeat 14px center;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.club-search-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(181, 67, 35, 0.13);
+}
+.club-directory-table-wrap {
+  max-height: min(23rem, 48vh);
+  overflow: auto;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+}
+.club-directory-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+.club-directory-table th,
+.club-directory-table td {
+  padding: 13px 15px;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.club-directory-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.club-directory-table th:last-child,
+.club-directory-table td:last-child {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+.club-directory-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.club-directory-table td strong {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.club-directory-table td a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 650;
+}
+.club-directory-table tbody tr:not(.club-directory-empty):hover {
+  background: #fffaf7;
+}
+.club-directory-empty td {
+  padding: 26px 15px;
+  color: var(--ink-3);
+  text-align: center;
+}
+.registration-panel {
+  width: min(100%, 30rem);
+}
+.registration-header {
+  margin-bottom: 24px;
+}
+.registration-form .registration-help {
+  color: var(--ink-3);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.registration-form .login-field > label small {
+  float: right;
+  margin-top: 1px;
+}
+.registration-footer {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-3);
+  font-size: 13px;
+  text-align: center;
+}
+.registration-footer p {
+  margin: 0;
+}
+.registration-footer a {
+  color: var(--accent);
+  font-weight: 600;
+}
+.login-choice-list {
+  display: grid;
+  gap: 10px;
+}
+.login-account-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 52px;
+  padding: 11px 14px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.login-account-choice:hover {
+  border-color: var(--accent);
+  background: #fffaf7;
+  box-shadow: 0 3px 10px rgba(22, 20, 15, 0.06);
+}
+.login-account-choice svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--ink-3);
+}
+@media (max-width: 640px) {
+  .auth-shell .app-main { justify-content: flex-start; }
+  .login-panel { padding: 28px 22px; }
+  .club-directory-table th,
+  .club-directory-table td { padding: 12px; }
+}
+
 /* Upload form (HY3 upload page). Behaves like .auth-form but a bit denser. */
 .upload-form {
   display: grid;

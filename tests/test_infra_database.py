@@ -4,18 +4,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from infra.club_namespace import provision_club_namespace
-from infra.legacy_namespace import provision_club_namespace as provision_legacy
+from swimresults.platform.legacy_namespace import provision_club_namespace as provision_legacy
 from tests._test_data import init_db
-from infra.database import connect_results_db, configure_sqlite_runtime
-from infra.migrations import get_schema_version, latest_migration_version, set_schema_version
-from infra.schema import (
-    LATEST_SCHEMA_VERSION,
-    TENANT_TABLES,
-    _backfill_tenant_meet_event_eligibility,
-    initialize_control_schema,
-    migrate_database,
-)
+from swimresults.platform.database import connect_results_db, configure_sqlite_runtime
+from swimresults.platform.migrations import get_schema_version, latest_migration_version, set_schema_version
+from swimresults.platform.schema import LATEST_SCHEMA_VERSION, TENANT_TABLES, _backfill_tenant_meet_event_eligibility, initialize_control_schema, migrate_database
 
 
 class InfraDatabaseTests(unittest.TestCase):
@@ -143,7 +136,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        from infra.schema import _upgrade_tenant_course_season_rosters, _upgrade_tenant_roster_member_ages
+        from swimresults.platform.schema import _upgrade_tenant_course_season_rosters, _upgrade_tenant_roster_member_ages
         _upgrade_tenant_course_season_rosters(connection)
         _upgrade_tenant_roster_member_ages(connection)
         rosters = connection.execute(
@@ -307,7 +300,7 @@ class InfraDatabaseTests(unittest.TestCase):
             connection.execute("CREATE TABLE swimmers (swimmer_id INTEGER)")
             connection.commit()
 
-            with patch("infra.schema.MIGRATIONS_DIR", migrations_dir):
+            with patch("swimresults.platform.schema.MIGRATIONS_DIR", migrations_dir):
                 with self.assertRaises(sqlite3.OperationalError):
                     migrate_database(connection)
 
@@ -362,8 +355,8 @@ class InfraDatabaseTests(unittest.TestCase):
         source_file = Path("resources/Meet Results-2025 SC Illinois Senior Championships-06Mar2025-001.hy3").resolve()
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
-        from infra.migrations import run_migrations
-        from infra.schema import MIGRATIONS_DIR
+        from swimresults.platform.migrations import run_migrations
+        from swimresults.platform.schema import MIGRATIONS_DIR
         initialize_control_schema(connection)
         run_migrations(connection, MIGRATIONS_DIR, through_version=28)
         connection.execute(

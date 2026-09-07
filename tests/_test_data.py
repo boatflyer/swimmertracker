@@ -4,10 +4,10 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Iterable
 
-from infra.club_namespace import provision_club_namespace
-from infra.database import configure_sqlite_runtime
-from infra.schema import migrate_database
-from shared.season import course_type, roster_season_label
+from swimresults.platform.club_namespace import provision_club_namespace
+from swimresults.platform.database import configure_sqlite_runtime
+from swimresults.platform.schema import migrate_database
+from swimresults.shared.season import course_type, roster_season_label
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class SwimResult:
 
 
 def init_db(connection: sqlite3.Connection, *, club_slug: str = "fmc") -> None:
-    from standards.loader import set_active_standards_db_path
+    from swimresults.results.standards.loader import set_active_standards_db_path
     from pathlib import Path
     db_file = connection.execute('PRAGMA database_list').fetchone()[2]
     if db_file:

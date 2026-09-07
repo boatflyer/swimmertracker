@@ -1,6 +1,6 @@
 # Registered read queries
 
-Generated from `queries/registry.py` by `uv run python scripts/document_queries.py`.
+Generated from `src/swimresults/api/registry.py` by `uv run python scripts/document_queries.py`.
 
 Versioned GET endpoints listed below uses the existing refreshed Flask session. All successful responses use `{data, error: null, meta: {request_id, effective_scope}}`. Mutations and exports retain their explicit routes and CSRF checks.
 
@@ -22,4 +22,4 @@ The dispatcher validates parameters, intersects effective gender/age restriction
 
 Swimmer charts request `/api/v1/athletes/<id>?include=history,standards`; the `history` projection uses the same scoped result rows as `data.results`. `event_name` and `course` select the chart event, while `roster_key` controls membership. Chart PB milestones and age guides are derived in JavaScript; historical age/classification remain server-owned.
 
-The `/api/query` gateway and legacy read APIs are removed. Read orchestration lives in `queries/application.py` and `queries/service.py`; the HTTP dispatcher never calls Flask handlers or replaces request arguments. `/admin/diagnostics/metrics` remains an owner operational endpoint outside the tenant data gateway.
+The `/api/query` gateway and legacy read APIs are removed. Read dispatch lives in `src/swimresults/api/query_service.py`; registered handlers live with athletes, meets, imports, clubs, and results; the HTTP dispatcher never calls Flask handlers or replaces request arguments. `/admin/diagnostics/metrics` remains an owner operational endpoint outside the tenant data gateway.

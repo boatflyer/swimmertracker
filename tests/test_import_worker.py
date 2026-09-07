@@ -4,17 +4,17 @@ from datetime import UTC, datetime
 
 import pytest
 
-from imports.models import PARSER_VERSION, ParsedMeetBundle
-from imports.repository import enqueue_job, fetch_job, transition_job
-from imports.service import file_sha256
-from imports.worker import process_next, worker_lock
-from infra.database import connect_results_db
-from infra.transactions import transaction
+from swimresults.imports.models import PARSER_VERSION, ParsedMeetBundle
+from swimresults.imports.repository import enqueue_job, fetch_job, transition_job
+from swimresults.imports.service import file_sha256
+from swimresults.imports.worker import process_next, worker_lock
+from swimresults.platform.database import connect_results_db
+from swimresults.platform.transactions import transaction
 from tests.test_cleanup_workflows import populated, source_file
 
 
 def test_heartbeat_closes_its_connection(populated, monkeypatch):
-    from imports.worker import _heartbeat
+    from swimresults.imports.worker import _heartbeat
 
     fixture, _, _ = populated
     connections = []

@@ -17,7 +17,7 @@ from tests.test_submission_api import BASE, headers
 
 
 def test_confirmation_wakes_idle_processor_without_safety_poll(populated):
-    from imports.runtime import import_processing
+    from swimresults.imports.runtime import import_processing
     from tests.test_submission_api import upload
     fixture, app, client = populated
     with import_processing(fixture.db_path):
@@ -53,7 +53,7 @@ def test_web_server_owns_upload_processing_and_resumes_confirmed_queue(populated
 
     def start():
         process = subprocess.Popen(
-            [sys.executable, '-m', 'app.server', '--db', str(fixture.db_path), '--port', str(port)],
+            [sys.executable, '-m', 'swimresults.runtime.server', '--db', str(fixture.db_path), '--port', str(port)],
             env={**os.environ, 'SWIMRESULTS_LOCAL_DEV': '1'},
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
@@ -78,14 +78,17 @@ def test_web_server_owns_upload_processing_and_resumes_confirmed_queue(populated
 
     try:
         process = start()
-        with sqlite3.connect(fixture.db_path) as check:
-            initial_heartbeat = check.execute('SELECT MAX(heartbeat_at) FROM import_worker_status').fetchone()[0]
+        def first_heartbeat():
+            with sqlite3.connect(fixture.db_path) as check:
+                return check.execute('SELECT MAX(heartbeat_at) FROM import_worker_status').fetchone()[0]
+        initial_heartbeat = eventually(first_heartbeat)
         time.sleep(2)
         with sqlite3.connect(fixture.db_path) as check:
             assert check.execute('SELECT MAX(heartbeat_at) FROM import_worker_status').fetchone()[0] == initial_heartbeat
-        token = csrf('/club/fmc/login')
-        http.open(origin + '/club/fmc/login', data=urlencode({
+        token = csrf('/login')
+        http.open(origin + '/login', data=urlencode({
             'csrf_token': token, 'email': 'example@example.com', 'password': '1234',
+            'next': '/club/fmc/',
         }).encode(), timeout=5).close()
         token = csrf('/club/fmc/upload/')
         boundary = uuid4().hex

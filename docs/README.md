@@ -6,6 +6,20 @@ The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is ser
 
 ## Local setup
 
+Backend code lives in 11 API-oriented groups under `src/swimresults/`, with imports such as `from swimresults.runtime.factory import create_app`. See [source ownership](source-layout.md) for the group map and dependency rules. Console command names are unchanged. Run `uv sync --extra dev` after updating an existing checkout to refresh the installed package and entry points.
+
+```text
+src/swimresults/   Backend domains, shared rules, infrastructure, and runtime
+templates/        Jinja pages
+static/           JavaScript, CSS, and images
+migrations/       Offline SQL migrations
+resources/        Reference inputs and standards.sqlite
+tests/            Integration, unit, and browser tests
+scripts/          Development and deployment commands
+docs/             Active documentation and handoffs
+results/          Existing writable database and private uploads
+```
+
 ```bash
 uv sync --extra dev
 uv run swimresults-migrate
@@ -42,21 +56,21 @@ uv run pytest tests/ -q -k "not real_hy3 and not browser_workflows"
 # Browser runtime, needed only when Playwright Chromium is not installed
 uv run playwright install chromium
 
-# Rebuild standards/standards.sqlite from configured PDFs
+# Rebuild resources/standards.sqlite from configured PDFs
 uv run export-standards
 
 # Generate a Werkzeug scrypt password hash
-uv run python -m app.config --generate-hash
+uv run python -m swimresults.runtime.config --generate-hash
 ```
 
-Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository currently collects about 240 tests, including real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
+Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository covers real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
 
 ## Runtime files
 
 | Path | Purpose | Source-controlled? |
 | --- | --- | --- |
 | `results/swimresults.sqlite` | Writable application and control database | Runtime data; deployments exclude it |
-| `standards/standards.sqlite` | Read-mostly national/Illinois standards | Yes |
+| `resources/standards.sqlite` | Read-mostly national/Illinois standards | Yes |
 | `results/hy3_uploads/<namespace>/` | Private retained HY3/MDB source files | No |
 | `mylogin.txt` | Bootstrap owner hash(es), optional secret on line 4 | No |
 | `.env` or `SWIMRESULTS_ENV_FILE` | Local environment overrides | No |
@@ -113,7 +127,7 @@ Server path/bind settings are command-line arguments:
 ```bash
 uv run serve-swimresults-web \
   --db results/swimresults.sqlite \
-  --standards-db standards/standards.sqlite \
+  --standards-db resources/standards.sqlite \
   --host 127.0.0.1 \
   --port 5000 \
   --threads 8

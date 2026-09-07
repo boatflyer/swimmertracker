@@ -1,6 +1,6 @@
-from infra.schema import initialize_control_schema, MIGRATIONS_DIR
-from infra.migrations import run_migrations
-from infra.legacy_namespace import provision_club_namespace
+from swimresults.platform.schema import initialize_control_schema, MIGRATIONS_DIR
+from swimresults.platform.migrations import run_migrations
+from swimresults.platform.legacy_namespace import provision_club_namespace
 
 
 def legacy_database(connection, version=26):

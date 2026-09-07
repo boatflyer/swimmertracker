@@ -28,7 +28,7 @@ Regression proof:
 - `tests/test_webapp.py::WebAppTests::test_spreadsheet_and_workbook_keep_a_meet_when_a_selected_group_swimmer_participated`
 - `tests/test_spreadsheet_service.py::SpreadsheetServiceTests::test_one_group_participant_makes_a_meet_visible_to_every_group_swimmer`
 
-Touched implementation: `spreadsheet/builder.py`, `spreadsheet/service.py`, `spreadsheet/repository.py`, `exports/service.py`.
+Touched implementation: `src/swimresults/results/groups/builder.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/groups/repository.py`, `src/swimresults/results/exports/service.py`.
 
 ### P0 — Roster import must accept a legitimate name update for the same USA Swimming ID
 
@@ -44,7 +44,7 @@ Regression proof:
 - `tests/test_webapp.py::WebAppTests::test_roster_import_updates_name_for_same_usa_id_without_conflict`
 - `tests/test_browser_workflows.py::test_roster_page_upload_posts_to_registered_import_route`
 
-Touched implementation: `swimmers/roster_import.py`.
+Touched implementation: `src/swimresults/athletes/profiles/importer.py`.
 
 ### P1 — Individual Times must not invent a future course season
 
@@ -59,7 +59,7 @@ Regression proof:
 - `tests/test_webapp.py::WebAppTests::test_swimmer_profile_lists_only_course_seasons_with_results_or_membership`
 - `tests/test_browser_workflows.py::test_individual_times_filters_entry_gender_and_upload_navigation`
 
-Touched implementation: `swimmers/repository.py`.
+Touched implementation: `src/swimresults/athletes/repository.py`.
 
 The sections below preserve the acceptance contracts used for the earlier reports in `docs/bugs.md`. Completion is recorded in the bug log; a nearby page-level smoke test is not treated as proof unless it asserts the reported end result.
 
@@ -111,9 +111,9 @@ Likely files:
 - `templates/roster.html`
 - `static/roster.js`
 - `static/dynamic_pages.js`
-- `swimmers/web.py`
-- `swimmers/roster_file.py`
-- `swimmers/roster_import.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/rosters/file.py`
+- `src/swimresults/athletes/profiles/importer.py`
 
 Size: S–M
 
@@ -138,11 +138,11 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `swimmers/web.py`
-- `swimmers/repository.py`
-- `seasonal_roster/service.py`
-- `seasonal_roster/repository.py`
-- `shared/roster_scope.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/repository.py`
+- `src/swimresults/athletes/rosters/service.py`
+- `src/swimresults/athletes/rosters/repository.py`
+- `src/swimresults/shared/roster_scope.py`
 - `templates/roster.html`
 - `static/roster.js`
 
@@ -167,13 +167,13 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `hy3/importer.py`
-- `hy3/service.py`
-- `hy3/web.py`
-- `imports/repository.py`
-- `meets/service.py`
-- `meets/repository.py`
-- `spreadsheet/service.py`
+- `src/swimresults/imports/application.py`
+- `src/swimresults/imports/service.py`
+- `src/swimresults/imports/web.py`
+- `src/swimresults/imports/repository.py`
+- `src/swimresults/meets/service.py`
+- `src/swimresults/meets/repository.py`
+- `src/swimresults/results/groups/service.py`
 
 Size: L
 
@@ -200,10 +200,10 @@ Likely files:
 
 - `templates/index.html`
 - `static/results.js`
-- `swimmers/web.py`
-- `swimmers/service.py`
-- `swimmers/repository.py`
-- `shared/roster_scope.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/service.py`
+- `src/swimresults/athletes/repository.py`
+- `src/swimresults/shared/roster_scope.py`
 
 Size: M–L
 
@@ -226,8 +226,8 @@ Likely files:
 
 - `templates/index.html`
 - `static/results.js`
-- `swimmers/web.py`
-- `swimmers/service.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/service.py`
 
 Dependency: implement with item 4 so one state model does not replace another.
 
@@ -252,11 +252,11 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `shared/season.py`
-- `seasonal_roster/service.py`
-- `meets/web.py`
-- `spreadsheet/web.py`
-- `swimmers/service.py`
+- `src/swimresults/shared/season.py`
+- `src/swimresults/athletes/rosters/service.py`
+- `src/swimresults/meets/web.py`
+- `src/swimresults/results/groups/web.py`
+- `src/swimresults/athletes/service.py`
 - `templates/planned_meets.html`
 - `templates/roster.html`
 
@@ -305,8 +305,8 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `shared/constants.py`
-- `spreadsheet/web.py`
+- `src/swimresults/shared/constants.py`
+- `src/swimresults/results/groups/web.py`
 - `templates/index.html`
 - `templates/spreadsheet.html`
 - `templates/roster.html`
@@ -339,7 +339,7 @@ Likely files:
 - `static/sheet.js`
 - `static/sheet.css`
 - `static/app.css`
-- `shared/web_security.py`
+- `src/swimresults/shared/web_security.py`
 
 Size: S–M
 
@@ -364,7 +364,7 @@ Likely files:
 
 - `static/meets.js`
 - `static/dynamic_pages.js`
-- `meets/web.py`
+- `src/swimresults/meets/web.py`
 - `templates/planned_meet_detail.html`
 
 Size: S

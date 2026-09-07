@@ -147,6 +147,20 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 
 ## Page-level design rules
 
+### Sign in
+
+- Keep the unified sign-in card focused on email, password, the primary sign-in action, and one account-signup link.
+- Resolve the club from valid credentials. Ask for a club only when the same credentials match more than one eligible membership.
+- The password visibility control is an accessible eye icon embedded in the password field and must survive dynamic navigation.
+- Authentication errors and account-status messages appear above the form without changing the compact default state.
+
+### Registration
+
+- Keep the public root free of club listings; it is a compact gateway to global sign-in or registration.
+- Present active registration clubs in a semantic, locally searchable table at `/signup`. Filtering must not issue requests or alter tenant scope.
+- Keep the selected-club registration form visually consistent with sign-in, show its allowed email domains beside the email field, and provide independent accessible eye controls for password and confirmation.
+- Preserve a clear route back to the registration club directory and global sign-in across direct and dynamic navigation.
+
 ### Home
 
 - Show the full course-season label, not an ambiguous year.
@@ -288,3 +302,7 @@ Completed upload review is a read-only snapshot and remains available when the o
 Meet deletion confirmation states linked time and entry counts and explains that another saved source can preserve a time. Owner unlinked-result review explicitly warns that candidates may be legitimate history and makes no changes. The analysis panel retains chart, goal, event/course picker and PB behavior while requesting the shared swimmer-detail history projection with the selected roster.
 
 Review links show Opening review… and block repeat clicks while navigation is in flight. The shared navigation guard applies to links even without a custom pending label. Reviews display persisted suggestions; opening a page never reprocesses uploaded files.
+
+## Individual Times search and navigation
+
+Name search changes card visibility without clearing selected detail. Event search changes visible result rows without changing their deltas, sparklines, badges or analysis targets. Both searches are trimmed, case-insensitive literal substrings and make no request. Scope controls still fetch authorized data. A closed detail stays closed when an older response arrives; repeated equivalent navigation reuses its accepted scope.

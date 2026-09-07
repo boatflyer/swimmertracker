@@ -23,7 +23,7 @@ SQLite uses WAL, foreign keys and a five-second busy timeout. Composite club key
 
 ## Request-local contract
 
-`infra/table_specs.py` describes the temporary logical views. `infra/shared_schema.py:STORAGE` maps them to physical relations. Most existing repositories continue to use `swimmers`, `results`, `planned_meets`, `team_rosters` and similar local vocabulary.
+`src/swimresults/platform/table_specs.py` describes the temporary logical views. `src/swimresults/platform/shared_schema.py:STORAGE` maps them to physical relations. Most existing repositories continue to use `swimmers`, `results`, `planned_meets`, `team_rosters` and similar local vocabulary.
 
 `results` joins own `result_sources` with `result_facts` and unions explicitly granted history. The grant projection maps back to the destination's local swimmer/meet IDs and replaces private origin source paths with `transfer://<id>`. Deleting a scoped result removes only that club's source contribution. Canonical facts are retained, including facts supporting grants.
 
@@ -43,10 +43,10 @@ Do not infer matches from a coincident swimmer ID or meet label. USA identifiers
 
 ## Standards maintenance
 
-The live application reads `time_standards` from its result database. `standards/standards.sqlite` is an offline reference input. The migration accepts both the older two-table reference and new unified exports. To deliberately refresh standards at the current head, stop writers and run:
+The live application reads `time_standards` from its result database. `resources/standards.sqlite` is an offline reference input. The migration accepts both the older two-table reference and new unified exports. To deliberately refresh standards at the current head, stop writers and run:
 
 ```bash
-uv run swimresults-migrate --db results/swimresults.sqlite --standards standards/standards.sqlite
+uv run swimresults-migrate --db results/swimresults.sqlite --standards resources/standards.sqlite
 ```
 
 Restart the application afterward to clear reference caches. Classification dimensions, Illinois meet levels, national labels, championship ages and legacy `M`→SCM reads remain unchanged.

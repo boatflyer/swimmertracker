@@ -6,8 +6,8 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 import pytest
 
-from imports.worker import process_next
-from infra.database import connect_results_db
+from swimresults.imports.worker import process_next
+from swimresults.platform.database import connect_results_db
 from tests.test_cleanup_workflows import populated, source_file
 from tests.test_submission_api import BASE, headers
 

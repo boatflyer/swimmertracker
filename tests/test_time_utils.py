@@ -1,15 +1,7 @@
 from datetime import date
 
-from shared.season import course_type_for_date, meet_course_type_for_date, season_course_sort_key
-from shared.time_utils import (
-    age_group_for_age,
-    age_matches_group,
-    coach_age_band_for_age,
-    event_age_bounds,
-    event_age_matches_groups,
-    illinois_age_label,
-    standards_age_group_for_coach_band,
-)
+from swimresults.shared.season import course_type_for_date, meet_course_type_for_date, season_course_sort_key
+from swimresults.shared.time_utils import age_group_for_age, age_matches_group, coach_age_band_for_age, event_age_bounds, event_age_matches_groups, illinois_age_label, standards_age_group_for_coach_band
 
 
 def test_event_age_ranges_support_hy3_and_meet_manager_eligibility() -> None:

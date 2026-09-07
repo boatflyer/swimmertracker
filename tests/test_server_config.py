@@ -8,7 +8,7 @@ import tomllib
 import pytest
 from flask import Flask
 
-from app.server import waitress_server_options
+from swimresults.runtime.server import waitress_server_options
 
 
 def test_waitress_rejects_bodies_at_the_flask_upload_limit() -> None:
@@ -72,18 +72,23 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     subprocess.run(["bash", "-n", str(script_path)], check=True)
 
 
-def test_all_top_level_python_packages_are_included_in_distribution() -> None:
+def test_all_source_python_packages_are_included_in_distribution() -> None:
     project_root = Path(__file__).resolve().parents[1]
     config = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
-    include_patterns = config["tool"]["setuptools"]["packages"]["find"]["include"]
-    top_level_packages = {
-        init_file.parent.name for init_file in project_root.glob("*/__init__.py")
+    discovery = config["tool"]["setuptools"]["packages"]["find"]
+    assert discovery["where"] == ["src"]
+    source_root = project_root / "src"
+    source_packages = {
+        ".".join(init_file.parent.relative_to(source_root).parts)
+        for init_file in source_root.rglob("__init__.py")
     }
+    assert "swimresults.runtime" in source_packages
+    assert "swimresults.imports" in source_packages
 
     omitted = {
         package
-        for package in top_level_packages
-        if not any(fnmatchcase(package, pattern) for pattern in include_patterns)
+        for package in source_packages
+        if not any(fnmatchcase(package, pattern) for pattern in discovery["include"])
     }
 
     assert omitted == set()

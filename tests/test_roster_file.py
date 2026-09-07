@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from swimmers.roster_file import parse_roster_file, roster_summary
+from swimresults.athletes.rosters.file import parse_roster_file, roster_summary
 
 
 class RosterFileTests(unittest.TestCase):
@@ -67,7 +67,7 @@ class RosterFileTests(unittest.TestCase):
             path = Path(tmpdir) / "oversized.xlsx"
             with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
                 archive.writestr("xl/sharedStrings.xml", b"x" * 101)
-            with patch("swimmers.roster_file.MAX_XLSX_UNCOMPRESSED_BYTES", 100):
+            with patch("swimresults.athletes.rosters.file.MAX_XLSX_UNCOMPRESSED_BYTES", 100):
                 with self.assertRaisesRegex(ValueError, "32 MB safety limit"):
                     parse_roster_file(path)
 
@@ -84,7 +84,7 @@ class RosterFileTests(unittest.TestCase):
             path = Path(tmpdir) / "compressed.xlsx"
             with ZipFile(path, "w", compression=ZIP_DEFLATED) as archive:
                 archive.writestr("xl/sharedStrings.xml", b"x" * (2 * 1024 * 1024))
-            with patch("swimmers.roster_file.MAX_XLSX_COMPRESSION_RATIO", 1):
+            with patch("swimresults.athletes.rosters.file.MAX_XLSX_COMPRESSION_RATIO", 1):
                 with self.assertRaisesRegex(ValueError, "unsafe compression ratio"):
                     parse_roster_file(path)
 
@@ -97,7 +97,7 @@ class RosterFileTests(unittest.TestCase):
                 "13,08/06/2012,F,Alice,Example,Blue\n",
                 encoding="utf-8",
             )
-            with patch("swimmers.roster_file.MAX_ROSTER_ROWS", 1):
+            with patch("swimresults.athletes.rosters.file.MAX_ROSTER_ROWS", 1):
                 with self.assertRaisesRegex(ValueError, "limited to 1 data rows"):
                     parse_roster_file(path)
 

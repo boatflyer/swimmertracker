@@ -1,6 +1,6 @@
 # Transactional email
 
-Swimresults sends coach signup verification and password-reset messages through Resend. Runtime code lives in `notifications/email.py`; auth token creation/consumption lives in `auth/`.
+Swimresults sends coach signup verification and password-reset messages through Resend. Runtime code lives in `src/swimresults/access/email.py`; auth token creation/consumption lives in `src/swimresults/access/`.
 
 ## Configuration
 

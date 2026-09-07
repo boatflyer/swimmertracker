@@ -3,33 +3,50 @@
 {% block shell_class %}auth-shell{% endblock %}
 
 {% block content %}
-      <section class="panel auth-panel">
-        <p class="eyebrow">Coach Signup</p>
-        <h1>Create {{ club_name }} account</h1>
-        <p class="lede">Use your club email and create a password to register as a coach.</p>
-        <p class="muted">Allowed domains: {{ allowed_domains }}</p>
+      <section class="auth-panel login-panel registration-panel" aria-labelledby="registration-title">
+        <header class="login-header registration-header">
+          <p class="eyebrow">Coach registration</p>
+          <h1 id="registration-title">Create {{ club_name }} account</h1>
+          <p>Use your club email and create a password.</p>
+        </header>
 
         {% if error %}
         <div class="callout" role="alert" tabindex="-1" data-focus-on-load>{{ error }}</div>
         {% endif %}
 
-        <form method="post" class="upload-form" action="{{ url_for('signup') }}" x-data="passwordReveal">
+        <form method="post" class="auth-form login-form registration-form" action="{{ url_for('signup') }}" x-data="passwordReveal">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-          <label>
-            <span>Club Email</span>
-            <input type="email" name="email" autocomplete="username" maxlength="254" value="{{ email or '' }}" required>
-          </label>
-          <label>
-            <span>Password <small>8–128 characters</small></span>
-            <span class="password-field"><input :type="visible ? 'text' : 'password'" name="password" autocomplete="new-password" minlength="8" maxlength="128" required><button type="button" @click="visible = !visible" :aria-pressed="visible.toString()" x-text="visible ? 'Hide' : 'Show'"></button></span>
-          </label>
-          <label>
-            <span>Confirm Password</span>
-            <input :type="visible ? 'text' : 'password'" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required>
-          </label>
-          <button type="submit" class="button-primary" style="width: 100%; margin-top: 0.5rem;">Create Coach Account</button>
+          <div class="login-field">
+            <label for="signup-email">Email</label>
+            <input id="signup-email" type="email" name="email" autocomplete="username" maxlength="254" value="{{ email or '' }}" required>
+            <small class="registration-help">Allowed domains: {{ allowed_domains }}</small>
+          </div>
+          <div class="login-field">
+            <label for="signup-password">Password <small>8–128 characters</small></label>
+            <div class="password-field login-password-field">
+              <input id="signup-password" type="password" :type="visible ? 'text' : 'password'" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="password-toggle" @click="visible = !visible" :aria-label="visible ? 'Hide password' : 'Show password'" :aria-pressed="visible.toString()" aria-controls="signup-password">
+                <svg x-show="!visible" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
+                <svg x-show="visible" x-cloak viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18"></path><path d="M10.6 6.1c.46-.07.93-.1 1.4-.1 6 0 9.5 6 9.5 6a17 17 0 0 1-2.1 2.8M6.2 6.2A16.5 16.5 0 0 0 2.5 12s3.5 6 9.5 6c1.72 0 3.23-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+              </button>
+            </div>
+          </div>
+          <div class="login-field">
+            <label for="signup-confirm-password">Confirm password</label>
+            <div class="password-field login-password-field">
+              <input id="signup-confirm-password" type="password" :type="confirmVisible ? 'text' : 'password'" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="password-toggle" @click="confirmVisible = !confirmVisible" :aria-label="confirmVisible ? 'Hide password confirmation' : 'Show password confirmation'" :aria-pressed="confirmVisible.toString()" aria-controls="signup-confirm-password">
+                <svg x-show="!confirmVisible" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.75"></circle></svg>
+                <svg x-show="confirmVisible" x-cloak viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18"></path><path d="M10.6 6.1c.46-.07.93-.1 1.4-.1 6 0 9.5 6 9.5 6a17 17 0 0 1-2.1 2.8M6.2 6.2A16.5 16.5 0 0 0 2.5 12s3.5 6 9.5 6c1.72 0 3.23-.5 4.5-1.2M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="button-primary auth-submit">Create account</button>
         </form>
 
-        <div class="login-links"><p>Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p><a class="button-secondary" href="/">Change club</a><p>Need access help? Contact your club administrator.</p></div>
+        <footer class="registration-footer">
+          <p>Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+          <a href="{{ url_for('entry_signup') }}">Choose another club</a>
+        </footer>
       </section>
 {% endblock %}

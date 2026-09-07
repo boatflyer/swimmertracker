@@ -7,33 +7,14 @@ from datetime import date
 from tempfile import TemporaryDirectory
 from pathlib import Path
 
-from infra.club_namespace import provision_club_namespace
-from infra.database import configure_sqlite_runtime
-from infra.schema import LATEST_SCHEMA_VERSION, migrate_database
-from seasonal_roster.repository import (
-    fetch_season_roster,
-    fetch_swimmer_archive_status,
-    list_archive_members,
-    list_current_season_members,
-    list_known_season_rosters,
-    list_season_members,
-)
-from seasonal_roster.service import (
-    ArchivedIdentityError,
-    archive_swimmer,
-    current_course_type,
-    current_season_id,
-    remove_current_roster_swimmers,
-    save_current_season,
-)
-from shared.season import (
-    dashboard_season_id_for_date,
-    meet_season_id_for_date,
-)
-from shared.roster_scope import active_swimmer_filter_sql
-from shared.time_utils import age_on_date
-from swimmers.roster_file import RosterMember
-from swimmers.roster_file import parse_roster_file
+from swimresults.platform.schema import LATEST_SCHEMA_VERSION, migrate_database
+from swimresults.athletes.rosters.repository import fetch_season_roster, fetch_swimmer_archive_status, list_archive_members, list_current_season_members, list_known_season_rosters, list_season_members
+from swimresults.athletes.rosters.service import ArchivedIdentityError, archive_swimmer, current_course_type, current_season_id, remove_current_roster_swimmers, save_current_season
+from swimresults.shared.season import dashboard_season_id_for_date, meet_season_id_for_date
+from swimresults.shared.roster_scope import active_swimmer_filter_sql
+from swimresults.shared.time_utils import age_on_date
+from swimresults.athletes.rosters.file import RosterMember
+from swimresults.athletes.rosters.file import parse_roster_file
 
 
 def _connection(path: str | Path = ":memory:", *, club_slug: str = "fmc") -> sqlite3.Connection:
@@ -46,7 +27,7 @@ def _connection(path: str | Path = ":memory:", *, club_slug: str = "fmc") -> sql
 
 def _legacy_connection():
     from tests._legacy import legacy_database
-    from infra.legacy_namespace import install_club_namespace
+    from swimresults.platform.legacy_namespace import install_club_namespace
     connection = sqlite3.connect(':memory:')
     connection.row_factory = sqlite3.Row
     legacy_database(connection,24)
@@ -255,7 +236,7 @@ class SeasonalRosterTests(unittest.TestCase):
         connection.commit()
 
         self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 24)
-        from infra.club_namespace import install_club_namespace
+        from swimresults.platform.club_namespace import install_club_namespace
         install_club_namespace(connection,"fmc",include_results_tables=True,include_hy3_tables=True)
 
         long_ids = {
@@ -339,7 +320,7 @@ class SeasonalRosterTests(unittest.TestCase):
         connection.commit()
 
         self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 24)
-        from infra.club_namespace import install_club_namespace
+        from swimresults.platform.club_namespace import install_club_namespace
         install_club_namespace(connection,"fmc",include_results_tables=True,include_hy3_tables=True)
         current_ids = {
             int(row[0])
