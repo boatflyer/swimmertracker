@@ -1,4 +1,4 @@
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 import argparse
 import fcntl
@@ -34,8 +34,8 @@ def worker_lock(db_path):
 
 
 def _heartbeat(db_path, job, stop):
-    while not stop.wait(10):
-        with sqlite3.connect(db_path, timeout=5) as connection:
+    while not stop.wait(20):
+        with closing(sqlite3.connect(db_path, timeout=5)) as connection, connection:
             try:
                 renew_job_lease(connection,job,time.time()+60)
                 worker_heartbeat(connection, "primary", time.time())

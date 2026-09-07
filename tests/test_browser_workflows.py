@@ -978,6 +978,14 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
     with browser_app() as (base_url, planned_meet_id), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("""
+            window.__importCspViolations = [];
+            document.addEventListener('securitypolicyviolation', event => {
+                window.__importCspViolations.push(`${event.violatedDirective}: ${event.blockedURI}`);
+            });
+        """)
         login(page, base_url)
         page.goto(f"{base_url}/upload/?planned_meet_id={planned_meet_id}")
 
@@ -1014,10 +1022,13 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
         page.locator('input[name="files"]').set_input_files(files)
         page.get_by_role("button", name="Continue").click()
         expect(page.get_by_role("heading", name="Review meet results")).to_be_visible()
-        expect(page.locator(".import-review-progress")).to_contain_text("2 files ready for review")
+        expect(page.locator(".import-review-progress")).to_contain_text("Meet 1 of 2")
         expect(page.locator('.import-preview[data-review-index="0"]')).to_be_visible()
+        expect(page.locator('.import-preview[data-review-index="1"]')).not_to_be_visible()
+        page.get_by_role('button', name='Next meet', exact=True).click()
         expect(page.locator('.import-preview[data-review-index="1"]')).to_be_visible()
-        expect(page.get_by_role("button", name="Add all results")).to_be_visible()
+        expect(page.locator('.import-preview[data-review-index="1"] h2')).to_be_in_viewport()
+        expect(page.get_by_role("button", name="Add only this meet")).to_be_visible()
         assert page.locator(".import-confirm-actions").evaluate(
             "element => [getComputedStyle(element).position, getComputedStyle(element).bottom, getComputedStyle(element).zIndex]"
         ) == ["sticky", "12px", "30"]
@@ -1034,10 +1045,74 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
         expect(page.get_by_role("heading", name=re.compile("results to Browser Future Meet"))).to_be_visible()
         expect(page.locator('.import-queue-bar')).to_contain_text('Files in progress')
         expect(page.locator('.import-queue-bar li')).to_have_count(0)
-        page.get_by_role('link', name='Review files in progress').click()
-        page.get_by_role('button', name='Add all results').click()
+        review_requests = []
+        page.on('request', lambda request: review_requests.append(request.url) if request.url.endswith('/upload/jobs') else None)
+        link = page.get_by_role('link', name='Review files in progress')
+        assert link.evaluate("el => { el.click(); el.click(); el.click(); return el.getAttribute('aria-busy'); }") == 'true'
+        expect(page.get_by_role('button', name='Add only this meet')).to_be_visible()
+        assert len(review_requests) == 1
+        page.get_by_role('button', name='Add only this meet').click()
+        expect(page.locator('.import-review-progress')).to_contain_text('1 meets left to review')
+        expect(page.get_by_role('button', name='Previous meet', exact=True)).to_be_disabled()
+        page.get_by_role('button', name='Do not add this meet').click()
         expect(page.locator('.import-upload-form')).to_be_visible(timeout=20000)
         expect(page.locator('.import-queue-bar')).to_have_count(0)
+        detail = page.request.get(f'{base_url}/api/v1/athletes/1?include=history,standards').json()['data']
+        assert any(row['time_seconds'] == 57.0 for row in detail['results'])
+        assert any(row['time_seconds'] == 57.0 for row in detail['history']['swims'])
+        assert not any(row['time_seconds'] == 56.0 for row in detail['results'])
+        page.locator('#history summary').click()
+        review_link = page.locator('a[href*="/upload/review/"]').first
+        review_link.click()
+        expect(page.get_by_role('heading', name='Review result upload')).to_be_visible()
+        expect(page.locator('.import-review-form fieldset')).to_have_attribute('disabled', '')
+        for control in page.locator('.import-review-form fieldset select').all():
+            expect(control).to_be_disabled()
+        expect(page.locator('.import-complete')).to_have_count(0)
+        expect(page.get_by_role('button', name='Review decisions again')).to_have_count(0)
+        expect(page.get_by_role('button', name='Add only this meet')).to_have_count(0)
+        assert not page.locator('.page-back-button').get_attribute('data-confirm-leave')
+        assert not page.evaluate('window.__importCspViolations')
+        assert not errors
+        browser.close()
+
+
+def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> None:
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f'{base_url}/upload/')
+        files = []
+        for index in (1, 2):
+            content = '\n'.join([
+                webapp_fixture.build_b1_line(name=f'Sequential Meet {index}'),
+                *webapp_fixture.build_result_swimmer_lines(
+                    team_code='FMC', member_number=f'3000{index}', last_name='Newperson',
+                    first_name='Review', usaswimming_id='REVIEW12345678', time_seconds=61.0 - index),
+            ]).encode('latin-1')
+            files.append({'name': f'sequential-{index}.hy3', 'mimeType': 'text/plain', 'buffer': content})
+        page.locator('input[name="files"]').set_input_files(files)
+        page.get_by_role('button', name='Continue', exact=True).click()
+        expect(page.locator('.import-preview')).to_have_count(2)
+        first_id = page.locator('.import-preview').first.get_attribute('data-submission-id')
+        expect(page.locator('.import-preview').first.locator('[data-source-key]')).to_have_value('create')
+        page.get_by_role('button', name='Add only this meet').click()
+        expect(page.locator('.import-preview[data-review-index="1"]')).to_be_visible()
+        page.wait_for_function('''async url => {
+            const response = await fetch(url);
+            return (await response.json()).data.status === 'completed';
+        }''', arg=f'{base_url}/api/v1/meet-results/submissions/{first_id}', timeout=20000)
+        page.get_by_role('button', name='Add only this meet').click()
+        alert = page.locator('[x-ref="reviewError"]')
+        expect(alert).to_contain_text('Swimmer information changed')
+        expect(alert).to_be_in_viewport()
+        expect(page.locator('.import-preview[data-review-index="1"] [data-source-key]')).to_have_value('create')
+        page.get_by_role('button', name='Add only this meet').click()
+        expect(page.locator('.import-upload-form')).to_be_visible(timeout=20000)
+        assert not errors
         browser.close()
 
 
@@ -1302,4 +1377,60 @@ def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> N
         assert component.evaluate("node => Alpine.$data(node).payload.swims[0].is_pb") is True
         pane.get_by_role("button", name="Close", exact=True).click()
         expect(pane).not_to_have_class(re.compile(r"\bopen\b"))
+        browser.close()
+
+
+def test_25_file_review_returns_after_meet_deletion() -> None:
+    from uuid import uuid4
+
+    with browser_app() as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("window.cspErrors=[]; document.addEventListener('securitypolicyviolation', e => window.cspErrors.push(e.violatedDirective));")
+        login(page, base_url)
+        files = [{'name': f'restore-{i}.hy3', 'mimeType': 'text/plain', 'buffer': '\n'.join([
+            webapp_fixture.build_b1_line(name=f'Browser Restore {i}'),
+            *webapp_fixture.build_result_swimmer_lines(team_code='FMC', member_number='44444',
+                last_name='Restore', first_name='Browser', usaswimming_id='RESTORE1234567', time_seconds=60+i)
+        ]).encode('latin-1')} for i in range(25)]
+        page.goto(f'{base_url}/upload/?create_meet=1')
+        page.locator('input[name="files"]').set_input_files(files)
+        page.get_by_role('button', name='Continue', exact=True).click()
+        expect(page.locator('[data-submission-id]')).to_have_count(25, timeout=60000)
+        ids = [int(panel.get_attribute('data-submission-id')) for panel in page.locator('[data-submission-id]').all()]
+        api = f'{base_url}/api/v1/meet-results/submissions'
+        token = page.locator('meta[name="swimresults-csrf-token"]').get_attribute('content')
+        commands = []
+        for job_id in ids:
+            review = page.request.get(f'{api}/{job_id}/review').json()['data']
+            commands.append({'id': job_id, 'revision': review['revision'], 'decision': {
+                'create_meet': True, 'decisions': {row['source_key']: row['default_decision'] for row in review['review']['review_rows']}}})
+        response = page.request.post(f'{api}/confirm', data={'submissions': commands},
+            headers={'X-CSRF-Token': token, 'Idempotency-Key': uuid4().hex})
+        assert response.status == 202
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline:
+            jobs = page.request.get(api+'?limit=100').json()['data']['submissions']
+            if len(jobs) == 25 and all(job['status'] == 'completed' for job in jobs):
+                break
+            time.sleep(0.5)
+        assert len(jobs) == 25 and all(job['status'] == 'completed' for job in jobs)
+        meets = page.request.get(f'{base_url}/api/v1/meets?limit=100').json()['data']['meets']
+        restored = [meet for meet in meets if meet['name'].startswith('Browser Restore ')]
+        assert len(restored) == 25
+        for meet in restored:
+            assert page.request.post(f'{base_url}/meets/{meet["id"]}/delete', headers={'X-CSRF-Token': token}).ok
+        page.goto(f'{base_url}/upload/?create_meet=1')
+        page.locator('input[name="files"]').set_input_files(files)
+        page.get_by_role('button', name='Continue', exact=True).click()
+        expect(page.locator('[data-submission-id]')).to_have_count(25, timeout=60000)
+        expect(page.locator('.import-review-progress')).to_contain_text('25 meets left to review')
+        for index in range(1, 25):
+            page.get_by_role('button', name='Next meet', exact=True).click()
+            expect(page.locator(f'[data-review-index="{index}"]')).to_be_visible()
+        expect(page.get_by_role('button', name='Next meet', exact=True)).to_be_disabled()
+        assert not page.evaluate('window.cspErrors')
+        assert not errors
         browser.close()

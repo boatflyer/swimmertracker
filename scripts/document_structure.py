@@ -46,7 +46,9 @@ def render():
         + table(['Protection', 'Behavior'], [
             ['Consistent responses', 'data, error and meta.request_id on every V1 response'],
             ['Idempotency', 'Same principal/club/command/key replays its recorded result; changed input conflicts'],
-            ['Revisions', 'If-Match required for meet edits and review confirmation'],
+            ['Revisions', 'Meet and review revisions checked; saved review reads do not rerun matching'],
+            ['Review efficiency', '19 snapshots read in 0.047 seconds; 874-athlete matching comparison 23.2 times faster with identical candidates'],
+            ['Approval', 'Submission approval comes from persisted decisions/state; no unapproved performance rows'],
             ['Integrated processing', 'Starts with the backend; queued uploads and confirmations resume on server restart'],
             ['Schema 30', 'Command receipts, attempt history and worker heartbeat; canonical facts preserved'],
         ]))
@@ -86,7 +88,7 @@ def render():
     section('imports','Durable import lifecycle',diagram('The persisted lifecycle survives navigation and worker restarts',[(20,20,'uploaded'),(260,20,'parsing'),(500,20,'needs_review'),(740,20,'ready'),(980,20,'importing'),(980,205,'completed'),(260,205,'failed / retry'),(500,205,'cancelled')],[(0,1,''),(1,2,''),(2,3,'confirm'),(3,4,''),(4,5,'commit'),(1,6,'failure'),(4,6,'rollback'),(2,7,'cancel')])+table(['Stage','Stored state','User-visible progress'],[
         ['Receive','Private source plus SHA-256/parser-version job identity','Measured uploaded bytes; no fabricated parsing percentage.'],
         ['Read','Versioned ParsedMeetBundle JSON, saved preview, lease token and heartbeat','Reading swim results; internal parser work is indeterminate.'],
-        ['Review','Saved matching suggestions and decisions, planned-meet choice','Review all ready files together; one atomic batch confirmation.'],
+        ['Review','Saved matching suggestions and decisions, planned-meet choice','Review one meet pane; add or skip only this meet, then advance.'],
         ['Apply','One transaction for identities, facts, source evidence, roster, links, review and completion','Saving results; safe to leave and return.'],
         ['Complete','Immutable historical import snapshot plus final run ID','Results added, with populated summary and saved review.'],
         ['Recover','Expired lease reclaimed; failed application leaves no partial feature rows','Try again, cancel eligible work, or explicitly review decisions again.'],

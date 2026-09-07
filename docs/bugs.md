@@ -4,10 +4,25 @@ This file is the active user-reported bug/UX queue. It is intentionally terse an
 
 Priorities, acceptance criteria, likely files, and regression-test plans are in [`bug_plan.md`](bug_plan.md). No item is complete merely because a broader feature smoke test passes.
 
-No open user-reported bugs.
+- [x] ~~Uploaded meets report completion but swimmer results are missing from the database/result views.~~
+  - Cancelled/re-uploaded jobs reused parser paths, so identity lookups found no result swimmers; evidence now uses the current source, with exact database/history regression coverage and recovery of 16 approved local imports (`imports/repository.py`, `tests/test_submission_api.py`).
+- [ ] UI/UX breaks under CSP; identify the remaining failing interaction.
+  - No violations reproduced on local Meets, Upload, saved review, Individual/Group Times or Roster; interactive review now captures CSP/page errors in Chromium, and all three agent guides document actual Alpine/CSP constraints. Awaiting a specific remaining control/page.
+- [x] ~~Remove the redundant Complete/Results added summary and Review decisions again button from saved upload review.~~
+  - Saved snapshots reused completion UI and active-review exit warnings; read-only review now omits both controls and unsaved prompts while preserving separate completion/legacy summaries (`templates/import_upload.html`, `imports/web.py`, `static/imports.js`, Flask/browser tests).
+- [x] ~~Expand import and browser tests to verify persisted results and working user interactions.~~
+  - Status-only acceptance missed reused-path data loss; tests now assert exact fresh-connection results/history, duplicate replay, confirmed-versus-cancelled times, disabled saved controls, legacy summaries and CSP/page errors (`tests/test_submission_api.py`, `tests/test_browser_workflows.py`, `tests/test_cleanup_workflows.py`, `tests/test_webapp.py`).
+- [x] ~~Update active docs to match the diagnosed import behavior and review workflow.~~
+  - References still described the removed reprocess UI and omitted artifact-path/CSP regression requirements; updated architecture, features, design, security, acceptance matrix, bug plan and synchronized agent guides.
 
 
 # Finished
+
+- [x] ~~Re-uploading 25 deleted meet files skips review and does not restore the meets.~~
+  - Content deduplication reused completed jobs even when their linked import runs were deleted; the upload command now reopens those jobs unapproved with refreshed source/context, while intact imports remain deduplicated (`imports/commands.py`, `imports/repository.py`, 25-file API and Chromium lifecycle regressions).
+
+- [x] ~~Meet-result review navigation breaks after processing a pane; remove unused review wiring and connections.~~
+  - Navigation ignored processed panes, stale-refresh errors could escape, and heartbeat connections relied on garbage collection; shared individual actions now retain choices, reveal errors and advance safely, unused mode wiring/imports are removed, and heartbeat connections close explicitly (`static/imports.js`, import template/API/web/worker, browser and SQLite tests).
 
 - [x] ~~Increase meet-result uploads to 100 files or 100 MB, explain rejected uploads, enforce limits in the browser and server, and throttle uploads to 5 MB/s.~~
   - Defaults were 20 files/25 MB with server-only generic failures; shared capped limits now allow 100 files/100 MB, client and server return exact reasons, ZIP expansion is rechecked, and upload request streams are paced to 5 MB/s (`shared/upload_limits.py`, `infra/upload_throttle.py`, runtime/import/UI code, security/design docs, service/Flask/browser/throttle tests).

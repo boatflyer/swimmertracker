@@ -43,33 +43,27 @@ document.addEventListener("alpine:init", () => {
     controller: null,
     message: "",
     uploadKey: null,
-    confirmationKey: null,
-    confirmationFingerprint: null,
-    act(id, action) { return submissionAction(this, id, action); },
+    reviewKey: null,
+    reviewFingerprint: null,
     uploadPercent: null,
     dragging: false,
     uploading: false,
     fileNames: [],
     reviewSearch: "",
-    modes: {},
+    currentReview: 0,
+    reviewed: [],
+    reviewCount: 0,
     maxUploadFiles: 100,
     maxUploadBytes: 100 * 1024 * 1024,
     uploadError: "",
 
     init() {
+      this.reviewCount = Number(this.$root.dataset.reviewCount || 0);
       this.maxUploadFiles = Number(this.$root.dataset.maxUploadFiles || this.maxUploadFiles);
       this.maxUploadBytes = Number(this.$root.dataset.maxUploadBytes || this.maxUploadBytes);
     },
 
     destroy() { this.xhr?.abort(); this.controller?.abort(); },
-
-    setMode(index, value) {
-      this.modes = { ...this.modes, [index]: value };
-    },
-
-    modeFor(index, fallback) {
-      return this.modes[index] || fallback;
-    },
 
     updateFiles(files) {
       this.uploadKey = crypto.randomUUID();
@@ -115,35 +109,71 @@ document.addEventListener("alpine:init", () => {
       xhr.send(new FormData(event.target));
     },
 
-    async confirmReviews(event) {
+    confirmReviews(event) {
       event.preventDefault();
       event.stopImmediatePropagation();
+      return this.reviewAction('confirm');
+    },
+
+    async reviewAction(action) {
       if (this.uploading) return;
       this.uploading = true;
+      this.message = '';
       this.controller = new AbortController();
-      const submissions = [];
+      const panel = this.$root.querySelector(`[data-review-index="${this.currentReview}"]`);
       try {
-        for (const panel of event.target.querySelectorAll("[data-submission-id]")) {
-          const id = panel.dataset.submissionId;
-          const decisions = Object.fromEntries(Array.from(panel.querySelectorAll("[data-source-key]")).map(el => [el.dataset.sourceKey, el.value]));
-          const planned = panel.querySelector("[data-meet-choice]")?.value || "";
-          const mode = panel.querySelector("[data-import-mode]")?.value || "";
-          submissions.push({ id: Number(id), revision: panel.dataset.revision,
-            decision: { mode, planned_meet_id: /^\d+$/.test(planned) ? Number(planned) : null, create_meet: planned === "new", decisions } });
+        const path = `/api/v1/meet-results/submissions/${panel.dataset.submissionId}`;
+        const planned = panel.querySelector('[data-meet-choice]')?.value || '';
+        const body = action === 'cancel' ? {} : {
+          mode: panel.querySelector('[data-import-mode]')?.value || '',
+          planned_meet_id: /^\d+$/.test(planned) ? Number(planned) : null,
+          create_meet: planned === 'new',
+          decisions: Object.fromEntries(Array.from(panel.querySelectorAll('[data-source-key]'), el => [el.dataset.sourceKey, el.value])),
+        };
+        const revision = action === 'confirm' ? panel.dataset.revision : undefined;
+        const fingerprint = JSON.stringify([path, action, revision, body]);
+        if (fingerprint !== this.reviewFingerprint) {
+          this.reviewFingerprint = fingerprint;
+          this.reviewKey = crypto.randomUUID();
         }
-        const body = { submissions };
-        const fingerprint = JSON.stringify(body);
-        if (fingerprint !== this.confirmationFingerprint) {
-          this.confirmationFingerprint = fingerprint;
-          this.confirmationKey = crypto.randomUUID();
-        }
-        await SwimLib.apiRequest('/api/v1/meet-results/submissions/confirm', {
-          method: 'POST', key: this.confirmationKey, body, signal: this.controller.signal,
+        await SwimLib.apiRequest(`${path}/${action}`, {
+          method: 'POST', key: this.reviewKey, revision, body, signal: this.controller.signal,
         });
-        window.location.assign(SwimLib.clubUrl('/upload/jobs'));
+        this.finishReview();
       } catch (error) {
-        if (error.name !== "AbortError") this.message = error.message;
+        if (error.name === 'AbortError') return;
+        this.message = error.message;
+        if (error.code === 'stale_review') {
+          try {
+            const review = await SwimLib.apiRequest(`/api/v1/meet-results/submissions/${panel.dataset.submissionId}/review`, { signal: this.controller.signal });
+            panel.dataset.revision = review.revision;
+            this.message = 'Swimmer information changed. Check your choices, then add this meet again.';
+          } catch (refreshError) { this.message = refreshError.message; }
+        }
+        this.$nextTick(() => this.$refs.reviewError.scrollIntoView({ block: 'center' }));
       } finally { this.uploading = false; }
+    },
+
+    nextReview(direction) {
+      let index = this.currentReview + direction;
+      while (index >= 0 && index < this.reviewCount && this.reviewed.includes(index)) index += direction;
+      return index >= 0 && index < this.reviewCount ? index : null;
+    },
+
+    showReview(index) {
+      if (index !== null) {
+        this.currentReview = index;
+        this.reviewSearch = '';
+        this.message = '';
+        this.$nextTick(() => this.$root.querySelector(`[data-review-index="${index}"]`).scrollIntoView({ block: 'start' }));
+      }
+    },
+
+    finishReview() {
+      this.reviewed.push(this.currentReview);
+      const next = Array.from({ length: this.reviewCount }, (_, i) => i).find(i => !this.reviewed.includes(i));
+      if (next === undefined) window.location.assign(SwimLib.clubUrl('/upload/jobs'));
+      else this.showReview(next);
     },
 
     validateFiles(files) {

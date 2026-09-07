@@ -1,6 +1,13 @@
 # Prioritized bug-fix plan
 
-Status: completed on 2026-08-15. The acceptance tests named in `docs/feature_test_matrix.md` are the current regression proofs.
+The August plan below is historical completion context. Current follow-up status is tracked in `docs/bugs.md`; `docs/feature_test_matrix.md` names the regression proofs.
+
+## September 6 import and review follow-up
+
+- Bind persisted identity evidence to the active source path when cancelled uploads reuse parser artifacts. Prove exact committed results/history after cancel, replacement upload, confirmation and duplicate delivery.
+- Keep saved review read-only, remove its redundant completion banner and reprocess button, and avoid unsaved-work prompts on exit. Preserve the separate post-confirmation summary and legacy aggregate review.
+- Exercise review interactions and dynamic navigation under the real CSP, capturing policy violations and JavaScript errors. Unspecified UI failures remain open until reproduced.
+- Recover only affected approved imports, using a private backup and rehearsed application; preserve deleted/unselected work and other-club data.
 
 ## Follow-up reports completed on 2026-08-15 and 2026-08-16
 

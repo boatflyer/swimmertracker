@@ -7,7 +7,7 @@
   {% set ready_jobs = jobs | selectattr('status', 'equalto', 'needs_review') | list %}
   <section class="panel import-queue-bar">
     <strong>Files in progress <span class="status-pill">{{ jobs | length }}</span></strong>
-    {% if ready_jobs %}<a class="button-primary" href="{{ url_for('import_jobs_page', ids=ready_jobs | map(attribute='job_id') | join(',')) }}">Review all ready files ({{ ready_jobs | length }})</a>{% else %}<span>Preparing files for review</span>{% endif %}
+    {% if ready_jobs %}<a class="button-primary" data-pending-label="Opening review…" href="{{ url_for('import_jobs_page', ids=ready_jobs | map(attribute='job_id') | join(',')) }}">Review all ready files ({{ ready_jobs | length }})</a>{% else %}<span>Preparing files for review</span>{% endif %}
   </section>
   <div class="table-wrap"><table><thead><tr><th>File</th><th>Progress</th><th>Actions</th></tr></thead><tbody>
   {% set labels = {'uploaded': 'Waiting to read results', 'parsing': 'Reading swim results', 'needs_review': 'Ready to review', 'ready': 'Waiting to save results', 'importing': 'Saving results', 'completed': 'Results added', 'failed': 'Needs attention', 'cancelled': 'Cancelled'} %}

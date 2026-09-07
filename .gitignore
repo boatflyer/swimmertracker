@@ -17,4 +17,4 @@ wheels/
 
 # Runtime database backups
 # results/*.bak
-/results/
+results

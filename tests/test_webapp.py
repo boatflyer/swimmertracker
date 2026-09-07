@@ -1811,7 +1811,8 @@ class WebAppTests(unittest.TestCase):
         )
 
         self.assertEqual(upload_response.status_code, 200)
-        self.assertIn(b"Add results", upload_response.data)
+        self.assertIn(b"Add only this meet", upload_response.data)
+        self.assertIn(b"Do not add this meet", upload_response.data)
         self.assertNotIn(b"Past result files", upload_response.data)
         preview_soup = BeautifulSoup(upload_response.data, "html.parser")
         self.assertIsNone(preview_soup.select_one(".import-team-codes"))
@@ -1853,7 +1854,7 @@ class WebAppTests(unittest.TestCase):
             follow_redirects=False,
         )
         self.assertEqual(second_upload.status_code, 200)
-        self.assertIn(b"Add results", second_upload.data)
+        self.assertIn(b"Add only this meet", second_upload.data)
         saved_uploads = sorted((self.db_path.parent / "hy3_uploads" / "fmc").glob("*sample.hy3"))
         self.assertEqual(len(saved_uploads), 2)
         self.assertNotEqual(saved_uploads[0].read_bytes(), saved_uploads[1].read_bytes())
@@ -4240,11 +4241,11 @@ class WebAppTests(unittest.TestCase):
         ]
         self.assertEqual(selected_meet_ids, planned_meet_ids)
         self.assertIsNone(soup.select_one('.import-review-navigation'))
-        self.assertTrue(all('x-show' not in panel.attrs for panel in soup.select('.import-preview')))
-        self.assertEqual(soup.select_one('.import-review-submit-actions button').get_text(strip=True), 'Add all results')
+        self.assertTrue(all('x-show' in panel.attrs for panel in soup.select('.import-preview')))
+        self.assertEqual(soup.select_one('.import-review-submit-actions button[type="submit"]').get_text(strip=True), 'Add only this meet')
         self.assertEqual(
             soup.select_one('.import-confirm-actions button[type="submit"]').get_text(strip=True),
-            "Add all results",
+            "Add only this meet",
         )
         self.assertEqual(
             soup.select_one(".import-confirm-actions").get("aria-live"),
@@ -4861,10 +4862,8 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(meet_review_soup.select_one(".import-hero h1").get_text(strip=True), "Review result upload")
         self.assertIsNotNone(meet_review_soup.select_one(".import-review-hero"))
         self.assertIsNone(meet_review_soup.select_one(".import-history"))
-        self.assertEqual(
-            meet_review_soup.select_one("a.page-back-button")["data-confirm-leave"],
-            "Leave this review? Your work is unsaved.",
-        )
+        self.assertNotIn("data-confirm-leave", meet_review_soup.select_one("a.page-back-button").attrs)
+        self.assertIsNone(meet_review_soup.select_one(".import-complete"))
         self.assertIn(b"Connected to Multi Team Invite", meet_review.data)
 
         remembered_preview = client.get(f"/club/fmc/upload/review/{filename}")

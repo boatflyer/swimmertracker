@@ -8,7 +8,7 @@ from typing import Any
 from flask import make_response, abort, Flask, redirect, render_template, request, url_for
 
 from infra.request_db import current_tenant, get_results_db
-from imports.repository import find_import_by_hash, latest_completed_review, list_import_runs, list_import_runs_by_ids, fetch_job, list_jobs, fetch_job_for_path
+from imports.repository import find_import_by_hash, latest_completed_review, list_import_runs, list_import_runs_by_ids, list_jobs, fetch_job_for_path
 from imports.application import completed_summary
 from meets.repository import fetch_planned_meet, list_planned_meets
 from shared.time_utils import normalize_match_text
@@ -117,9 +117,10 @@ def register_import_routes(
             return redirect(url_for('import_upload'))
         if all(job["status"] == "needs_review" for job in jobs):
             previews = []
+            from .commands import identity_revision, submission_review
+            identity_version = identity_revision(get_results_db())
             for job in jobs:
-                from .commands import submission_review
-                reviewed = submission_review(get_results_db(),current_tenant().database_slug,job["job_id"])
+                reviewed = submission_review(get_results_db(),current_tenant().database_slug,job["job_id"],identity_version=identity_version)
                 preview = reviewed["review"]
                 preview["submission_id"] = job["job_id"]
                 preview["revision"] = reviewed["revision"]
@@ -146,11 +147,8 @@ def register_import_routes(
             planned = fetch_planned_meet(get_results_db(), planned_id) if planned_id else None
             return render_page("import_upload.html", **upload_context(
                 previews=[preview] if preview else [], imports=[completed_summary(saved)],
-                saved_job=fetch_job_for_path(get_results_db(),current_tenant().database_slug,tenant_upload_dir()/safe_name),
                 reviewing_existing=True, saved_review=True, saved_run=saved,
                 selected_planned_meet_id=planned_id if planned else None, selected_planned_meet=planned,
-                success_message="Saved import details. Upload a corrected file to change results." if preview else
-                                "This older import has summary totals only. Detailed decisions were not saved at the time.",
             ))
         path = (tenant_upload_dir() / safe_name).resolve()
         upload_root = tenant_upload_dir().resolve()

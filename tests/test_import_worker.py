@@ -13,6 +13,36 @@ from infra.transactions import transaction
 from tests.test_cleanup_workflows import populated, source_file
 
 
+def test_heartbeat_closes_its_connection(populated, monkeypatch):
+    from imports.worker import _heartbeat
+
+    fixture, _, _ = populated
+    connections = []
+    connect = sqlite3.connect
+
+    def tracked_connect(*args, **kwargs):
+        connection = connect(*args, **kwargs)
+        connections.append(connection)
+        return connection
+
+    class StopAfterUpdate:
+        calls = 0
+
+        def wait(self, seconds):
+            assert seconds == 20
+            self.calls += 1
+            return self.calls > 1
+
+    monkeypatch.setattr(sqlite3, 'connect', tracked_connect)
+    _heartbeat(fixture.db_path, {'job_id': -1, 'lease_token': 'test'}, StopAfterUpdate())
+    assert len(connections) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match='closed'):
+        connections[0].execute('SELECT 1')
+    with connect(fixture.db_path) as connection:
+        assert connection.execute('SELECT heartbeat_at FROM import_worker_status WHERE worker_id=?', ('primary',)).fetchone()[0] > 0
+    connection.close()
+
+
 def enqueue(connection, path):
     with transaction(connection):
         return enqueue_job(connection, namespace='fmc', path=path, source_hash=file_sha256(path),

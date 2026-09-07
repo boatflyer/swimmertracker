@@ -257,12 +257,25 @@ def fetch_job(connection, namespace, job_id):
     return dict(row) if row else None
 
 
+def fetch_review_job(connection, namespace, job_id):
+    row = connection.execute("SELECT job_id,source_file,status,created_at,updated_at,completed_run_id,error_message,preview_json,decisions_json!='{}' AS is_approved FROM main.import_jobs WHERE club_namespace=? AND job_id=?", (namespace,job_id)).fetchone()
+    return dict(row) if row else None
+
+
+def review_identity_state(connection):
+    profiles = [tuple(row) for row in connection.execute('SELECT swimmer_id,name,gender,usaswimming_id,last_error FROM swimmers ORDER BY swimmer_id')]
+    identities = [tuple(row) for row in connection.execute('SELECT * FROM swimmer_identity_profiles ORDER BY swimmer_id')]
+    aliases = [tuple(row) for row in connection.execute('SELECT * FROM swimmer_identity_aliases ORDER BY alias_id')]
+    archived = [tuple(row) for row in connection.execute("SELECT m.swimmer_id FROM team_roster_members m JOIN team_rosters r ON r.team_roster_id=m.team_roster_id WHERE r.roster_kind='archive' ORDER BY m.swimmer_id")]
+    return profiles, identities, aliases, archived
+
+
 def list_jobs(connection, namespace, job_ids=(), *, active_only=False):
     clause = " AND job_id IN (" + ",".join("?" for _ in job_ids) + ")" if job_ids else ""
     if active_only:
         clause += " AND status NOT IN ('completed','cancelled')"
     return [dict(row) for row in connection.execute("""SELECT job_id, source_file, status, created_at, updated_at,
-        completed_run_id, error_message, context_json, source_hash FROM main.import_jobs WHERE club_namespace=?""" + clause + " ORDER BY job_id DESC LIMIT 100", (namespace,*job_ids))]
+        completed_run_id, error_message, context_json, source_hash, decisions_json!='{}' AS is_approved FROM main.import_jobs WHERE club_namespace=?""" + clause + " ORDER BY job_id DESC LIMIT 100", (namespace,*job_ids))]
 
 
 def claim_job(connection, *, token, now, timestamp):
@@ -294,7 +307,8 @@ def finish_job(connection, job, *, status, timestamp, artifact=None, preview=Non
 
 
 def transition_job(connection, namespace, job_id, *, action, decisions, timestamp):
-    job = fetch_job(connection, namespace, job_id)
+    row = connection.execute('SELECT status, length(artifact_json) AS artifact_json, decisions_json, context_json FROM main.import_jobs WHERE club_namespace=? AND job_id=?', (namespace, job_id)).fetchone()
+    job = dict(row) if row else None
     if not job:
         raise LookupError("File not found.")
     transitions = {'reprocess': ({'completed','failed','cancelled'}, 'uploaded'), 'confirm': ({'needs_review'}, 'ready'), 'retry': ({'failed'}, 'ready' if job['artifact_json'] and job['decisions_json'] != '{}' else 'uploaded'),
@@ -457,7 +471,7 @@ def replace_source_swimmers(
         )
         swimmer_record_rows.append(
             (
-                swimmer.source_file,
+                source_file,
                 swimmer.line_number,
                 member_key,
                 swimmer.usaswimming_id,
@@ -968,7 +982,7 @@ def job_has_lease(connection, job):
 def submission_page(connection, namespace, *, after, limit, ids=()):
     clause = ' AND job_id IN (' + ','.join('?' for _ in ids) + ')' if ids else ''
     return [dict(row) for row in connection.execute(
-        'SELECT job_id,source_file,status,created_at,updated_at,completed_run_id,error_message FROM main.import_jobs WHERE club_namespace=? AND job_id>?' + clause + ' ORDER BY job_id LIMIT ?',
+        "SELECT job_id,source_file,status,created_at,updated_at,completed_run_id,error_message,decisions_json!='{}' AS is_approved FROM main.import_jobs WHERE club_namespace=? AND job_id>?" + clause + ' ORDER BY job_id LIMIT ?',
         (namespace, after, *ids, limit))]
 
 
@@ -985,5 +999,11 @@ def worker_heartbeat(connection, worker_id, now):
 
 
 def replace_unapplied_source(connection, namespace, job_id, path, context):
-    connection.execute('UPDATE main.import_jobs SET source_file=?,context_json=? WHERE club_namespace=? AND job_id=? AND completed_run_id IS NULL',
+    connection.execute("""UPDATE main.import_jobs SET source_file=?,context_json=? WHERE club_namespace=? AND job_id=?
+        AND (completed_run_id IS NULL OR completed_run_id IN (SELECT import_run_id FROM import_runs WHERE status='deleted'))""",
                        (str(path.resolve()),json.dumps(context),namespace,job_id))
+
+
+def submission_import_deleted(connection, job):
+    return connection.execute("SELECT 1 FROM import_runs WHERE import_run_id=? AND status='deleted'",
+                              (job['completed_run_id'],)).fetchone() is not None

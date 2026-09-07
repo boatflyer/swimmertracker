@@ -140,6 +140,8 @@ object-src 'none'
 
 Inline JavaScript and `onclick=`-style handlers are blocked. Alpine's standard CDN build requires `'unsafe-eval'` for expressions; this increases the impact of a script-injection bug. Moving to Alpine's CSP build would permit removing it but requires an explicit expression-compatibility migration. Inline styles are currently permitted; application UI should still prefer classes, while transactional email intentionally uses inline CSS.
 
+Browser acceptance must capture `securitypolicyviolation` and JavaScript page errors under these actual response headers, including dynamic navigation into saved review. Assert usable controls and visible layout as well as the absence of violations; a clean console alone does not establish working UX.
+
 ## Upload and parser boundaries
 
 ### Request and storage limits

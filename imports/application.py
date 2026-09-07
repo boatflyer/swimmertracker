@@ -14,7 +14,7 @@ from meets.service import validate_meet_form
 from shared.time_utils import normalize_match_text
 from .repository import create_import_run
 from .commands import ReviewDecision
-from .service import file_sha256, parse_meet_file, preview_meet_file, resolve_import_athlete, source_kind_for_path
+from .service import file_sha256, parse_meet_file, preview_meet_file, resolve_import_athlete, source_kind_for_path, import_mode
 
 
 def _json_value(value):
@@ -56,8 +56,7 @@ def confirm_import(connection: sqlite3.Connection, path: Path, *, team_codes: se
         with transaction(connection):
             timings.setdefault("db_wait_ms", round((perf_counter() - wait_start) * 1000, 2))
             write_start = perf_counter()
-            preview = preview_meet_file(path, connection, allowed_team_codes=team_codes, parsed=parsed, source_hash=source_hash)
-            mode = decision.mode or preview["mode"]
+            mode = decision.mode or import_mode((swimmer.team_code for swimmer in parsed[0]), team_codes)
             if mode not in {"club", "external"}:
                 raise ValueError("Choose a valid import mode.")
             values["mode"] = mode

@@ -8,9 +8,9 @@ import time
 
 from shared.commands import CommandError
 from infra.transactions import transaction
-from .models import PARSER_VERSION, ParsedMeetBundle
-from .repository import enqueue_job, fetch_job, transition_job, submission_page, worker_status, replace_unapplied_source
-from .service import file_sha256, preview_meet_file
+from .models import PARSER_VERSION
+from .repository import enqueue_job, fetch_job, fetch_review_job, review_identity_state, transition_job, submission_page, worker_status, replace_unapplied_source, submission_import_deleted
+from .service import file_sha256
 
 
 def timestamp():
@@ -56,6 +56,7 @@ def submission_view(job):
     actions = {'uploaded':['cancel'], 'parsing':['cancel'], 'needs_review':['confirm','cancel'],
                'ready':['cancel'], 'importing':[], 'completed':['reprocess'], 'failed':['retry','cancel','reprocess'], 'cancelled':['reprocess']}
     return {'id':job['job_id'], 'filename':Path(job['source_file']).name, 'status':job['status'],
+            'is_approved': bool(job.get('is_approved') or job.get('decisions_json', '{}') != '{}' or job['status'] in {'ready', 'importing', 'completed'}),
             'created_at':job['created_at'], 'updated_at':job['updated_at'], 'allowed_actions':actions[job['status']],
             'error': {'code':'processing_failed','message':job['error_message']} if job.get('error_message') else None,
             'completed_run_id':job.get('completed_run_id')}
@@ -80,7 +81,7 @@ def queue_sources(connection, namespace, paths, hashes, actor, context):
         for path in paths:
             job=enqueue_job(connection,namespace=namespace,path=path,source_hash=hashes[path],parser_version=PARSER_VERSION,
                             actor=actor,context=context,timestamp=timestamp())
-            if job['status']=='cancelled':
+            if job['status']=='cancelled' or (job['status']=='completed' and submission_import_deleted(connection, job)):
                 replace_unapplied_source(connection,namespace,job['job_id'],path,context)
                 transition_job(connection,namespace,job['job_id'],action='reprocess',decisions={},timestamp=timestamp())
                 job=require_submission(connection,namespace,job['job_id'])
@@ -88,28 +89,31 @@ def queue_sources(connection, namespace, paths, hashes, actor, context):
     return {'submissions':jobs}
 
 
-def submission_review(connection, namespace, submission_id):
-    job=require_submission(connection,namespace,submission_id)
-    if not job['artifact_json']:
+def identity_revision(connection):
+    return sha256(json.dumps(review_identity_state(connection), separators=(',', ':')).encode()).hexdigest()
+
+
+def submission_review(connection, namespace, submission_id, *, identity_version=None):
+    job=fetch_review_job(connection,namespace,submission_id)
+    if job is None:
+        raise CommandError('not_found', 'Submission not found.', 404)
+    if not job['preview_json']:
         raise CommandError('review_not_ready', 'This submission is not ready to review.', 409)
-    bundle=ParsedMeetBundle.loads(job['artifact_json'])
-    context=json.loads(job['context_json'])
-    preview=preview_meet_file(Path(job['source_file']),connection,allowed_team_codes=set(context['team_codes']),
-                             parsed=bundle.unpack(),source_hash=job['source_hash'])
+    preview=json.loads(job['preview_json'])
     preview.pop('path',None)
-    from .application import _json_value
-    preview=json.loads(json.dumps(preview,default=_json_value))
-    revision=sha256(json.dumps([job['updated_at'], job['status'], preview],sort_keys=True,separators=(',',':')).encode()).hexdigest()
+    revision=sha256(json.dumps([job['updated_at'], job['status'], identity_version or identity_revision(connection), job['preview_json']],separators=(',',':')).encode()).hexdigest()
     return {'submission':submission_view(job),'revision':revision,'review':preview}
 
 
-def confirm_submission(connection, namespace, submission_id, payload, revision, actor):
+def confirm_submission(connection, namespace, submission_id, payload, revision, actor, *, identity_version=None):
     decision=ReviewDecision.parse(payload)
     with transaction(connection):
-        job=require_submission(connection,namespace,submission_id)
+        job=fetch_review_job(connection,namespace,submission_id)
+        if job is None:
+            raise CommandError('not_found','Submission not found.',404)
         if job['status']!='needs_review':
             raise CommandError('invalid_transition','This submission is not awaiting confirmation.',409)
-        review=submission_review(connection,namespace,submission_id)
+        review=submission_review(connection,namespace,submission_id,identity_version=identity_version)
         if not revision:
             raise CommandError('revision_required','Send the review revision in If-Match.',428)
         if revision != review['revision']:
@@ -120,7 +124,7 @@ def confirm_submission(connection, namespace, submission_id, payload, revision, 
         from dataclasses import asdict
         transition_job(connection,namespace,submission_id,action='confirm',
                        decisions={**asdict(decision),'reviewed_by':actor},timestamp=timestamp())
-        return submission_view(require_submission(connection,namespace,submission_id))
+        return submission_view(fetch_review_job(connection,namespace,submission_id))
 
 
 def confirm_submissions(connection, namespace, payload, actor):
@@ -135,10 +139,11 @@ def confirm_submissions(connection, namespace, payload, actor):
             raise CommandError('invalid_confirmation', 'Each file may appear only once.')
         ids.add(item['id'])
     with transaction(connection):
+        identity_version = identity_revision(connection)
         confirmed = []
         for item in items:
             try:
-                confirmed.append(confirm_submission(connection, namespace, item['id'], item['decision'], item['revision'], actor))
+                confirmed.append(confirm_submission(connection, namespace, item['id'], item['decision'], item['revision'], actor, identity_version=identity_version))
             except CommandError as error:
                 error.details['submission_id'] = item['id']
                 raise

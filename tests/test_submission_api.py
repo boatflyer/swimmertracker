@@ -135,7 +135,7 @@ def test_batch_review_is_atomic_and_completed_files_leave_active_queue(populated
         items.append({'id': job_id, 'revision': review['revision'], 'decision': {}})
     page = client.get('/club/fmc/upload/jobs').get_data(as_text=True)
     assert page.count('data-submission-id=') == 2
-    assert 'Add all results' in page and 'currentReview ===' not in page
+    assert 'Add only this meet' in page and 'currentReview ===' in page
     original = items[1]['revision']
     items[1]['revision'] = 'stale'
     response = client.post(BASE + '/confirm', json={'submissions': items}, headers=headers(client))
@@ -156,6 +156,34 @@ def test_batch_review_is_atomic_and_completed_files_leave_active_queue(populated
     while process_next(fixture.db_path):
         pass
     assert 'Files in progress' not in client.get('/club/fmc/upload/').get_data(as_text=True)
+
+
+def test_review_reads_saved_projection_and_approval_survives_processing(populated):
+    fixture, app, client = populated
+    job_id = upload(client, source_file(fixture).read_bytes()).json['data']['submissions'][0]['id']
+    process_next(fixture.db_path)
+    review = client.get(f'{BASE}/{job_id}/review')
+    assert review.json['data']['submission']['is_approved'] is False
+    connection = connect_results_db(fixture.db_path, club_slug='fmc')
+    artifact = connection.execute('SELECT artifact_json FROM import_jobs WHERE job_id=?', (job_id,)).fetchone()[0]
+    connection.execute("UPDATE import_jobs SET artifact_json='not decoded by review' WHERE job_id=?", (job_id,))
+    connection.commit()
+    assert client.get(f'{BASE}/{job_id}/review').json['data'] == review.json['data']
+    assert client.get('/club/fmc/upload/jobs').status_code == 200
+    connection.execute("UPDATE swimmers SET name='Updated identity' WHERE swimmer_id=1")
+    connection.commit()
+    stale = client.post(f'{BASE}/{job_id}/confirm', json={}, headers=headers(client, **{'If-Match': review.headers['ETag']}))
+    assert stale.status_code == 412
+    refreshed = client.get(f'{BASE}/{job_id}/review')
+    assert refreshed.json['data']['review'] == review.json['data']['review']
+    connection.execute('UPDATE import_jobs SET artifact_json=? WHERE job_id=?', (artifact, job_id))
+    connection.commit()
+    confirmed = client.post(f'{BASE}/{job_id}/confirm', json={}, headers=headers(client, **{'If-Match': refreshed.headers['ETag']}))
+    assert confirmed.status_code == 202
+    assert confirmed.json['data']['is_approved'] is True
+    process_next(fixture.db_path)
+    assert client.get(f'{BASE}/{job_id}').json['data']['is_approved'] is True
+    connection.close()
 
 
 def test_worker_process_and_lease_recovery(populated):
@@ -217,4 +245,104 @@ def test_api_migration_preserves_populated_results_and_translates_saved_commands
     decision=json.loads(c.execute('SELECT decisions_json FROM import_jobs WHERE job_id=?',(item['id'],)).fetchone()[0])
     assert decision=={'mode':'club','planned_meet_id':None,'create_meet':True,'decisions':{'FMC:42':'match:1'},'reviewed_by':'reviewer'}
     assert not c.execute('PRAGMA foreign_key_check').fetchall()
+    c.close()
+
+
+def test_cancelled_parsed_upload_reuses_artifact_and_persists_visible_times(populated):
+    from pathlib import Path
+    from imports.repository import fetch_job
+
+    fixture, app, client = populated
+    contents = source_file(fixture).read_bytes()
+    job_id = upload(client, contents).json['data']['submissions'][0]['id']
+    assert process_next(fixture.db_path)
+    connection = connect_results_db(fixture.db_path, club_slug='fmc')
+    original = fetch_job(connection, 'fmc', job_id)
+    assert client.post(f'{BASE}/{job_id}/cancel', json={}, headers=headers(client)).status_code == 202
+    Path(original['source_file']).unlink()
+    repeated = upload(client, contents).json['data']['submissions'][0]
+    assert repeated['id'] == job_id
+    replacement = fetch_job(connection, 'fmc', job_id)
+    assert replacement['source_file'] != original['source_file']
+    assert replacement['artifact_json'] == original['artifact_json']
+    assert process_next(fixture.db_path)
+    review = client.get(f'{BASE}/{job_id}/review')
+    assert client.post(f'{BASE}/{job_id}/confirm', json={'create_meet': True},
+                       headers=headers(client, **{'If-Match': review.headers['ETag']})).status_code == 202
+    assert process_next(fixture.db_path)
+    connection.close()
+    connection = connect_results_db(fixture.db_path, club_slug='fmc')
+    saved = fetch_job(connection, 'fmc', job_id)
+    assert saved['status'] == 'completed'
+    rows = connection.execute('SELECT swimmer_id, time_seconds FROM results WHERE source_url=?',
+                              (saved['source_file'],)).fetchall()
+    assert len(rows) == 1
+    swimmer_id, seconds = rows[0]
+    assert seconds == 61.25
+    assert connection.execute('SELECT count(*) FROM identity_evidence WHERE source_file=?',
+                              (saved['source_file'],)).fetchone()[0] == 1
+    assert connection.execute('SELECT results_written FROM import_runs WHERE import_run_id=?',
+                              (saved['completed_run_id'],)).fetchone()[0] == 1
+    detail = client.get(f'/club/fmc/api/v1/athletes/{swimmer_id}?include=history,standards')
+    assert detail.status_code == 200
+    assert [row['time_seconds'] for row in detail.json['data']['results']] == [61.25]
+    assert [row['time_seconds'] for row in detail.json['data']['history']['swims']] == [61.25]
+    assert upload(client, contents).json['data']['submissions'][0]['id'] == job_id
+    assert not process_next(fixture.db_path)
+    assert connection.execute('SELECT count(*) FROM results WHERE source_url=?',
+                              (saved['source_file'],)).fetchone()[0] == 1
+    connection.close()
+
+
+def test_25_deleted_meets_can_be_uploaded_reviewed_and_restored(populated):
+    fixture, app, client = populated
+    contents = [source_file(fixture, name=f'Restore Meet {i}', seconds=60 + i).read_bytes() for i in range(25)]
+
+    def submit():
+        return client.post(BASE, data={'create_meet': '1', 'files': [
+            (io.BytesIO(content), f'meet-{i}.hy3') for i, content in enumerate(contents)
+        ]}, headers=headers(client))
+
+    def approve(ids):
+        items = []
+        for job_id in ids:
+            review = client.get(f'{BASE}/{job_id}/review').json['data']
+            items.append({'id': job_id, 'revision': review['revision'], 'decision': {
+                'create_meet': True, 'decisions': {row['source_key']: row['default_decision']
+                    for row in review['review']['review_rows']}}})
+        response = client.post(BASE + '/confirm', json={'submissions': items}, headers=headers(client))
+        assert response.status_code == 202, response.json
+        while process_next(fixture.db_path):
+            pass
+
+    accepted = submit()
+    assert accepted.status_code == 202
+    ids = [row['id'] for row in accepted.json['data']['submissions']]
+    while process_next(fixture.db_path):
+        pass
+    approve(ids)
+    duplicate = submit()
+    assert {row['status'] for row in duplicate.json['data']['submissions']} == {'completed'}
+    with connect_results_db(fixture.db_path, club_slug='fmc') as c:
+        meets = [row[0] for row in c.execute("SELECT planned_meet_id FROM planned_meets WHERE name LIKE 'Restore Meet %'")]
+        assert len(meets) == 25
+    c.close()
+    for meet_id in meets:
+        assert client.post(f'/club/fmc/meets/{meet_id}/delete', headers=headers(client)).status_code == 302
+    accepted = submit()
+    assert accepted.status_code == 202
+    assert [row['id'] for row in accepted.json['data']['submissions']] == ids
+    assert {row['status'] for row in accepted.json['data']['submissions']} == {'uploaded'}
+    assert not any(row['is_approved'] for row in accepted.json['data']['submissions'])
+    while process_next(fixture.db_path):
+        pass
+    page = client.get(accepted.json['data']['location'])
+    assert page.status_code == 200
+    assert len(BeautifulSoup(page.data, 'html.parser').select('[data-submission-id]')) == 25
+    approve(ids)
+    with connect_results_db(fixture.db_path, club_slug='fmc') as c:
+        assert c.execute("SELECT count(*) FROM planned_meets WHERE name LIKE 'Restore Meet %'").fetchone()[0] == 25
+        actual = {row[0] for row in c.execute('SELECT time_seconds FROM results WHERE time_seconds BETWEEN 60 AND 84')}
+        assert set(range(60, 85)) <= actual
+        assert c.execute("SELECT count(*) FROM import_runs WHERE status='completed' AND meet_name LIKE 'Restore Meet %'").fetchone()[0] == 25
     c.close()

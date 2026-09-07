@@ -2,7 +2,7 @@ from pathlib import Path
 from time import perf_counter
 from auditlog.service import record_audit_event
 
-from flask import g, request, session, url_for
+from flask import current_app, g, request, session, url_for
 
 from api.commands import execute_once
 from api.http import success, json_command, idempotency_key
@@ -11,7 +11,7 @@ from infra.request_db import current_tenant, get_results_db
 from queries.access import AccessContext
 from shared.commands import CommandError
 from shared.web_security import is_valid_csrf_request
-from .commands import (queue_sources, list_submissions, require_submission, submission_view,
+from .commands import (queue_sources, list_submissions, submission_view,
                        submission_review, confirm_submission, confirm_submissions, submission_action, worker_readiness)
 from .service import file_sha256
 from .upload import save_uploaded_meet_files
@@ -33,8 +33,11 @@ def register_submission_api(app, *, upload_dir, max_files, max_bytes, stored_fil
 
     def once(command, key, payload, execute):
         scope=access()
-        return execute_once(get_results_db(),club_id=scope.club_id,principal=f'{scope.role}:{scope.principal_id}',
+        result = execute_once(get_results_db(),club_id=scope.club_id,principal=f'{scope.role}:{scope.principal_id}',
                             command=command,key=key,payload=payload,execute=execute)
+        from .runtime import wake_processing
+        wake_processing(current_app.config['RESULTS_DB_PATH'])
+        return result
 
     @app.post(BASE)
     def submission_create():

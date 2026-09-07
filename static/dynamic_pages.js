@@ -24,18 +24,19 @@
   }
 
   function markPendingLink(link) {
-    if (!link.dataset.pendingLabel) return () => {};
     const originalText = link.textContent;
     link.dataset.pending = "true";
     link.setAttribute("aria-busy", "true");
     link.classList.add("is-pending");
-    link.textContent = link.dataset.pendingLabel;
+    link.setAttribute('aria-disabled', 'true');
+    if (link.dataset.pendingLabel) link.textContent = link.dataset.pendingLabel;
     return () => {
       if (!link.isConnected) return;
       link.dataset.pending = "false";
       link.removeAttribute("aria-busy");
+      link.removeAttribute('aria-disabled');
       link.classList.remove("is-pending");
-      link.textContent = originalText;
+      if (link.dataset.pendingLabel) link.textContent = originalText;
     };
   }
 

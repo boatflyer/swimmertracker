@@ -81,10 +81,23 @@ def test_completed_review_and_summary_survive_source_removal(populated):
     assert review.status_code == 200
     assert b"Atomic Invite" in review.data and b"Atomic" in review.data
     assert b"fieldset disabled" in review.data
+    assert b"import-complete" not in review.data
+    assert b"Review decisions again" not in review.data
+    assert b"Saved import details." not in review.data
     summary = client.get(f"/club/fmc/upload/?completed={run_id}")
     assert summary.status_code == 200
     assert b"results were added" in summary.data
     assert client.get(f"/club/rise/upload/review/{path.name}").status_code in {401, 403}
+    connection = connect_results_db(fixture.db_path, club_slug="fmc")
+    with transaction(connection):
+        connection.execute("UPDATE import_runs SET review_json='{}' WHERE import_run_id=?", (run_id,))
+    connection.close()
+    legacy = client.get(f"/club/fmc/upload/review/{path.name}")
+    assert legacy.status_code == 200
+    assert b"1 results saved at import time" in legacy.data
+    assert b"Detailed decisions were not saved" in legacy.data
+    assert b"import-upload-form" not in legacy.data
+    assert b"import-history" not in legacy.data
 
 
 def test_plain_request_aliases_do_not_acquire_writer_or_create_main_schema(populated):

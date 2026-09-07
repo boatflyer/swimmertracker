@@ -304,7 +304,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Rejected uploads do not create result rows.
   4. A planned-meet context locks a single-file preview only; multi-file previews independently match or create their own planned meets.
   5. Browser and server independently enforce at most 100 selected/extracted files and 100 MB per batch; server request intake is paced at 5 MB/s.
-- **Observable result:** Accepted source opens saved background status and then an import preview; a multi-file upload shows all ready meets together with one Add all results action; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
+- **Observable result:** Accepted source opens saved background status and then an import preview; a multi-file upload shows one meet pane at a time, with Add only this meet and Do not add this meet actions; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
 - **State change:** Private retained upload and staged import metadata; no results until confirmation.
 - **Key files:** `imports/web.py`, `imports/upload.py`, `imports/upload.py`, `imports/service.py`, `imports/repository.py`, `meet_manager/parser.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_meet_manager.py`, `tests/test_web_security.py`, `tests/test_webapp.py`.
 
@@ -316,7 +316,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Inputs:** Club-team selection, planned-meet link, and one decision per unresolved identity: existing swimmer, create, ignore, or leave unresolved when permitted.
 - **Logic:**
   1. Exact saved decision, exact USA Swimming ID, or one exact roster-name match is eligible for automatic preselection.
-  2. Fuzzy candidates remain suggestions and are never silently committed.
+  2. Preview checks saved decisions and USA IDs before indexed exact names; only unresolved identities need the full fuzzy search. Resolved rows omit unrelated fuzzy alternatives. Fuzzy candidates remain suggestions and are never silently committed.
   3. Other-team records are excluded unless the workflow explicitly identifies them as club swimmers.
   4. Confirm persists decisions; the durable worker atomically writes only included identities and results.
   5. Re-import duplicate protection prevents duplicate result rows.
@@ -332,8 +332,8 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Entry point:** `/club/<slug>/upload/review/<filename>`.
 - **Preconditions:** The completed import belongs to the selected club. Its original source file need not exist once the normalized artifact has been saved.
 - **Inputs:** Review URL.
-- **Logic:** Completed review uses its persisted snapshot without parsing the source; older runs show aggregate-only totals. The snapshot is read-only. Upload a corrected file or explicitly choose Review decisions again to change results. Pending review uses its saved normalized artifact; no source is exposed as a public download.
-- **Observable result:** User sees file/import status and previous summary without the broader Past result files list; missing or foreign-club uploads are not disclosed.
+- **Logic:** Completed review uses its persisted snapshot without parsing the source; older runs show aggregate-only totals. The snapshot is read-only. Upload a corrected file to change results; the saved page has no Review decisions again button or repeated completion banner. Pending review uses its saved normalized artifact; no source is exposed as a public download.
+- **Observable result:** User sees the saved decisions, or aggregate-only totals for legacy imports, without the repeated completion banner or broader Past result files list; missing or foreign-club uploads are not disclosed.
 - **State change:** None.
 - **Key files:** `imports/web.py`, `imports/repository.py`, `imports/upload.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_webapp.py`.
 
@@ -665,7 +665,7 @@ F19 confirmation is atomic per file: identity decisions, new planned meet, resul
 
 ### F40 — Resume durable result work
 
-Uploads persist unique source/parser jobs before reading begins. The backend-owned processor parses outside the write transaction, saves a private normalized artifact and review, and applies confirmed files atomically. Users can leave/reload, cancel eligible work, retry failures, and explicitly review decisions again. Upload byte progress is measured; internal parsing remains indeterminate. Completed snapshots survive source removal. See `imports/worker.py`, `imports/application.py`, `imports/web.py`, `tests/test_import_worker.py`.
+Uploads persist unique source/parser jobs before reading begins. The backend-owned processor parses outside the write transaction, saves a private normalized artifact and review, and applies confirmed files atomically. Users can leave/reload, cancel eligible work, retry failures, and use the explicit reprocess API when needed. Upload byte progress is measured; internal parsing remains indeterminate. Completed snapshots survive source removal. See `imports/worker.py`, `imports/application.py`, `imports/web.py`, `tests/test_import_worker.py`.
 
 ### F41 — Transfer a canonical athlete
 
@@ -676,3 +676,7 @@ System owners preview origin swimmer, destination club/season roster, effective 
 `/login` locates the matching club account(s), then requires the established password flow. `/signup` selects the registration club and retains its domain/approval policy. Family links retain their direct scoped flow. See `auth/web.py`, `templates/entry_login.html`, `templates/entry_signup.html`, `tests/test_entry_pages.py`.
 
 The owner-only unlinked-source preview is now linked from **Home**, not the Meets page.
+
+Cancelled uploads can reuse their normalized artifact after being uploaded under a new filename. Application binds identity evidence to the current retained source so matching results, historical roster membership and swimmer history are persisted together.
+
+Re-upload after meet deletion: a completed submission whose latest import run is deleted returns to unapproved review when its file is uploaded again. The upload command refreshes the source location and meet context, reuses the saved parser artifact, and clears prior approval. Intact completed imports remain deduplicated; reviewing does not restore a meet until confirmation.

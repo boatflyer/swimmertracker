@@ -2,6 +2,7 @@ from http.cookiejar import CookieJar
 import json
 import os
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -13,6 +14,22 @@ from bs4 import BeautifulSoup
 
 from tests.test_cleanup_workflows import populated, source_file
 from tests.test_submission_api import BASE, headers
+
+
+def test_confirmation_wakes_idle_processor_without_safety_poll(populated):
+    from imports.runtime import import_processing
+    from tests.test_submission_api import upload
+    fixture, app, client = populated
+    with import_processing(fixture.db_path):
+        job_id = upload(client, source_file(fixture).read_bytes()).json['data']['submissions'][0]['id']
+        eventually(lambda: client.get(f'{BASE}/{job_id}').json['data']['status'] == 'needs_review')
+        time.sleep(2)
+        review = client.get(f'{BASE}/{job_id}/review')
+        started = time.monotonic()
+        confirmed = client.post(f'{BASE}/{job_id}/confirm', json={}, headers=headers(client, **{'If-Match': review.headers['ETag']}))
+        assert confirmed.status_code == 202
+        eventually(lambda: client.get(f'{BASE}/{job_id}').json['data']['status'] == 'completed')
+        assert time.monotonic() - started < 10
 
 
 def eventually(check):
@@ -61,6 +78,11 @@ def test_web_server_owns_upload_processing_and_resumes_confirmed_queue(populated
 
     try:
         process = start()
+        with sqlite3.connect(fixture.db_path) as check:
+            initial_heartbeat = check.execute('SELECT MAX(heartbeat_at) FROM import_worker_status').fetchone()[0]
+        time.sleep(2)
+        with sqlite3.connect(fixture.db_path) as check:
+            assert check.execute('SELECT MAX(heartbeat_at) FROM import_worker_status').fetchone()[0] == initial_heartbeat
         token = csrf('/club/fmc/login')
         http.open(origin + '/club/fmc/login', data=urlencode({
             'csrf_token': token, 'email': 'example@example.com', 'password': '1234',
@@ -75,10 +97,12 @@ def test_web_server_owns_upload_processing_and_resumes_confirmed_queue(populated
             'Content-Type': f'multipart/form-data; boundary={boundary}',
             'X-CSRF-Token': token, 'Idempotency-Key': uuid4().hex,
         })
+        uploaded_at = time.monotonic()
         with http.open(request, timeout=5) as response:
             assert response.status == 202
             job_id = json.load(response)['data']['submissions'][0]['id']
         eventually(lambda: status(job_id, 'needs_review'))
+        assert time.monotonic() - uploaded_at < 10
         process.terminate()
         process.wait(timeout=10)
         review = client.get(f'{BASE}/{job_id}/review')

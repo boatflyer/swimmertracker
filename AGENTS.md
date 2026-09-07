@@ -63,13 +63,14 @@ Never pass `--timeout` to pytest.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
 - HY3 E2 contains result fields, not swimmer identity/age. `hy3/parser.py` must carry the preceding D1 swimmer into E2 parsing.
 - Canonical identity is not a visibility grant. Transfers must preserve local IDs/history and explicitly grant existing result facts; never copy athletes/results or expose origin private source paths.
+- Persist import identity evidence under the current source path, never a path embedded in a reused parser artifact; cancellation/re-upload can change that path. Verify exact committed times and swimmer history after confirmation, not just completed job status.
 - Imports retain event low/high age eligibility. Group Times and exports must share eligibility and selected-roster rules.
 - Keep the medley solver at top four candidates per stroke (maximum 256 assignments). Do not restructure standards classification unless explicitly requested.
 
 ## Frontend and security invariants
 
 - Every new data mutation validates `is_valid_csrf_request()` or its local wrapper. CSRF comes from the meta token and `window.SwimContext.csrfToken`.
-- CSP blocks inline scripts and event handlers. Put behavior in `static/*.js`; pass data via meta/data/form/JSON nodes.
+- CSP blocks inline scripts and native event handlers (`onclick`, etc.). Put behavior in `static/*.js`; pass data via meta/data/form/JSON nodes. The current Alpine CDN build requires script `unsafe-eval`; inline styles are currently allowed, but use stylesheet classes for layout. Verify interactive changes in Chromium with the real response CSP, capture `securitypolicyviolation` and page errors, and exercise both direct loads and dynamic navigation; do not weaken CSP to hide UI failures.
 - Register Alpine components during `alpine:init`. Clean up listeners, timers, observers, and fetches in `destroy()` because `static/dynamic_pages.js` replaces `.app-shell`.
 - `static/team_results.js` caches Individual/Group Times. Components must accept URL state via initialization/`applyNavigationUrl()` and abort stale requests.
 - `.app-main` does not scroll; page roots need `flex: 1; min-height: 0; overflow-y: auto;` when applicable.

@@ -65,24 +65,26 @@ def _candidate_names(row: dict[str, Any]) -> set[str]:
     return {name for name in names if name}
 
 
-def candidate_matches(swimmer: ParsedAthlete, roster: list[dict[str, Any]], *, limit: int = 3) -> list[dict[str, Any]]:
+def candidate_matches(swimmer: ParsedAthlete, roster: list[dict[str, Any]], *, limit: int = 3, prepared_names=None) -> list[dict[str, Any]]:
     incoming_names = source_names(swimmer)
     candidates: list[dict[str, Any]] = []
     for row in roster:
         if swimmer.gender and row.get("gender") and swimmer.gender != row.get("gender"):
             continue
-        existing_names = _candidate_names(row)
-        if not incoming_names or not existing_names:
-            continue
-        exact = bool(incoming_names & existing_names)
-        score = 1.0 if exact else max(
-            SequenceMatcher(None, incoming, existing).ratio()
-            for incoming in incoming_names
-            for existing in existing_names
-        )
         birth_date = str(row.get("birth_date") or "")
         if swimmer.dob and birth_date and swimmer.dob != birth_date:
             continue
+        existing_names = prepared_names[int(row['swimmer_id'])] if prepared_names is not None else _candidate_names(row)
+        if not incoming_names or not existing_names:
+            continue
+        exact = bool(incoming_names & existing_names)
+        score = 1.0 if exact else 0.0
+        if not exact:
+            for incoming in incoming_names:
+                for existing in existing_names:
+                    matcher = SequenceMatcher(None, incoming, existing)
+                    if matcher.real_quick_ratio() >= 0.72 and matcher.quick_ratio() >= 0.72:
+                        score = max(score, matcher.ratio())
         if score < 0.72:
             continue
         candidate = dict(row)
@@ -111,6 +113,11 @@ def source_kind_for_path(path: Path) -> str:
     return "meet_manager" if path.suffix.lower() == ".mdb" else "hy3"
 
 
+def import_mode(team_codes, allowed_team_codes):
+    allowed = {normalize_team_code(code) for code in allowed_team_codes if normalize_team_code(code)}
+    return 'club' if any(normalize_team_code(code) in allowed for code in team_codes) else 'external'
+
+
 def parse_meet_file(path: Path) -> tuple[list[ParsedAthlete], Any, list[Any]]:
     if source_kind_for_path(path) == "meet_manager":
         return parse_meet_manager_file(path)
@@ -125,9 +132,14 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
     for swimmer in swimmers:
         code = normalize_team_code(swimmer.team_code)
         team_counts[code] = team_counts.get(code, 0) + 1
-    mode = "club" if any(code in allowed for code in team_counts) else "external"
+    mode = import_mode(team_counts, allowed)
     roster = list_identity_swimmers(connection)
+    prepared_names = {int(row['swimmer_id']): _candidate_names(row) for row in roster}
     roster_by_id = {int(row["swimmer_id"]): row for row in roster}
+    roster_by_name: dict[str, set[int]] = {}
+    for swimmer_id, names in prepared_names.items():
+        for name in names:
+            roster_by_name.setdefault(name, set()).add(swimmer_id)
     roster_by_usas_id = {
         str(row["usaswimming_id"]): row
         for row in roster
@@ -151,8 +163,7 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
             continue
         seen.add(key)
         alias = fetch_identity_alias(connection, source_kind, key)
-        candidates = candidate_matches(swimmer, roster)
-        exact_candidates = [candidate for candidate in candidates if candidate["exact"]]
+        candidates: list[dict[str, Any]] = []
         default_decision = ""
         match_reason = ""
         matched_swimmer: dict[str, Any] | None = None
@@ -171,11 +182,19 @@ def preview_meet_file(path: Path, connection: sqlite3.Connection, *, allowed_tea
             match_reason = "USA Swimming ID"
             if not is_unaffiliated:
                 default_decision = f"match:{matched_swimmer['swimmer_id']}"
-        elif len(exact_candidates) == 1:
-            matched_swimmer = exact_candidates[0]
-            match_reason = "exact roster name"
-            if not is_unaffiliated:
-                default_decision = f"match:{matched_swimmer['swimmer_id']}"
+        else:
+            exact_ids = set().union(*(roster_by_name.get(name, set()) for name in source_names(swimmer)))
+            candidates = candidate_matches(
+                swimmer, [roster_by_id[swimmer_id] for swimmer_id in sorted(exact_ids)],
+                prepared_names=prepared_names,
+            )
+            if len(candidates) == 1:
+                matched_swimmer = candidates[0]
+                match_reason = "exact roster name"
+                if not is_unaffiliated:
+                    default_decision = f"match:{matched_swimmer['swimmer_id']}"
+        if not default_decision and matched_swimmer is None:
+            candidates = candidate_matches(swimmer, roster, prepared_names=prepared_names)
         if mode == "external" and not is_unaffiliated and not default_decision.startswith("match:"):
             ignored_other_team_keys.add((key, team_code))
             continue
