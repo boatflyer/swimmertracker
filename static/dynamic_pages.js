@@ -169,6 +169,10 @@
   }
 
   function replaceShell(nextDocument, responseUrl, { historyMode, preserveScroll }) {
+    if (nextDocument.querySelector('meta[name="swimresults-workspace"]')?.content !== document.querySelector('meta[name="swimresults-workspace"]')?.content) {
+      window.location.assign(responseUrl);
+      return;
+    }
     const currentShell = document.querySelector(".app-shell");
     const nextShell = nextDocument.querySelector(".app-shell");
     if (!currentShell || !nextShell) {

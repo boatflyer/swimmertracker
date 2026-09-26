@@ -62,6 +62,7 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
                 else ""
             ),
             can_edit_entries=meet_entry_edit_allowed(),
+            can_edit_previous_bests=session.get("auth_role") in {"coach", "admin"},
         )
 
     @app.post("/spreadsheet/export/results/<format_name>")

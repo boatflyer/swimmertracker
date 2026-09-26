@@ -236,14 +236,15 @@ def test_api_migration_preserves_populated_results_and_translates_saved_commands
     before=[tuple(row) for row in c.execute('SELECT * FROM result_facts ORDER BY result_id')]
     legacy={'mode_0':'club','planned_meet_id_0':'new','decision_0_FMC:42':'match:1','_reviewed_by':'reviewer'}
     c.execute('UPDATE import_jobs SET decisions_json=? WHERE job_id=?',(json.dumps(legacy),item['id']))
-    for table in ('api_commands','import_attempts','import_worker_status'):
+    for table in ('api_commands','import_attempts','import_worker_status','manual_pb_baselines'):
         c.execute('DROP TABLE '+table)
-    c.execute('DELETE FROM schema_version WHERE version=30')
+    c.execute('DELETE FROM schema_version WHERE version>=30')
     c.commit()
-    assert migrate_database(c)==1
+    assert migrate_database(c)==2
     assert [tuple(row) for row in c.execute('SELECT * FROM result_facts ORDER BY result_id')]==before
     decision=json.loads(c.execute('SELECT decisions_json FROM import_jobs WHERE job_id=?',(item['id'],)).fetchone()[0])
     assert decision=={'mode':'club','planned_meet_id':None,'create_meet':True,'decisions':{'FMC:42':'match:1'},'reviewed_by':'reviewer'}
+    assert c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_pb_baselines'").fetchone()
     assert not c.execute('PRAGMA foreign_key_check').fetchall()
     c.close()
 

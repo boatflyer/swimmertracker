@@ -213,6 +213,7 @@ class ApiContractTests(unittest.TestCase):
                 "source_url",
                 "meet_name",
                 "meet_date",
+                "is_manual_pb",
                 "standard_label",
                 "standard_class",
                 "age_group",
@@ -407,6 +408,8 @@ class ApiContractTests(unittest.TestCase):
                     "senior_cuts",
                     "standard_label",
                     "standard_class",
+                    "is_manual_pb",
+                    "manual_pb_season_id",
                 },
             )
             self.assertIsInstance(value["senior_cuts"], list)
@@ -447,6 +450,8 @@ class ApiContractTests(unittest.TestCase):
                         "senior_cuts",
                         "standard_label",
                         "standard_class",
+                        "is_manual_pb",
+                        "manual_pb_season_id",
                     },
                 )
                 self.assertIsInstance(value["senior_cuts"], list)
@@ -476,7 +481,7 @@ class ApiContractTests(unittest.TestCase):
 
     def test_relays_contract(self) -> None:
         self._coach_login()
-        response = self.client.get("/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=15-16&relay_type=400_free")
+        response = self.client.get("/club/fmc/api/v1/reports/relays?course=Y&gender=F&age_group=15-16&relay_type=400_free")
         self.assertEqual(response.status_code, 200)
 
         payload = response_data(response)

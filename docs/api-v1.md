@@ -28,7 +28,7 @@ Success: `{ "data": ..., "error": null, "meta": { "request_id": "..." } }`.
 
 Failure: `{ "data": null, "error": { "code": "...", "message": "...", "details": {} }, "meta": { "request_id": "..." } }`.
 
-The request ID also appears in `X-Request-ID`. Read projections additionally return `meta.effective_scope`. Responses are private/no-store. Authentication, malformed JSON, CSRF, route/method, size-limit, throttling and unexpected errors use the same V1 error envelope. Existing binary downloads remain outside this JSON response contract.
+The request ID also appears in `X-Request-ID`. Read projections additionally return `meta.effective_scope`. Responses are private/no-store except authenticated standards reference responses (private/no-cache with ETag revalidation). Authentication, malformed JSON, CSRF, route/method, size-limit, throttling and unexpected errors use the same V1 error envelope. Existing binary downloads remain outside this JSON response contract.
 
 All versioned mutations accept JSON except submission creation, which accepts multipart. Send `X-CSRF-Token` from the session's page meta token. Mutations also require `Idempotency-Key` (8–128 ASCII letters, numbers, dots, underscores or hyphens). Keys are scoped by club, principal and command; repeat input returns the recorded result, changed input returns 409. Authorization runs before replay. Records are retained without automatic expiry in this release.
 
@@ -80,6 +80,16 @@ The runtime keeps its next heartbeat deadline in memory and persists its heartbe
 
 Starting `serve-swimresults-web` automatically starts import processing for its configured database. The processor retries infrastructure failures and resumes queued work; no second command or systemd service is required. Upload and confirmation remain asynchronous API operations. Browser code reports processing recovery when heartbeat freshness is lost. HTTP upload/confirmation keys are retained for retry while the page remains open; a refreshed page reads persisted submission state.
 
+## Manual personal bests
+
+| Method | Relative path | Contract |
+| --- | --- | --- |
+| POST | `/personal-bests` | Coach/admin only; `{season_id, course, swimmer_id, event, time_text}`; creates or replaces the selected sheet's previous-season PB baseline |
+
+The swimmer must belong to the exact selected course-season roster and remain within the coach's data scope. `course` is the result pool course (`Y`, `S`, or `L`), not the roster's calendar label. `event` is an individual Group Times event such as `50 FR`; relay events are rejected. Times accept seconds or colon notation and are persisted in canonical display form. The command requires CSRF and an idempotency key.
+
+The baseline is not a result fact and has no meet or date. It appears in Group Times Previous Best cells and in Individual Times only while Personal Bests is enabled. Older active baselines carry into later sheets. An official result with the same swimmer/course/distance/stroke and an equal-or-faster elapsed time supersedes it. Ordinary result history, analysis, meet filters, relays, and imported provenance never consume the manual row.
+
 ## Reads and access
 
 See [query-api.md](query-api.md) for the exact athlete, standards, dashboard, Group Times, relay, entry-sheet and completed-run read contracts. These retain existing scoped projections. Meet/submission collections are paginated in SQL; existing analytical projections remain bounded responses rather than paginated computations.
@@ -98,7 +108,7 @@ The upload page presents a count and one review action. The active jobs view exc
 
 Integrated-processing validation: **19 tests passed**, covering actual server startup/restart, durable import stages, API contracts, server configuration and browser multi-file upload. The localhost server was restarted with the integrated runtime and resumed its existing 25-file queue. Production services were not changed.
 
-Schema 30 adds API command receipts, processing attempts and worker freshness, and translates persisted indexed review decisions offline. It does not rewrite canonical facts, club memberships, grants, planned meets or source evidence. Upgrade using `swimresults-migrate` with the web service stopped, then restart it. Processing starts automatically with that service. Never rely on runtime schema changes or old endpoint fallbacks.
+Schema 31 adds club-owned manual PB baselines without rewriting canonical facts, club memberships, grants, planned meets, or source evidence. Schema 30 added API command receipts, processing attempts, worker freshness, and persisted-review translation. Upgrade using `swimresults-migrate` with the web service stopped, then restart it. Processing starts automatically with that service. Never rely on runtime schema changes or old endpoint fallbacks.
 
 `tests/test_submission_api.py` exercises real SQLite and an ordinary Flask client, including stopped-worker acceptance, separate worker processes, lease recovery, reprocessing rollback, idempotency, stale review/edit rejection, isolation, migration and error contracts. Feature helpers explicitly perform API and worker steps; no test client secretly drains the worker. Browser tests exercise the actual frontend against the new API.
 

@@ -154,8 +154,18 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
         self.assertEqual(spreadsheet["athletes"][0]["group_age"], 11)
         self._assert_no_dob(spreadsheet)
 
+        from datetime import date
+        from swimresults.shared.season import dashboard_season_id_for_date, course_type_for_date
+        from swimresults.athletes.rosters.repository import create_or_update_season_roster, upsert_roster_member
+        connection = connect_results_db(self.db_path, club_slug="fmc")
+        roster_id = create_or_update_season_roster(connection, season_id=dashboard_season_id_for_date(date.today()),
+            course_type=course_type_for_date(date.today()), timestamp="2026-09-07", actor="test")
+        for swimmer_id in (1, 2, 3):
+            upsert_roster_member(connection, team_roster_id=roster_id, swimmer_id=swimmer_id, timestamp="2026-09-07", actor="test")
+        connection.commit()
+        connection.close()
         relay = response_data(self.client.get(
-            "/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=11&relay_type=400_free"
+            "/club/fmc/api/v1/reports/relays?course=Y&gender=F&age_group=12&relay_type=400_free"
         ))
         self.assertEqual([row["name"] for row in relay["available_swimmers"]], ["Alice Example"])
         self._assert_no_dob(relay)

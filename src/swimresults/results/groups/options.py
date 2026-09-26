@@ -1,8 +1,10 @@
+from datetime import date
 from typing import Any
 
 
 from swimresults.shared.season import (
     course_label,
+    is_course_season_available,
     roster_season_label,
     season_course_sort_key,
 )
@@ -14,9 +16,13 @@ from swimresults.results.groups.repository import fetch_spreadsheet_season_cours
 
 
 def season_options(
-    connection: Any, *, allowed_season_id: int | None = None
+    connection: Any,
+    *,
+    allowed_season_id: int | None = None,
+    reference_date: date | None = None,
 ) -> list[dict[str, Any]]:
-    defaults = current_season_defaults()
+    as_of = reference_date or date.today()
+    defaults = current_season_defaults(as_of)
     pairs = {
         (int(row["season_id"]), str(row["course_code"]))
         for row in fetch_spreadsheet_season_courses(connection)
@@ -33,6 +39,11 @@ def season_options(
         for season_id in season_ids
         for course_code in ("Y", "L")
     )
+    pairs = {
+        pair
+        for pair in pairs
+        if is_course_season_available(*pair, as_of=as_of)
+    }
     if allowed_season_id is not None:
         pairs = {pair for pair in pairs if pair[0] == allowed_season_id}
     labels = [

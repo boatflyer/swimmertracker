@@ -568,6 +568,22 @@
   color: var(--ink);
 }
 
+.manual-pb-editor {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0.85rem 0;
+  padding: 0.8rem;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-sm);
+  background: var(--paper-2);
+}
+
+.manual-pb-editor > small { color: var(--ink-3); line-height: 1.35; }
+.manual-pb-form { display: grid; gap: 0.65rem; }
+.manual-pb-form label { display: grid; gap: 0.35rem; }
+.manual-pb-form label > span { color: var(--ink-3); font-size: 0.72rem; font-weight: 700; text-transform: uppercase; }
+.manual-pb-form input { min-height: 2.5rem; padding: 0.55rem 0.7rem; border: 1px solid var(--rule); border-radius: var(--radius-sm); font: inherit; }
+
 .cell-inspector-pills {
   display: flex;
   flex-wrap: wrap;
@@ -1086,4 +1102,17 @@
     display: grid;
   }
 
+}
+
+@media (max-width: 768px) {
+  .spreadsheet-page .sheet-root { --fixed-col-1-width: 7rem; --fixed-col-2-width: 6rem; }
+  .sheet-table .sticky-col-2 { position: static; }
+  .sheet-table .sticky-col-1 { white-space: normal; }
+  .sheet-wrap { min-height: 18rem; }
+}
+
+.sheet-filter-toggle { display: none; }
+@media (max-width: 680px) {
+  .sheet-filter-toggle { display: inline-flex; align-self: flex-start; }
+  .sheet-filters.mobile-collapsed { display: none !important; }
 }

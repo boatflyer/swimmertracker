@@ -46,6 +46,8 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
 def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
     script = script_path.read_text(encoding="utf-8")
+    installer_path = script_path.with_name("install_systemd_service.sh")
+    installer = installer_path.read_text(encoding="utf-8")
 
     assert "--exclude=/results/*.sqlite" in script
     assert "--exclude=/results/*.sqlite-*" in script
@@ -57,10 +59,13 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert 'migration_dir = Path(sys.argv[3])' in script
     assert 'migration_inventory' in script
     assert '${service_name}-imports.service' in script
+    assert 'stop_worker_if_active' in script
+    assert 'inventory_count < before_count' in script
+    assert 'output.write(f"{table}\\t{inventory_count}\\n")' in script
     assert 'with open(sys.argv[4], encoding="utf-8")' in script
     assert 'table.endswith(("__team_rosters", "__team_roster_members"))' in script
     assert 'migration removed roster data from' in script
-    assert 'official-fmc-2025-2026-long-roster-v3' in script
+    assert 'official-fmc-2025-2026-long-roster-v4' in script
     assert 'before_count - count in {4, 8}' in script
     assert 'expected_removed = 4 * (1 + len(current_counts))' in script
     assert 'long_count == 276' in script
@@ -70,6 +75,9 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert "flock -n 9" in script
     assert "RSYNC_RETRIES" in script
     subprocess.run(["bash", "-n", str(script_path)], check=True)
+    assert 'src/swimresults/runtime/factory.py' in installer
+    assert 'app/factory.py' not in installer
+    subprocess.run(["bash", "-n", str(installer_path)], check=True)
 
 
 def test_all_source_python_packages_are_included_in_distribution() -> None:

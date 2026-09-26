@@ -4,24 +4,22 @@
 
 {% block content %}
   <div class="results-root" x-data="relayApp">
+      <script id="relay-options" type="application/json">{{ relay_options | tojson }}</script>
       {% if is_coach %}
       <header class="relay-view-bar">
-        <div><span class="status-pill">Experimental</span></div>
-        {% include "_context_share.html" %}
+        <div><h1>Relay Builder</h1><span class="status-pill">Experimental</span></div>
+
       </header>
       {% endif %}
 
       <section class="panel detail relay-panel">
+        <p>{{ roster_label }} roster · best recorded individual times from all seasons in the selected course.</p>
+        <p class="muted">Estimates subtract 0.50s for each flying start after the lead-off. Edits are what-if calculations and do not change results or meet entries.</p>
         <form class="detail-toolbar" @submit.prevent="generateRelay()">
           <label>
-            <span>Season</span>
-            <select x-model="season" :disabled="loading" @change="generateRelay()">
-              <option value="">Select season</option>
-              <template x-if="options">
-                <template x-for="seasonRow in options.seasons" :key="seasonRow.id">
-                  <option :value="String(seasonRow.id)" x-text="seasonRow.label"></option>
-                </template>
-              </template>
+            <span>Course</span>
+            <select x-model="course" :disabled="loading" @change="generateRelay()">
+              <option value="Y">SCY</option><option value="S">SCM</option><option value="L">LCM</option>
             </select>
           </label>
           <label>
@@ -62,7 +60,7 @@
 
         <div class="empty-state compact-empty" x-show="!loading && !card && !error" x-cloak>
           <h2>Choose a relay group</h2>
-          <p>Select the season, swimmers, and relay event above. The lineup will appear here.</p>
+          <p>Select the course, swimmers, and relay event above. The lineup will appear here.</p>
         </div>
 
         <article class="panel relay-card" x-show="card" x-cloak>
@@ -83,7 +81,7 @@
                 <tr>
                   <th>Stroke</th>
                   <th>Swimmer</th>
-                  <th>Expected Time</th>
+                  <th>Estimated split</th>
                   <th>Source</th>
                 </tr>
               </thead>
@@ -123,8 +121,7 @@
           </details>
         </article>
 
-        <div class="relay-editor-backdrop" x-show="editorOpen" x-cloak @click="closeEditor()"></div>
-        <section class="panel relay-editor-modal" x-show="editorOpen" x-cloak>
+        <dialog class="panel relay-editor-modal" x-ref="editor" @close="closeEditor()" aria-label="Edit relay lineup">
           <div class="panel-head">
             <h2>Edit Lineup</h2>
             <button type="button" class="button-secondary" @click="closeEditor()">Close</button>
@@ -143,10 +140,10 @@
               <tbody>
                 <template x-for="row in editorRows" :key="`edit-${row.swimmer_id}`">
                   <tr>
-                    <td><input type="checkbox" x-model="row.enabled"></td>
+                    <td><input type="checkbox" x-model="row.enabled" :aria-label="`Include ${row.name}`"></td>
                     <td x-text="row.name"></td>
                     <td>
-                      <input type="text" x-show="relayKind === 'free'" x-model="row.customTime" placeholder="SS.ss or M:SS.ss">
+                      <input type="text" x-show="relayKind === 'free'" x-model="row.customTime" :aria-label="`Adjusted time for ${row.name}`" placeholder="SS.ss or M:SS.ss">
                       <span class="muted" x-show="relayKind === 'medley'" x-text="`BK ${formatSeconds(row.back)} · BR ${formatSeconds(row.breast)} · FL ${formatSeconds(row.fly)} · FR ${formatSeconds(row.free)}`"></span>
                     </td>
                   </tr>
@@ -157,7 +154,7 @@
           <div class="test-actions top-gap">
             <button type="button" class="button-primary" @click="applyEditedLineup()">Apply Lineup</button>
           </div>
-        </section>
+        </dialog>
 
         <section class="panel inset-panel" x-show="selectedSwimmer" x-cloak>
           <div class="panel-head">

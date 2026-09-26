@@ -39,6 +39,8 @@ Use these user-facing terms consistently:
 - **Family Access**, not share-link manager in visible headings.
 - **Import meet results**, covering HY3 and Meet Manager; do not label the whole workflow HY3-only.
 - **Course season** for a saved roster choice such as `2026-2027 Short Course`.
+- A **season year** runs September through August. A **course-season roster** is one exact season year plus `Short Course` or `Long Course`; it is not the same thing as a result's pool course (`SCY`, `SCM`, or `LCM`).
+- Short Course becomes available August 1. Long Course becomes available March 1, one month before its April 1 competition start. Do not display a later course season before its availability date.
 - **Planned meet** only in internal/technical text; visible UI normally says **meet**.
 - **USA Swimming ID**, **DOB**, **SCY**, **SCM**, **LCM**.
 
@@ -108,7 +110,7 @@ Group Times arranges swimmers by event and meet and can include multiple selecte
 The grid supports:
 
 - selected-roster blank rows and actual results;
-- current/previous best context;
+- current/previous best context, with coach/admin editing from the Previous Best inspector;
 - prelim/final/swim-off history in the inspector while the headline cell remains the meet's fastest swim;
 - national standard and Illinois cut presentation;
 - keyboard navigation and a dismissible inspector;
@@ -116,6 +118,8 @@ The grid supports:
 - browser/export parity for meet eligibility and swimmer ordering.
 
 Exports are available once a valid export season/course context exists, even before a screen sheet has been generated. Current-view XLSX and CSV ZIP exports must retain reference rows, qualifier styling, swimmer boundaries, and the same selected roster/eligibility rules as the browser.
+
+Editing a Previous Best asks only for a time. Copy must state that the saved value has no meet or date, appears only in PB views, carries forward to later sheets, and is superseded by an equal-or-faster official swim. Family links can read the resulting projections but never see the edit control.
 
 The current implementation can restore per-club local selections and can carry explicit filter context across Team Results URLs. Requested changes to filter persistence are tracked in `docs/bugs.md`; do not silently redefine that behavior in unrelated work.
 
@@ -139,7 +143,7 @@ Family Access creates a bearer link for one of three scopes:
 
 - Individual Times, optionally filtered by gender and one age group;
 - all Group Times;
-- one season/gender/age-group Group Times sheet.
+- one year/gender/age-group Group Times view across Short and Long Course.
 
 The creation flow should state exactly what is and is not shared, default to **Never** when that is the product decision, show Copy + Done after creation, and keep existing live URLs retrievable. Manage Links/Family Access lists active/revoked/expired state, scope, created/expiry/last-used times, URL availability, and a revoke action.
 
@@ -306,3 +310,9 @@ Review links show Opening review… and block repeat clicks while navigation is 
 ## Individual Times search and navigation
 
 Name search changes card visibility without clearing selected detail. Event search changes visible result rows without changing their deltas, sparklines, badges or analysis targets. Both searches are trimmed, case-insensitive literal substrings and make no request. Scope controls still fetch authorized data. A closed detail stays closed when an older response arrives; repeated equivalent navigation reuses its accepted scope.
+
+## Coach audit interaction rules
+
+Use native modal dialogs for Analysis, Quick Share and relay editing: browser focus containment, Escape dismissal and trigger focus restoration apply on direct and dynamic navigation. Quick Share must never silently expand multiple selected age groups to all-group access. Describe a single group link as year/gender/age across both course seasons.
+
+On phones Group Times pins only a compact swimmer column, lets meet identity scroll, and provides a group-filter collapse toggle. Meets, Roster and Family Access use compact rows with visible actions. Group Times and Relay Builder have an H1; share/sort targets are at least 44px high. Dates include year and timezone; uploaded-file labels favor the original name with storage detail in disclosure. Owner transfers use searchable swimmer names and readable club/history labels.

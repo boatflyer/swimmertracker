@@ -4,7 +4,7 @@ Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loa
 
 ## Snapshot
 
-Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 30), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
+Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 31), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
 
 ## Commands
 
@@ -54,13 +54,24 @@ Never pass `--timeout` to pytest.
 - Use one request connection from `get_results_db()`; never cache SQLite connections globally.
 - `src/swimresults/access/web.py:enforce_authentication` is the access chokepoint. New/renamed endpoints must enter the correct public/admin/manager/coach/parent sets.
 
+## Root-cause and domain-model discipline
+
+- Treat a bug reported on multiple pages as an invariant audit, not a collection of local UI patches. Reproduce it, trace the full path from parser/write model through repository/service/API/template/JavaScript/export, identify the broken invariant, and fix every producer and consumer of that invariant.
+- Before editing, name the domain concepts, identifiers, allowed states, and date boundaries. Similarly named values are not interchangeable: season year, roster course type, meet calendar course type, and result pool course must remain distinct in code, SQL, URLs, and tests.
+- Give every cross-domain concept one canonical typed representation in `shared/`, with labels, keys, transitions, validation, and boundary calculations derived from it. Consumers call that representation; do not duplicate month ranges, synthesize sibling states, or rebuild labels locally.
+- Search the repository for every read, write, option builder, default, filter, export, and test using the affected concept before patching. Replace the old execution path completely and remove superseded branches rather than layering a second interpretation on top.
+- Enforce invalid or not-yet-available state in backend services as well as hiding it in selectors. Direct URLs/API calls, cached clients, and stale database rows must not bypass the invariant.
+- Do not “fix” a failing test by weakening its assertion, changing representative data, or adding a test-only exception. Preserve the original user-visible regression; when wall-clock drift invalidates a fixture, derive its dates from the canonical model and continue asserting the original behavior.
+- Regression coverage must include the exact reported example when practical, boundary dates immediately before/on/after transitions, stale persisted data, direct service/API requests, and zero-result/empty-state paths. Assert exact committed rows, times, option keys, and downloaded content—not merely HTTP success or job completion.
+- At handoff, be able to state the root cause, canonical invariant, audited surfaces, and concrete proof. If only one symptom was changed, the work is not complete.
+
 ## Data invariants
 
 - Tenant pages/APIs require `/club/<slug>/...`; bare tenant APIs fail closed. Browser requests use `SwimLib.clubUrl()`.
 - Repositories query base names such as `swimmers`; `src/swimresults/platform/club_namespace.py` scopes them by numeric club ID over shared storage. New tables/columns require matching `src/swimresults/platform/table_specs.py` and `src/swimresults/platform/shared_schema.py` changes.
 - Add schema changes as `migrations/results/NNN_description.sql`; apply offline with `swimresults-migrate`. Existing-club startup validates the detected head; new-club/bootstrap provisioning inserts owned rows into the existing shared schema. Normal connections install temporary aliases only.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
-- Date rules differ intentionally: dashboard/current-roster year rolls over August 1; meet/result year September 1; meet course season is Long April–August, Short otherwise.
+- `src/swimresults/shared/season.py:CourseSeason` is authoritative. `season_id` names a September–August result year; a seasonal roster is exactly `(season_id, short|long)`; result pool course is independently `Y`, `S`, or `L`. Short Course rosters become available August 1 for September–March competition. Long Course rosters become available March 1 for April–August competition. Dashboard/current-roster year rolls August 1; meet/result year rolls September 1. Never publish a course season before its roster availability date.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
 - HY3 E2 contains result fields, not swimmer identity/age. `src/swimresults/imports/formats/hy3.py` must carry the preceding D1 swimmer into E2 parsing.
 - Canonical identity is not a visibility grant. Transfers must preserve local IDs/history and explicitly grant existing result facts; never copy athletes/results or expose origin private source paths.

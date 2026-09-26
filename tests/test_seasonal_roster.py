@@ -731,3 +731,31 @@ class SeasonalRosterTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_roster_review_rolls_back_and_rejects_changed_membership():
+    connection = _connection()
+    try:
+        _insert_swimmer(connection, 1, 'Alice Example', 'F', 'ALICE12345678')
+        connection.commit()
+        options = dict(season_id=current_season_id(), course_type_value=current_course_type(), actor='test',
+            mode='upload', upload_members=[_member('Alice', 'Example', 'ALICE12345678'), _member('New', 'Swimmer', 'NEW1234567890')])
+        preview = save_current_season(connection, **options, preview=True)
+        assert preview['created'] == 1 and preview['updated'] == 1
+        assert connection.execute('SELECT COUNT(*) FROM swimmers').fetchone()[0] == 1
+        assert fetch_season_roster(connection, current_season_id(), current_course_type()) is None
+        saved = save_current_season(connection, **options, expected_impact=preview['impact'])
+        assert saved['active_count'] == 2
+        options['mode'] = 'correction'
+        options['upload_members'] = [_member('Alice', 'Example', 'ALICE12345678')]
+        preview = save_current_season(connection, **options, preview=True)
+        assert preview['removed'] == 1 and preview['retained'] == 1
+        roster = fetch_season_roster(connection, current_season_id(), current_course_type())
+        connection.execute('DELETE FROM team_roster_members WHERE team_roster_id = ? AND swimmer_id = 2', (roster['team_roster_id'],))
+        connection.commit()
+        import pytest
+        with pytest.raises(ValueError, match='changed since review'):
+            save_current_season(connection, **options, expected_impact=preview['impact'])
+        assert connection.execute('SELECT COUNT(*) FROM swimmers').fetchone()[0] == 2
+    finally:
+        connection.close()

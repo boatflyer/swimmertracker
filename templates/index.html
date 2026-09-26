@@ -63,7 +63,7 @@
             </template>
 
             <template x-if="!swimmersLoading && displaySwimmers.length === 0">
-              <div class="empty-state"><h2>No swimmers found</h2><p>Clear a filter, or add the club roster from Manage Club if this is a new setup.</p></div>
+              <div class="empty-state"><h2>No swimmers found</h2><p>Clear a filter to see more swimmers.</p>{% if is_coach and coach_can_manage_meets %}<a href="{{ url_for('roster_page') }}">Open Roster</a>{% endif %}</div>
             </template>
 
             <template x-if="!swimmersLoading && displaySwimmers.length > 0">
@@ -102,6 +102,7 @@
             <span class="muted">Loading swimmer…</span>
           </div>
 
+          <a class="page-back-button" x-show="contextMeetId" x-cloak :href="SwimLib.clubUrl(`/meets/${contextMeetId}`)">← Back to meet</a>
           <div x-show="!selectedId" class="empty-state" x-cloak>
             <h2>Select a swimmer</h2>
             <p>Pick a swimmer from the roster to view results and national-standard coloring.</p>
@@ -199,24 +200,32 @@
                   <template x-for="result in displayResults" :key="result.result_id || result.insight.key">
                     <tr :class="classifyStandard(result).cssClass">
                       <td>
-                        <span x-text="result.meet_name || 'Unknown meet'"></span>
+                        <span x-text="result.is_manual_pb ? 'Manual PB' : (result.meet_name || 'Unknown meet')"></span>
                       </td>
-                      <td x-text="formatDate(result.meet_date)"></td>
+                      <td x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></td>
                       <td>
-                        <button
-                          type="button"
-                          class="event-cell event-cell-button"
-                          @click="openAnalysisForResult(result)"
-                          :title="`Open analysis for ${result.event_name || 'this event'}`"
-                        >
+                        <template x-if="result.is_manual_pb">
                           <span class="event-cell-main">
                             <span class="course-pill" x-text="result.event_course || '—'"></span>
                             <span x-text="result.event_name || '—'"></span>
                           </span>
-                          <svg class="event-sparkline" viewBox="0 0 56 18" preserveAspectRatio="none" x-show="sparklinePoints(result)" x-cloak>
-                            <polyline :points="sparklinePoints(result)"></polyline>
-                          </svg>
-                        </button>
+                        </template>
+                        <template x-if="!result.is_manual_pb">
+                          <button
+                            type="button"
+                            class="event-cell event-cell-button"
+                            @click="openAnalysisForResult(result)"
+                            :title="`Open analysis for ${result.event_name || 'this event'}`"
+                          >
+                            <span class="event-cell-main">
+                              <span class="course-pill" x-text="result.event_course || '—'"></span>
+                              <span x-text="result.event_name || '—'"></span>
+                            </span>
+                            <svg class="event-sparkline" viewBox="0 0 56 18" preserveAspectRatio="none" x-show="sparklinePoints(result)" x-cloak>
+                              <polyline :points="sparklinePoints(result)"></polyline>
+                            </svg>
+                          </button>
+                        </template>
                       </td>
                       <td>
                         <div class="time-cell">
@@ -263,9 +272,9 @@
                 <article class="result-mobile-card" :class="classifyStandard(result).cssClass">
                   <div><strong x-text="result.event_name || 'Unknown event'"></strong><span class="course-pill" x-text="result.event_course || '—'"></span></div>
                   <p><span x-text="formatTime(result)"></span><span class="time-delta" :class="improvementClass(result)" x-show="improvementLabel(result)" x-text="improvementLabel(result)"></span></p>
-                  <dl><div><dt>Meet</dt><dd x-text="result.meet_name || 'Unknown meet'"></dd></div><div><dt>Date</dt><dd x-text="formatDate(result.meet_date)"></dd></div><div><dt>Round</dt><dd x-text="result.round_name || '—'"></dd></div><div><dt>Place</dt><dd x-text="result.place_text || '—'"></dd></div></dl>
+                  <dl><div><dt>Meet</dt><dd x-text="result.is_manual_pb ? 'Manual PB' : (result.meet_name || 'Unknown meet')"></dd></div><div><dt>Date</dt><dd x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></dd></div><div><dt>Round</dt><dd x-text="result.round_name || '—'"></dd></div><div><dt>Place</dt><dd x-text="result.place_text || '—'"></dd></div></dl>
                   <div class="result-mobile-status"><div class="standard-badge-stack"><template x-for="badge in standardBadges(result)" :key="`mobile-${result.meet_id}-${result.event_id}-${badge.label}`"><span class="status-pill" :class="badge.cssClass" x-text="badge.label"></span></template></div><span x-text="result.flags || 'No flags'"></span></div>
-                  <button type="button" class="button-secondary" @click="openAnalysisForResult(result)">Analyze this event</button>
+                  <button type="button" class="button-secondary" x-show="!result.is_manual_pb" @click="openAnalysisForResult(result)" x-cloak>Analyze this event</button>
                 </article>
               </template>
             </div>
@@ -275,8 +284,7 @@
 
       {# ----- Slide-in analysis panel ----- #}
       <div x-data="analysisPanel">
-        <div class="analysis-backdrop" x-show="open" x-cloak x-transition.opacity @click="close()"></div>
-        <aside class="panel analysis-pane" :class="{ open: open }" aria-label="Swimmer analysis" x-cloak>
+        <dialog class="panel analysis-pane" x-ref="dialog" @close="close()" aria-label="Swimmer analysis">
           <header class="analysis-pane-head">
             <div>
               <p class="eyebrow">Analysis</p>
@@ -465,7 +473,7 @@
               </div>
             </template>
           </div>
-        </aside>
+        </dialog>
       </div>
       </div>
 {% endblock %}

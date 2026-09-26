@@ -7,14 +7,16 @@ from swimresults.admin.audit.service import record_audit_event
 from swimresults.imports.repository import list_import_runs_for_planned_meet
 from swimresults.platform.request_db import get_results_db
 from swimresults.shared.season import (
-    course_type_for_date,
-    dashboard_season_id_for_date,
+    current_course_season,
+    is_course_season_available,
     meet_course_type_for_date,
     roster_season_label,
     season_course_sort_key,
 )
 from swimresults.shared.web_security import is_valid_csrf_request
-from swimresults.meets.repository import fetch_planned_meet, list_planned_meets
+from swimresults.meets.repository import fetch_planned_meet, list_planned_meets, linked_result_meet_ids
+from swimresults.meets.application import scoped_meet_payload
+from swimresults.api.access import AccessContext
 from swimresults.meets.repository import meet_deletion_summary, orphan_result_preview
 from swimresults.meets.service import delete_planned_meet
 from swimresults.meets.service import MEET_COURSES, MEET_STATUSES
@@ -68,9 +70,10 @@ def register_meet_routes(
             meet["course_type"] = meet_course_type_for_date(
                 date.fromisoformat(str(meet["start_date"]))
             )
-        default_season_id = dashboard_season_id_for_date(today_value)
-        default_course_type = course_type_for_date(today_value)
-        default_season_key = f"{default_season_id}:{default_course_type}"
+        current_season = current_course_season(today_value)
+        default_season_id = current_season.season_id
+        default_course_type = current_season.course_type
+        default_season_key = current_season.key
         season_ids = {default_season_id}
         season_ids.update(
             int(meet["season_id"])
@@ -81,6 +84,9 @@ def register_meet_routes(
             (season_id, season_course_type)
             for season_id in season_ids
             for season_course_type in ("short", "long")
+            if is_course_season_available(
+                season_id, season_course_type, as_of=today_value
+            )
         }
         return {
             "meets": meets,
@@ -190,8 +196,19 @@ def register_meet_routes(
         meet = fetch_planned_meet(connection, planned_meet_id)
         if meet is None:
             return Response("That planned meet could not be found.", status=404)
+        access = AccessContext.from_request()
+        entry_sheet = scoped_meet_payload(connection, access, planned_meet_id)
+        meet["entry_count"] = len(entry_sheet["entries"])
+        meet["entered_swimmer_count"] = len({entry["swimmer_id"] for entry in entry_sheet["entries"]})
+        roster_key = f"{meet['season_id']}:{meet_course_type_for_date(date.fromisoformat(meet['start_date']))}"
+        results_url = url_for("results_page", planned_meet_id=planned_meet_id,
+            roster_key=roster_key, result_season_key=roster_key,
+            meet_id=linked_result_meet_ids(connection, planned_meet_id))
         return render_template(
             "planned_meet_detail.html",
+            entry_sheet=entry_sheet,
+            can_edit_program=access.can_manage_meets and not access.gender and not access.age_group,
+            results_url=results_url,
             deletion_summary=meet_deletion_summary(connection, planned_meet_id),
             meet=meet,
             meet_revision=meet_view(meet)["revision"],

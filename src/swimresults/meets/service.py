@@ -122,6 +122,7 @@ def build_meet_entry_sheet(
             swimmer.get("has_entries") or swimmer.get("has_individual_result")
         )
     roster.sort(key=lambda swimmer: person_name_sort_key(swimmer.get("name")))
+    allowed_swimmer_ids = {int(swimmer["swimmer_id"]) for swimmer in roster}
     allowed_event_keys = {str(event["event_key"]) for event in selected_events}
     entries = [
         {"swimmer_id": swimmer_id, "event_key": event_key}
@@ -132,7 +133,7 @@ def build_meet_entry_sheet(
                     *list_planned_meet_entries(connection, planned_meet_id),
                     *list_planned_meet_result_entries(connection, planned_meet_id),
                 )
-                if str(row["event_key"]) in allowed_event_keys
+                if str(row["event_key"]) in allowed_event_keys and int(row["swimmer_id"]) in allowed_swimmer_ids
             }
         )
     ]

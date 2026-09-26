@@ -44,6 +44,7 @@ from swimresults.results.standards.loader import (
 from swimresults.results.relays.web import register_relays_routes
 from swimresults.athletes.rosters.web import register_seasonal_roster_routes
 from swimresults.results.groups.web import register_spreadsheet_routes
+from swimresults.results.personal_bests.web import register_personal_best_routes
 from swimresults.athletes.profiles.web import register_swimmer_routes
 from swimresults.athletes.web import register_athlete_results_routes
 from swimresults.meets.entries_web import register_meet_entry_routes
@@ -273,7 +274,7 @@ def _register_error_handlers(app: Flask) -> None:
             if registry is not None and registry.lookup(path_slug) is not None:
                 request.environ["swimresults.club_slug"] = path_slug
         if not request.environ.get("swimresults.club_slug"):
-            return "Not found", 404
+            return render_template("404.html", requested_path=path, show_nav=False, is_coach=False, is_parent=False), 404
         if request.environ.get("swimresults.club_slug") and "/api/" in path:
             from flask import jsonify
 
@@ -355,6 +356,9 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
     register_spreadsheet_routes(
         tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True))
     )
+    register_personal_best_routes(
+        tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True))
+    )
     register_meet_entry_routes(
         tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True))
     )
@@ -416,6 +420,10 @@ def create_app(
         template_folder=str(TEMPLATES_DIR),
         static_folder=str(STATIC_DIR),
     )
+    from swimresults.platform.response_encoding import register_response_encoding
+    register_response_encoding(app)
+    from swimresults.shared.paths import original_upload_name
+    app.jinja_env.filters["original_upload_name"] = original_upload_name
     register_tenant_routing(app)
     app.config["HY3_UPLOAD_DIR"] = str(
         Path(os.getenv("SWIMRESULTS_HY3_UPLOAD_DIR") or db_path.parent / "hy3_uploads")

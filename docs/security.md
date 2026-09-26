@@ -47,6 +47,8 @@ Single and bulk roster removal use the same server-derived gender/championship-a
 
 Registered query filters use normalized `AccessContext` restrictions once at the query boundary. Detail still checks object gender/age, family Group Times still enforces its allowed season, and entry commands retain their own scope checks. Browser search only filters already-authorized data and never grants access.
 
+Manual PB writes are coach/admin-only JSON commands. The service revalidates exact selected-roster membership, course-season availability, coach gender/age scope, event shape, and positive time inside the tenant-scoped connection. Family sessions are read-only and cannot replay the command; successful writes require both CSRF and a principal-scoped idempotency key.
+
 ## Sessions and cookies
 
 Flask's signed cookie session is configured with:
@@ -213,7 +215,7 @@ The app should expose the listed headers, secure/HttpOnly/SameSite cookies after
 
 ## Query and import boundaries after cleanup
 
-The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `access.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing; `access/context.py` supplies shared session predicates. `src/swimresults/api/access.py` derives effective capabilities and restrictions; `src/swimresults/api/dispatcher.py` validates transport parameters; `src/swimresults/api/query_service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store. See [query-api.md](query-api.md) for generated declarations.
+The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `access.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing; `access/context.py` supplies shared session predicates. `src/swimresults/api/access.py` derives effective capabilities and restrictions; `src/swimresults/api/dispatcher.py` validates transport parameters; `src/swimresults/api/query_service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store, except authenticated standards references (private/no-cache with ETag revalidation). See [query-api.md](query-api.md) for generated declarations.
 
 Persisted import review snapshots and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed reviews work after source removal and are disabled/read-only. Correcting results requires a corrected upload or an explicit CSRF-protected reprocess action. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from datetime import date
 from typing import Any
 
 from uuid import uuid4
@@ -16,7 +17,11 @@ from swimresults.shared.constants import AGE_GROUPS
 
 from swimresults.shared.name_utils import person_name_sort_key
 
-from swimresults.shared.season import course_type_label, roster_season_label
+from swimresults.shared.season import (
+    course_type_label,
+    is_course_season_available,
+    roster_season_label,
+)
 
 from swimresults.shared.time_utils import age_on_date, coach_age_band_for_age
 
@@ -133,7 +138,13 @@ def roster_swimmers(
 
 
 def roster_seasons(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = list_known_season_rosters(connection)
+    rows = [
+        row
+        for row in list_known_season_rosters(connection)
+        if is_course_season_available(
+            int(row["season_id"]), str(row["course_type"]), as_of=date.today()
+        )
+    ]
     return [
         {
             "season_id": int(row["season_id"]),

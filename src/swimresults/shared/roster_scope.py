@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from swimresults.shared.season import course_type_for_date, dashboard_season_id_for_date
+from swimresults.shared.season import current_course_season
 
 
 def _roster_tables_available(connection: sqlite3.Connection) -> bool:
@@ -36,12 +36,12 @@ def active_swimmer_filter_sql(
     else:
         return "1 = 1", []
 
-    today = date.today()
+    current = current_course_season(date.today())
     effective_season = (
-        dashboard_season_id_for_date(today) if season_id is None else int(season_id)
+        current.season_id if season_id is None else int(season_id)
     )
     effective_course_type = (
-        course_type_for_date(today)
+        current.course_type
         if season_id is None and course_type is None
         else course_type
     )

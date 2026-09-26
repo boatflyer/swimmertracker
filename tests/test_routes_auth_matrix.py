@@ -215,11 +215,22 @@ class AuthMatrixTests(unittest.TestCase):
         if case_id == "spreadsheet_data_get":
             return client.get("/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16")
         if case_id == "relays_data_get":
-            return client.get("/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
+            return client.get("/club/fmc/api/v1/reports/relays?course=Y&gender=F&age_group=15-16&relay_type=200_medley")
         if case_id == "spreadsheet_options_get":
             return client.get("/club/fmc/api/v1/reports/group-times/options")
         if case_id == "national_standards_get":
             return client.get("/club/fmc/api/v1/standards")
+        if case_id == "manual_personal_best_post":
+            headers = {"Idempotency-Key": __import__("uuid").uuid4().hex}
+            if role == "coach":
+                headers["X-CSRF-Token"] = self._csrf_token(
+                    client, "/club/fmc/team-results/group-sheet"
+                )
+            return client.post(
+                "/club/fmc/api/v1/personal-bests",
+                json={},
+                headers=headers,
+            )
         if case_id == "upload_get":
             return client.get("/club/fmc/upload/")
         if case_id == "upload_post":
@@ -379,6 +390,16 @@ class AuthMatrixTests(unittest.TestCase):
                 },
             },
             {
+                "id": "manual_personal_best_post",
+                "expected": {
+                    "anonymous": 401,
+                    "coach": 400,
+                    "parent_results": 403,
+                    "parent_spreadsheet_all": 403,
+                    "parent_spreadsheet_group": 403,
+                },
+            },
+            {
                 "id": "upload_get",
                 "expected": {
                     "anonymous": 302,
@@ -475,7 +496,7 @@ class AuthMatrixTests(unittest.TestCase):
             "swimmer.detail": {"swimmer_id": "1", "include": "history,standards"},
             "group-times.results": {"season": "29:Y", "gender": "F", "age_group": "15-16"},
             "meet.entry-sheet": {"planned_meet_id": "999999"},
-            "relay.recommendations": {"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "200_medley"},
+            "relay.recommendations": {"course": "Y", "gender": "F", "age_group": "15-16", "relay_type": "200_medley"},
             "import.status": {"import_run_id": "999999"},
         }
         for role, scope in (("parent_results", "results_page"), ("parent_spreadsheet_all", "spreadsheet_all"), ("parent_spreadsheet_group", "spreadsheet_group")):

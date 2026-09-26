@@ -4,10 +4,8 @@ from datetime import UTC, date, datetime
 from typing import Any, Callable
 
 from swimresults.shared.season import (
-    course_type_for_date,
-    dashboard_season_id_for_date,
-    meet_season_id_for_date,
-    roster_season_label,
+    current_course_season,
+    meet_course_season,
 )
 
 
@@ -40,17 +38,16 @@ def build_dashboard_summary(
     is_admin_or_owner: bool = False,
 ) -> dict[str, Any]:
     timestamp = current_time or datetime.now(UTC)
-    dashboard_season_id = dashboard_season_id_for_date(timestamp.date())
-    dashboard_course_type = course_type_for_date(timestamp.date())
-    meet_season_id = meet_season_id_for_date(timestamp.date())
+    current_roster = current_course_season(timestamp.date())
+    current_meet_season = meet_course_season(timestamp.date())
     snapshot = fetch_snapshot_fn(
         connection,
         club_slug=club_slug,
         today=timestamp.date().isoformat(),
         now=timestamp.isoformat(),
-        dashboard_season_id=dashboard_season_id,
-        dashboard_course_type=dashboard_course_type,
-        meet_season_id=meet_season_id,
+        dashboard_season_id=current_roster.season_id,
+        dashboard_course_type=current_roster.course_type,
+        meet_season_id=current_meet_season.season_id,
     )
     counts = {key: int(value or 0) for key, value in snapshot.get("counts", {}).items()}
 
@@ -85,13 +82,13 @@ def build_dashboard_summary(
         }
 
     configured = snapshot.get("current_roster")
-    default_course = "Y" if dashboard_course_type == "short" else "L"
+    default_course = current_roster.default_course_code
     return {
         "counts": counts,
         "active_swimmer_count": int(snapshot.get("active_swimmer_count") or 0),
-        "season_id": dashboard_season_id,
-        "season_label": roster_season_label(dashboard_season_id, dashboard_course_type),
-        "course_type": dashboard_course_type,
+        "season_id": current_roster.season_id,
+        "season_label": current_roster.label,
+        "course_type": current_roster.course_type,
         "default_course": default_course,
         "configured": configured is not None,
         "setup_required": configured is None,

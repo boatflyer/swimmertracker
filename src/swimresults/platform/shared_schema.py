@@ -15,6 +15,7 @@ STORAGE = {
     "swimmer_meets": "meet_participants",
     "results": "result_sources",
     "swimmer_identity_profiles": "athlete_profiles",
+    "manual_personal_bests": "manual_pb_baselines",
     "swimmer_identity_aliases": "identity_decisions",
     "import_runs": "imports",
     "import_result_evidence": "source_evidence",
@@ -69,6 +70,9 @@ def _table_sql(spec):
     references = {
         "swimmer_identity_profiles": [
             ("swimmer_id", "club_athletes", "swimmer_id", "RESTRICT")
+        ],
+        "manual_personal_bests": [
+            ("swimmer_id", "club_athletes", "swimmer_id", "CASCADE")
         ],
         "planned_meet_events": [
             ("planned_meet_id", "club_meets", "planned_meet_id", "CASCADE")
@@ -159,6 +163,7 @@ def create_shared_schema(connection):
         "CREATE UNIQUE INDEX roster_archive ON rosters(club_id,roster_kind) WHERE roster_kind='archive'",
         "CREATE INDEX roster_athlete_lookup ON roster_members(club_id,swimmer_id,team_roster_id)",
         "CREATE INDEX entries_meet_lookup ON meet_entries(club_id,planned_meet_id,swimmer_id)",
+        "CREATE INDEX manual_pb_lookup ON manual_pb_baselines(club_id,swimmer_id,event_course,event_distance,event_stroke,season_id)",
     ):
         connection.execute(statement)
     connection.execute("""CREATE TRIGGER attach_canonical_athlete AFTER INSERT ON club_athletes WHEN NEW.athlete_id IS NULL BEGIN

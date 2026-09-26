@@ -2,14 +2,14 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 from swimresults.shared.championship_calendar import AgeGroupContext, age_filter_sql
-from swimresults.shared.roster_scope import active_swimmer_filter_sql
-from swimresults.shared.season import course_type
+from swimresults.shared.roster_scope import selected_roster_filter_sql
+from datetime import date
+from swimresults.shared.season import current_course_season
 
 
 def fetch_relay_rows(
     connection: sqlite3.Connection,
     *,
-    season_id: int,
     gender: str,
     age_group: str,
     distance: int,
@@ -17,12 +17,13 @@ def fetch_relay_rows(
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, Any]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
-    params: list[Any] = [season_id, gender, *course_aliases, distance]
-    active_sql, active_params = active_swimmer_filter_sql(
+    params: list[Any] = [gender, *course_aliases, distance]
+    current = current_course_season(date.today())
+    active_sql, active_params = selected_roster_filter_sql(
         connection,
         "s.swimmer_id",
-        season_id=season_id,
-        course_type=course_type(course_aliases[0]),
+        season_id=current.season_id,
+        course_type=current.course_type,
     )
     has_profiles = (
         connection.execute(
@@ -45,6 +46,8 @@ def fetch_relay_rows(
     birth_column = "p.birth_date" if has_profiles else "NULL"
     query = f"""
         SELECT
+            ROW_NUMBER() OVER (PARTITION BY s.swimmer_id, r.event_stroke
+                ORDER BY r.time_seconds, m.meet_date DESC, r.meet_id, r.time_text) AS performance_rank,
             s.swimmer_id,
             s.name,
             s.swimmer_age,
@@ -58,14 +61,13 @@ def fetch_relay_rows(
         JOIN results r ON r.swimmer_id = s.swimmer_id
         {identity_join}
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-        WHERE r.season_id = ?
-          AND s.gender = ?
+        WHERE s.gender = ?
           AND s.last_error IS NULL
           AND r.event_course IN ({course_placeholders})
           AND COALESCE(r.num_legs, 1) = 1
           AND r.event_stroke IN ('1', '2', '3', '4')
           AND CAST(r.event_distance AS INTEGER) = ?
-          AND r.time_seconds IS NOT NULL
+          AND r.time_seconds > 0
           AND {active_sql}
     """
     if age_contexts:
@@ -80,11 +82,5 @@ def fetch_relay_rows(
     else:
         params.extend(active_params)
 
-    query += """
-        ORDER BY
-            s.swimmer_id ASC,
-            r.event_stroke ASC,
-            r.time_seconds ASC,
-            m.meet_date DESC
-    """
+    query = f"SELECT * FROM ({query}) WHERE performance_rank = 1 ORDER BY swimmer_id, event_stroke"
     return [dict(row) for row in connection.execute(query, tuple(params)).fetchall()]

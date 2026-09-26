@@ -1067,12 +1067,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* -------------------------------------------------------------------------
    Analysis slide-in pane
 ------------------------------------------------------------------------- */
-.analysis-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(22, 20, 15, 0.35);
-  z-index: 60;
-}
 .analysis-pane {
   position: fixed;
   top: 0;
@@ -1085,12 +1079,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: flex;
   flex-direction: column;
   box-shadow: -8px 0 24px rgba(22, 20, 15, 0.08);
-  /* Slide off-screen by default; the .open modifier (toggled by Alpine
-     when a swimmer is selected) slides it back in. */
-  transform: translateX(100%);
-  transition: transform 220ms cubic-bezier(0.4, 0, 0.2, 1);
+
 }
-.analysis-pane.open { transform: translateX(0); }
 .analysis-pane-head {
   flex: 0 0 auto;
   display: flex;
@@ -3643,6 +3633,7 @@ a.is-pending[aria-busy="true"] {
 .meet-table-empty p { margin: 7px 0 14px; color: var(--ink-3); font-size: 12px; }
 
 .table-sort-button {
+  min-height: 44px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -3954,8 +3945,8 @@ a.is-pending[aria-busy="true"] {
   z-index: 30;
 }
 .context-share-button {
-  width: 30px;
-  height: 30px;
+  width: 44px;
+  height: 44px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3968,12 +3959,6 @@ a.is-pending[aria-busy="true"] {
 .context-share-button:hover {
   border-color: var(--accent);
   color: var(--accent);
-}
-.context-share-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  background: rgba(22, 20, 15, 0.42);
 }
 .context-share-modal {
   position: fixed;
@@ -4160,12 +4145,6 @@ a.is-pending[aria-busy="true"] {
   margin: 4px 0 0;
   padding-left: 18px;
 }
-.relay-editor-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  background: rgba(22, 20, 15, 0.46);
-}
 .relay-editor-modal {
   position: fixed;
   top: 50%;
@@ -4266,4 +4245,31 @@ html.app-navigating .app-shell {
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+/* Native dialogs share top-layer dismissal and focus handling. */
+dialog:not([open]) { display: none !important; }
+dialog::backdrop { background: rgb(20 18 14 / 35%); }
+dialog.analysis-pane { margin: 0 0 0 auto; top: 0; left: auto; max-height: 100dvh; height: 100dvh; }
+dialog.context-share-modal, dialog.relay-editor-modal { inset: 0; margin: auto; transform: none; max-height: calc(100dvh - 32px); overflow-y: auto; }
+
+.program-events { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 12px; margin: 16px 0; }
+.program-events label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+@media (max-width: 768px) {
+  .meet-table, .roster-table, .share-links-table { display: block; min-width: 0; width: 100%; }
+  .meet-table tbody, .roster-table tbody, .share-links-table tbody { display: block; }
+  .meet-table thead, .roster-table thead { display: block; }
+  .meet-table thead tr, .roster-table thead tr { display: flex; flex-wrap: wrap; }
+  .meet-table thead th, .roster-table thead th { min-width: 0; width: auto; padding: 0 6px; }
+  .share-links-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .meet-table tbody tr, .roster-table tbody tr, .share-links-table tbody tr { display: grid; grid-template-columns: 1fr; gap: 6px; padding: 12px; margin: 8px 0; border: 1px solid var(--rule); border-radius: 8px; }
+  .meet-table td, .roster-table td, .share-links-table td { display: block; width: auto; min-width: 0; max-width: 100%; padding: 4px 0; white-space: normal; overflow-wrap: anywhere; border: 0; }
+  .meet-table-name { order: -1; }
+  .meet-table-action-group, .share-row-actions { flex-wrap: wrap; justify-content: start; }
+  .roster-table .roster-select-column { position: static; }
+  .roster-table .roster-actions-column { width: auto; }
+  .roster-table td:nth-child(3)::before { content: "Date of birth: "; }
+  .roster-table td:nth-child(4)::before { content: "USA Swimming ID: "; }
+  .share-links-table td:nth-child(4)::before { content: "Last opened: "; }
+  .share-links-table td:nth-child(5)::before { content: "Expires: "; }
 }

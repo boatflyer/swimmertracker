@@ -76,6 +76,7 @@ def register_auth_routes(
     scope_age_groups = tuple(dict.fromkeys((*age_groups, *NATIONAL_AGE_GROUPS)))
     public_endpoints = {
         "entry_signup",
+        "entry_recovery",
         "index",
         "login",
         "legacy_club_login",
@@ -92,6 +93,7 @@ def register_auth_routes(
     }
     club_optional_endpoints = {
         "entry_signup",
+        "entry_recovery",
         "athlete_transfers",
         "index",
         "login",
@@ -148,6 +150,7 @@ def register_auth_routes(
         "share_links",
         "share_link_revoke",
         "api_share_links_create",
+        "manual_personal_best_update",
     }
     scoped_view_endpoints = {
         "index",
@@ -155,6 +158,7 @@ def register_auth_routes(
         "spreadsheet",
         "spreadsheet_current_view_export",
         "spreadsheet_meet_export",
+        "manual_personal_best_update",
         "relays",
         "help",
         "roster_page",
@@ -735,3 +739,7 @@ def register_entry_routes(app, *, limiter=None):
     @app.get("/signup")
     def entry_signup():
         return render_template("entry_signup.html", clubs=list_clubs(get_results_db()))
+
+    @app.get("/forgot-password")
+    def entry_recovery():
+        return render_template("entry_signup.html", clubs=list_clubs(get_results_db()), recovery=True)

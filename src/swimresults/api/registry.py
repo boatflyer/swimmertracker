@@ -71,11 +71,11 @@ QUERY_SPECS = {
             "relay.recommendations",
             "relays.read",
             frozenset(),
-            "season gender age_group relay_type",
-            "season gender age_group relay_type",
+            "course gender age_group relay_type",
+            "course gender age_group relay_type",
         ),
         spec(
-            "standards.list", "results.read", RESULTS | SHEETS, sensitivity="reference"
+            "standards.list", "results.read", RESULTS | SHEETS, sensitivity="reference", cache_policy="private, no-cache"
         ),
         spec(
             "import.status",

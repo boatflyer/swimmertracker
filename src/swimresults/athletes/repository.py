@@ -4,7 +4,7 @@ import sqlite3
 
 from typing import Any
 from datetime import date
-from swimresults.shared.season import dashboard_season_id_for_date, course_type_for_date
+from swimresults.shared.season import current_course_season
 
 
 from swimresults.shared.championship_calendar import AgeGroupContext, age_filter_sql
@@ -15,6 +15,9 @@ from swimresults.shared.roster_scope import (
 )
 
 from swimresults.shared.season import meet_course_type_for_date_sql
+from swimresults.results.personal_bests.repository import (
+    fetch_manual_personal_best_rows,
+)
 
 
 def fetch_swimmer_summary_rows(
@@ -40,14 +43,12 @@ def fetch_swimmer_summary_rows(
     )
     clauses.append(active_sql)
     params.extend(active_params)
+    current_roster = current_course_season(date.today())
     historical = (
         season_id is not None
         and course_type is not None
         and (season_id, course_type)
-        != (
-            dashboard_season_id_for_date(date.today()),
-            course_type_for_date(date.today()),
-        )
+        != (current_roster.season_id, current_roster.course_type)
     )
     if age_contexts and not historical:
         age_sql, age_params = age_filter_sql(age_contexts)
@@ -199,6 +200,7 @@ def fetch_swimmer_detail_results(
             r.source_url,
             m.meet_name,
             m.meet_date,
+            0 AS is_manual_pb,
             MIN(CASE WHEN r.time_seconds > 0 THEN r.time_seconds END) OVER (
                 PARTITION BY r.event_name, COALESCE(r.event_course, '')
             ) AS personal_best_seconds
@@ -222,7 +224,74 @@ def fetch_swimmer_detail_results(
     """
     params.append(1 if pb_only else 0)
     rows = connection.execute(query, tuple(params)).fetchall()
-    return [dict(row) for row in rows]
+    official_rows = [dict(row) for row in rows]
+    if not pb_only or meet_ids:
+        return official_rows
+    manual_rows = fetch_manual_personal_best_rows(
+        connection,
+        swimmer_id,
+        event_search=event_search,
+        season_id=season_id,
+        course_type=course_type,
+    )
+    candidates = [*official_rows, *manual_rows]
+    best_seconds: dict[tuple[object, ...], float] = {}
+    for row in candidates:
+        seconds = row.get("time_seconds")
+        if seconds in (None, ""):
+            continue
+        key = (
+            {"M": "S"}.get(str(row.get("event_course") or ""), row.get("event_course")),
+            row.get("event_distance"),
+            row.get("event_stroke"),
+            row.get("num_legs") or 1,
+        )
+        numeric = float(seconds)
+        best_seconds[key] = min(numeric, best_seconds.get(key, numeric))
+    official_best_keys = {
+        (
+            {"M": "S"}.get(str(row.get("event_course") or ""), row.get("event_course")),
+            row.get("event_distance"),
+            row.get("event_stroke"),
+            row.get("num_legs") or 1,
+        )
+        for row in official_rows
+        if row.get("time_seconds") not in (None, "")
+        and float(row["time_seconds"])
+        == best_seconds.get(
+            (
+                {"M": "S"}.get(str(row.get("event_course") or ""), row.get("event_course")),
+                row.get("event_distance"),
+                row.get("event_stroke"),
+                row.get("num_legs") or 1,
+            )
+        )
+    }
+    selected: list[dict[str, Any]] = []
+    for row in candidates:
+        seconds = row.get("time_seconds")
+        if seconds in (None, ""):
+            continue
+        key = (
+            {"M": "S"}.get(str(row.get("event_course") or ""), row.get("event_course")),
+            row.get("event_distance"),
+            row.get("event_stroke"),
+            row.get("num_legs") or 1,
+        )
+        if float(seconds) != best_seconds.get(key):
+            continue
+        if row.get("is_manual_pb") and key in official_best_keys:
+            continue
+        selected.append(row)
+    return sorted(
+        selected,
+        key=lambda row: (
+            row.get("meet_date") is None,
+            str(row.get("meet_date") or ""),
+            str(row.get("event_name") or ""),
+        ),
+        reverse=True,
+    )
 
 
 def fetch_swimmer_result_seasons(
@@ -244,6 +313,12 @@ def fetch_swimmer_result_seasons(
               AND r.season_id IS NOT NULL
               AND r.event_course IS NOT NULL
             UNION
+            SELECT DISTINCT
+                pb.season_id,
+                CASE WHEN pb.event_course = 'L' THEN 'long' ELSE 'short' END
+            FROM manual_personal_bests pb
+            WHERE pb.swimmer_id = ?
+            UNION
             SELECT roster.season_id, roster.course_type
             FROM team_rosters roster
             JOIN team_roster_members member ON member.team_roster_id = roster.team_roster_id
@@ -254,7 +329,7 @@ def fetch_swimmer_result_seasons(
         )
         ORDER BY season_id DESC, CASE course_type WHEN 'long' THEN 0 ELSE 1 END
         """,
-        (swimmer_id, swimmer_id),
+        (swimmer_id, swimmer_id, swimmer_id),
     ).fetchall()
     return [
         {"season_id": int(row["season_id"]), "course_type": str(row["course_type"])}

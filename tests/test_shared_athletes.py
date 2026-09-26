@@ -109,12 +109,12 @@ def test_failed_cutover_retains_legacy_rows_and_can_be_retried(tmp_path):
     # Finish the missing relationship explicitly and retry the same real upgrade.
     connection.execute("INSERT INTO main.club_fmc__swimmers(swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (999,'Recovered Swimmer','F',0,'','','2026-01-01')")
     connection.commit()
-    assert migrate_database(connection)==2
+    assert migrate_database(connection)==3
     assert connection.execute('SELECT count(*) FROM main.result_facts').fetchone()[0]==1
     connection.close()
 
 
-def test_unlinked_source_review_is_on_owner_dashboard(populated):
+def test_unlinked_source_review_is_on_admin_console(populated):
     fixture,app,client=populated
     connection=connect_results_db(fixture.db_path,club_slug='fmc')
     connection.execute("UPDATE coach_accounts SET role='owner',is_active=1 WHERE email='example@example.com' AND club_slug='fmc'")
@@ -122,6 +122,9 @@ def test_unlinked_source_review_is_on_owner_dashboard(populated):
     connection.commit();connection.close()
     with client.session_transaction() as session:
         session.clear();session.update(auth_role='admin',admin_email='example@example.com',admin_account_role='owner',admin_auth_source='database',coach_account_id=account_id)
-    assert b'Review unlinked result sources' in client.get('/club/fmc/').data
+    admin_page = client.get('/admin/')
+    assert b'Unlinked Results' in admin_page.data
+    assert b'/club/fmc/meets/orphan-results' in admin_page.data
+    assert b'Unlinked Results' not in client.get('/club/fmc/').data
     assert b'Review unlinked result sources' not in client.get('/club/fmc/meets').data
     assert client.get('/club/fmc/meets/orphan-results').status_code==200

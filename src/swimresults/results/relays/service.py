@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import date
 import itertools
 import sqlite3
 from typing import Any
@@ -19,7 +20,7 @@ from swimresults.shared.constants import (
     SPREADSHEET_COURSE_ALIASES,
     SPREADSHEET_COURSE_LABELS,
 )
-from swimresults.shared.time_utils import season_label
+from swimresults.shared.season import current_course_season
 
 
 RELAY_DEFINITIONS: dict[RelayType, dict[str, Any]] = {
@@ -355,7 +356,6 @@ def _build_partial_medley(swimmers: dict[int, dict[str, Any]]) -> RelayLineup:
 def build_relay_payload(
     connection: sqlite3.Connection,
     *,
-    season_id: int,
     gender: str,
     age_group: str,
     relay_type: str,
@@ -374,7 +374,9 @@ def build_relay_payload(
     )
     if course_code is None:
         raise ValueError("Choose a valid course.")
-    cycle_year = 1996 + int(season_id) + 1
+    current = current_course_season(date.today())
+    season_id = current.season_id
+    cycle_year = 1996 + season_id + 1
     age_contexts = contexts_for_age_groups(
         (age_group,),
         course=course_code,
@@ -385,7 +387,6 @@ def build_relay_payload(
 
     rows = fetch_relay_rows(
         connection,
-        season_id=season_id,
         gender=gender,
         age_group=age_group,
         distance=int(relay_definition["distance"]),
@@ -407,8 +408,9 @@ def build_relay_payload(
     return {
         "relay_type": str(relay_definition["label"]),
         "filters": {
-            "season_id": season_id,
-            "season_label": season_label(season_id),
+            "roster_season_id": season_id,
+            "roster_label": current.label,
+            "times_scope": "All seasons",
             "gender": gender,
             "age_group": age_group,
             "relay_type": relay_key,

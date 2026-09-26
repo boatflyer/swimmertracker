@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import tempfile
+from dataclasses import asdict
+from itsdangerous import URLSafeTimedSerializer, BadSignature
 from datetime import UTC, datetime
 from pathlib import Path
 
-from flask import Flask, Response, redirect, render_template, request, session, url_for
+from flask import current_app, Flask, Response, redirect, render_template, request, session, url_for
 from werkzeug.utils import secure_filename
 
 from swimresults.admin.audit.service import record_audit_event
-from swimresults.platform.request_db import get_results_db
+from swimresults.platform.request_db import get_results_db, current_tenant
 from swimresults.shared.web_security import is_valid_csrf_request
-from swimresults.athletes.rosters.file import parse_roster_file
+from swimresults.athletes.rosters.file import parse_roster_file, RosterMember
 
 from swimresults.athletes.rosters.service import (
     ArchivedIdentityError,
@@ -166,25 +168,39 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
                 ), 400
         temp_path: Path | None = None
         members = []
+        expected_impact = None
+        serializer = URLSafeTimedSerializer(current_app.secret_key, salt="roster-replacement-review")
+        binding = [current_tenant().slug, actor_email(), season_id, selected_course_type, mode]
         try:
             if mode in {"upload", "correction"}:
-                uploaded = request.files.get("roster_file")
-                if uploaded is None or not uploaded.filename:
-                    raise ValueError("Choose a roster .xlsx or .csv file.")
-                filename = secure_filename(uploaded.filename)
-                suffix = Path(filename).suffix.lower()
-                if suffix not in {".xlsx", ".csv"}:
-                    raise ValueError(
-                        "Roster import supports .xlsx and .csv files only."
+                review_token = request.form.get("review_token")
+                if review_token:
+                    try:
+                        review = serializer.loads(review_token, max_age=1800)
+                    except BadSignature as exc:
+                        raise ValueError("This roster review expired or is invalid. Upload the file again.") from exc
+                    if review.get("binding") != binding:
+                        raise ValueError("This review belongs to another roster or account. Upload again.")
+                    members = [RosterMember(**row) for row in review["members"]]
+                    expected_impact = review["impact"]
+                else:
+                    uploaded = request.files.get("roster_file")
+                    if uploaded is None or not uploaded.filename:
+                        raise ValueError("Choose a roster .xlsx or .csv file.")
+                    filename = secure_filename(uploaded.filename)
+                    suffix = Path(filename).suffix.lower()
+                    if suffix not in {".xlsx", ".csv"}:
+                        raise ValueError(
+                            "Roster import supports .xlsx and .csv files only."
+                        )
+                    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+                        temp_path = Path(handle.name)
+                        uploaded.save(handle)
+                    members = parse_roster_file(
+                        temp_path,
+                        swimmers_only=True,
+                        strict_identity=True,
                     )
-                with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
-                    temp_path = Path(handle.name)
-                    uploaded.save(handle)
-                members = parse_roster_file(
-                    temp_path,
-                    swimmers_only=True,
-                    strict_identity=True,
-                )
             result = save_current_season(
                 get_results_db(),
                 season_id=season_id,
@@ -199,7 +215,13 @@ def register_seasonal_roster_routes(app: Flask, *, csrf_enabled: bool = True) ->
                 ),
                 additions=additions_from_form(),
                 timestamp=now(),
+                preview=mode in {"upload", "correction"} and expected_impact is None,
+                expected_impact=expected_impact,
             )
+            if mode in {"upload", "correction"} and expected_impact is None:
+                token = serializer.dumps({"binding": binding, "members": [asdict(member) for member in members], "impact": result.pop("impact")})
+                return render_template("roster_replacement_preview.html", summary=result,
+                    review_token=token, mode=mode, members=members, return_url=url_for("current_season_edit" if edit else "current_season_setup"))
         except (ValueError, ArchivedIdentityError) as exc:
             return (
                 render_setup(

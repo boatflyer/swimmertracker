@@ -13,7 +13,7 @@ The backend has 11 direct packages under `src/swimresults`. These groups follow 
 | `athletes` | Individual Times list/detail/history and `/api/v1/athletes`; `profiles/` owns manual profile changes and roster import; `rosters/` owns seasonal membership, file parsing and Archive; `transfers/` owns canonical transfers and grants. |
 | `meets` | Planned-meet API/pages, program and entry application commands, `entries_web.py` mutation/download routes, and meet-entry renderers in `exports.py`. |
 | `imports` | `/api/v1/meet-results/submissions`, uploads/review, matching, durable processing, worker; `formats/hy3.py` and `formats/meet_manager.py` are the format adapters. |
-| `results` | `groups/` owns Group Times and its options/grid projection; `exports/` renders those projections; `standards/` owns reference import/classification; `relays/` owns the bounded relay solver. |
+| `results` | `groups/` owns Group Times and its options/grid projection; `personal_bests/` owns manual PB commands and lifecycle; `exports/` renders Group Times projections; `standards/` owns reference import/classification; `relays/` owns the bounded relay solver. |
 | `shared` | Cross-group age/season/name/time/security rules, safe export text/sorting, and checkout resource paths. |
 
 Within an owner, SQL stays in repositories, business decisions stay in services/application modules, and Flask stays in web adapters. A subpackage is used when it has a distinct responsibility, such as seasonal membership or canonical transfers; it is not a compatibility layer for an old import.
@@ -36,6 +36,6 @@ Meet program/entry updates and entry downloads now live together in `meets`. Gro
 
 Run `uv sync --extra dev` after updating a checkout. Console command names are unchanged; module entry points use `swimresults.runtime.server`, `swimresults.runtime.migrate`, and `swimresults.results.standards.importer`. Worker subprocesses still execute `swimresults.imports.worker`.
 
-`tests/test_source_layout.py` checks the 11 groups, absence of obsolete imports, and dependency rules. Its disposable Flask fixture compares all 89 current route rules and nine query contracts with `tests/fixtures/source_layout_contract.json`, and checks actual template/static paths. Route names are asserted because the authorization matrix uses them.
+`tests/test_source_layout.py` checks the 11 groups, absence of obsolete imports, and dependency rules. Its disposable Flask fixture compares all 91 current route rules and nine query contracts with `tests/fixtures/source_layout_contract.json`, and checks actual template/static paths. Route names are asserted because the authorization matrix uses them.
 
 The initial pre-consolidation suite had two known import-lifecycle failures. Exact outcomes of the current consolidation are recorded in the [release cleanup handoff](SwimResults_release_cleanup_handoff.md); historical counts are not a substitute for a new test run. C01–C11 implementation and verification are recorded in that handoff.

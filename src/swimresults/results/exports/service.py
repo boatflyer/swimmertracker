@@ -24,13 +24,13 @@ from swimresults.shared.championship_calendar import (
 
 from swimresults.shared.constants import (
     AGE_GROUPS,
-    SPREADSHEET_COURSE_ALIASES,
     SPREADSHEET_COURSE_LABELS,
     STANDARD_TIER_FILLS,
 )
 
 
 from swimresults.shared.time_utils import age_group_for_age, season_label
+from swimresults.shared.season import is_course_season_available
 
 from swimresults.results.groups.service import build_spreadsheet_payload
 
@@ -104,8 +104,9 @@ def build_export_sheets(
 ) -> list[ExportSheet]:
     if course_code not in SPREADSHEET_COURSE_LABELS:
         raise ValueError("Unsupported course.")
+    if not is_course_season_available(season_id, course_code):
+        raise ValueError("That course season is not available yet.")
     course = SPREADSHEET_COURSE_LABELS[course_code]
-    course_aliases = SPREADSHEET_COURSE_ALIASES[course_code]
     roster_course_type = "long" if course_code == "L" else "short"
     previous_season_id = season_id - 1
     payload_cache: dict[tuple[str, str], dict[str, object]] = {}
@@ -120,7 +121,6 @@ def build_export_sheets(
         connection,
         season_id=season_id,
         course_type=roster_course_type,
-        course_aliases=course_aliases,
     ):
         metadata = group_metadata(
             spec.get("_birth_date"), spec.get("swimmer_age"), contexts

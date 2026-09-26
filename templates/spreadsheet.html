@@ -5,7 +5,8 @@
 {% block nav_spreadsheet %}active{% endblock %}
 
 {% block content %}
-  <div class="sheet-root" x-data="spreadsheetApp" data-team-results-page="group-sheet" data-planned-meet-id="{{ planned_meet_id or '' }}" data-entry-return-url="{{ entry_return_url }}">
+  <div class="sheet-root" x-data="spreadsheetApp" data-team-results-page="group-sheet" data-planned-meet-id="{{ planned_meet_id or '' }}" data-entry-return-url="{{ entry_return_url }}" data-can-edit-previous-bests="{{ 'true' if can_edit_previous_bests else 'false' }}">
+    <h1 class="sr-only">Group Times</h1>
     <script id="planned-meets-data" type="application/json">{{ planned_meets | tojson }}</script>
     <div class="sheet-layout" :class="{ 'inspector-open': inspectorOpen && !entryEditMode }">
       <div class="sheet-content-column">
@@ -78,7 +79,8 @@
           <div x-show="entryLoading" class="callout callout-info" x-cloak>Loading meet entries…</div>
           <div x-show="entryError" class="callout" x-text="entryError" x-cloak></div>
 
-          <form class="sheet-filters" x-show="!entryEditMode" @submit.prevent="generate()">
+          <button class="button-secondary sheet-filter-toggle" type="button" x-show="!entryEditMode" @click="filtersCollapsed = !filtersCollapsed" :aria-expanded="(!filtersCollapsed).toString()" aria-controls="group-filters" x-text="filtersCollapsed ? 'Show group filters' : 'Hide group filters'"></button>
+          <form id="group-filters" class="sheet-filters" :class="{ 'mobile-collapsed': filtersCollapsed }" x-show="!entryEditMode" @submit.prevent="generate()">
             <label><span>Season</span><select x-model="season" :class="{ 'is-placeholder': !season }" :disabled="loading" @change="handleFilterChange()"><option value="">Select season</option><template x-if="options"><template x-for="seasonRow in options.seasons" :key="seasonRow.id"><option :value="String(seasonRow.id)" x-text="seasonRow.label"></option></template></template></select></label>
             <label><span>Gender</span><select x-model="gender" :class="{ 'is-placeholder': !gender }" :disabled="loading" @change="handleFilterChange()"><option value="">Select gender</option><template x-if="options"><template x-for="genderRow in options.genders" :key="genderRow.value"><option :value="genderRow.value" x-text="genderRow.label"></option></template></template></select></label>
             <fieldset class="multi-filter sheet-age-filter" :disabled="loading"><legend>Age groups</legend><div><template x-for="age in (options?.age_groups || [])" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected" :disabled="loading" @change="handleFilterChange()"><span x-text="age"></span></label></template></div><small>Select one or more age groups.</small></fieldset>
@@ -123,6 +125,15 @@
           <div class="cell-inspector-body">
             <h3 class="cell-inspector-heading"><span class="cell-inspector-athlete" x-text="inspectorData.athleteName"></span><span class="cell-inspector-event" x-text="inspectorData.event"></span></h3>
             <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
+            <div class="manual-pb-editor" x-show="inspectorData.isPreviousBest && canEditPreviousBests" x-cloak>
+              <button class="button-secondary" type="button" x-show="!pbEditOpen" @click="openPreviousBestEditor()">Edit previous best</button>
+              <form class="manual-pb-form" x-show="pbEditOpen" @submit.prevent="savePreviousBest()" x-cloak>
+                <label><span>Best time</span><input type="text" inputmode="decimal" x-model="pbTimeText" placeholder="29.51 or 1:02.34" required></label>
+                <p class="callout" x-show="pbError" x-text="pbError" x-cloak></p>
+                <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="pbEditOpen = false; pbError = ''">Cancel</button><button class="button-primary" type="submit" :disabled="pbSaving" x-text="pbSaving ? 'Saving…' : 'Save PB'"></button></div>
+              </form>
+              <small>Saved without a meet or date. An equal or faster official swim replaces it.</small>
+            </div>
             <a class="button-secondary" data-team-results-view="swimmers" :href="swimmerResultsUrl(inspectorData.swimmerId)">Open Swimmer Results</a>
             <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified && !inspectorData.ageGroupQualified" x-cloak>Regionals ✓</span><span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified && (item.style !== 'cutoff-regional' || !inspectorData.seniorCuts.some((candidate) => candidate.qualified && candidate.style === 'cutoff-age-group')))" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" x-text="`${cut.label} ✓`"></span></template></div>
             <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>

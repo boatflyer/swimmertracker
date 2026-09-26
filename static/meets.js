@@ -19,6 +19,24 @@ document.addEventListener("alpine:init", () => {
       finally { this.saving = false; }
     },
   }));
+  Alpine.data("meetProgram", () => ({
+    error: "", saving: false, controller: null,
+    selectAll() { for (const input of this.$root.querySelectorAll('input[name="event_key"]')) input.checked = true; },
+    destroy() { this.controller?.abort(); },
+    async save(event) {
+      if (this.saving) return;
+      const keys = new FormData(event.target).getAll("event_key");
+      if (!keys.length) { this.error = "Choose at least one offered event."; return; }
+      this.saving = true; this.error = ""; this.controller = new AbortController();
+      try {
+        await SwimLib.apiRequest(`/api/v1/meets/${event.target.dataset.meetId}/events`, {
+          method: "POST", body: { event_keys: keys }, key: crypto.randomUUID(), signal: this.controller.signal,
+        });
+        window.location.assign(SwimLib.clubUrl(`/meets/${event.target.dataset.meetId}`));
+      } catch (error) { if (error.name !== "AbortError") this.error = error.message; }
+      finally { this.saving = false; }
+    },
+  }));
   Alpine.data("meetListPage", () => ({
     meets: [],
     today: "",

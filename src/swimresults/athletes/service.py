@@ -4,6 +4,7 @@ import logging
 
 import sqlite3
 
+from datetime import date
 from typing import Any, Callable
 
 
@@ -18,7 +19,11 @@ from swimresults.shared.constants import AGE_GROUPS
 
 from swimresults.shared.name_utils import person_name_sort_key
 
-from swimresults.shared.season import roster_season_label
+from swimresults.shared.season import (
+    is_course_season_available,
+    is_season_year_available,
+    roster_season_label,
+)
 
 from swimresults.shared.time_utils import (
     coach_age_band_for_age,
@@ -63,7 +68,11 @@ def available_seasons(
     *,
     season_label_fn: Callable[[int | str | None], str] = season_label,
 ) -> list[dict[str, Any]]:
-    season_ids = fetch_available_season_ids(connection)
+    season_ids = [
+        season_id
+        for season_id in fetch_available_season_ids(connection)
+        if is_season_year_available(season_id)
+    ]
     return [
         {"id": season_id, "label": season_label_fn(season_id)}
         for season_id in season_ids
@@ -224,6 +233,9 @@ def fetch_swimmer_detail(
             ),
         }
         for row in fetch_swimmer_result_seasons(connection, swimmer_id)
+        if is_course_season_available(
+            int(row["season_id"]), str(row["course_type"]), as_of=date.today()
+        )
     ]
     available_meets = fetch_swimmer_result_meets(
         connection,

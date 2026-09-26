@@ -216,12 +216,24 @@ database_path="$project_dir/results/swimresults.sqlite"
 mkdir -p "$backup_dir/code" "$backup_dir/legacy"
 
 rollback_active=0
+stop_worker_if_active() {
+  if systemctl --user is-active --quiet "${service_name}-imports.service" 2>/dev/null; then
+    systemctl --user stop "${service_name}-imports.service"
+  fi
+}
+disable_worker_if_present() {
+  if [[ -f "$worker_unit_path" ]] \
+    || systemctl --user is-active --quiet "${service_name}-imports.service" 2>/dev/null \
+    || systemctl --user is-enabled --quiet "${service_name}-imports.service" 2>/dev/null; then
+    systemctl --user disable --now "${service_name}-imports.service" >/dev/null 2>&1 || true
+  fi
+}
 rollback() {
   status=$?
   trap - ERR
   if [[ $rollback_active -eq 1 ]]; then
     echo "Deployment failed; restoring $backup_dir" >&2
-    systemctl --user stop "${service_name}-imports.service" || true
+    stop_worker_if_active
     systemctl --user stop "${service_name}.service" || true
     rsync -a --delete \
       --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
@@ -264,7 +276,7 @@ PY
     if [[ -f "$backup_dir/${service_name}-imports.service" ]]; then
       cp "$backup_dir/${service_name}-imports.service" "$worker_unit_path"
     else
-      systemctl --user disable "${service_name}-imports.service" || true
+      disable_worker_if_present
       rm -f "$worker_unit_path"
     fi
     systemctl --user daemon-reload || true
@@ -275,7 +287,7 @@ PY
 }
 trap rollback ERR
 
-if [[ -f "$worker_unit_path" ]]; then systemctl --user stop "${service_name}-imports.service"; fi
+stop_worker_if_active
 systemctl --user stop "${service_name}.service"
 rsync -a \
   --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
@@ -332,16 +344,23 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
         exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (table,)
         ).fetchone()
+        roster_table = table.endswith(("__team_rosters", "__team_roster_members"))
         if exists is None:
             inventory = connection.execute("SELECT original_rows,destination FROM migration_inventory WHERE table_name=?", (table,)).fetchone()
-            if inventory is None or inventory[0] != before_count:
+            if inventory is None:
+                raise SystemExit(f"migration removed protected table without reconciliation: {table}")
+            inventory_count = int(inventory[0])
+            # Roster migrations may add members from existing results/evidence; losses remain fatal.
+            if (roster_table and inventory_count < before_count) or (not roster_table and inventory_count != before_count):
+                if roster_table:
+                    raise SystemExit(f"migration removed roster data from {table}: {before_count} -> {inventory_count}")
                 raise SystemExit(f"migration removed protected table without reconciliation: {table}")
             if connection.execute('PRAGMA foreign_key_check').fetchone():
                 raise SystemExit('migration has broken foreign keys')
-            output.write(f"{table}\t{before_count}\n")
+            output.write(f"{table}\t{inventory_count}\n")
             continue
         count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-        if table.endswith(("__team_rosters", "__team_roster_members")):
+        if roster_table:
             if count < before_count:
                 official_reconciliation = False
                 if table == "club_fmc__team_roster_members" and before_count - count in {4, 8}:
@@ -349,7 +368,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
                         """
                         SELECT status
                         FROM roster_data_migration_markers
-                        WHERE marker_name = 'official-fmc-2025-2026-long-roster-v3'
+                        WHERE marker_name = 'official-fmc-2025-2026-long-roster-v4'
                         """
                     ).fetchone()
                     long_count = connection.execute(

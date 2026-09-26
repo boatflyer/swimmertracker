@@ -16,7 +16,7 @@ The dispatcher validates parameters, intersects effective gender/age restriction
 | `/api/v1/reports/group-times/options` | `results.read` | spreadsheet_all, spreadsheet_group | None | Effective family/coach season, gender and age choices | 50000 |
 | `/api/v1/reports/group-times` | `results.read` | spreadsheet_all, spreadsheet_group | `age_group`, `course`, `gender`, `season`, `season_id` | Selected club roster and participation; family season is authoritative | 50000 |
 | `/api/v1/meets/<int:planned_meet_id>/entry-sheet` | `results.read` | None | `age_group`, `gender`, `planned_meet_id*` | Club-owned planned meet and roster; no family access | 50000 |
-| `/api/v1/reports/relays` | `relays.read` | None | `age_group*`, `gender*`, `relay_type*`, `season*` | Selected club roster and championship age context | 50000 |
+| `/api/v1/reports/relays` | `relays.read` | None | `age_group*`, `course*`, `gender*`, `relay_type*` | Selected club roster and championship age context | 50000 |
 | `/api/v1/standards` | `results.read` | results_page, spreadsheet_all, spreadsheet_group | None | Public reference dimensions behind results capability | 50000 |
 | `/api/v1/meet-results/runs/<int:import_run_id>` | `imports.manage` | None | `import_run_id*` | Exact import ID in the current club namespace; no private review evidence | 50000 |
 

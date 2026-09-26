@@ -39,6 +39,7 @@
             <a class="button-secondary" href="{{ club.results_url }}" aria-label="Open {{ club.name }} individual times">Individual Times</a>
             <a class="button-secondary" href="{{ club.spreadsheet_url }}" aria-label="Open {{ club.name }} group times">Group Times</a>
             <a class="button-secondary" href="{{ club.share_links_url }}" aria-label="Open {{ club.name }} family access">Family Access</a>
+            {% if is_owner %}<a class="button-secondary" href="{{ club.orphan_results_url }}" aria-label="Review {{ club.name }} unlinked result sources">Unlinked Results</a>{% endif %}
             <a class="button-primary" href="{{ club.manage_url }}" aria-label="Manage {{ club.name }}">Manage</a>
             {% if is_owner %}<a class="button-secondary" href="{{ club.edit_url }}" aria-label="Edit {{ club.name }} club settings">Edit Club</a>{% endif %}
           </td>

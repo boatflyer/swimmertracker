@@ -154,7 +154,6 @@ def fetch_previous_best_rows(
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
-    params: list[object] = [season_id - 1, gender, *course_aliases]
     active_sql, active_params = active_swimmer_filter_sql(
         connection,
         "s.swimmer_id",
@@ -169,16 +168,40 @@ def fetch_previous_best_rows(
     if selected_contexts:
         age_sql, age_params = age_filter_sql(selected_contexts)
         age_sql = f" AND {age_sql}"
+    params: list[object] = [
+        gender,
+        *active_params,
+        *age_params,
+        season_id - 1,
+        *course_aliases,
+        season_id,
+        *course_aliases,
+        season_id,
+    ]
     rows = connection.execute(
         f"""
-        WITH ranked AS (
+        WITH eligible_swimmers AS (
             SELECT
                 s.name,
                 s.gender,
                 s.swimmer_age AS current_swimmer_age,
                 p.birth_date AS _birth_date,
                 s.last_error,
-                r.swimmer_id,
+                s.swimmer_id
+            FROM swimmers s
+            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            WHERE s.gender = ?
+              AND s.last_error IS NULL
+              AND {active_sql}
+              {age_sql}
+        ), candidates AS (
+            SELECT
+                e.name,
+                e.gender,
+                e.current_swimmer_age,
+                e._birth_date,
+                e.last_error,
+                e.swimmer_id,
                 r.season_id,
                 r.swimmer_age,
                 r.event_age,
@@ -192,29 +215,74 @@ def fetch_previous_best_rows(
                 r.meet_id,
                 m.meet_name,
                 m.meet_date,
-                ROW_NUMBER() OVER (
-                    PARTITION BY r.swimmer_id, r.event_distance, r.event_stroke
-                    ORDER BY r.time_seconds ASC, r.meet_id ASC, r.round_name ASC
-                ) AS result_rank
+                0 AS is_manual_pb
             FROM results r
-            JOIN swimmers s ON s.swimmer_id = r.swimmer_id
-            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
+            JOIN eligible_swimmers e ON e.swimmer_id = r.swimmer_id
             LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE r.season_id = ?
-              AND s.gender = ?
-              AND s.last_error IS NULL
               AND r.event_course IN ({course_placeholders})
-              AND ({meet_course_type_for_date_sql("m.meet_date", "r.event_course")}) = ?
               AND r.time_seconds IS NOT NULL
               AND r.time_seconds > 0
-              AND {active_sql}
-              {age_sql}
+            UNION ALL
+            SELECT
+                e.name,
+                e.gender,
+                e.current_swimmer_age,
+                e._birth_date,
+                e.last_error,
+                e.swimmer_id,
+                pb.season_id,
+                NULL AS swimmer_age,
+                NULL AS event_age,
+                pb.time_text,
+                pb.time_seconds,
+                pb.event_distance,
+                pb.event_stroke,
+                pb.event_course,
+                CAST(pb.event_distance AS TEXT) || ' ' || pb.event_course || ' ' ||
+                    CASE pb.event_stroke
+                        WHEN '1' THEN 'Free'
+                        WHEN '2' THEN 'Back'
+                        WHEN '3' THEN 'Breast'
+                        WHEN '4' THEN 'Fly'
+                        ELSE 'IM'
+                    END AS event_name,
+                NULL AS round_name,
+                NULL AS meet_id,
+                'Manual PB' AS meet_name,
+                NULL AS meet_date,
+                1 AS is_manual_pb
+            FROM manual_personal_bests pb
+            JOIN eligible_swimmers e ON e.swimmer_id = pb.swimmer_id
+            WHERE pb.season_id < ?
+              AND pb.event_course IN ({course_placeholders})
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM results later
+                  WHERE later.swimmer_id = pb.swimmer_id
+                    AND later.season_id >= pb.season_id
+                    AND later.season_id < ?
+                    AND CASE WHEN later.event_course = 'M' THEN 'S'
+                             ELSE later.event_course END = pb.event_course
+                    AND later.event_distance = pb.event_distance
+                    AND later.event_stroke = pb.event_stroke
+                    AND later.time_seconds > 0
+                    AND later.time_seconds <= pb.time_seconds
+              )
+        ), ranked AS (
+            SELECT candidates.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY swimmer_id, event_course, event_distance, event_stroke
+                    ORDER BY time_seconds ASC, is_manual_pb ASC, season_id DESC,
+                             meet_id ASC, round_name ASC
+                ) AS result_rank
+            FROM candidates
         )
         SELECT * FROM ranked
         WHERE result_rank = 1
         ORDER BY swimmer_id, event_distance, event_stroke
         """,
-        tuple((*params, course_type, *active_params, *age_params)),
+        tuple(params),
     ).fetchall()
     return [dict(row) for row in rows]
 

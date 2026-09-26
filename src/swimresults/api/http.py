@@ -63,7 +63,12 @@ def register_api_http(app):
             return response
         request_id = getattr(g, "api_request_id", None) or uuid4().hex
         response.headers["X-Request-ID"] = request_id
-        response.headers["Cache-Control"] = "private, no-store"
+        response.headers["Cache-Control"] = (
+            "private, no-cache" if request.endpoint == "query"
+            and (request.view_args or {}).get("query_type") == "standards.list"
+            and response.status_code < 400 else "private, no-store"
+        )
+        response.vary.add("Cookie")
         if response.status_code < 400 and response.is_json:
             payload = response.get_json()
             if not isinstance(payload, dict) or set(payload) != {

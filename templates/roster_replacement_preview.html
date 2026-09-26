@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Review roster replacement{% endblock %}
+{% block content %}
+<div class="content-page">
+  <h1>Review roster replacement</h1>
+  <p>{{ summary.season_label }} · Nothing has been saved yet.</p>
+  <section class="panel">
+    <dl><dt>New profiles</dt><dd>{{ summary.created }}</dd><dt>Existing profiles updated</dt><dd>{{ summary.updated }}</dd><dt>Current members retained</dt><dd>{{ summary.retained }}</dd><dt>Removed from this roster</dt><dd>{{ summary.removed }}</dd><dt>Restored from Archive</dt><dd>{{ summary.restored }}</dd><dt>Final roster</dt><dd>{{ summary.active_count }}</dd></dl>
+    <p>Removed swimmers keep their identities and historical results. Existing profiles in the file receive the uploaded identity details.</p>
+    <details><summary>Review {{ members | length }} uploaded swimmers</summary><ul>{% for member in members %}<li>{{ member.full_name }} · {{ member.gender }} · {{ member.birthday }}</li>{% endfor %}</ul></details>
+    <form method="post" class="top-gap" data-pending-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="review_token" value="{{ review_token }}">
+      <input type="hidden" name="mode" value="{{ mode }}">
+      <input type="hidden" name="season_id" value="{{ summary.season_id }}">
+      <input type="hidden" name="course_type" value="{{ summary.course_type }}">
+      <a class="button-secondary" href="{{ return_url }}">Cancel</a>
+      <button type="submit" class="button-primary" data-pending-label="Saving…">Confirm roster replacement</button>
+    </form>
+  </section>
+</div>
+{% endblock %}

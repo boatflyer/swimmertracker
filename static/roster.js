@@ -248,3 +248,20 @@ document.addEventListener("alpine:init", () => {
     },
   }));
 });
+
+document.addEventListener("alpine:init", () => {
+  Alpine.data("athleteTransfer", () => ({
+    swimmers: [], rosters: [], sourceId: "", destinationId: "", swimmerId: "", rosterId: "", search: "",
+    init() {
+      const data = JSON.parse(this.$root.querySelector(".transfer-data").textContent);
+      this.swimmers = data.swimmers; this.rosters = data.rosters;
+      this.sourceId = data.values.source_club_id || this.$root.querySelector('[name="source_club_id"]').value;
+      this.destinationId = data.values.destination_club_id || this.$root.querySelector('[name="destination_club_id"]').value;
+      this.swimmerId = data.values.swimmer_id || ""; this.rosterId = data.values.roster_id || "";
+      this.$watch("sourceId", () => { this.swimmerId = ""; this.search = ""; });
+      this.$watch("destinationId", () => { this.rosterId = ""; });
+    },
+    get filteredSwimmers() { return this.swimmers.filter(s => String(s.club_id) === this.sourceId && s.name.toLocaleLowerCase().includes(this.search.trim().toLocaleLowerCase())); },
+    get destinationRosters() { return this.rosters.filter(r => String(r.club_id) === this.destinationId); },
+  }));
+});

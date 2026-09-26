@@ -193,10 +193,18 @@ def transfer_choices(connection):
                 "SELECT r.club_id,r.team_roster_id,r.name,c.display_name FROM main.rosters r JOIN main.clubs c USING(club_id) WHERE r.roster_kind='seasonal' AND c.retired_at IS NULL ORDER BY c.display_name,r.season_id DESC"
             )
         ],
+        "swimmers": [dict(r) for r in connection.execute(
+            "SELECT a.club_id,a.swimmer_id,a.name FROM main.club_athletes a JOIN main.clubs c USING(club_id) WHERE c.retired_at IS NULL AND a.last_error IS NULL ORDER BY a.name COLLATE NOCASE"
+        )],
         "history": [
             dict(r)
             for r in connection.execute(
-                "SELECT * FROM main.athlete_transfers ORDER BY transfer_id DESC LIMIT 50"
+                """SELECT t.*, a.name AS swimmer_name, s.display_name AS source_name, d.display_name AS destination_name
+                FROM main.athlete_transfers t
+                LEFT JOIN main.club_athletes a ON a.club_id=t.source_club_id AND a.athlete_id=t.athlete_id
+                JOIN main.clubs s ON s.club_id=t.source_club_id
+                JOIN main.clubs d ON d.club_id=t.destination_club_id
+                ORDER BY t.transfer_id DESC LIMIT 50"""
             )
         ],
     }

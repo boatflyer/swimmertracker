@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from datetime import date
 import sqlite3
+from swimresults.shared.season import dashboard_season_id_for_date, course_type_for_date
 import unittest
 
 from swimresults.results.relays.service import build_relay_payload
@@ -30,6 +32,8 @@ class RelayServiceTests(unittest.TestCase):
                 time_seconds REAL,
                 time_text TEXT
             );
+            CREATE TABLE team_rosters (team_roster_id INTEGER PRIMARY KEY, roster_kind TEXT, season_id INTEGER, course_type TEXT);
+            CREATE TABLE team_roster_members (team_roster_id INTEGER, swimmer_id INTEGER);
             CREATE TABLE swimmer_meets (
                 swimmer_id INTEGER NOT NULL,
                 meet_id INTEGER NOT NULL,
@@ -38,7 +42,10 @@ class RelayServiceTests(unittest.TestCase):
             );
             """
         )
+        self.connection.execute("INSERT INTO team_rosters VALUES (1, 'seasonal', ?, ?)",
+            (dashboard_season_id_for_date(date.today()), course_type_for_date(date.today())))
         for swimmer_id, name in ((1, "Alex Same"), (2, "Alex Same"), (3, "Casey Three"), (4, "Drew Four")):
+            self.connection.execute("INSERT INTO team_roster_members VALUES (1, ?)", (swimmer_id,))
             self.connection.execute(
                 "INSERT INTO swimmers VALUES (?, ?, 'F', 15, NULL)",
                 (swimmer_id, name),
@@ -63,7 +70,6 @@ class RelayServiceTests(unittest.TestCase):
     def test_course_filter_and_lead_off_projection_are_correct(self) -> None:
         short_course = build_relay_payload(
             self.connection,
-            season_id=29,
             gender="F",
             age_group="15-16",
             relay_type="200_free",
@@ -71,7 +77,6 @@ class RelayServiceTests(unittest.TestCase):
         )
         long_course = build_relay_payload(
             self.connection,
-            season_id=29,
             gender="F",
             age_group="15-16",
             relay_type="200_free",
@@ -90,8 +95,7 @@ class RelayServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "valid course"):
             build_relay_payload(
                 self.connection,
-                season_id=29,
-                gender="F",
+                    gender="F",
                 age_group="15-16",
                 relay_type="200_free",
                 course="OPEN WATER",
@@ -99,9 +103,31 @@ class RelayServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "valid relay"):
             build_relay_payload(
                 self.connection,
-                season_id=29,
-                gender="F",
+                    gender="F",
                 age_group="15-16",
                 relay_type="not-a-relay",
                 course="Y",
             )
+
+    def test_all_history_best_times_but_only_exact_current_roster(self):
+        from swimresults.results.relays.repository import fetch_relay_rows
+        self.connection.execute("INSERT INTO swimmers VALUES (5, 'Former Swimmer', 'F', 15, NULL)")
+        self.connection.execute("INSERT INTO results VALUES (5, 1, 20, '1', 'Y', 50, 1, 10, '10.00')")
+        self.connection.executemany("INSERT INTO results VALUES (1, 1, ?, '1', 'Y', 50, 1, ?, ?)",
+            [(20, 25, '25.00'), (30, 28, '28.00'), (30, 0, 'DQ'), (30, -1, 'NS')])
+        rows = fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('Y',))
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[0]['time_seconds'], 25)
+        self.assertEqual({row['swimmer_id'] for row in rows}, {1, 2, 3, 4})
+        self.connection.execute("DELETE FROM team_roster_members WHERE swimmer_id = 4")
+        payload = build_relay_payload(self.connection, gender='F', age_group='15-16', relay_type='200_free', course='Y')
+        self.assertIsNone(payload['optimal']['total_seconds'])
+        self.connection.execute("UPDATE team_rosters SET season_id = 1")
+        self.assertEqual(fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('Y',)), [])
+
+    def test_relay_query_output_does_not_grow_with_history(self):
+        from swimresults.results.relays.repository import fetch_relay_rows
+        self.connection.executemany("INSERT INTO results VALUES (1, 1, 10, '1', 'Y', 50, 1, 45, '45.00')", [()] * 5000)
+        rows = fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('Y',))
+        self.assertEqual(len(rows), 4)
+        self.assertEqual(rows[0]['time_seconds'], 30)

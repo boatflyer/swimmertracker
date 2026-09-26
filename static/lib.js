@@ -270,6 +270,18 @@ window.SwimLib = {
     return payload.data;
   },
 
+  standardsRequest: null,
+  standardsLoadedAt: 0,
+
+  fetchStandards() {
+    if (!this.standardsRequest || Date.now() - this.standardsLoadedAt > 3600000) {
+      this.standardsLoadedAt = Date.now();
+      this.standardsRequest = this.fetchJson(this.clubUrl("/api/v1/standards"))
+        .catch(error => { this.standardsRequest = null; throw error; });
+    }
+    return this.standardsRequest;
+  },
+
   async fetchJson(url, options = {}) {
     const response = await fetch(url, options);
     let payload = null;

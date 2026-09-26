@@ -5,8 +5,7 @@ from datetime import date
 from typing import Any
 
 from swimresults.shared.season import (
-    course_type_for_date,
-    dashboard_season_id_for_date,
+    current_course_season,
     roster_season_label,
 )
 
@@ -119,12 +118,12 @@ def list_current_season_members(
     season_id: int | None = None,
     course_type: str | None = None,
 ) -> list[dict[str, Any]]:
-    today = date.today()
+    current = current_course_season(date.today())
     effective_season = (
-        dashboard_season_id_for_date(today) if season_id is None else int(season_id)
+        current.season_id if season_id is None else int(season_id)
     )
     effective_course_type = (
-        course_type_for_date(today) if course_type is None else str(course_type)
+        current.course_type if course_type is None else str(course_type)
     )
     if fetch_season_roster(connection, effective_season, effective_course_type) is None:
         return []

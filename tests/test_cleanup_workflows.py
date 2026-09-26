@@ -149,7 +149,7 @@ def test_deletion_preserves_other_source_then_removes_all_derived_times(populate
     assert group.status_code == 200
     assert group.get_json()["data"]["athletes"]
     assert "Shared Invite" not in group.get_data(as_text=True)
-    relay = client.get("/club/fmc/api/v1/reports/relays", query_string={"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "400_free"})
+    relay = client.get("/club/fmc/api/v1/reports/relays", query_string={"course": "Y", "gender": "F", "age_group": "15-16", "relay_type": "400_free"})
     assert relay.status_code == 200
     assert "Shared Invite" not in relay.get_data(as_text=True)
     token = fixture._csrf_token(client, "/club/fmc/spreadsheet")
@@ -198,7 +198,7 @@ def test_all_query_specs_have_registered_handlers_and_scope_contracts(populated)
     assert set(HANDLERS) == set(QUERY_SPECS)
     for spec in QUERY_SPECS.values():
         assert spec.row_scope and spec.capability and spec.maximum_rows > 0
-        assert spec.cache_policy == "private, no-store"
+        assert spec.cache_policy == ("private, no-cache" if spec.name == "standards.list" else "private, no-store")
     dashboard = client.get("/club/fmc/api/v1/reports/dashboard")
     assert dashboard.status_code == 200
     assert dashboard.get_json()["data"]["counts"]

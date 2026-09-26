@@ -21,7 +21,7 @@ def format_datetime_label(value: str | None) -> str:
         parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
         return str(value)
-    return f"{parsed:%H:%M} {parsed:%b} {parsed.day}"
+    return parsed.strftime("%b %d, %Y · %H:%M %Z").strip() + (" (timezone unspecified)" if parsed.tzinfo is None else "")
 
 
 def forbidden_response() -> Response | tuple[Response, int]:

@@ -1,3 +1,5 @@
+import hashlib
+import json
 from flask import request
 from werkzeug.datastructures import MultiDict
 
@@ -24,8 +26,9 @@ def register_query_routes(app):
             inputs = QueryInput.parse(arguments, QUERY_SPECS[query_type])
         except ValueError as error:
             raise CommandError("invalid_query", str(error)) from error
-        return success(
-            execute_query(get_results_db(), query_type, inputs.arguments(), access),
+        data = execute_query(get_results_db(), query_type, inputs.arguments(), access)
+        response, _ = success(
+            data,
             meta={
                 "effective_scope": {
                     "club": access.club_slug,
@@ -35,6 +38,10 @@ def register_query_routes(app):
                 }
             },
         )
+        if query_type == "standards.list":
+            response.set_etag(hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest())
+            response.make_conditional(request)
+        return response, response.status_code
 
     for name, path in API_PATHS.items():
         app.get(path, endpoint="query", defaults={"query_type": name})(query)

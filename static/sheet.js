@@ -111,9 +111,11 @@ document.addEventListener("alpine:init", () => {
     activeResultsKey: "",
     loadedResultsKey: "",
     entryAbortController: null,
+    pbAbortController: null,
     keyboardHintStorageKey: "swimresults.sheetKeyboardHintDismissed",
     showKeyboardHint: false,
     standardsBandCollapsed: true,
+    filtersCollapsed: false,
     inspectorOpen: false,
     inspectorData: null,
     rowMetadata: [],
@@ -141,6 +143,11 @@ document.addEventListener("alpine:init", () => {
     entryReturnUrl: "",
     meetEntries: {},
     originalMeetEntries: {},
+    canEditPreviousBests: false,
+    pbEditOpen: false,
+    pbTimeText: "",
+    pbSaving: false,
+    pbError: "",
     initPromise: null,
 
     selectionStorageKey() {
@@ -198,6 +205,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async initialize() {
+      this.canEditPreviousBests = this.$root.dataset.canEditPreviousBests === "true";
       this.initAbortController = new AbortController();
       const { signal } = this.initAbortController;
       const initialParams = new URLSearchParams(window.location.search);
@@ -228,10 +236,7 @@ document.addEventListener("alpine:init", () => {
           SwimLib.clubUrl("/api/v1/reports/group-times/options"),
           { signal },
         ),
-        SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/v1/standards"),
-          { signal },
-        ),
+        SwimLib.fetchStandards(),
       ]);
       if (signal.aborted) return;
       if (optionsResult.status === "fulfilled") {
@@ -372,6 +377,7 @@ document.addEventListener("alpine:init", () => {
       this.entryEditMode = false;
       this.resultsAbortController?.abort();
       this.entryAbortController?.abort();
+      this.pbAbortController?.abort();
       this.entryAbortController = new AbortController();
       try {
         this.entrySheet = await SwimLib.fetchJson(
@@ -801,10 +807,8 @@ document.addEventListener("alpine:init", () => {
         this.inspectorOpen = false;
         this.inspectorData = null;
         this.updateShareContext();
-        this.$nextTick(() => {
-          this.renderStandardsBand();
-          this.renderTable();
-        });
+        this.renderStandardsBand();
+        this.renderTable();
       } catch (err) {
         if (requestId !== this.pendingRequestId || err.name === "AbortError") {
           return;
@@ -816,10 +820,8 @@ document.addEventListener("alpine:init", () => {
         this.inspectorData = null;
         this.error = "We couldn't build this group sheet. Check the four selections and try again.";
         this.updateShareContext();
-        this.$nextTick(() => {
-          this.renderStandardsBand();
-          this.renderTable();
-        });
+        this.renderStandardsBand();
+        this.renderTable();
       } finally {
         if (requestId === this.pendingRequestId) {
           this.loading = false;
@@ -1123,6 +1125,51 @@ document.addEventListener("alpine:init", () => {
 
     closeInspector() {
       this.inspectorOpen = false;
+      this.pbEditOpen = false;
+      this.pbError = "";
+    },
+
+    openPreviousBestEditor() {
+      if (!this.canEditPreviousBests || !this.inspectorData?.isPreviousBest) return;
+      this.pbTimeText = this.inspectorData.timeDisplay === "No time" ? "" : this.inspectorData.timeDisplay;
+      this.pbError = "";
+      this.pbEditOpen = true;
+    },
+
+    async savePreviousBest() {
+      if (!this.canEditPreviousBests || !this.inspectorData?.isPreviousBest) return;
+      this.pbAbortController?.abort();
+      this.pbAbortController = new AbortController();
+      this.pbSaving = true;
+      this.pbError = "";
+      try {
+        const response = await fetch(SwimLib.clubUrl("/api/v1/personal-bests"), {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": window.SwimContext.csrfToken,
+            "Idempotency-Key": crypto.randomUUID(),
+          },
+          body: JSON.stringify({
+            season_id: this.selectedSeasonId,
+            course: this.selectedCourseCode,
+            swimmer_id: Number(this.inspectorData.swimmerId),
+            event: this.inspectorData.event,
+            time_text: this.pbTimeText,
+          }),
+          signal: this.pbAbortController.signal,
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error?.message || `Request failed: ${response.status}`);
+        this.pbEditOpen = false;
+        await this.generate({ force: true });
+      } catch (error) {
+        if (error.name !== "AbortError") {
+          this.pbError = error.message || "The personal best could not be saved.";
+        }
+      } finally {
+        this.pbSaving = false;
+      }
     },
 
     startInspectorTouch(event) {
@@ -1237,9 +1284,11 @@ document.addEventListener("alpine:init", () => {
 
       const previousBestCell = previousBest[event] || null;
       const previousBestSeconds = parseCellSeconds(previousBestCell);
-      const sourceLabel = sourceMeet
-        ? `${sourceMeet.meet_name || "Meet"} · ${SwimLib.formatDate(sourceMeet.meet_date)}`
-        : "No meet context available";
+      const sourceLabel = selectedCell?.is_manual_pb
+        ? "Manual PB · no meet or date"
+        : sourceMeet
+          ? `${sourceMeet.meet_name || "Meet"} · ${SwimLib.formatDate(sourceMeet.meet_date)}`
+          : "No meet context available";
 
       let bestText = previousBestSeconds === null ? "No previous-season time" : "Previous Best ✓";
       if (rowMeta.type !== "previous_best" && selectedSeconds !== null && previousBestSeconds !== null) {
@@ -1258,6 +1307,8 @@ document.addEventListener("alpine:init", () => {
         swimmerId: athlete.swimmer_id || athlete.swimmerId || "",
         athleteName: athlete.name || "Unknown athlete",
         event,
+        isPreviousBest: rowMeta.type === "previous_best",
+        isManualPb: Boolean(selectedCell?.is_manual_pb),
         timeDisplay: selectedCell ? formatTimeCell(selectedCell) : "No time",
         standardText: classification.label ? `${classification.label} Standard` : "No standard shown",
         standardClass: classification.label
@@ -1272,7 +1323,11 @@ document.addEventListener("alpine:init", () => {
         ageGroupText,
         ageGroupQualified,
         seniorCuts,
-        emptyText: selectedCell ? "" : "No time recorded for this event at this meet.",
+        emptyText: selectedCell
+          ? ""
+          : rowMeta.type === "previous_best"
+            ? "No previous best is recorded for this event."
+            : "No time recorded for this event at this meet.",
         history: history.slice(0, 3).map((item) => ({
           time: item.timeDisplay,
           meet: item.meet_name || "Meet",
@@ -1281,6 +1336,8 @@ document.addEventListener("alpine:init", () => {
         })),
         improvementText: this.historyImprovementText(history),
       };
+      this.pbEditOpen = false;
+      this.pbError = "";
       this.inspectorOpen = true;
     },
 
@@ -1535,6 +1592,7 @@ document.addEventListener("alpine:init", () => {
         : "";
       const seasonLabel = optionsSeasonLabel || selectedSeasonLabel;
       window.SwimShareContext = {
+        ageGroups: [...this.ageGroupsSelected],
         page: "spreadsheet",
         hasFilters: this.hasFilters && this.ageGroupsSelected.length === 1,
         seasonId: this.selectedSeasonId,

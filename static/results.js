@@ -18,6 +18,8 @@ document.addEventListener("alpine:init", () => {
     eventSearch: "",
     resultSeasonKey: "",
     selectedMeetIds: [],
+    contextMeetId: "",
+    contextMeetIds: [],
     meetMenuOpen: false,
     pbOnly: false,
 
@@ -52,7 +54,7 @@ document.addEventListener("alpine:init", () => {
     async initialize(selection) {
       const { signal } = this.initAbortController;
       try {
-        const standards = await SwimLib.fetchJson(SwimLib.clubUrl("/api/v1/standards"), { signal });
+        const standards = await SwimLib.fetchStandards();
         SwimLib.loadStandards(standards.standards);
       } catch (error) {
         if (error?.name === "AbortError") return;
@@ -72,6 +74,8 @@ document.addEventListener("alpine:init", () => {
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       if (this.rosterSeasonKey) params.set("roster_key", this.rosterSeasonKey);
       if (this.resultSeasonKey) params.set("result_season_key", this.resultSeasonKey);
+      if (this.contextMeetId) params.set("planned_meet_id", this.contextMeetId);
+      for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       params.set("swimmer_id", swimmerId);
       return SwimLib.clubUrl(`/team-results/swimmers?${params.toString()}`);
     },
@@ -106,6 +110,8 @@ document.addEventListener("alpine:init", () => {
       const swimmerId = Number(params.get("swimmer_id") || 0);
       const resultSeason = params.get("result_season_key") || "";
       const meetIds = [...new Set(params.getAll("meet_id"))];
+      this.contextMeetId = /^\d+$/.test(params.get("planned_meet_id") || "") ? params.get("planned_meet_id") : "";
+      this.contextMeetIds = this.contextMeetId ? meetIds : [];
       return { navigationId, swimmerId, resultSeason, meetIds };
     },
 
@@ -116,6 +122,8 @@ document.addEventListener("alpine:init", () => {
         if (!await this.loadSwimmers()) return;
       }
       if (this.destroyed || navigationId !== this.navigationRequestId) return;
+      this.resultSeasonKey = resultSeason;
+      this.selectedMeetIds = meetIds;
       if (!swimmerId || !this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId)) {
         this.closeSwimmer();
         return;
@@ -140,6 +148,7 @@ document.addEventListener("alpine:init", () => {
       const selectedName = this.swimmers.find((swimmer) => swimmer.swimmer_id === this.selectedId)?.name || "";
       const exactFilter = Boolean(this.gender || this.ageGroupsSelected.length === 1);
       window.SwimShareContext = {
+        ageGroups: [...this.ageGroupsSelected],
         page: "results",
         hasResultsFilters: Boolean(this.gender || this.ageGroupsSelected.length === 1),
         gender: this.gender,
@@ -201,7 +210,7 @@ document.addEventListener("alpine:init", () => {
 
     async selectSwimmer(id) {
       if (this.selectedId !== Number(id)) {
-        this.selectedMeetIds = [];
+        this.selectedMeetIds = [...this.contextMeetIds];
         this.meetMenuOpen = false;
       }
       this.selectedId = Number(id);
@@ -239,7 +248,7 @@ document.addEventListener("alpine:init", () => {
       this.detail = null;
       this.detailError = null;
       this.detailActive = false;
-      this.selectedMeetIds = [];
+      this.selectedMeetIds = [...this.contextMeetIds];
       this.meetMenuOpen = false;
       this.updateShareContext();
     },
@@ -262,6 +271,7 @@ document.addEventListener("alpine:init", () => {
 
     handleResultSeasonChange(value = this.resultSeasonKey) {
       this.resultSeasonKey = String(value || "");
+      this.contextMeetIds = [];
       this.selectedMeetIds = [];
       this.meetMenuOpen = false;
       this.replacePageUrl();
@@ -275,6 +285,8 @@ document.addEventListener("alpine:init", () => {
       if (this.gender) params.set("gender", this.gender);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       if (this.selectedId) params.set("swimmer_id", this.selectedId);
+      if (this.contextMeetId) params.set("planned_meet_id", this.contextMeetId);
+      for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       const query = params.toString();
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
     },
@@ -285,6 +297,7 @@ document.addEventListener("alpine:init", () => {
 
     clearMeetFilter() {
       if (!this.selectedMeetIds.length) return;
+      this.contextMeetIds = [];
       this.selectedMeetIds = [];
       void this.loadDetail();
     },
@@ -340,14 +353,14 @@ document.addEventListener("alpine:init", () => {
         );
         if (this.resultSeasonKey && !seasonValues.has(String(this.resultSeasonKey))) {
           this.resultSeasonKey = "";
-          this.selectedMeetIds = [];
+          this.selectedMeetIds = [...this.contextMeetIds];
           this.replacePageUrl();
           void this.loadDetail();
           return;
         }
         const meetValues = new Set((payload.available_meets || []).map((meet) => String(meet.meet_id)));
         const validMeetIds = this.selectedMeetIds.filter((meetId) => meetValues.has(String(meetId)));
-        if (validMeetIds.length !== this.selectedMeetIds.length) {
+        if (!this.contextMeetIds.length && validMeetIds.length !== this.selectedMeetIds.length) {
           this.selectedMeetIds = validMeetIds;
           void this.loadDetail();
           return;

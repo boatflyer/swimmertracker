@@ -232,7 +232,7 @@
     <summary>Past result files</summary>
     {% if import_history %}
     <div class="table-wrap"><table><thead><tr><th>Added</th><th>Meet</th><th>Results</th><th></th></tr></thead><tbody>
-      {% for item in import_history %}<tr><td>{{ item.created_at[:10] }}</td><td><strong>{{ item.meet_name or item.source_file }}</strong>{% if item.planned_meet_name %}<div class="muted">{{ item.planned_meet_name }}</div>{% endif %}</td><td>{{ item.results_written }}{% if item.status != 'completed' %}<div class="muted">{{ item.status | title }}</div>{% endif %}</td><td><a class="text-link" href="{{ url_for('import_upload_review', filename=item.source_file) }}" data-pending-label="Opening…">Review</a></td></tr>{% endfor %}
+      {% for item in import_history %}<tr><td>{{ item.created_at[:10] }}</td><td><strong>{{ item.meet_name or (item.source_file | original_upload_name) }}</strong>{% if item.planned_meet_name %}<div class="muted">{{ item.planned_meet_name }}</div>{% endif %}</td><td>{{ item.results_written }}{% if item.status != 'completed' %}<div class="muted">{{ item.status | title }}</div>{% endif %}</td><td><a class="text-link" href="{{ url_for('import_upload_review', filename=item.source_file) }}" data-pending-label="Opening…">Review</a></td></tr>{% endfor %}
     </tbody></table></div>
     {% else %}<div class="empty-state"><p>No result files have been added yet.</p></div>{% endif %}
   </details>

@@ -16,7 +16,10 @@ from swimresults.shared.constants import (
     SPREADSHEET_COURSE_CODE,
     SPREADSHEET_COURSE_LABELS,
 )
-from swimresults.shared.season import roster_season_label
+from swimresults.shared.season import (
+    is_course_season_available,
+    roster_season_label,
+)
 from swimresults.shared.time_utils import (
     age_group_for_age,
     illinois_age_label,
@@ -70,6 +73,10 @@ def build_spreadsheet_payload(
     )
     if course_code is None:
         raise ValueError("Choose a valid course.")
+    if season_id_value is not None and not is_course_season_available(
+        season_id_value, course_code
+    ):
+        raise ValueError("That course season is not available yet.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
     roster_course_type = "long" if course_code == "L" else "short"

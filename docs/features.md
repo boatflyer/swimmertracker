@@ -130,12 +130,13 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Preconditions:** The target course-season roster is not already configured.
 - **Inputs:** Target season year, course type, setup mode, source roster or CSV/XLSX file, retained swimmers, and manual additions.
 - **Logic:**
-  1. Course availability uses `Long Course` from March 1 and `Short Course` from August 1.
-  2. Within one season year, selectors order Long Course before Short Course.
-  3. Copy mode starts from the chosen historical roster and writes a new membership snapshot.
-  4. Upload mode requires First Name, Last Name, DOB, Gender, and USA Swimming ID for every swimmer row.
-  5. IF validation fails, THEN no partial profile or membership changes are committed.
-  6. IF setup succeeds, THEN the target roster becomes configured and its membership is saved.
+  1. `shared/season.py:CourseSeason` defines the exact current roster pair, labels, availability date, and competition window for every consumer.
+  2. Short Course becomes available August 1; Long Course becomes available March 1, one month before April competition. A future pair cannot be selected or saved.
+  3. Within one season year, selectors order Long Course before Short Course.
+  4. Copy mode starts from the chosen historical roster and writes a new membership snapshot.
+  5. Upload mode requires First Name, Last Name, DOB, Gender, and USA Swimming ID for every swimmer row.
+  6. IF validation fails, THEN no partial profile or membership changes are committed.
+  7. IF setup succeeds, THEN the target roster becomes configured and its membership is saved.
 - **Observable result:** A validated preview precedes save; success returns to Home with `Current season saved.`
 - **State change:** Seasonal roster, roster memberships, identity profiles created or updated by the submitted data, and audit record.
 - **Key files:** `src/swimresults/athletes/rosters/web.py`, `src/swimresults/athletes/rosters/service.py`, `src/swimresults/athletes/rosters/repository.py`, `src/swimresults/athletes/rosters/file.py`, `src/swimresults/athletes/profiles/importer.py`, `src/swimresults/shared/season.py`, `templates/current_season_setup.html`, `templates/season_roster_additions.html`, `templates/season_roster_review.html`, `static/season.js`, `tests/test_seasonal_roster.py`, `tests/test_roster_file.py`, `tests/test_browser_workflows.py`.
@@ -168,6 +169,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Age controls always display the full canonical list for unscoped coaches; scoped sessions receive only permitted data.
   4. Historical rosters use saved eligibility age and remain read-only.
   5. Current roster rows expose edit and removal actions to users with write access.
+  6. Stored future course-season pairs remain hidden until their canonical availability date.
 - **Observable result:** The continuously scrolling table contains only swimmers matching every active filter and permitted scope.
 - **State change:** Filter preferences in browser storage only.
 - **Key files:** `src/swimresults/athletes/profiles/web.py`, `src/swimresults/athletes/service.py`, `src/swimresults/athletes/repository.py`, `src/swimresults/shared/time_utils.py`, `src/swimresults/shared/championship_calendar.py`, `templates/roster.html`, `static/roster.js`, `static/app.css`, `tests/test_swimmer_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
@@ -247,7 +249,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   1. Create validates submitted meet fields and writes one planned meet.
   2. Edit updates that meet and returns to a detail URL without `edit=1` after success.
   3. Edit validation failure retains edit intent and shows the invalid fields.
-  4. Delete confirms linked time/entry counts, removes exact linked source contributions and unsupported times/participation/eligibility, and preserves other source support and historical roster/identity data. An owner-only unlinked-result preview does not mutate data.
+  4. Delete confirms linked time/entry counts, removes exact linked source contributions and unsupported times/participation/eligibility, and preserves other source support and historical roster/identity data. The global Admin Console links each club's owner-only unlinked-result preview, which does not mutate data.
   5. A retained import review for a deleted meet is labeled as a historical snapshot with removed results, and a concurrently deleted planned-meet target is rejected before an import can leave review.
 - **Observable result:** Meet list and detail page show the saved values; a successful save does not reopen the edit dialog; retained import history never claims deleted results are still saved.
 - **State change:** Planned-meet record and audit data.
@@ -370,12 +372,13 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Logic:**
   1. `result_season_key` filters result rows only; it never changes `roster_key`.
   2. `All seasons` is represented by an empty result-season key.
-  3. Season options contain only course-season pairs for which the swimmer has a result or seasonal roster membership.
+  3. Season options contain only course-season pairs for which the swimmer has a result, seasonal roster membership, or coach-entered PB baseline.
   4. A school year is not expanded into both course types; for example, `2026-2027 Long Course` is absent when the swimmer has only `2026-2027 Short Course` membership and no Long Course result.
-  5. Meet filters are limited to meets available inside the selected result-season filter.
-  6. Personal Bests returns tied fastest positive performances in the server-selected event/course scope.
-  7. Event-name search is local, trimmed, case-insensitive and literal. Each canonical row owns its computed delta and sparkline, so desktop/mobile filtering cannot change its insight association. Season, meet and PB changes remain server requests.
-  8. Closing or changing detail invalidates its pending request. List replacements accept only the latest scope; initialization and cached URL application share one state transition and avoid duplicate detail loads.
+  5. A pair backed by data is still omitted until its canonical roster availability date.
+  6. Meet filters are limited to meets available inside the selected result-season filter.
+  7. Personal Bests returns tied fastest positive official performances in the server-selected event/course scope, plus an active coach-entered PB when it is faster. Manual PBs have no meet/date and never appear in ordinary history or analysis.
+  8. Event-name search is local, trimmed, case-insensitive and literal. Each canonical row owns its computed delta and sparkline, so desktop/mobile filtering cannot change its insight association. Season, meet and PB changes remain server requests.
+  9. Closing or changing detail invalidates its pending request. List replacements accept only the latest scope; initialization and cached URL application share one state transition and avoid duplicate detail loads.
 - **Observable result:** Detail shows the selected swimmer's matching event, meet date, course, time, place, and standards context; changing result filters leaves the roster and swimmer selection unchanged.
 - **State change:** URL and browser component state only.
 - **Key files:** `src/swimresults/athletes/web.py`, `src/swimresults/athletes/service.py`, `src/swimresults/athletes/repository.py`, `src/swimresults/results/standards/service.py`, `templates/index.html`, `static/results.js`, `tests/test_swimmer_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
@@ -405,17 +408,19 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Inputs:** Season, course, gender, one or more age groups, meets, event criteria, and optional planned-meet ID.
 - **Logic:**
   1. Roster and result filters are applied by the backend to the selected tenant.
-  2. The selected age group is evaluated against the swimmer's current roster/championship age context, including swimmers who aged up after an earlier meet.
-  3. A result meet is included if and only if at least one swimmer in the selected gender/age roster group has a result at that meet.
-  4. Once a meet is included, every swimmer in the selected group receives that meet row; swimmers who did not attend have `participated: false` and blank cells.
-  5. Meet event-age eligibility does not add a meet where nobody in the selected group swam and does not remove a meet where a selected-group swimmer swam.
-  6. The grid includes selected-roster swimmers with no matching result.
-  7. Each populated cell represents the selected best/current result and retains its meet/result metadata.
-  8. Previous-best and qualification context are calculated from the same selected data scope.
-  9. Large grids virtualize visible browser rows without changing the server payload.
+  2. The selected course-season must have reached its canonical availability date; future pairs are rejected even if stale data exists.
+  3. The selected age group is evaluated against the swimmer's current roster/championship age context, including swimmers who aged up after an earlier meet.
+  4. A result meet is included if and only if at least one swimmer in the selected gender/age roster group has a result at that meet.
+  5. Once a meet is included, every swimmer in the selected group receives that meet row; swimmers who did not attend have `participated: false` and blank cells.
+  6. Meet event-age eligibility does not add a meet where nobody in the selected group swam and does not remove a meet where a selected-group swimmer swam.
+  7. The grid includes selected-roster swimmers with no matching result.
+  8. Each populated cell represents the selected best/current result and retains its meet/result metadata.
+  9. Previous best uses the immediately preceding season and the selected event course (SCY, SCM, or LCM); the meet's calendar course season does not exclude an otherwise matching swim.
+  10. An active coach-entered baseline from any earlier season may carry forward. Coaches and club admins edit it from a Previous Best cell; it has no meet/date and an equal-or-faster later official result supersedes it while slower results do not.
+  11. Large grids virtualize visible browser rows without changing the server payload.
 - **Observable result:** Age-group-only meets do not appear for Senior groups, Senior-only meets do not appear for younger groups, and one participating group swimmer makes the meet visible with blank cells for every non-participating teammate in that group.
 - **State change:** URL/browser filter state only unless meet-entry mode is active.
-- **Key files:** `src/swimresults/results/groups/web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/groups/repository.py`, `src/swimresults/results/groups/builder.py`, `src/swimresults/shared/meet_filters.py`, `src/swimresults/shared/championship_calendar.py`, `templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
+- **Key files:** `src/swimresults/results/groups/`, `src/swimresults/results/personal_bests/`, `src/swimresults/shared/meet_filters.py`, `src/swimresults/shared/championship_calendar.py`, `templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
 
 ### F25 — Inspect all results behind a Group Times cell
 
@@ -442,7 +447,9 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   2. Workbook/CSV sheets use the same group-participation meet set as Group Times.
   3. Exact-age workbook tabs inside one standards group share that group's meet set; for example, a meet attended by one 11–12 boy appears on both Boys 11 and Boys 12 tabs with blank cells for non-participants.
   4. Workbook/CSV sheets preserve swimmer ordering, event labels, and formatted times from the selected view.
-  5. Tenant and coach/family scopes are enforced again on the export request.
+  5. Tabs are derived from the selected roster, so a season with saved entries but no recorded times still exports its swimmers and entry marks.
+  6. Tenant and coach/family scopes are enforced again on the export request.
+  7. The export rejects a course-season that has not reached its canonical availability date.
 - **Observable result:** Download contains the same selected result set as Group Times and excludes hidden tenant or scope data.
 - **State change:** None.
 - **Key files:** `src/swimresults/results/groups/web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/exports/service.py`, `src/swimresults/results/exports/repository.py`, `src/swimresults/results/exports/models.py`, `templates/spreadsheet.html`, `static/sheet.js`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_championship_age_integration.py`.
@@ -467,15 +474,15 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 ### F28 — Generate and adjust relay lineups
 
 - **Actor:** Authenticated coach, admin, or owner.
-- **Entry point:** `/club/<slug>/relays` and `/club/<slug>/api/relays`.
-- **Preconditions:** Selected roster and filters yield eligible swimmer times.
-- **Inputs:** Relay type, roster/filter context, included/excluded swimmers, and optional custom freestyle times.
+- **Entry point:** `/club/<slug>/relays` and `/club/<slug>/api/v1/reports/relays`.
+- **Preconditions:** The exact current course-season roster is configured and contains eligible swimmers. No previous-roster fallback.
+- **Inputs:** Pool course (SCY/SCM/LCM), gender, age group, relay type, included/excluded swimmers, and optional custom freestyle times. There is no season filter.
 - **Logic:**
-  1. Freestyle suggestions select eligible legs from available freestyle times.
+  1. Use current roster membership and the fastest positive individual time per swimmer/stroke from **any result season**, within the chosen pool course. Freestyle suggestions select eligible legs from those times.
   2. Medley suggestions assign one swimmer per stroke.
   3. Medley search retains at most the best four candidates per stroke, so at most 256 assignments are evaluated.
   4. A swimmer cannot occupy multiple legs in one lineup.
-  5. Browser edits are what-if state and do not overwrite meet entries or result times.
+  5. Browser edits are what-if state and do not overwrite meet entries or result times. Estimated flying-start splits subtract 0.5 seconds after the lead-off; the page discloses this assumption.
 - **Observable result:** User sees the fastest valid suggestion and valid alternates; editor changes recalculate the displayed lineup.
 - **State change:** Browser editor state only.
 - **Key files:** `src/swimresults/results/relays/web.py`, `src/swimresults/results/relays/service.py`, `src/swimresults/results/relays/models.py`, `templates/relays.html`, `static/relays.js`, `tests/test_relays_service.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
@@ -567,9 +574,10 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Deactivation removes a club from active selection without merging its data into another club.
   4. Delete follows service safeguards and removes only the selected non-protected club.
   5. Owner coach actions apply to the selected account and club.
+  6. Each club row links the owner-only unlinked-result-source review from the global control plane.
 - **Observable result:** Owner console lists updated clubs/accounts while normal club pages continue to resolve to isolated data.
 - **State change:** Club registry/configuration, account state, and audit events.
-- **Key files:** `src/swimresults/admin/members_web.py`, `src/swimresults/admin/web.py`, `src/swimresults/admin/service.py`, `src/swimresults/clubs/service.py`, `src/swimresults/clubs/repository.py`, `src/swimresults/platform/tenants.py`, `templates/admin_dashboard.html`, `templates/admin_club_form.html`, `tests/test_routes_auth_matrix.py`, `tests/test_webapp.py`, `tests/test_infra_database.py`.
+- **Key files:** `src/swimresults/admin/members_web.py`, `src/swimresults/admin/web.py`, `src/swimresults/admin/service.py`, `src/swimresults/clubs/service.py`, `src/swimresults/clubs/repository.py`, `src/swimresults/platform/tenants.py`, `templates/admin_dashboard.html`, `templates/admin_club_form.html`, `tests/test_routes_auth_matrix.py`, `tests/test_shared_athletes.py`, `tests/test_webapp.py`, `tests/test_infra_database.py`.
 
 ### F35 — Review diagnostics and runtime health
 
@@ -689,3 +697,11 @@ The owner-only unlinked-source preview is now linked from **Home**, not the Meet
 Cancelled uploads can reuse their normalized artifact after being uploaded under a new filename. Application binds identity evidence to the current retained source so matching results, historical roster membership and swimmer history are persisted together.
 
 Re-upload after meet deletion: a completed submission whose latest import run is deleted returns to unapproved review when its file is uploaded again. The upload command refreshes the source location and meet context, reuses the saved parser artifact, and clears prior approval. Intact completed imports remain deduplicated; reviewing does not restore a meet until confirmation.
+
+## Coach audit refinements (September 2026)
+
+Global password recovery opens a club picker. The five-step coach tour begins with roster setup and describes HY3, MDB and ZIP imports. Roster CSV/XLSX guidance includes a downloadable header template. Uploaded season setup/correction first validates a replacement inside a rolled-back transaction, presents profile/member counts, then requires a signed, account/club/roster-bound confirmation before committing; membership changes since review require another review. Manual roster editing and roster copy retain their existing preview/save workflow.
+
+Meet detail counts effective entries with the same scope as the entry editor (saved selections plus imported swims). Home calls its lighter count saved planned entries. Meet detail exposes the existing offered-event command. Open results carries the roster, result season and linked meet IDs, with a return-to-meet action.
+
+Quick Share blocks multiple age groups and incomplete group scope; wider access requires an explicit choice in Family Access. A single group link covers its year, gender and age group across Short and Long Course; the recipient preview states this. Analysis, Quick Share and relay editing use native modal dialogs.

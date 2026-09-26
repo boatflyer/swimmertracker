@@ -59,6 +59,7 @@ def register_management_routes(app):
                         "spreadsheet_url": f"/club/{tenant.slug}/spreadsheet",
                         "share_links_url": f"/club/{tenant.slug}/share-links",
                         "manage_url": f"/club/{tenant.slug}/manage",
+                        "orphan_results_url": f"/club/{tenant.slug}/meets/orphan-results",
                         "edit_url": url_for("admin_club_edit", slug=tenant.slug),
                     }
                 )

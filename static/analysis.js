@@ -24,6 +24,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     destroy() {
+      this.close();
       if (this.openAnalysisListener) {
         window.removeEventListener("swimresults:open-analysis", this.openAnalysisListener);
       }
@@ -50,11 +51,13 @@ document.addEventListener("alpine:init", () => {
       this.goalText = "";
       this.goalSeconds = null;
       this.open = true;
+      this.$nextTick(() => { if (!this.$refs.dialog.open) this.$refs.dialog.showModal(); });
       await this.loadPayload(eventName, course);
     },
 
     close() {
       this.open = false;
+      if (this.$refs.dialog?.open) this.$refs.dialog.close();
     },
 
     async loadPayload(eventName, course) {

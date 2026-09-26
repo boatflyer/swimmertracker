@@ -5,5 +5,6 @@ def response_data(response):
     assert isinstance(payload, dict) and set(payload) == {"data", "error", "meta"}
     assert payload["error"] is None
     assert payload["meta"]["request_id"] == response.headers["X-Request-ID"]
-    assert "no-store" in response.headers["Cache-Control"]
+    reference = isinstance(payload["data"], dict) and set(payload["data"]) == {"standards"}
+    assert response.headers["Cache-Control"] == ("private, no-cache" if reference else "private, no-store")
     return payload["data"]

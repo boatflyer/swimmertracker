@@ -1,9 +1,69 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import date
+from typing import Literal
 
 
 SEASON_EPOCH_YEAR = 1996
+CourseType = Literal["short", "long"]
+
+
+@dataclass(frozen=True, slots=True)
+class CourseSeason:
+    """Canonical roster/competition period identified by year and course type.
+
+    ``season_id`` names the September-through-August result year. A seasonal
+    roster is keyed by ``(season_id, course_type)``. Pool course (Y/S/L) is a
+    separate result dimension and must never be inferred from this object.
+    """
+
+    season_id: int
+    course_type: CourseType
+
+    @property
+    def start_year(self) -> int:
+        return SEASON_EPOCH_YEAR + self.season_id
+
+    @property
+    def end_year(self) -> int:
+        return self.start_year + 1
+
+    @property
+    def key(self) -> str:
+        return f"{self.season_id}:{self.course_type}"
+
+    @property
+    def default_course_code(self) -> str:
+        return "L" if self.course_type == "long" else "Y"
+
+    @property
+    def label(self) -> str:
+        return f"{self.start_year}-{self.end_year} {self.course_type.title()} Course"
+
+    @property
+    def roster_available_on(self) -> date:
+        if self.course_type == "long":
+            return date(self.end_year, 3, 1)
+        return date(self.start_year, 8, 1)
+
+    @property
+    def competition_starts_on(self) -> date:
+        if self.course_type == "long":
+            return date(self.end_year, 4, 1)
+        return date(self.start_year, 9, 1)
+
+    @property
+    def competition_ends_on(self) -> date:
+        if self.course_type == "long":
+            return date(self.end_year, 8, 31)
+        return date(self.end_year, 3, 31)
+
+    def is_available(self, as_of: date) -> bool:
+        return self.roster_available_on <= as_of
+
+    def contains_meet_date(self, value: date) -> bool:
+        return self.competition_starts_on <= value <= self.competition_ends_on
 
 
 def _season_id_for_start_year(start_year: int) -> int:
@@ -37,11 +97,11 @@ def season_year_label(season_id: int | str | None) -> str:
 
 
 def course_type_for_date(value: date) -> str:
-    return "long" if 3 <= value.month <= 7 else "short"
+    return current_course_season(value).course_type
 
 
 def meet_course_type_for_date(value: date) -> str:
-    return "long" if 4 <= value.month <= 8 else "short"
+    return meet_course_season(value).course_type
 
 
 def meet_course_type_for_date_value(value: date | str | None) -> str | None:
@@ -106,9 +166,48 @@ def course_type_label(value: str | None) -> str:
 
 
 def roster_season_label(season_id: int | str | None, value: str | None) -> str:
-    year = season_year_label(season_id)
-    label = course_type_label(value)
-    return " ".join(part for part in (year, label) if part)
+    if season_id in (None, ""):
+        return course_type_label(value)
+    normalized = course_type(value)
+    if normalized is None:
+        return season_year_label(season_id)
+    return course_season(int(season_id), normalized).label
+
+
+def course_season(season_id: int | str, value: str) -> CourseSeason:
+    normalized = course_type(value)
+    if normalized not in {"short", "long"}:
+        raise ValueError("Choose a valid course season.")
+    return CourseSeason(int(season_id), normalized)
+
+
+def current_course_season(value: date) -> CourseSeason:
+    selected_course_type: CourseType = (
+        "long" if 3 <= value.month <= 7 else "short"
+    )
+    return CourseSeason(dashboard_season_id_for_date(value), selected_course_type)
+
+
+def meet_course_season(value: date) -> CourseSeason:
+    selected_course_type: CourseType = (
+        "long" if 4 <= value.month <= 8 else "short"
+    )
+    return CourseSeason(meet_season_id_for_date(value), selected_course_type)
+
+
+def is_course_season_available(
+    season_id: int | str,
+    value: str,
+    *,
+    as_of: date | None = None,
+) -> bool:
+    return course_season(season_id, value).is_available(as_of or date.today())
+
+
+def is_season_year_available(
+    season_id: int | str, *, as_of: date | None = None
+) -> bool:
+    return course_season(season_id, "short").is_available(as_of or date.today())
 
 
 def season_course_sort_key(

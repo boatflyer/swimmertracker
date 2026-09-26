@@ -4,13 +4,13 @@
 
 {% block content %}
 {% set coach_tour = not is_parent %}
-{% set tour_count = 4 if coach_tour else 3 %}
+{% set tour_count = 5 if coach_tour else 3 %}
 <div class="help-page quick-tour-page" x-data="quickTour({{ tour_count }})">
   <header class="hero quick-tour-hero">
     <div>
       <p class="eyebrow">2-minute tour</p>
       <h1>{% if is_parent %}Find what your swimmer needs{% else %}The simplest way through the app{% endif %}</h1>
-      <p class="lede">{% if is_parent %}Three quick steps for finding results and understanding what they mean.{% else %}Follow the same basic path for every meet: plan, import, review, share.{% endif %}</p>
+      <p class="lede">{% if is_parent %}Three quick steps for finding results and understanding what they mean.{% else %}Follow the same basic path for every meet: set up the roster, plan, import, review, share.{% endif %}</p>
     </div>
   </header>
 
@@ -25,27 +25,33 @@
   {% if coach_tour %}
   <section class="panel quick-tour-card" x-show="step === 0" x-transition.opacity>
     <div class="quick-tour-number">01</div>
+    <h2>Start with the current roster</h2>
+    <p>Set up the course-season roster from Home, then review membership in Roster. Historical rosters and result seasons are separate: changing a result season does not change who is on your roster.</p>
+    {% if coach_can_manage_meets %}<a class="button-primary" href="{{ url_for('roster_page') }}">Open Roster</a>{% endif %}
+  </section>
+  <section class="panel quick-tour-card" x-show="step === 1" x-transition.opacity>
+    <div class="quick-tour-number">02</div>
     <div><span class="dashboard-card-area">Before the season</span><h2>Put meets on the calendar</h2></div>
     <p>Create each meet once. Add dates, course, location, and entry deadline, then search the roster and select the swimmers who may attend.</p>
     {% if coach_can_manage_meets %}<a class="button-primary" href="{{ url_for('planned_meets') }}">Open season meets</a>{% else %}<p class="callout callout-info">Your account does not currently include meet planning.</p>{% endif %}
   </section>
 
-  <section class="panel quick-tour-card" x-show="step === 1" x-transition.opacity x-cloak>
-    <div class="quick-tour-number">02</div>
-    <div><span class="dashboard-card-area">After a meet</span><h2>Import the HY3 or ZIP file</h2></div>
-    <p>Choose the file, connect it to the planned meet, and review only the swimmers the app could not identify confidently. School meets can match by name even when USA Swimming IDs are missing.</p>
+  <section class="panel quick-tour-card" x-show="step === 2" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">03</div>
+    <div><span class="dashboard-card-area">After a meet</span><h2>Import the meet results file</h2></div>
+    <p>Choose an HY3, MDB, or supported ZIP file, connect it to the planned meet, and review only the swimmers the app could not identify confidently. School meets can match by name even when USA Swimming IDs are missing.</p>
     {% if coach_can_upload %}<a class="button-primary" href="{{ url_for('import_upload') }}">Import meet results</a>{% else %}<p class="callout callout-info">Your account does not currently include result imports.</p>{% endif %}
   </section>
 
-  <section class="panel quick-tour-card" x-show="step === 2" x-transition.opacity x-cloak>
-    <div class="quick-tour-number">03</div>
+  <section class="panel quick-tour-card" x-show="step === 3" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">04</div>
     <div><span class="dashboard-card-area">Coach review</span><h2>Check Individual Times or Group Times</h2></div>
     <p>Use Individual Times for one athlete’s history and progress. Choose Analyze from a swimmer or event to see trends and goals. Switch to Group Times when you need a whole age group arranged by event and meet.</p>
     {% if coach_can_view %}<a class="button-primary" href="{{ url_for('results_page') }}">Open team results</a>{% else %}<p class="callout callout-info">Your account does not currently include result viewing.</p>{% endif %}
   </section>
 
-  <section class="panel quick-tour-card" x-show="step === 3" x-transition.opacity x-cloak>
-    <div class="quick-tour-number">04</div>
+  <section class="panel quick-tour-card" x-show="step === 4" x-transition.opacity x-cloak>
+    <div class="quick-tour-number">05</div>
     <div><span class="dashboard-card-area">Families</span><h2>Share a read-only link</h2></div>
     <p>Create a link for the exact view families need. They can read results but cannot upload, edit, or open coach tools. Revoke the link whenever it should stop working.</p>
     {% if coach_can_share %}<a class="button-primary" href="{{ url_for('share_links') }}">Open family access</a>{% else %}<p class="callout callout-info">Your account does not currently include family sharing.</p>{% endif %}

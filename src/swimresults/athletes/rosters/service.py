@@ -13,9 +13,9 @@ from typing import Any, Iterable, Mapping
 from swimresults.imports.service import normalized_name
 from swimresults.shared.season import (
     course_type,
-    course_type_for_date,
     course_type_label,
-    dashboard_season_id_for_date,
+    current_course_season,
+    is_course_season_available,
     previous_roster_season,
     roster_season_label,
     season_course_sort_key,
@@ -47,23 +47,22 @@ class ArchivedIdentityError(ValueError):
 
 
 def current_season_id(reference_date: date | None = None) -> int:
-    return dashboard_season_id_for_date(reference_date or date.today())
+    return current_course_season(reference_date or date.today()).season_id
 
 
 def current_course_type(reference_date: date | None = None) -> str:
-    return course_type_for_date(reference_date or date.today())
+    return current_course_season(reference_date or date.today()).course_type
 
 
 def current_season_defaults(reference_date: date | None = None) -> dict[str, Any]:
     reference = reference_date or date.today()
-    season_id = current_season_id(reference)
-    selected_course_type = current_course_type(reference)
+    selected = current_course_season(reference)
     return {
-        "season_id": season_id,
-        "season_year_label": season_year_label(season_id),
-        "course_type": selected_course_type,
-        "course_type_label": course_type_label(selected_course_type),
-        "season_label": roster_season_label(season_id, selected_course_type),
+        "season_id": selected.season_id,
+        "season_year_label": season_year_label(selected.season_id),
+        "course_type": selected.course_type,
+        "course_type_label": course_type_label(selected.course_type),
+        "season_label": selected.label,
     }
 
 
@@ -111,7 +110,13 @@ def season_setup_context(
         or defaults["course_type"]
     )
     configured = fetch_season_roster(connection, target_id, selected_course_type)
-    known_rosters = list_known_season_rosters(connection)
+    known_rosters = [
+        row
+        for row in list_known_season_rosters(connection)
+        if is_course_season_available(
+            int(row["season_id"]), str(row["course_type"])
+        )
+    ]
     previous_id, previous_course_type = previous_roster_season(
         target_id, selected_course_type
     )
@@ -350,10 +355,18 @@ def save_current_season(
     retained_swimmer_ids: Iterable[int] = (),
     additions: Iterable[Mapping[str, Any]] = (),
     timestamp: str | None = None,
+    preview: bool = False,
+    expected_impact: dict | None = None,
 ) -> dict[str, Any]:
     normalized_course_type = course_type(course_type_value)
     if normalized_course_type is None:
         raise ValueError("Choose Short Course or Long Course for the season.")
+    current = current_course_season(date.today())
+    if (int(season_id), normalized_course_type) != (
+        current.season_id,
+        current.course_type,
+    ):
+        raise ValueError("Only the current course season roster can be changed.")
     if mode not in {"upload", "copy", "edit", "correction"}:
         raise ValueError("Choose a roster setup method.")
     now = timestamp or datetime.now(UTC).isoformat()
@@ -501,7 +514,17 @@ def save_current_season(
                 timestamp=now,
                 actor=actor,
             )
-        connection.commit()
+        impact = {
+            "selected": sorted(selected_ids),
+            "removed": sorted(current_ids - selected_ids),
+            "created": created, "updated": updated, "restored": restored,
+        }
+        if expected_impact is not None and impact != expected_impact:
+            raise ValueError("The roster changed since review. Upload again to review the current changes.")
+        if preview:
+            connection.rollback()
+        else:
+            connection.commit()
     except Exception:
         connection.rollback()
         raise
@@ -511,11 +534,14 @@ def save_current_season(
         "course_type": normalized_course_type,
         "course_type_label": course_type_label(normalized_course_type),
         "active_count": len(selected_ids),
+        "retained": len(current_ids & selected_ids),
         "created": created,
         "updated": updated,
         "restored": restored,
         "removed": len(current_ids - selected_ids),
+        **({"impact": impact} if preview else {}),
     }
+
 
 
 def remove_current_roster_swimmers(

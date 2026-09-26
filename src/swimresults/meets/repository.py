@@ -415,16 +415,15 @@ def replace_planned_meet_events(
 def list_planned_meet_entries(
     connection: sqlite3.Connection, planned_meet_id: int
 ) -> list[dict[str, Any]]:
-    active_sql, active_params = active_swimmer_filter_sql(connection, "s.swimmer_id")
     rows = connection.execute(
-        f"""
+        """
         SELECT e.planned_meet_id, e.swimmer_id, e.event_key, e.entry_status, e.seed_time, e.notes, e.updated_at, e.updated_by
         FROM planned_meet_entries e
         JOIN swimmers s ON s.swimmer_id = e.swimmer_id
-        WHERE e.planned_meet_id = ? AND e.entry_status = 'entered' AND {active_sql}
+        WHERE e.planned_meet_id = ? AND e.entry_status = 'entered'
         ORDER BY e.swimmer_id, e.event_key
         """,
-        (planned_meet_id, *active_params),
+        (planned_meet_id,),
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -514,3 +513,10 @@ def meet_page(connection, cursor, limit):
             (cursor, limit),
         )
     ]
+
+
+def linked_result_meet_ids(connection, planned_meet_id):
+    return [int(row[0]) for row in connection.execute(
+        "SELECT DISTINCT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?",
+        (planned_meet_id,),
+    )]

@@ -6,6 +6,7 @@ import re
 import threading
 import time
 from contextlib import contextmanager
+from datetime import date, timedelta
 
 import pytest
 from playwright.sync_api import Error as PlaywrightError
@@ -15,6 +16,25 @@ from werkzeug.security import generate_password_hash
 
 from tests import test_webapp as webapp_fixture
 from tests._test_data import connect_test_db
+from swimresults.shared.season import course_season, current_course_season, previous_roster_season
+
+
+_BROWSER_TODAY = date.today()
+_BROWSER_CURRENT_SEASON = current_course_season(_BROWSER_TODAY)
+_BROWSER_FUTURE_MEET_DATE = max(
+    _BROWSER_TODAY + timedelta(days=7),
+    _BROWSER_CURRENT_SEASON.competition_starts_on,
+)
+_previous_season_id, _previous_course_type = previous_roster_season(
+    _BROWSER_CURRENT_SEASON.season_id,
+    _BROWSER_CURRENT_SEASON.course_type,
+)
+_BROWSER_PREVIOUS_SEASON = course_season(
+    _previous_season_id, _previous_course_type
+)
+_BROWSER_PAST_MEET_DATE = (
+    _BROWSER_PREVIOUS_SEASON.competition_starts_on + timedelta(days=60)
+)
 
 
 @contextmanager
@@ -146,8 +166,8 @@ def browser_app(
         data={
             "csrf_token": csrf_token,
             "name": "Browser Future Meet",
-            "start_date": "2026-09-20",
-            "end_date": "2026-09-21",
+            "start_date": _BROWSER_FUTURE_MEET_DATE.isoformat(),
+            "end_date": (_BROWSER_FUTURE_MEET_DATE + timedelta(days=1)).isoformat(),
             "venue": "Browser Aquatic Center",
             "course": "Y",
             "status": "draft",
@@ -159,8 +179,8 @@ def browser_app(
         data={
             "csrf_token": csrf_token,
             "name": "Browser Past Meet",
-            "start_date": "2026-07-18",
-            "end_date": "2026-07-19",
+            "start_date": _BROWSER_PAST_MEET_DATE.isoformat(),
+            "end_date": (_BROWSER_PAST_MEET_DATE + timedelta(days=1)).isoformat(),
             "venue": "Past Aquatic Center",
             "course": "L",
             "status": "draft",
@@ -342,14 +362,14 @@ def test_mobile_navigation_keeps_focus_and_club_context() -> None:
 
 
 def test_relay_editor_applies_a_custom_lineup() -> None:
-    with browser_app(include_relay_results=True) as (base_url, _), sync_playwright() as playwright:
+    with browser_app(include_relay_results=True, configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/relays")
 
         filters = page.locator(".detail-toolbar select")
-        filters.nth(0).select_option("29:Y")
+        filters.nth(0).select_option("Y")
         filters.nth(1).select_option("F")
         filters.nth(2).select_option("15-16")
         filters.nth(3).select_option("400_free")
@@ -361,6 +381,10 @@ def test_relay_editor_applies_a_custom_lineup() -> None:
 
         editor = page.locator(".relay-editor-modal")
         expect(editor).to_be_visible()
+        page.keyboard.press("Escape")
+        expect(editor).not_to_be_visible()
+        expect(relay_card.get_by_role("button", name="Edit Lineup")).to_be_focused()
+        relay_card.get_by_role("button", name="Edit Lineup").click()
         expect(editor.locator('input[type="checkbox"]:checked')).to_have_count(4)
         editor.locator('input[placeholder="SS.ss or M:SS.ss"]').first.fill("50.00")
         editor.get_by_role("button", name="Apply Lineup").click()
@@ -496,7 +520,9 @@ def test_edit_season_has_large_filtered_preview_and_correction_upload() -> None:
         page.locator('.season-choice input[name="roster_file"]').set_input_files(
             {"name": "roster.csv", "mimeType": "text/csv", "buffer": roster_csv.encode("utf-8")}
         )
-        page.get_by_role("button", name="Save and continue").click()
+        page.get_by_role("button", name="Review replacement").click()
+        expect(page.get_by_role("heading", name="Review roster replacement")).to_be_visible()
+        page.get_by_role("button", name="Confirm roster replacement").click()
         expect(page.get_by_role("heading", name="Home", exact=True)).to_be_visible()
 
         page.goto(f"{base_url}/current-season/edit")
@@ -521,7 +547,7 @@ def test_edit_season_has_large_filtered_preview_and_correction_upload() -> None:
         expect(correction).to_be_visible()
         expect(correction).to_contain_text("Matching archived swimmers are restored automatically")
         expect(correction.locator('input[name="roster_file"]')).to_be_visible()
-        expect(correction.get_by_role("button", name="Save and continue")).to_be_visible()
+        expect(correction.get_by_role("button", name="Review replacement")).to_be_visible()
         assert page_errors == []
         assert page.evaluate("window.__seasonCspViolations") == []
         browser.close()
@@ -588,11 +614,11 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
         expect(page.get_by_role("heading", name="Meets (1)")).to_be_visible()
         expect(page.locator("#meet-season-filter")).to_have_value("30:short")
         expect(page.locator('#meet-season-filter option[value="30:short"]')).to_have_text("2026-2027 Short Course")
-        expect(page.locator('#meet-season-filter option[value="30:long"]')).to_have_text("2026-2027 Long Course")
+        expect(page.locator('#meet-season-filter option[value="30:long"]')).to_have_count(0)
         expect(page.locator('#meet-season-filter option[value="29:long"]')).to_have_text("2025-2026 Long Course")
         assert page.locator("#meet-season-filter option").evaluate_all(
             "options => options.slice(0, 2).map(option => option.value)"
-        ) == ["30:long", "30:short"]
+        ) == ["30:short", "29:long"]
         expect(page.locator("#meet-course-filter")).to_have_count(0)
         expect(page.get_by_role("link", name="Browser Future Meet")).to_be_visible()
         expect(page.get_by_role("link", name="Browser Past Meet")).not_to_be_visible()
@@ -610,12 +636,14 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
         expect(page.locator(".meet-table-status.is-needed")).to_contain_text("Results needed")
         expect(page.get_by_role("link", name="Upload results")).to_be_visible()
 
-        page.locator("#meet-season-filter").select_option("30:long")
-        expect(page.get_by_role("heading", name="Meets (0)")).to_be_visible()
-        expect(page.get_by_role("heading", name="No meets match these filters")).to_be_visible()
+        page.locator("#meet-season-filter").select_option("29:long")
+        expect(page.get_by_role("heading", name="Meets (1)")).to_be_visible()
+        expect(page.get_by_role("link", name="Browser Past Meet")).to_be_visible()
         page.reload()
-        expect(page.locator("#meet-season-filter")).to_have_value("30:long")
+        expect(page.locator("#meet-season-filter")).to_have_value("29:long")
         assert "is-active" in (page.get_by_role("button", name="Past meets").get_attribute("class") or "").split()
+        page.get_by_placeholder("Name or location").fill("no matching meet")
+        expect(page.get_by_role("heading", name="No meets match these filters")).to_be_visible()
         page.get_by_role("button", name="Clear filters").click()
         expect(page.get_by_role("heading", name="Meets (2)")).to_be_visible()
 
@@ -664,7 +692,7 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         expect(page.locator('.sheet-filters select[x-model="season"]')).to_have_value("30:Y")
         assert page.locator('.sheet-filters select[x-model="season"] option').evaluate_all(
             "options => options.filter(option => option.value).slice(0, 2).map(option => option.value)"
-        ) == ["30:L", "30:Y"]
+        ) == ["30:Y", "29:L"]
         page.goto(f"{base_url}/team-results/swimmers")
         expect(page.locator(".detail-view")).not_to_be_visible()
 
@@ -897,12 +925,83 @@ def test_group_times_export_is_available_before_generating_a_sheet() -> None:
         expect(export_season).to_have_value("30:Y")
         assert export_season.locator("option").evaluate_all(
             "options => options.slice(0, 2).map(option => option.value)"
-        ) == ["30:L", "30:Y"]
+        ) == ["30:Y", "29:L"]
         export_season.select_option("29:Y")
         with page.expect_download() as download_info:
             page.get_by_role("button", name="Excel workbook", exact=True).click()
         assert download_info.value.suggested_filename.endswith(".xlsx")
 
+        browser.close()
+
+
+def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        page_errors: list[str] = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        page.add_init_script(
+            "window.auditCsp=[]; addEventListener('securitypolicyviolation', event => window.auditCsp.push(event.violatedDirective));"
+        )
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/group-sheet")
+
+        season_key = (
+            f"{_BROWSER_CURRENT_SEASON.season_id}:"
+            f"{_BROWSER_CURRENT_SEASON.default_course_code}"
+        )
+        page.locator('.sheet-filters select[x-model="season"]').select_option(season_key)
+        page.locator('.sheet-filters select[x-model="gender"]').select_option("F")
+        page.locator(
+            '.sheet-age-filter label:has(input[value="15-16"]) span'
+        ).click()
+        results_grid = page.locator('[aria-label="Results spreadsheet grid"] .sheet-table')
+        expect(results_grid.locator("tbody")).to_be_visible()
+
+        headers = results_grid.locator("thead th").all_inner_texts()
+        event_index = headers.index("100 FR") - 2
+        previous_row = results_grid.locator("tr.sheet-athlete-row").filter(
+            has_text="Alice Example"
+        )
+        previous_row.locator("td").nth(event_index).click()
+        page.get_by_role("button", name="Edit previous best").click()
+        page.locator(".manual-pb-form input").fill("49.99")
+        with page.expect_response(
+            lambda response: response.url.endswith("/api/v1/personal-bests")
+            and response.request.method == "POST"
+        ) as saved, page.expect_response(
+            lambda response: "/api/v1/reports/group-times?" in response.url
+        ) as regenerated:
+            page.get_by_role("button", name="Save PB").click()
+        assert saved.value.status == 200
+        regenerated_payload = regenerated.value.json()["data"]
+        regenerated_alice = next(
+            athlete
+            for athlete in regenerated_payload["athletes"]
+            if athlete["name"] == "Alice Example"
+        )
+        assert regenerated_alice["previous_best"]["100 FR"]["time_text"] == "49.99"
+        page.wait_for_function(
+            "Alpine.$data(document.querySelector('[data-team-results-page=group-sheet]')).sheet.athletes.find(row => row.name === 'Alice Example').previous_best['100 FR'].time_text === '49.99'"
+        )
+        expect(previous_row.locator("td").nth(event_index)).to_have_text("49.99")
+
+        page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
+        page.get_by_text("Personal Bests", exact=True).locator("..").locator(
+            'input[type="checkbox"]'
+        ).check()
+        manual_row = page.locator(".results-desktop-table tbody tr").filter(
+            has_text="Manual PB"
+        )
+        expect(manual_row).to_be_visible()
+        expect(manual_row.get_by_role("button")).to_have_count(0)
+        expect(page.get_by_text("49.99", exact=True).first).to_be_visible()
+        page.get_by_text("Personal Bests", exact=True).locator("..").locator(
+            'input[type="checkbox"]'
+        ).uncheck()
+        expect(page.get_by_text("Manual PB", exact=True)).to_have_count(0)
+        assert page_errors == []
+        assert page.evaluate("window.auditCsp") == []
         browser.close()
 
 
@@ -1100,7 +1199,10 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
 
         files = []
         for index, (name, hy3_date) in enumerate(
-            (("Browser Future Meet", "09202026"), ("Browser Past Meet", "07182026")),
+            (
+                ("Browser Future Meet", _BROWSER_FUTURE_MEET_DATE.strftime("%m%d%Y")),
+                ("Browser Past Meet", _BROWSER_PAST_MEET_DATE.strftime("%m%d%Y")),
+            ),
             start=1,
         ):
             contents = "\n".join(
@@ -1465,8 +1567,8 @@ def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> N
         data = response.json()["data"]
         assert data["results"] and data["history"]["swims"]
         assert "roster_key=" in response.url
-        pane = page.get_by_role("complementary", name="Swimmer analysis")
-        expect(pane).to_have_class(re.compile(r"\bopen\b"))
+        pane = page.get_by_role("dialog", name="Swimmer analysis")
+        expect(pane).to_be_visible()
         expect(pane.locator("svg.analysis-chart")).to_be_visible()
         expect(pane.locator(".point").first).to_be_visible()
         goal = str(data["history"]["swims"][0]["time_seconds"])
@@ -1475,7 +1577,7 @@ def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> N
         component = page.locator('[x-data="analysisPanel"]')
         assert component.evaluate("node => Alpine.$data(node).payload.swims[0].is_pb") is True
         pane.get_by_role("button", name="Close", exact=True).click()
-        expect(pane).not_to_have_class(re.compile(r"\bopen\b"))
+        expect(pane).not_to_be_visible()
         browser.close()
 
 
@@ -1708,4 +1810,108 @@ def test_initial_standards_response_cannot_reset_early_scope_choices() -> None:
         expect(page.locator('.results-age-filter input:checked')).to_have_count(2)
         page.wait_for_function("!Alpine.$data(document.querySelector('.results-root')).swimmersLoading")
         assert page.locator('.results-root').evaluate("node => Alpine.$data(node).swimmers.every(s => s.current_groups.some(g => ['10', '12'].includes(g)))")
+        browser.close()
+
+
+def test_audit_mobile_group_times_share_scope_and_reference_cache():
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        errors, standards_requests, writes = [], [], []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.on('request', lambda request: standards_requests.append(request.url) if request.url.endswith('/api/v1/standards') else None)
+        page.on('request', lambda request: writes.append(request.url) if request.method == 'POST' and '/family-links' in request.url else None)
+        page.add_init_script("window.auditCsp=[];document.addEventListener('securitypolicyviolation',e=>auditCsp.push(e.violatedDirective))")
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/group-sheet')
+        page.locator('.sheet-filters select').nth(0).select_option('29:Y')
+        page.locator('.sheet-filters select').nth(1).select_option('F')
+        page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
+        expect(page.locator('.sheet-wrap:visible')).to_be_visible()
+        page.get_by_role('button', name='Hide group filters').click()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        geometry = page.locator('.sheet-wrap:visible').evaluate("""node => {
+          node.scrollLeft=400;
+          const first=node.querySelector('tbody td');
+          return {width:node.clientWidth, pinned:first.getBoundingClientRect().width};
+        }""")
+        assert geometry['width'] - geometry['pinned'] >= 150
+        trigger = page.get_by_role('button', name='Open share dialog')
+        trigger.click()
+        dialog = page.get_by_role('dialog', name='Quick Share')
+        expect(dialog).to_contain_text('across Short and Long Course')
+        for _ in range(12):
+            page.keyboard.press('Tab')
+            assert dialog.evaluate('node => node.contains(document.activeElement)')
+        page.keyboard.press('Escape')
+        expect(dialog).not_to_be_visible()
+        expect(trigger).to_be_focused()
+        page.get_by_role('button', name='Show group filters').click()
+        page.locator('.sheet-age-filter label').filter(has=page.locator('input:not(:checked)')).first.locator('span').click()
+        trigger.click()
+        expect(dialog.get_by_role('button', name='Create Link')).to_be_disabled()
+        expect(dialog).to_contain_text('Quick Share supports one age group')
+        assert writes == []
+        page.keyboard.press('Escape')
+        # Exercise the workspace's dynamic page boundary with a genuine link click.
+        page.set_viewport_size({'width':1280,'height':900})
+        page.locator('[data-team-results-view="swimmers"]').click()
+        expect(page.locator('.swimmer-card').first).to_be_visible()
+        assert len(standards_requests) == 1
+        page.locator('.swimmer-card').filter(has_text='Alice Example').click()
+        page.get_by_role('button', name='Analyze', exact=True).click()
+        analysis = page.get_by_role('dialog', name='Swimmer analysis')
+        expect(analysis).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(analysis).not_to_be_visible()
+        assert errors == [] and page.evaluate('window.auditCsp') == []
+        browser.close()
+
+
+def test_audit_meet_program_editor_uses_existing_command():
+    with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f'{base_url}/meets/{meet_id}')
+        page.get_by_role('button', name='Edit offered events').click()
+        dialog = page.locator('#meet-program-dialog')
+        expect(dialog).to_be_visible()
+        boxes = dialog.locator('input[type="checkbox"]')
+        for box in boxes.all():
+            box.uncheck()
+        dialog.get_by_role('button', name='Save program').click()
+        expect(dialog).to_contain_text('Choose at least one offered event')
+        boxes.first.check()
+        event_key = boxes.first.input_value()
+        with page.expect_response(lambda response: response.url.endswith(f'/api/v1/meets/{meet_id}/events') and response.request.method == 'POST') as response:
+            dialog.get_by_role('button', name='Save program').click()
+        assert response.value.status == 200
+        expect(page.get_by_text('1 offered events.', exact=False)).to_be_visible()
+        page.get_by_role('button', name='Edit offered events').click()
+        expect(page.locator('#meet-program-dialog input:checked')).to_have_count(1)
+        assert page.locator('#meet-program-dialog input:checked').input_value() == event_key
+        assert errors == []
+        browser.close()
+
+
+@pytest.mark.parametrize("result_meet_id", [10, 999999])
+def test_meet_results_context_survives_swimmer_selection_and_can_be_cleared(result_meet_id):
+    with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page()
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&result_season_key=29:short&planned_meet_id={meet_id}&meet_id={result_meet_id}')
+        with page.expect_response(lambda response: '/api/v1/athletes/1?' in response.url) as response:
+            page.locator('.swimmer-card').filter(has_text='Alice Example').click()
+        assert f'meet_id={result_meet_id}' in response.value.url
+        assert all(row['meet_id'] == result_meet_id for row in response.value.json()['data']['results'])
+        back = page.get_by_role('link', name='Back to meet', exact=False)
+        expect(back).to_have_attribute('href', f'/club/fmc/meets/{meet_id}')
+        page.locator('.results-meet-trigger').click()
+        with page.expect_response(lambda response: '/api/v1/athletes/1?' in response.url) as cleared:
+            page.get_by_role('button', name='Clear', exact=True).click()
+        assert 'meet_id=' not in cleared.value.url
         browser.close()

@@ -207,6 +207,61 @@ def standards_event_name(result: dict[str, Any]) -> str | None:
     return f"{distance} {stroke}"
 
 
+def standards_event_components(event_name: str) -> tuple[int, str] | None:
+    parts = " ".join(str(event_name or "").upper().split()).split(" ", 1)
+    if len(parts) != 2:
+        return None
+    try:
+        distance = int(parts[0])
+    except ValueError:
+        return None
+    stroke = {
+        "FR": "1",
+        "BK": "2",
+        "BR": "3",
+        "FL": "4",
+        "IM": "5",
+    }.get(parts[1])
+    if distance <= 0 or stroke is None:
+        return None
+    return distance, stroke
+
+
+def parse_swim_time_text(value: str) -> float | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    try:
+        if ":" not in text:
+            seconds = float(text)
+        else:
+            pieces = text.split(":")
+            if len(pieces) not in {2, 3}:
+                return None
+            seconds = float(pieces[-1])
+            if not 0 <= seconds < 60:
+                return None
+            minutes = int(pieces[-2])
+            hours = int(pieces[0]) if len(pieces) == 3 else 0
+            if minutes < 0 or (len(pieces) == 3 and not 0 <= minutes < 60):
+                return None
+            seconds += minutes * 60 + hours * 3600
+    except ValueError:
+        return None
+    if not 0 < seconds < 36000:
+        return None
+    return round(seconds, 2)
+
+
+def format_swim_time_seconds(value: float) -> str:
+    seconds = round(float(value), 2)
+    if seconds < 60:
+        return f"{seconds:.2f}"
+    minutes = int(seconds) // 60
+    remainder = seconds - minutes * 60
+    return f"{minutes}:{remainder:05.2f}"
+
+
 def normalize_illinois_event_name(event: str) -> str | None:
     text = " ".join((event or "").replace("-", " ").split()).title()
     if not text:

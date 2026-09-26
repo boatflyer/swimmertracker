@@ -6,7 +6,7 @@ The application remains a Flask/Jinja application with Alpine and vanilla JavaSc
 
 `src/swimresults/runtime/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `src/swimresults/runtime/server.py` serves Waitress. `src/swimresults/runtime/migrate.py` is the offline schema-changing command. `src/swimresults/imports/runtime.py` supervises one short-lived child per durable import stage inside the backend server lifecycle. Parser/application heaps are released on child exit. The parent polls only lightweight queue metadata and stops processing with the server. `src/swimresults/imports/worker.py` executes persisted jobs against the same result database. Only the web service needs supervision.
 
-Normal connections require schema 30. `src/swimresults/platform/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
+Normal connections require schema 31. `src/swimresults/platform/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
 
 ```text
 Browser → /club/<slug>/… → refreshed auth guard → domain web adapter
@@ -63,9 +63,10 @@ System owners use `/admin/athletes/transfers` to preview a specific origin swimm
 
 ## Preserved feature rules
 
-- Dashboard/roster years roll over August 1; meet/result years roll over September 1. Imported meet course is Long April–August, Short otherwise. Saved roster seasons remain authoritative.
+- `shared/season.py:CourseSeason` is the single lifecycle definition. Its `season_id` names a September–August result year; a roster is the exact `(season_id, short|long)` pair, while result pool course remains the separate `Y`/`S`/`L` dimension.
+- Short Course rosters become available August 1 and cover September–March competition. Long Course rosters become available March 1, one month before April–August competition. Future course seasons are omitted from selectors and rejected by report/export services. Saved available rosters remain authoritative.
 - Archive hides the club profile without deleting identity/history; restore is owner-only.
-- Individual Times and charts use `swimmer.detail?include=history,standards` and the same scoped rows. Browser-only PB milestones/age guides do not create another backend.
+- Individual Times and charts use `swimmer.detail?include=history,standards` and the same scoped rows. Coach-entered PB baselines are club-owned swimmer/event/course relationships, not result facts: they appear only in Personal Bests and previous-best projections, carry across later seasons, and become inactive when an equal-or-faster official result exists. Analysis and ordinary result history remain provenance-backed only.
 - Group Times and exports share selected-roster and imported event-age eligibility rules. Empty meet programs still mean the full catalog.
 - Planned-meet deletion removes exact linked source contributions. Shared facts, other-club sources, explicit grants, durable identities and historical rosters survive.
 - The medley solver remains at four candidates per stroke and at most 256 assignments.
@@ -76,3 +77,9 @@ System owners use `/admin/athletes/transfers` to preview a specific origin swimm
 Individual Times holds the complete authorized list and detail collection for the chosen server scope. Name and event text derive visible rows locally. Server roster/gender/age and result season/meet/PB filters retain their independent API contracts. List replacement and detail each have a latest-request owner; close, scope change and destruction invalidate outstanding detail. Initial and cached URL application share one state parser.
 
 Selected roster membership is exact. Once the detail object is admitted, result rows and options query tenant-visible facts without selecting a second roster from the result season. Historical eligibility age is projected with a scalar membership lookup in the existing swimmer query, preserving aggregate cardinality; rejected status/age avoids result queries. Identity reads and season-profile writes live in the profile repository, while restoration, collision and import decisions stay in their owning services.
+
+## Coach workspace delivery
+
+Public authentication pages load only shared library/auth behavior. Workspace pages register their full Alpine component set before initialization; dynamic navigation performs a full load across public/workspace asset boundaries. Individual/Group Times share one standards promise with a one-hour browser-memory lifetime. Standards responses require authentication on revalidation and use a content ETag; private athlete/result responses remain no-store. The response-encoding hook gzip-compresses eligible successful static CSS/JS and GET reference/result JSON over 1KB when negotiated; it excludes HTML, commands, errors and range responses.
+
+Relay repository selection joins the exact current roster and all-season results, filters positive individual times and course, then uses a window rank to return one fastest result per swimmer/stroke. Python candidate assembly and the bounded medley solver consume that compact projection.

@@ -20,7 +20,9 @@ A club sees its own source contributions plus explicit `result_grants`. Sharing 
 
 Private source paths and identity evidence do not travel through the grant projection. Coach/family gender, age, season and roster restrictions still apply after club visibility is resolved. An out-of-scope object ID returns 404.
 
-Meet deletion removes the exact source/meet contribution from the current club. Other sources and grants remain supported by canonical facts. The read-only “Review unlinked result sources” report is linked from the owner dashboard; a missing planning link is not proof that its factual result should be deleted.
+Meet deletion removes the exact source/meet contribution from the current club. Other sources and grants remain supported by canonical facts. The global Admin Console links each club's read-only “Unlinked Results” report; a missing planning link is not proof that its factual result should be deleted.
+
+Manual PB baselines are club-owned relationships keyed by the local swimmer ID and protected by composite club foreign keys. They never become canonical result facts or grants, so another club that shares the canonical athlete cannot see or supersede the origin club's baseline.
 
 ## Club lifecycle
 

@@ -4,6 +4,8 @@ This file is the active user-reported bug/UX queue. It is intentionally terse an
 
 Priorities, acceptance criteria, likely files, and regression-test plans are in [`bug_plan.md`](bug_plan.md). No item is complete merely because a broader feature smoke test passes.
 
+- [x] ~~Implement the September coach UI audit and performance priorities; relays must use the current roster with times from any season.~~
+  - Wide pinned columns, ambiguous sharing/counts, custom overlays and unnecessary payload work caused the audit failures; compact mobile views, native dialogs, explicit access previews, shared meet-entry scope/context, roster replacement review and reference/compression/query changes now have SQLite/Chromium coverage (`static/`, templates, access/rosters/meets/relays/API/platform modules; [implementation and measurements](audits/coach-ui-implementation-plan.md)).
 - [x] ~~Uploaded meets report completion but swimmer results are missing from the database/result views.~~
   - Cancelled/re-uploaded jobs reused parser paths, so identity lookups found no result swimmers; evidence now uses the current source, with exact database/history regression coverage and recovery of 16 approved local imports (`src/swimresults/imports/repository.py`, `tests/test_submission_api.py`).
 - [x] ~~Implement release cleanup C01–C11 after source consolidation.~~
@@ -19,6 +21,18 @@ Priorities, acceptance criteria, likely files, and regression-test plans are in 
 
 
 # Finished
+
+- [x] ~~Let coaches edit Group Times previous bests and carry them into future seasons until an official swim replaces them.~~
+  - Previous Best had no durable non-meet correction model; schema 31 adds scoped manual PB baselines, coach-only editing, PB-only Individual Times projection, cross-season carry-forward, and equal-or-faster official supersession (`src/swimresults/results/personal_bests/`, Group/Individual Times repositories and UI, migration 31, Flask/API/Chromium tests).
+
+- [x] ~~Use one canonical definition for season and roster lifecycle; do not expose 2026-2027 Long Course before it exists.~~
+  - Consumers independently synthesized both course types for every year; `CourseSeason` now owns roster identity, labels, availability and competition windows, and roster/meet/result/export/relay surfaces omit or reject future pairs (`src/swimresults/shared/season.py`, affected domain services/repositories, Flask/Chromium tests).
+- [x] ~~Move the unlinked-result review to the global Admin Console.~~
+  - The owner-only report was linked from a tenant Home page; each Admin Console club row now owns the link while the tenant dashboard stays focused on coaching work (`src/swimresults/admin/members_web.py`, `templates/admin_dashboard.html`, `templates/dashboard.html`, `tests/test_shared_athletes.py`).
+- [x] ~~Allow Group Times workbook/ZIP export when a season has roster entries but no results.~~
+  - Export tabs were discovered only from timed result rows; they now come from the selected seasonal roster and preserve saved entry marks even with zero current-season times (`src/swimresults/results/exports/`, `tests/test_webapp.py`).
+- [x] ~~Use actual pool course, not calendar course season, for Group Times previous bests.~~
+  - Previous-best selection redundantly filtered SCY/SCM/LCM results by meet month; it now compares the immediately prior season by actual event course, including yards swims held during long-course months (`src/swimresults/results/groups/repository.py`, `tests/test_webapp.py`).
 
 - [x] ~~Re-uploading 25 deleted meet files skips review and does not restore the meets.~~
   - Content deduplication reused completed jobs even when their linked import runs were deleted; the upload command now reopens those jobs unapproved with refreshed source/context, while intact imports remain deduplicated (`src/swimresults/imports/commands.py`, `src/swimresults/imports/repository.py`, 25-file API and Chromium lifecycle regressions).

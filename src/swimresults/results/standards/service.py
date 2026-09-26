@@ -198,6 +198,12 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
         "round_name": normalize_round_name(row.get("round_name")),
         "meet_name": row.get("meet_name"),
         "meet_date": row.get("meet_date"),
+        "is_manual_pb": bool(row.get("is_manual_pb")),
+        "manual_pb_season_id": (
+            int(row["season_id"])
+            if row.get("is_manual_pb") and row.get("season_id") is not None
+            else None
+        ),
         "illinois_age_label": qualifiers["illinois_age_label"],
         "regional_cut": qualifiers["regional_cut"],
         "regional_qualified": qualifiers["regional_qualified"],
