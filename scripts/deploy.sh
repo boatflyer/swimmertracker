@@ -350,6 +350,10 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
         if exists is None:
             inventory = connection.execute("SELECT original_rows,destination FROM migration_inventory WHERE table_name=?", (table,)).fetchone()
             if inventory is None:
+                # Schema 1.10.0 retires this empty obsolete relation; populated removals remain fatal.
+                if table == "meet_events" and before_count == 0:
+                    output.write(f"{table}\t0\n")
+                    continue
                 raise SystemExit(f"migration removed protected table without reconciliation: {table}")
             inventory_count = int(inventory[0])
             # Roster migrations may add members from existing results/evidence; losses remain fatal.

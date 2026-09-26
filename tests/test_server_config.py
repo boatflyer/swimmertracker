@@ -58,6 +58,8 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert "version != 18" not in script
     assert 'migration_dir = Path(sys.argv[3])' in script
     assert 'migration_inventory' in script
+    assert 'table == "meet_events" and before_count == 0' in script
+    assert 'populated removals remain fatal' in script
     assert '${service_name}-imports.service' in script
     assert 'stop_worker_if_active' in script
     assert 'inventory_count < before_count' in script
