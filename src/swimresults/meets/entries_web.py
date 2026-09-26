@@ -27,18 +27,16 @@ def register_meet_entry_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             session.get("coach_email") or session.get("admin_email") or "unknown"
         )
 
-    def entry_command(meet_id, operation):
+    def entry_command(meet_id):
         from swimresults.api.http import json_command, idempotency_key, success
         from swimresults.api.commands import execute_once
-        from swimresults.meets.application import save_program, save_entries
+        from swimresults.meets.application import save_entries
 
         payload = json_command(csrf_enabled=csrf_enabled)
         key = idempotency_key()
         access = AccessContext.from_request()
 
         def execute():
-            if operation == "events":
-                return save_program(get_results_db(), access, meet_id, payload)
             return save_entries(
                 get_results_db(),
                 access,
@@ -52,22 +50,18 @@ def register_meet_entry_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             get_results_db(),
             club_id=access.club_id,
             principal=f"{access.role}:{access.principal_id}",
-            command=f"meets.{operation}:{meet_id}",
+            command=f"meets.entries:{meet_id}",
             key=key,
             payload=payload,
             execute=execute,
         )
         record_audit_event(
-            f"meet.{operation}_updated",
-            "Meet entry program saved.",
+            "meet.entries_updated",
+            "Meet entries saved.",
             category="meet_planning",
             metadata={"planned_meet_id": meet_id, **data},
         )
         return success(data)
-
-    @app.post("/api/v1/meets/<int:planned_meet_id>/events")
-    def spreadsheet_meet_events_update(planned_meet_id):
-        return entry_command(planned_meet_id, "events")
 
     @app.post("/spreadsheet/export/meet/<int:planned_meet_id>/<format_name>")
     def spreadsheet_meet_export(planned_meet_id: int, format_name: str) -> Response:
@@ -99,4 +93,4 @@ def register_meet_entry_routes(app: Flask, *, csrf_enabled: bool = True) -> None
 
     @app.post("/api/v1/meets/<int:planned_meet_id>/entries")
     def spreadsheet_meet_entries_update(planned_meet_id):
-        return entry_command(planned_meet_id, "entries")
+        return entry_command(planned_meet_id)

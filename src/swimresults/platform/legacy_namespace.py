@@ -407,33 +407,6 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         ),
     ),
     TableSpec(
-        base_name="planned_meet_events",
-        columns=(
-            "planned_meet_id",
-            "event_key",
-            "event_distance",
-            "event_stroke",
-            "course",
-            "is_relay",
-            "sort_order",
-        ),
-        create_sql=(
-            """
-            CREATE TABLE IF NOT EXISTS {table} (
-                planned_meet_id INTEGER NOT NULL,
-                event_key TEXT NOT NULL,
-                event_distance INTEGER NOT NULL,
-                event_stroke TEXT NOT NULL,
-                course TEXT NOT NULL,
-                is_relay INTEGER NOT NULL DEFAULT 0,
-                sort_order INTEGER NOT NULL,
-                PRIMARY KEY (planned_meet_id, event_key)
-            )
-            """
-        ),
-        pk_columns=("planned_meet_id", "event_key"),
-    ),
-    TableSpec(
         base_name="planned_meet_entries",
         columns=(
             "planned_meet_id",
@@ -531,7 +504,7 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
                 label TEXT NOT NULL,
                 created_by TEXT NOT NULL,
                 created_at TEXT NOT NULL,
-                expires_at TEXT NOT NULL,
+                expires_at TEXT,
                 last_used_at TEXT,
                 share_scope TEXT NOT NULL DEFAULT 'results_page',
                 allowed_season_id INTEGER,

@@ -34,7 +34,7 @@ document.addEventListener("alpine:init", () => {
     creating: false,
     error: "",
     label: "",
-    expiresOption: "7d",
+    expiresOption: "never",
     scopeLabel: "Results Page",
     scopeDescription: "Shares the full swimmer roster.",
     shareScope: "results_page",

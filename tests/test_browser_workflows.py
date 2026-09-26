@@ -679,6 +679,9 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         meet_trigger = page.locator(".results-meet-trigger")
         meet_trigger.click()
         expect(page.locator(".results-meet-menu")).to_be_visible()
+        page.locator(".results-meet-search input").fill("no matching meet")
+        expect(page.locator(".results-meet-options label")).to_have_count(0)
+        page.locator(".results-meet-search input").fill("spring")
         expect(page.locator(".results-meet-options label")).to_have_count(1)
         expect(page.locator(".results-meet-options label")).to_contain_text("Spring Invite")
         page.locator(".results-meet-options input").check()
@@ -810,7 +813,8 @@ def test_roster_page_upload_posts_to_registered_import_route() -> None:
         )
         login(page, base_url)
         page.goto(f"{base_url}/roster")
-        page.get_by_role("button", name="Import roster", exact=True).click()
+        page.locator(".roster-add-menu summary").click()
+        page.locator('[data-dialog-open="import-roster-dialog"]').click()
         dialog = page.locator("#import-roster-dialog")
         expect(dialog).to_be_visible()
         roster_csv = "\n".join(
@@ -833,7 +837,8 @@ def test_roster_page_upload_posts_to_registered_import_route() -> None:
                 "Precise,Import,2013-02-03,F,PINPOINT123456",
             ]
         )
-        page.get_by_role("button", name="Import roster", exact=True).click()
+        page.locator(".roster-add-menu summary").click()
+        page.locator('[data-dialog-open="import-roster-dialog"]').click()
         dialog.locator('input[name="roster_file"]').set_input_files(
             {"name": "renamed.csv", "mimeType": "text/csv", "buffer": renamed_csv.encode("utf-8")}
         )
@@ -963,8 +968,11 @@ def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
         previous_row = results_grid.locator("tr.sheet-athlete-row").filter(
             has_text="Alice Example"
         )
+        page.locator(".sheet-edit-menu summary").click()
+        page.get_by_role("button", name="Edit PBs").click()
         previous_row.locator("td").nth(event_index).click()
-        page.get_by_role("button", name="Edit previous best").click()
+        expect(page.locator(".manual-pb-form")).to_be_visible()
+        expect(page.get_by_role("link", name="Open swimmer results in a new tab")).to_have_attribute("target", "_blank")
         page.locator(".manual-pb-form input").fill("49.99")
         with page.expect_response(
             lambda response: response.url.endswith("/api/v1/personal-bests")
@@ -1270,9 +1278,11 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
         for control in page.locator('.import-review-form fieldset select').all():
             expect(control).to_be_disabled()
         expect(page.locator('.import-complete')).to_have_count(0)
-        expect(page.get_by_role('button', name='Review decisions again')).to_have_count(0)
-        expect(page.get_by_role('button', name='Add only this meet')).to_have_count(0)
-        assert not page.locator('.page-back-button').get_attribute('data-confirm-leave')
+        expect(page.locator('.import-preview')).not_to_have_class(re.compile(r'\bpanel\b'))
+        page.get_by_role('button', name='Update decisions').click()
+        expect(page.get_by_role('button', name='Add only this meet')).to_be_visible(timeout=20000)
+        expect(page.locator('.import-review-form fieldset')).to_have_count(0)
+        assert page.locator('.page-back-button').get_attribute('data-confirm-leave')
         assert not page.evaluate('window.__importCspViolations')
         assert not errors
         browser.close()
@@ -1329,9 +1339,12 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
         expect(page.locator(".results-age-filter input:checked")).to_have_count(2)
 
         page.goto(f"{base_url}/spreadsheet")
+        page.locator(".sheet-edit-menu summary").click()
         expect(page.get_by_role("button", name="Edit entries", exact=True)).to_be_visible()
         page.get_by_role("button", name="Edit entries", exact=True).click()
-        page.locator(".meet-picker-dialog select").select_option(str(planned_meet_id))
+        page.locator('.meet-picker-dialog input[type="search"]').fill("future")
+        expect(page.locator(".meet-picker-options button")).to_have_count(1)
+        page.locator(".meet-picker-options button").filter(has_text="Browser Future Meet").click()
         page.get_by_role("button", name="Start editing").click()
         expect(page.locator(".sheet-entry-title")).to_contain_text("Browser Future Meet")
         expect(page.locator(".sheet-entry-edit-banner")).to_contain_text("swimmers")
@@ -1361,7 +1374,7 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
         expect(page.locator(".export-menu form").nth(0)).to_be_visible()
         page.locator(".export-menu summary").click()
         page.get_by_role("button", name="Save and exit").click()
-        expect(page.get_by_role("button", name="Edit entries", exact=True)).to_be_visible()
+        expect(page.locator(".sheet-edit-menu summary")).to_be_visible()
 
         results_requests = []
         page.on("request", lambda request: results_requests.append(request.url) if "/api/v1/reports/group-times?" in request.url else None)
@@ -1840,6 +1853,7 @@ def test_audit_mobile_group_times_share_scope_and_reference_cache():
         trigger.click()
         dialog = page.get_by_role('dialog', name='Quick Share')
         expect(dialog).to_contain_text('across Short and Long Course')
+        expect(dialog.locator('select')).to_have_value('never')
         for _ in range(12):
             page.keyboard.press('Tab')
             assert dialog.evaluate('node => node.contains(document.activeElement)')
@@ -1868,7 +1882,7 @@ def test_audit_mobile_group_times_share_scope_and_reference_cache():
         browser.close()
 
 
-def test_audit_meet_program_editor_uses_existing_command():
+def test_meet_entries_use_full_course_catalog_without_program_editor():
     with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page()
@@ -1876,23 +1890,15 @@ def test_audit_meet_program_editor_uses_existing_command():
         page.on('pageerror', lambda error: errors.append(str(error)))
         login(page, base_url)
         page.goto(f'{base_url}/meets/{meet_id}')
-        page.get_by_role('button', name='Edit offered events').click()
-        dialog = page.locator('#meet-program-dialog')
-        expect(dialog).to_be_visible()
-        boxes = dialog.locator('input[type="checkbox"]')
-        for box in boxes.all():
-            box.uncheck()
-        dialog.get_by_role('button', name='Save program').click()
-        expect(dialog).to_contain_text('Choose at least one offered event')
-        boxes.first.check()
-        event_key = boxes.first.input_value()
-        with page.expect_response(lambda response: response.url.endswith(f'/api/v1/meets/{meet_id}/events') and response.request.method == 'POST') as response:
-            dialog.get_by_role('button', name='Save program').click()
-        assert response.value.status == 200
-        expect(page.get_by_text('1 offered events.', exact=False)).to_be_visible()
-        page.get_by_role('button', name='Edit offered events').click()
-        expect(page.locator('#meet-program-dialog input:checked')).to_have_count(1)
-        assert page.locator('#meet-program-dialog input:checked').input_value() == event_key
+        expect(page.get_by_role('button', name='Edit offered events')).to_have_count(0)
+        expect(page.get_by_text('Meet program', exact=True)).to_have_count(0)
+        entry_sheet = page.request.get(f'{base_url}/api/v1/meets/{meet_id}/entry-sheet').json()['data']
+        assert len(entry_sheet['events']) == 18
+        response = page.request.post(
+            f'{base_url}/api/v1/meets/{meet_id}/events',
+            data={'event_keys': [entry_sheet['events'][0]['event_key']]},
+        )
+        assert response.status == 404
         assert errors == []
         browser.close()
 

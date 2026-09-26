@@ -110,7 +110,7 @@
   {% if saved_run.status == 'deleted' %}
   <p class="callout callout-warning">This meet and its imported results were removed. These decisions are kept as a historical snapshot; upload the source file again to add the results back.</p>
   {% else %}
-  <p class="callout callout-info">These are the decisions saved for this import. Upload a corrected file to change results.</p>
+  <div class="callout callout-info import-saved-review-actions"><span>These decisions were used for the imported results.</span>{% if previews[0].submission_id %}<button class="button-primary" type="button" :disabled="uploading" @click="restartReview({{ previews[0].submission_id }})" x-text="uploading ? 'Preparing review…' : 'Update decisions'"></button>{% else %}<span>The retained source file is no longer available.</span>{% endif %}</div>
   {% endif %}
   {% endif %}
   <form class="import-review-form" method="post" @submit="confirmReviews($event)">
@@ -120,9 +120,9 @@
     {% for preview in previews %}
     {% set preview_index = loop.index0 %}
     <input type="hidden" name="filenames" value="{{ preview.filename }}">
-    <section class="panel detail import-preview{% if reviewing_existing %} is-saved-review{% endif %}" data-review-index="{{ preview_index }}" x-show="currentReview === {{ preview_index }}"{% if preview_index %} x-cloak{% endif %}{% if preview.submission_id %} data-submission-id="{{ preview.submission_id }}" data-revision="{{ preview.revision }}"{% endif %}>
+    <section class="import-preview{% if reviewing_existing %} is-saved-review{% endif %}" data-review-index="{{ preview_index }}" x-show="currentReview === {{ preview_index }}"{% if preview_index %} x-cloak{% endif %}{% if preview.submission_id %} data-submission-id="{{ preview.submission_id }}" data-revision="{{ preview.revision }}"{% endif %}>
       <div class="panel-head">
-        <div><span class="dashboard-kicker">{{ preview.source_version or preview.source_label }} ready</span><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2>{% if preview.meet and preview.meet.start_date %}<p class="muted">{{ preview.meet.start_date }}</p>{% endif %}</div>
+        <div><span class="dashboard-kicker">{{ preview.source_version or preview.source_label }}</span><h2>{{ preview.meet.name if preview.meet else preview.filename }}</h2>{% if preview.meet and preview.meet.start_date %}<p class="muted">{{ preview.meet.start_date }}</p>{% endif %}</div>
         <span class="status-pill cutoff-age-group">{{ preview.result_count }} results found</span>
       </div>
 

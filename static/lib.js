@@ -251,6 +251,48 @@ window.SwimLib = {
     return [lastName.toLocaleLowerCase(), givenNames.toLocaleLowerCase(), name.toLocaleLowerCase()];
   },
 
+  normalizedSearch(value) {
+    return String(value || "").trim().toLocaleLowerCase();
+  },
+
+  matchesSearch(query, values) {
+    const needle = this.normalizedSearch(query);
+    return !needle || values.some((value) => this.normalizedSearch(value).includes(needle));
+  },
+
+  sortRows(rows, direction, valueForRow, tieValueForRow = () => "") {
+    const multiplier = direction === "desc" ? -1 : 1;
+    return [...rows].sort((left, right) => {
+      const primary = String(valueForRow(left)).localeCompare(
+        String(valueForRow(right)), undefined, { numeric: true, sensitivity: "base" },
+      );
+      if (primary) return primary * multiplier;
+      return String(tieValueForRow(left)).localeCompare(
+        String(tieValueForRow(right)), undefined, { numeric: true, sensitivity: "base" },
+      );
+    });
+  },
+
+  nextTableSort(currentKey, currentDirection, key) {
+    return currentKey === key
+      ? { key, direction: currentDirection === "asc" ? "desc" : "asc" }
+      : { key, direction: "asc" };
+  },
+
+  tableSortAria(currentKey, direction, key) {
+    return currentKey === key ? (direction === "asc" ? "ascending" : "descending") : "none";
+  },
+
+  tableSortIndicator(currentKey, direction, key) {
+    return currentKey === key ? (direction === "asc" ? "↑" : "↓") : "";
+  },
+
+  filterMeets(meets, query) {
+    return (meets || []).filter((meet) => this.matchesSearch(query, [
+      meet.name, meet.venue, meet.start_date, meet.date_label,
+    ]));
+  },
+
   async apiRequest(path, { method = "GET", body, key, revision, signal } = {}) {
     const headers = { Accept: "application/json" };
     if (method !== "GET") {

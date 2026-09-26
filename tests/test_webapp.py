@@ -2717,11 +2717,11 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(create_form)
         self.assertEqual(create_form.select_one('input[name="label"]').get("placeholder"), "Parents")
         self.assertIsNotNone(create_form.select_one('select[name="share_scope"]'))
-        self.assertIsNotNone(create_form.select_one('select[name="expires_option"] option[value="7d"][selected]'))
+        self.assertIsNotNone(create_form.select_one('select[name="expires_option"] option[value="never"][selected]'))
         csrf_token = self._csrf_token(client, "/club/fmc/share-links")
         create_link_response = client.post(
             "/club/fmc/share-links",
-            data={"csrf_token": csrf_token, "label": "Parents", "expires_hours": "24"},
+            data={"csrf_token": csrf_token, "label": "Parents"},
             follow_redirects=False,
         )
         self.assertEqual(create_link_response.status_code, 303)
@@ -2734,6 +2734,20 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(match)
         share_path = match.group(0)
         raw_share_token = share_path.rsplit("/", 1)[-1]
+
+        preview_response = client.get(share_path, follow_redirects=False)
+        self.assertEqual(preview_response.status_code, 302)
+        with client.session_transaction() as coach_session:
+            self.assertEqual(coach_session["auth_role"], "coach")
+
+        connection = connect_test_db(self.db_path)
+        try:
+            self.assertIsNone(connection.execute(
+                "SELECT expires_at FROM share_links ORDER BY share_link_id DESC LIMIT 1"
+            ).fetchone()[0])
+        finally:
+            connection.close()
+        self.assertIn(b">Never<", create_link_response.data)
 
         client.get("/club/fmc/logout")
         share_access_response = client.get(share_path, follow_redirects=False)
@@ -4625,7 +4639,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(sheet_response.status_code, 200)
         initial_sheet = response_data(sheet_response)
         self.assertTrue(initial_sheet["can_edit"])
-        self.assertEqual(initial_sheet["events"], initial_sheet["event_catalog"])
+        self.assertEqual(len(initial_sheet["events"]), 18)
         self.assertTrue(all("attendance_status" not in row for row in initial_sheet["swimmers"]))
         self.assertIn(
             {
@@ -4687,7 +4701,7 @@ class WebAppTests(unittest.TestCase):
         connection.close()
         self.assertEqual(entry_count, 1)
 
-    def test_entry_program_filters_hidden_entries_blank_courses_and_csv_attendance(self) -> None:
+    def test_full_event_catalog_filters_hidden_entries_blank_courses_and_csv_attendance(self) -> None:
         manager_email = "entry-scope@fmcaquatic.com"
         manager_password = "EntryScope123!"
         insert_coach_account(
@@ -4739,17 +4753,30 @@ class WebAppTests(unittest.TestCase):
         )
         planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
         full_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet"))
-        selected_keys = [full_sheet["event_catalog"][2]["event_key"], full_sheet["event_catalog"][0]["event_key"]]
+        lcm_response = save_meet_form(client,
+            data={
+                "csrf_token": csrf_token,
+                "name": "Full LCM Catalog Meet",
+                "start_date": "2027-06-08",
+                "course": "L",
+                "status": "draft",
+            },
+            follow_redirects=False,
+        )
+        lcm_meet_id = int(lcm_response.headers["Location"].rsplit("/", 1)[-1])
+        lcm_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{lcm_meet_id}/entry-sheet"))
+        self.assertEqual(len(lcm_sheet["events"]), 17)
+        selected_keys = [full_sheet["events"][2]["event_key"], full_sheet["events"][0]["event_key"]]
         event_response = client.post(
             f"/club/fmc/api/v1/meets/{planned_meet_id}/events",
             json={"event_keys": selected_keys},
             headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
         )
-        self.assertEqual(event_response.status_code, 200)
+        self.assertEqual(event_response.status_code, 404)
         filtered_sheet = response_data(client.get(
             f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet?gender=F&age_group=15-16"
         ))
-        self.assertEqual([event["event_key"] for event in filtered_sheet["events"]], selected_keys)
+        self.assertEqual(filtered_sheet["events"], full_sheet["events"])
         self.assertEqual([swimmer["name"] for swimmer in filtered_sheet["swimmers"]], ["Alice Example"])
         alice_id = filtered_sheet["swimmers"][0]["swimmer_id"]
         noah_id = next(swimmer["swimmer_id"] for swimmer in full_sheet["swimmers"] if swimmer["name"] == "Noah Hidden")

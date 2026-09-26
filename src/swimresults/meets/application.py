@@ -61,32 +61,6 @@ def scoped_meet_payload(
     return payload
 
 
-def save_program(connection, access, meet_id, payload):
-    from swimresults.shared.commands import CommandError
-    from swimresults.meets.service import save_meet_events
-
-    if not access.can_manage_meets or access.gender or access.age_group:
-        raise CommandError(
-            "forbidden",
-            "Scoped coaches cannot change the meet-wide event program.",
-            403,
-        )
-    keys = payload.get("event_keys")
-    if (
-        set(payload) - {"event_keys"}
-        or not isinstance(keys, list)
-        or len(keys) > 500
-        or any(not isinstance(k, str) for k in keys)
-    ):
-        raise CommandError(
-            "invalid_events", "event_keys must be a list of event names."
-        )
-    try:
-        return {"saved": save_meet_events(connection, meet_id, keys)}
-    except ValueError as error:
-        raise CommandError("invalid_events", str(error)) from error
-
-
 def save_entries(connection, access, meet_id, payload, *, actor, timestamp):
     from swimresults.shared.commands import CommandError
     from swimresults.meets.service import save_meet_entries

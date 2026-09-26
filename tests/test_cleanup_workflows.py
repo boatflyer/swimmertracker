@@ -83,6 +83,7 @@ def test_completed_review_and_summary_survive_source_removal(populated):
     assert b"fieldset disabled" in review.data
     assert b"import-complete" not in review.data
     assert b"Review decisions again" not in review.data
+    assert b"Update decisions" not in review.data
     assert b"Saved import details." not in review.data
     summary = client.get(f"/club/fmc/upload/?completed={run_id}")
     assert summary.status_code == 200

@@ -11,7 +11,7 @@ The backend has 11 direct packages under `src/swimresults`. These groups follow 
 | `admin` | Club management, owner diagnostics, coach-management routes in `members_web.py`, audit storage/services in `audit/`. Uses authoritative access and club repositories. |
 | `clubs` | Persisted club configuration; `dashboard/` owns Home and `/api/v1/reports/dashboard`. |
 | `athletes` | Individual Times list/detail/history and `/api/v1/athletes`; `profiles/` owns manual profile changes and roster import; `rosters/` owns seasonal membership, file parsing and Archive; `transfers/` owns canonical transfers and grants. |
-| `meets` | Planned-meet API/pages, program and entry application commands, `entries_web.py` mutation/download routes, and meet-entry renderers in `exports.py`. |
+| `meets` | Planned-meet API/pages, full-catalog entry application commands, `entries_web.py` mutation/download routes, and meet-entry renderers in `exports.py`. |
 | `imports` | `/api/v1/meet-results/submissions`, uploads/review, matching, durable processing, worker; `formats/hy3.py` and `formats/meet_manager.py` are the format adapters. |
 | `results` | `groups/` owns Group Times and its options/grid projection; `personal_bests/` owns manual PB commands and lifecycle; `exports/` renders Group Times projections; `standards/` owns reference import/classification; `relays/` owns the bounded relay solver. |
 | `shared` | Cross-group age/season/name/time/security rules, safe export text/sorting, and checkout resource paths. |
@@ -22,7 +22,7 @@ Within an owner, SQL stays in repositories, business decisions stay in services/
 
 `runtime/factory.py` registers pages and command routes, then the V1 query dispatcher uses the same central registry and authorization rules as before. `api/query_service.py` maps all nine queries to explicit feature handlers in `athletes/queries.py`, `meets/queries.py`, `imports/queries.py`, `clubs/dashboard/queries.py`, and the three result subgroups. Query handlers apply their existing object-level rules and call services/repositories; the API boundary owns input parsing, capability checks, effective filter constraints, response bounds, and public serialization.
 
-Meet program/entry updates and entry downloads now live together in `meets`. Group Times and its downloads use the same `results/groups` projection. Their existing URLs and Flask endpoint names are preserved, including the `/spreadsheet` page and download paths.
+Meet entry updates and downloads live together in `meets`; event columns come from the standards catalog rather than persisted offered-event state. Group Times and its downloads use the same `results/groups` projection. The `/spreadsheet` page and download paths remain unchanged.
 
 ## Dependency and resource rules
 
@@ -36,6 +36,6 @@ Meet program/entry updates and entry downloads now live together in `meets`. Gro
 
 Run `uv sync --extra dev` after updating a checkout. Console command names are unchanged; module entry points use `swimresults.runtime.server`, `swimresults.runtime.migrate`, and `swimresults.results.standards.importer`. Worker subprocesses still execute `swimresults.imports.worker`.
 
-`tests/test_source_layout.py` checks the 11 groups, absence of obsolete imports, and dependency rules. Its disposable Flask fixture compares all 91 current route rules and nine query contracts with `tests/fixtures/source_layout_contract.json`, and checks actual template/static paths. Route names are asserted because the authorization matrix uses them.
+`tests/test_source_layout.py` checks the 11 groups, absence of obsolete imports, and dependency rules. Its disposable Flask fixture compares all 90 current route rules and nine query contracts with `tests/fixtures/source_layout_contract.json`, and checks actual template/static paths. Route names are asserted because the authorization matrix uses them.
 
 The initial pre-consolidation suite had two known import-lifecycle failures. Exact outcomes of the current consolidation are recorded in the [release cleanup handoff](SwimResults_release_cleanup_handoff.md); historical counts are not a substitute for a new test run. C01–C11 implementation and verification are recorded in that handoff.

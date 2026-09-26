@@ -12,8 +12,8 @@ Priorities, acceptance criteria, likely files, and regression-test plans are in 
   - Divergent roster scope checks and duplicated read/frontend work caused partial mutations, fallback membership and stale requests; atomic authorization, exact selection, local search, shared query rules and repository ownership now have SQLite/Chromium regressions (`src/swimresults/athletes/`, `src/swimresults/api/`, `src/swimresults/shared/`, result handlers, `static/results.js`, active docs; details in the [release cleanup handoff](SwimResults_release_cleanup_handoff.md)).
 - [ ] UI/UX breaks under CSP; identify the remaining failing interaction.
   - No violations reproduced on local Meets, Upload, saved review, Individual/Group Times or Roster; interactive review now captures CSP/page errors in Chromium, and all three agent guides document actual Alpine/CSP constraints. Awaiting a specific remaining control/page.
-- [x] ~~Remove the redundant Complete/Results added summary and Review decisions again button from saved upload review.~~
-  - Saved snapshots reused completion UI and active-review exit warnings; read-only review now omits both controls and unsaved prompts while preserving separate completion/legacy summaries (`templates/import_upload.html`, `src/swimresults/imports/web.py`, `static/imports.js`, Flask/browser tests).
+- [x] ~~Remove the redundant Complete/Results added summary and active-review warnings from saved upload review.~~
+  - Saved snapshots reused completion UI and exit warnings; the snapshot now stays quiet and read-only while a retained durable submission can be explicitly reopened with **Update decisions** (`templates/import_upload.html`, `src/swimresults/imports/web.py`, `static/imports.js`, Flask/browser tests).
 - [x] ~~Expand import and browser tests to verify persisted results and working user interactions.~~
   - Status-only acceptance missed reused-path data loss; tests now assert exact fresh-connection results/history, duplicate replay, confirmed-versus-cancelled times, disabled saved controls, legacy summaries and CSP/page errors (`tests/test_submission_api.py`, `tests/test_browser_workflows.py`, `tests/test_cleanup_workflows.py`, `tests/test_webapp.py`).
 - [x] ~~Update active docs to match the diagnosed import behavior and review workflow.~~
@@ -22,8 +22,14 @@ Priorities, acceptance criteria, likely files, and regression-test plans are in 
 
 # Finished
 
+- [x] ~~Make the current visual system explicit and give migrations meaningful 1.x.x versions.~~
+  - Design rules were scattered across page-specific behavior and integer-only filenames hid migration intent; `docs/design.md` now defines the shared visual/interaction system, while semantic filenames and validated `+NNN` compatibility metadata preserve deployed ledgers (`docs/design.md`, `docs/db_schema.md`, `migrations/results/`, migration/runtime/deploy code and tests).
+
+- [x] ~~Unify meet/roster tables and selectors, simplify entry/review controls, remove offered-event programs, and make family sharing safer.~~
+  - Duplicated table/search state, persisted event programs, read-only saved imports, and synthetic 100-year expiries caused drift; shared client maintainers/styles now drive tables and searchable meet pickers, retained uploads can reopen review, entries use the full course catalog, family links use nullable Never expiry with permission-preserving preview, and schema 1.10.0 (`+032`) removes `meet_events` (`static/`, templates, access/imports/meets/platform modules, migration 1.10.0, Flask/Chromium regressions).
+
 - [x] ~~Let coaches edit Group Times previous bests and carry them into future seasons until an official swim replaces them.~~
-  - Previous Best had no durable non-meet correction model; schema 31 adds scoped manual PB baselines, coach-only editing, PB-only Individual Times projection, cross-season carry-forward, and equal-or-faster official supersession (`src/swimresults/results/personal_bests/`, Group/Individual Times repositories and UI, migration 31, Flask/API/Chromium tests).
+  - Previous Best had no durable non-meet correction model; schema 1.9.0 (`+031`) adds scoped manual PB baselines, coach-only editing, PB-only Individual Times projection, cross-season carry-forward, and equal-or-faster official supersession (`src/swimresults/results/personal_bests/`, Group/Individual Times repositories and UI, migration 1.9.0, Flask/API/Chromium tests).
 
 - [x] ~~Use one canonical definition for season and roster lifecycle; do not expose 2026-2027 Long Course before it exists.~~
   - Consumers independently synthesized both course types for every year; `CourseSeason` now owns roster identity, labels, availability and competition windows, and roster/meet/result/export/relay surfaces omit or reject future pairs (`src/swimresults/shared/season.py`, affected domain services/repositories, Flask/Chromium tests).

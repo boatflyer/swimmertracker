@@ -21,6 +21,7 @@ document.addEventListener("alpine:init", () => {
     contextMeetId: "",
     contextMeetIds: [],
     meetMenuOpen: false,
+    meetSearch: "",
     pbOnly: false,
 
     detailActive: false,
@@ -552,6 +553,10 @@ document.addEventListener("alpine:init", () => {
 
     get availableMeets() {
       return this.detail?.available_meets || [];
+    },
+
+    get filteredAvailableMeets() {
+      return SwimLib.filterMeets(this.availableMeets, this.meetSearch);
     },
 
     swimmerMeta(swimmer) {

@@ -1,6 +1,6 @@
 # Product and interaction design
 
-This document describes the current product structure and UI contract implemented by the active templates and JavaScript. It is a reference for consistent changes, not a historical design diary. Current requested changes and known mismatches live in [`bugs.md`](bugs.md); when one is implemented, update this baseline.
+This document is the canonical product, visual, and interaction contract implemented by the active templates, shared CSS, and JavaScript maintainers. It is a reference for consistent changes, not a historical design diary. Current requested changes and known mismatches live in [`bugs.md`](bugs.md); when one is implemented, update this baseline instead of adding a page-local style exception.
 
 ## Product goal
 
@@ -15,6 +15,16 @@ The app should answer these questions quickly:
 - Which imported identities need coach judgment?
 - What exact result view can a family safely see?
 
+## Design principles
+
+1. **Dense, not cramped.** Coaching work is table- and comparison-heavy. Preserve vertical space with compact toolbars and headers, while keeping primary form controls and destructive confirmations comfortably usable.
+2. **One shared pattern per job.** Meets and Roster use the same table shell, search/sort behavior, and header density. Searchable meet selection uses the shared meet filtering rules. Pages may specialize content, not rebuild the interaction.
+3. **Context before decoration.** Course season, meet, swimmer, event, and permission scope should be visible where they affect an action. Remove eyebrow text, helper copy, and badges that merely restate the heading.
+4. **Progressive actions.** Show the likely next action. Group closely related secondary choices under a labeled split menu such as **Add** or **Edit**; do not hide unrelated or frequent actions in a generic overflow menu.
+5. **Facts stay distinct.** A roster course season, result pool course, meet course, saved entry, imported swim, and temporary PB baseline are different concepts and must look and read differently.
+6. **Quiet confidence.** Use warm neutral surfaces, dark text, restrained rust accents, thin rules, minimal shadows, and short direct copy. Status and standards colors always retain a text or icon cue.
+7. **Permission-preserving preview.** A higher-permission user previewing family or result context keeps that identity. Preview must not silently replace a coach/admin session.
+
 ## Navigation and terminology
 
 Coach navigation is intentionally small:
@@ -22,7 +32,7 @@ Coach navigation is intentionally small:
 | Navigation | Purpose |
 | --- | --- |
 | **Home** | Current course-season status, next action, recent/upcoming meets, shortcuts |
-| **Meets** | Plan meets, edit programs/entries, import/link results, export entries |
+| **Meets** | Plan meets, edit entries, import/link results, export entries |
 | **Roster** | View historical/current course-season membership; edit the current roster |
 | **Team Results** | Workspace containing **Individual Times** and **Group Times** |
 | **More → Relay Builder · Experimental** | Estimated free/medley lineups |
@@ -71,7 +81,7 @@ Meets is the calendar/work queue. The list supports status filtering and two cre
 4. saved imports and meet information;
 5. destructive actions in a quieter overflow area.
 
-A meet may use the full event catalog or a selected program. Entry editing occurs in Group Times so the same swimmer/event grid can show saved selections, seed data, and existing times. Search, gender/age filtering, entered-only filtering, clear filters, unsaved-change warnings, and return-to-meet context are part of the workflow.
+Every meet uses the full course-valid individual event catalog. Entry editing occurs in Group Times so the same swimmer/event grid can show saved selections, seed data, and existing times; the shared meet picker supports search by name, date, or location. Search, gender/age filtering, entered-only filtering, clear filters, unsaved-change warnings, and return-to-meet context are part of the workflow.
 
 ### 3. Import results
 
@@ -145,7 +155,7 @@ Family Access creates a bearer link for one of three scopes:
 - all Group Times;
 - one year/gender/age-group Group Times view across Short and Long Course.
 
-The creation flow should state exactly what is and is not shared, default to **Never** when that is the product decision, show Copy + Done after creation, and keep existing live URLs retrievable. Manage Links/Family Access lists active/revoked/expired state, scope, created/expiry/last-used times, URL availability, and a revoke action.
+The creation flow should state exactly what is and is not shared, default to **Never**, show Copy + Done after creation, and keep existing live URLs retrievable. **Never** is a genuine no-expiration state and must render as that word, never as a distant date. Manage Links/Family Access lists active/revoked/expired state, scope, created/expiry/last-used times, URL availability, and a revoke action.
 
 Family navigation contains only the allowed result view, Quick Tour, club context, and End Session. Families never see coach edit/upload/admin controls.
 
@@ -176,14 +186,18 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 ### Meets
 
 - Keep list filters and creation actions visible without hiding the table/workspace behind a decorative fold.
-- Treat the meet workspace as the center for program, entries, imports, and results follow-up.
+- Use the shared data-table panel, compact toolbar, sticky thin column header, and common search/sort maintainer also used by Roster.
+- Treat the meet workspace as the center for entries, imports, and results follow-up.
+- Entry editing always exposes the complete pool-course event catalog and uses a searchable meet picker; there is no separate offered-event program.
 - Primary actions are visible; destructive actions remain confirmed and visually secondary.
 - Saving should return to a predictable state and preserve explicit origin/return context.
 
 ### Roster
 
 - Show the selected course-season in the heading/control.
+- Use the same data-table panel, compact toolbar, sticky thin column header, and common search/sort maintainer as Meets.
 - Historical membership is read-only; current membership exposes add/edit/import/bulk actions according to permissions.
+- Consolidate single-swimmer creation and file import under **Add** while keeping bulk removal and season/archive actions distinct.
 - Search, gender/age filtering, last-name sorting, continuous scroll, selection count, and explicit bulk confirmation must work together.
 - Identity detail should use dialogs/panels with clear Cancel/Save and focused error summaries.
 
@@ -193,6 +207,8 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 - Show filename, format/version where known, meet metadata, source teams, automatic decisions, and attention count.
 - Long server paths should not be the primary visible label.
 - Saved-file review should show whether the file was imported, linked, duplicated, failed, or still needs attention.
+- Review content belongs directly in the page flow, without an extra framed panel around the whole review UI. It uses the same font, palette, rules, and buttons as the rest of the application.
+- A saved snapshot offers **Update decisions** only when its retained source and durable submission can actually be reopened.
 
 ### Admin and diagnostics
 
@@ -224,6 +240,7 @@ The UI should:
 - Escape closes transient menus/dialogs; outside click closes menus where expected.
 - Confirmation is mandatory for destructive account, club, meet, archive, revoke, and bulk actions.
 - Three-dot/overflow menus are for secondary or destructive actions, not the main next step.
+- A labeled split menu is appropriate for two or three closely related creation/edit choices. Its summary remains meaningful without the disclosure arrow, and every choice states its outcome.
 
 ### Feedback and empty states
 
@@ -256,7 +273,7 @@ At narrower widths:
 - Group Times may retain a purpose-built grid/inspector interaction but must keep dismissal and keyboard access;
 - action groups wrap without losing their primary/secondary hierarchy.
 
-Target controls should remain comfortably usable on touch screens (roughly 42–44 px where practical).
+Target controls should remain comfortably usable on touch screens (roughly 42–44 px where practical). Dense sortable table headers are the deliberate exception: keep their vertical footprint small, make the button span the full header cell, and retain a clear focus outline and `aria-sort` state.
 
 ## Accessibility contract
 
@@ -266,23 +283,57 @@ Target controls should remain comfortably usable on touch screens (roughly 42–
 - Filter menus expose expanded state, support Escape/outside close, and keep labels tied to inputs.
 - Dialogs and the mobile drawer manage focus and inert background content.
 - Repeated icon-only actions receive meaningful `aria-label`/title text with club/swimmer context when needed.
+- Use native hover tooltips (`title`) for compact icon actions when the visible label would add clutter; keep the accessible name. Remove supplementary copy entirely when it only repeats the adjacent heading or value.
 - Color never carries qualification, gender, status, or error meaning alone.
 - Screen-reader-only text uses the shared `.sr-only` utility.
 
 ## Visual language
 
-The current system uses warm paper surfaces, dark ink text, rust accent, restrained borders/shadows, Geist for UI text, Geist Mono for tabular/meta values, and serif display headings in selected areas.
+The application is a compact editorial workspace, not a collection of independent dashboard themes. All ordinary UI, headings, forms, review screens, tables, and dialogs use Geist through `--font-sans`. Geist Mono is reserved for times, IDs, counts, and other genuinely tabular or machine-shaped values. Do not introduce page-specific serif, system-font, or saturated dashboard styles.
+
+The canonical palette is defined in `static/app.css`:
+
+| Token | Value | Use |
+| --- | --- | --- |
+| `--paper` | `#faf8f4` | App background |
+| `--paper-raised` | `#fffdfa` | Cards, menus, inputs, table bodies |
+| `--paper-2` | `#f3efe7` | Quiet headers and secondary surfaces |
+| `--ink` / `--ink-2` | `#16140f` / `#3d3a32` | Primary and supporting text |
+| `--ink-3` / `--ink-4` | `#6b675c` / `#9a9588` | Metadata and disabled states |
+| `--rule` / `--rule-strong` | `#e3ddd0` / `#c8c0ad` | Dividers and input/table boundaries |
+| `--accent` / `--accent-soft` | `#b54323` / `#f1d9cf` | Primary emphasis, active state, PB editing |
+| `--gold` / `--teal` | `#b08828` / `#2d6e6c` | Limited qualification/status accents |
+
+Geometry is intentionally restrained: 3–4 px base radii, thin rules, low-opacity shadows, a 44 px top navigation, and compact data rows. Larger radii or elevated cards need a functional reason such as a modal boundary, not merely a different page.
 
 Maintain:
 
 - one obvious primary action per section;
 - quiet secondary links/buttons;
+- labeled Add/Edit split menus only where they reduce adjacent button clutter;
 - compact status pills with text labels;
 - consistent panel spacing and border radius;
+- thin sticky table headers and compact table toolbars for data-heavy pages;
 - tabular numerals for times/counts;
 - standards colors that remain readable and are paired with labels.
 
 Avoid decorative eyebrow/kicker text when it repeats the heading. Use it only to add context such as club, workflow stage, or status.
+
+### Page composition
+
+- A page root owns scrolling and uses the shared shell inset.
+- A hero introduces a workspace only when title, context, and actions genuinely need room. Data tools should begin near the top rather than sit below decorative cards.
+- Panels group a real boundary such as a form, summary, or table. Do not nest a bordered panel around content that already has its own headings and rules.
+- Table workspaces use `data-table-panel`, `data-table-toolbar`, `data-table-scroll`, and `data-table`, with domain classes only as modifiers.
+- Search fields sit beside the data they filter. Presentation-only search filters the authorized browser dataset locally and does not trigger a request.
+
+### Buttons, icons, and copy
+
+- Primary buttons advance or save the current task. Secondary buttons cancel, navigate, or expose a lower-priority action. Danger styling is reserved for destructive mutations.
+- Prefer a short verb and optional icon: **Add**, **Edit**, **Export**, **Save and exit**. Do not place five peer buttons in one toolbar when two are variants of the same verb.
+- Pencil means edit; plus means add; the external-arrow icon means a new tab. The icon supplements rather than changes the action name.
+- Compact contextual navigation may be icon-only when it has a precise accessible label and native tooltip. The swimmer inspector’s external-arrow link is the reference pattern.
+- Helper copy explains consequence, scope, or an irreversible distinction. Remove phrases such as “Meet readiness,” “ready,” or “including imported swims” when the surrounding layout already communicates that fact.
 
 ## Design verification
 
@@ -301,7 +352,7 @@ Put stable interaction assertions in `tests/test_browser_workflows.py` and serve
 
 ## Saved import review and meet deletion
 
-Completed upload review is a read-only snapshot and remains available when the original file is absent. Legacy imports honestly show aggregate totals instead of reconstructed decisions. Upload a corrected source to change results. Upload uses measured XHR byte progress. Saved job pages allow background continuation and reload. Reading/saving use honest indeterminate states; batch labels count actual ready/finished files. Saved review omits the repeated Complete/Results added banner and Review decisions again button; leaving this read-only page does not prompt about unsaved choices. Explicit API reprocessing reuses a saved artifact.
+Completed upload review opens as a read-only snapshot and remains available when the original file is absent. When the retained source and durable submission still exist, **Update decisions** explicitly reopens that submission for review without another upload; otherwise the page explains that the source is unavailable. Legacy imports honestly show aggregate totals instead of reconstructed decisions. Upload uses measured XHR byte progress. Saved job pages allow background continuation and reload. Reading/saving use honest indeterminate states; batch labels count actual ready/finished files. Saved review omits the repeated Complete/Results added banner and does not warn about unsaved choices until editing is reopened.
 
 Meet deletion confirmation states linked time and entry counts and explains that another saved source can preserve a time. Owner unlinked-result review explicitly warns that candidates may be legitimate history and makes no changes. The analysis panel retains chart, goal, event/course picker and PB behavior while requesting the shared swimmer-detail history projection with the selected roster.
 
@@ -315,4 +366,4 @@ Name search changes card visibility without clearing selected detail. Event sear
 
 Use native modal dialogs for Analysis, Quick Share and relay editing: browser focus containment, Escape dismissal and trigger focus restoration apply on direct and dynamic navigation. Quick Share must never silently expand multiple selected age groups to all-group access. Describe a single group link as year/gender/age across both course seasons.
 
-On phones Group Times pins only a compact swimmer column, lets meet identity scroll, and provides a group-filter collapse toggle. Meets, Roster and Family Access use compact rows with visible actions. Group Times and Relay Builder have an H1; share/sort targets are at least 44px high. Dates include year and timezone; uploaded-file labels favor the original name with storage detail in disclosure. Owner transfers use searchable swimmer names and readable club/history labels.
+On phones Group Times pins only a compact swimmer column, lets meet identity scroll, and provides a group-filter collapse toggle. Meets, Roster and Family Access use compact rows with visible actions. Group Times and Relay Builder have an H1; primary share/filter actions retain touch-sized targets while dense table sort headers follow the compact-header exception above. Dates include year and timezone; uploaded-file labels favor the original name with storage detail in disclosure. Owner transfers use searchable swimmer names and readable club/history labels.

@@ -76,7 +76,7 @@ def test_meet_detail_counts_effective_entries_and_links_result_context(workspace
     data = client.get(f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet').json['data']
     assert data['entries']
     detail = BeautifulSoup(client.get(f'/club/fmc/meets/{meet_id}').data, 'html.parser')
-    count = detail.find('span', string='Entries, including imported swims').parent.find('strong')
+    count = detail.find('span', string='Entries').parent.find('strong')
     assert int(count.text) == len(data['entries'])
     link = detail.find('a', string='Open results')
     params = parse_qs(urlparse(link['href']).query)

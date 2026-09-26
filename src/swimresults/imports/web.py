@@ -214,6 +214,16 @@ def register_import_routes(
         saved = latest_saved_review(get_results_db(), safe_name)
         if saved is not None:
             preview = json.loads(saved.get("review_json") or "{}")
+            path = (tenant_upload_dir() / safe_name).resolve()
+            job = (
+                fetch_job_for_path(
+                    get_results_db(), current_tenant().database_slug, path
+                )
+                if path.is_file()
+                else None
+            )
+            if preview and job is not None:
+                preview["submission_id"] = job["job_id"]
             planned_id = saved.get("planned_meet_id")
             planned = (
                 fetch_planned_meet(get_results_db(), planned_id) if planned_id else None

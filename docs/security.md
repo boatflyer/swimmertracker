@@ -78,7 +78,7 @@ Open-redirect targets use `is_safe_next_path()`: the value must start with `/` a
 
 ## Family Access bearer links
 
-Share activation is `/club/<slug>/share/access/<token>`. The database lookup uses SHA-256 `token_hash`; activation rejects missing, expired, or revoked rows and then creates a permanent family session.
+Share activation is `/club/<slug>/share/access/<token>`. The database lookup uses SHA-256 `token_hash`; activation rejects missing, expired, or revoked rows. A nullable expiry is the canonical non-expiring state. Anonymous visitors receive a permanent restricted family session; authenticated coach/admin previews retain their existing higher-permission session.
 
 Supported scopes:
 

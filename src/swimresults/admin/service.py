@@ -17,7 +17,11 @@ from swimresults.admin.audit.repository import (
 )
 from swimresults.clubs.repository import list_clubs
 from swimresults.clubs.service import coach_email_domain_map, tenant_registry_from_rows
-from swimresults.platform.migrations import get_schema_version
+from swimresults.platform.migrations import (
+    get_schema_version,
+    migration_label_for_version,
+)
+from swimresults.shared.paths import MIGRATIONS_DIR
 
 
 def refresh_tenant_configuration(
@@ -98,7 +102,9 @@ def build_diagnostics(
         "python_version": sys.version.split()[0],
         "flask_version": version("flask"),
         "sqlite_version": sqlite3.sqlite_version,
-        "schema_version": get_schema_version(connection),
+        "schema_version": migration_label_for_version(
+            MIGRATIONS_DIR, get_schema_version(connection)
+        ),
         "database_files": [
             {"label": "Application", **file_info(results_db_path)},
             {"label": "Standards", **file_info(standards_db_path)},

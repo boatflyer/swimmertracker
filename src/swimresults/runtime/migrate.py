@@ -5,7 +5,11 @@ import sqlite3
 from pathlib import Path
 
 from swimresults.platform.database import configure_sqlite_runtime
-from swimresults.platform.schema import LATEST_SCHEMA_VERSION, migrate_database
+from swimresults.platform.schema import (
+    LATEST_SCHEMA_LABEL,
+    LATEST_SCHEMA_VERSION,
+    migrate_database,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -32,7 +36,10 @@ def main() -> int:
         applied = migrate_database(connection, standards_path=args.standards)
     finally:
         connection.close()
-    print(f"schema_version={LATEST_SCHEMA_VERSION} applied={applied}")
+    print(
+        f"schema_version={LATEST_SCHEMA_LABEL} "
+        f"ledger_version={LATEST_SCHEMA_VERSION} applied={applied}"
+    )
     return 0
 
 

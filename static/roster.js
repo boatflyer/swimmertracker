@@ -77,49 +77,40 @@ document.addEventListener("alpine:init", () => {
     },
 
     get filteredSwimmers() {
-      const query = this.search.trim().toLocaleLowerCase();
       const filtered = this.swimmers.filter((swimmer) => {
-        const identity = `${swimmer.name || ""} ${swimmer.usaswimming_id || ""}`.toLocaleLowerCase();
         const groups = Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
           ? swimmer.current_groups
           : [swimmer.age_group];
-        return (!query || identity.includes(query))
+        return SwimLib.matchesSearch(this.search, [swimmer.name, swimmer.usaswimming_id])
           && (!this.gender || swimmer.gender === this.gender)
           && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)));
       });
-      return filtered.sort((left, right) => this.compareSwimmers(left, right));
+      return SwimLib.sortRows(
+        filtered,
+        this.sortDirection,
+        (swimmer) => this.swimmerSortValue(swimmer, this.sortKey),
+        (swimmer) => swimmer.name || "",
+      );
     },
 
-    compareSwimmers(left, right) {
-      const direction = this.sortDirection === "desc" ? -1 : 1;
-      const leftValue = this.sortKey === "name"
-        ? SwimLib.personNameSortKey(left.name).join("\u001f")
-        : String(left[this.sortKey] || "");
-      const rightValue = this.sortKey === "name"
-        ? SwimLib.personNameSortKey(right.name).join("\u001f")
-        : String(right[this.sortKey] || "");
-      const primary = leftValue.localeCompare(rightValue, undefined, { numeric: true, sensitivity: "base" });
-      if (primary) return primary * direction;
-      return String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" });
+    swimmerSortValue(swimmer, key) {
+      return key === "name"
+        ? SwimLib.personNameSortKey(swimmer.name).join("\u001f")
+        : String(swimmer[key] || "");
     },
 
     toggleSort(key) {
-      if (this.sortKey === key) {
-        this.sortDirection = this.sortDirection === "asc" ? "desc" : "asc";
-      } else {
-        this.sortKey = key;
-        this.sortDirection = "asc";
-      }
+      const next = SwimLib.nextTableSort(this.sortKey, this.sortDirection, key);
+      this.sortKey = next.key;
+      this.sortDirection = next.direction;
     },
 
     sortAria(key) {
-      if (this.sortKey !== key) return "none";
-      return this.sortDirection === "asc" ? "ascending" : "descending";
+      return SwimLib.tableSortAria(this.sortKey, this.sortDirection, key);
     },
 
     sortIndicator(key) {
-      if (this.sortKey !== key) return "";
-      return this.sortDirection === "asc" ? "↑" : "↓";
+      return SwimLib.tableSortIndicator(this.sortKey, this.sortDirection, key);
     },
 
     get selectedCount() {

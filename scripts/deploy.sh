@@ -325,12 +325,14 @@ echo "Applying every pending database migration before promotion."
 python3 - "$database_path" "$backup_dir/counts-after.txt" "$stage_dir/migrations/results" "$backup_dir/counts-before.txt" <<'PY'
 import sqlite3
 import sys
+import re
 from pathlib import Path
 
 connection = sqlite3.connect(sys.argv[1])
 version = connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
 migration_dir = Path(sys.argv[3])
-versions = [int(path.name.split("_", 1)[0]) for path in migration_dir.glob("[0-9][0-9][0-9]_*.sql")]
+pattern = re.compile(r"^\d+\.\d+\.\d+\+(\d{3})_.*\.sql$")
+versions = [int(match.group(1)) for path in migration_dir.glob("*.sql") if (match := pattern.match(path.name))]
 expected_version = max(versions) if versions else None
 if expected_version is None or version != expected_version:
     raise SystemExit(f"unexpected schema version: {version}; expected {expected_version}")

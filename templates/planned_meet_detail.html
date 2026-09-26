@@ -43,7 +43,6 @@
 
   <section class="meet-detail-overview" aria-label="Meet overview">
     <article class="meet-detail-feature-card">
-      <span class="eyebrow">Meet readiness</span>
       <h2>{% if meet.status == 'cancelled' %}This meet is cancelled{% elif meet.imported_meet_count %}Results are connected{% elif meet_is_past %}Results are ready to be added{% else %}Prepare entries before the deadline{% endif %}</h2>
       <p>{% if meet.status == 'cancelled' %}The meet remains available for reference and can be edited from the actions menu.{% elif meet.imported_meet_count %}You can update the source file, review Individual Times, or adjust saved entries.{% elif meet_is_past %}Upload the meet results file to connect swims and complete the meet record.{% else %}Mark swimmer events now, then return after the meet to add the meet results file.{% endif %}</p>
       <div class="meet-detail-feature-actions">
@@ -54,7 +53,7 @@
 
     <div class="meet-detail-stat-grid">
       <article><span>Course</span><strong>{{ meet_course_label }}</strong><small>{{ 'Meet course' if meet.course else 'Choose when known' }}</small></article>
-      <article><span>Entries, including imported swims</span><strong>{{ meet.entry_count }}</strong><small>{{ meet.entered_swimmer_count }} swimmer{{ '' if meet.entered_swimmer_count == 1 else 's' }}</small></article>
+      <article title="Includes imported swims"><span>Entries</span><strong>{{ meet.entry_count }}</strong><small>{{ meet.entered_swimmer_count }} swimmer{{ '' if meet.entered_swimmer_count == 1 else 's' }}</small></article>
       <article><span>Results</span><strong>{{ meet.imported_meet_count }}</strong><small>{{ 'file connected' if meet.imported_meet_count == 1 else 'files connected' }}</small></article>
       <article><span>Deadline</span><strong>{{ meet.entry_deadline or 'Not set' }}</strong><small>Entry deadline</small></article>
     </div>
@@ -73,30 +72,6 @@
     </dl>
   </section>
 
-  <section class="panel" aria-labelledby="program-heading">
-    <h2 id="program-heading">Meet program</h2>
-    <p>{{ entry_sheet.events | length }} offered events. Entry selections use this program.</p>
-    {% if can_edit_program and entry_sheet.course %}
-    <button type="button" class="button-secondary" data-dialog-open="meet-program-dialog">Edit offered events</button>
-    <dialog id="meet-program-dialog" class="app-dialog">
-      <div class="app-dialog-card">
-        <h2>Offered events</h2>
-        <form x-data="meetProgram" @submit.prevent="save($event)" data-meet-id="{{ meet.planned_meet_id }}">
-          <p>Choose the events this meet offers. Removing an event also removes its planned entries. Leave at least one event selected.</p>
-          <button type="button" class="button-secondary" @click="selectAll()">Select full catalog</button>
-          <fieldset class="program-events"><legend>Event program</legend>
-          {% set selected = entry_sheet.events | map(attribute='event_key') | list %}
-          {% for event in entry_sheet.event_catalog %}
-            <label><input type="checkbox" name="event_key" value="{{ event.event_key }}" {% if event.event_key in selected %}checked{% endif %}>{{ event.event_key }}</label>
-          {% endfor %}
-          </fieldset>
-          <p role="alert" x-show="error" x-text="error"></p>
-          <div class="app-dialog-actions"><button type="button" class="button-secondary" data-dialog-close>Cancel</button><button class="button-primary" :disabled="saving" type="submit">Save program</button></div>
-        </form>
-      </div>
-    </dialog>
-    {% endif %}
-  </section>
   {% if result_files %}
   <section class="meet-result-files" aria-labelledby="meet-result-files-heading">
     <div class="meet-detail-section-head"><div><span class="eyebrow">Results</span><h2 id="meet-result-files-heading">Uploaded result files</h2></div></div>

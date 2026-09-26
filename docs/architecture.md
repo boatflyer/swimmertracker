@@ -6,7 +6,7 @@ The application remains a Flask/Jinja application with Alpine and vanilla JavaSc
 
 `src/swimresults/runtime/factory.py:create_app()` composes configuration, the persisted club registry, refreshed session authorization, routes, request connections, security headers and diagnostics. `src/swimresults/runtime/server.py` serves Waitress. `src/swimresults/runtime/migrate.py` is the offline schema-changing command. `src/swimresults/imports/runtime.py` supervises one short-lived child per durable import stage inside the backend server lifecycle. Parser/application heaps are released on child exit. The parent polls only lightweight queue metadata and stops processing with the server. `src/swimresults/imports/worker.py` executes persisted jobs against the same result database. Only the web service needs supervision.
 
-Normal connections require schema 31. `src/swimresults/platform/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
+Normal connections require schema 1.10.0 (`+032` ledger). `src/swimresults/platform/club_namespace.py` resolves the stable namespace to a numeric `club_id` and installs temporary scoped views and mutation triggers. There are no per-club physical tables after cutover. New-club provisioning inserts the Archive roster into existing shared tables; requests do not create persistent schema.
 
 ```text
 Browser → /club/<slug>/… → refreshed auth guard → domain web adapter
@@ -27,7 +27,7 @@ The backend has 11 direct packages under `src/swimresults/`; Python imports use 
 | `access`, `clubs` | Authentication, accounts, family access and email; club configuration and dashboard |
 | `admin` | Owner and coach-management routes, diagnostics and audit |
 | `athletes` | Individual Times/history, profiles, seasonal rosters, Archive, canonical transfers and grants |
-| `meets` | Planning, programs, entries and meet-entry exports |
+| `meets` | Planning, full course-catalog entries and meet-entry exports |
 | `imports` | Upload web flow, normalized models, matching rules, repository writes, durable jobs and worker |
 | `src/swimresults/imports/formats/hy3.py`, `src/swimresults/imports/formats/meet_manager.py` | Format adapters; both return the same parsed athlete/meet/result types |
 | `api` | Read registry and dispatch, parameter validation, capability/family scope, envelopes, idempotency and serialization |

@@ -109,7 +109,7 @@ def test_failed_cutover_retains_legacy_rows_and_can_be_retried(tmp_path):
     # Finish the missing relationship explicitly and retry the same real upgrade.
     connection.execute("INSERT INTO main.club_fmc__swimmers(swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (999,'Recovered Swimmer','F',0,'','','2026-01-01')")
     connection.commit()
-    assert migrate_database(connection)==3
+    assert migrate_database(connection)==4
     assert connection.execute('SELECT count(*) FROM main.result_facts').fetchone()[0]==1
     connection.close()
 

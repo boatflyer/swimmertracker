@@ -13,10 +13,8 @@ from swimresults.meets.repository import (
     fetch_planned_meet,
     list_meet_entry_swimmers,
     list_planned_meet_entries,
-    list_planned_meet_events,
     list_planned_meet_result_entries,
     replace_planned_meet_entries,
-    replace_planned_meet_events,
 )
 
 
@@ -98,15 +96,6 @@ def build_meet_entry_sheet(
         return None
     course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "")
     catalog = individual_event_catalog(course) if course else []
-    catalog_by_key = {str(event["event_key"]): event for event in catalog}
-    selected_rows = list_planned_meet_events(connection, planned_meet_id)
-    selected_events = [
-        catalog_by_key[row["event_key"]]
-        for row in selected_rows
-        if row["event_key"] in catalog_by_key
-    ]
-    if not selected_rows:
-        selected_events = catalog
     roster = list_meet_entry_swimmers(connection, planned_meet_id)
     meet_date = date.fromisoformat(str(meet["start_date"]))
     for swimmer in roster:
@@ -123,7 +112,7 @@ def build_meet_entry_sheet(
         )
     roster.sort(key=lambda swimmer: person_name_sort_key(swimmer.get("name")))
     allowed_swimmer_ids = {int(swimmer["swimmer_id"]) for swimmer in roster}
-    allowed_event_keys = {str(event["event_key"]) for event in selected_events}
+    allowed_event_keys = {str(event["event_key"]) for event in catalog}
     entries = [
         {"swimmer_id": swimmer_id, "event_key": event_key}
         for swimmer_id, event_key in sorted(
@@ -140,38 +129,13 @@ def build_meet_entry_sheet(
     return {
         "meet": meet,
         "course": course,
-        "event_catalog": catalog,
-        "events": selected_events,
+        "events": catalog,
         "swimmers": roster,
         "entries": entries,
         "edit_error": "Choose a course for this meet before editing entries."
         if not course
         else "",
     }
-
-
-def save_meet_events(
-    connection: sqlite3.Connection, planned_meet_id: int, event_keys: list[str]
-) -> int:
-    meet = fetch_planned_meet(connection, planned_meet_id)
-    if meet is None:
-        raise ValueError("That planned meet could not be found.")
-    course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "")
-    if not course:
-        raise ValueError(
-            "Choose a course for this meet before selecting its event program."
-        )
-    catalog = individual_event_catalog(course)
-    catalog_by_key = {str(event["event_key"]): event for event in catalog}
-    unique_keys = list(dict.fromkeys(str(key) for key in event_keys))
-    if any(key not in catalog_by_key for key in unique_keys):
-        raise ValueError(
-            "One or more selected events are not valid for this meet course."
-        )
-    replace_planned_meet_events(
-        connection, planned_meet_id, [catalog_by_key[key] for key in unique_keys]
-    )
-    return len(unique_keys)
 
 
 def save_meet_entries(
@@ -189,11 +153,7 @@ def save_meet_entries(
     course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "")
     if not course:
         raise ValueError("Choose a course for this meet before editing entries.")
-    saved_event_keys = {
-        str(row["event_key"])
-        for row in list_planned_meet_events(connection, planned_meet_id)
-    }
-    event_keys = saved_event_keys or {
+    event_keys = {
         str(row["event_key"]) for row in individual_event_catalog(course)
     }
     swimmer_ids = {

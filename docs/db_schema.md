@@ -1,12 +1,14 @@
 # Database schema
 
-Current head: **31**. Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the schema-30 shared-fact cutover and [architecture](architecture.md) for application boundaries.
+Current head: **1.10.0** (compatibility ledger **32**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
 
-Schema 30 adds `api_commands` (club/principal/command-scoped idempotency receipts), `import_attempts` (lease and outcome history), and `import_worker_status` (operational heartbeat). These internal tables use explicit repository ownership rather than public resource names or request-local aliases. The migration translates persisted review commands; it does not rewrite result facts or grants.
+Schema 1.8.0 (`+030`) adds `api_commands` (club/principal/command-scoped idempotency receipts), `import_attempts` (lease and outcome history), and `import_worker_status` (operational heartbeat). These internal tables use explicit repository ownership rather than public resource names or request-local aliases. The migration translates persisted review commands; it does not rewrite result facts or grants.
 
-Schema 31 adds `manual_pb_baselines`, a club-owned relationship keyed by swimmer, effective season, exact pool course, distance, and stroke. It stores coach-entered PB baselines separately from canonical result facts because they have no meet, date, round, source file, or result provenance. A qualifying official result supersedes the baseline at read time; the row remains auditable rather than being rewritten as an imported swim.
+Schema 1.9.0 (`+031`) adds `manual_pb_baselines`, a club-owned relationship keyed by swimmer, effective season, exact pool course, distance, and stroke. It stores coach-entered PB baselines separately from canonical result facts because they have no meet, date, round, source file, or result provenance. A qualifying official result supersedes the baseline at read time; the row remains auditable rather than being rewritten as an imported swim.
+
+Schema 1.10.0 (`+032`) removes the unused `meet_events` relation; meet entry columns now always come from the canonical course-specific individual event catalog. It also makes `family_links.expires_at` nullable so **Never** is a real no-expiration state rather than a distant timestamp.
 
 | Area | Tables | Boundary |
 | --- | --- | --- |
@@ -15,7 +17,7 @@ Schema 31 adds `manual_pb_baselines`, a club-owned relationship keyed by swimmer
 | Club identity | `club_athletes`, `athlete_profiles`, `identity_decisions`, `membership_periods` | Numeric club ownership; local swimmer IDs preserved |
 | Facts | `canonical_meets`, `meet_keys`, `result_facts` | Canonical facts plus club-local meet IDs |
 | Visibility/provenance | `result_sources`, `source_evidence`, `result_grants` | Own source contributions or explicit historical grants |
-| Planning | `club_meets`, `meet_events`, `meet_entries`, `meet_source_links`, `event_eligibility`, `meet_participants` | Club-owned planning, eligibility and participation |
+| Planning | `club_meets`, `meet_entries`, `meet_source_links`, `event_eligibility`, `meet_participants` | Club-owned planning, eligibility and participation |
 | Rosters/sharing | `rosters`, `roster_members`, `family_links`, `manual_pb_baselines` | Seasonal eligibility, read-only family scope, and club-owned PB baselines |
 | Imports | `imports`, `import_jobs`, `club_import_identities`, `import_identity_evidence`, `import_source_summaries` | Private source artifacts, decisions, lifecycle, summaries |
 | Standards | `time_standards` | National/Illinois dimensions in one runtime table |
@@ -33,15 +35,34 @@ SQLite uses WAL, foreign keys and a five-second busy timeout. Composite club key
 
 Seasonal roster identity is the exact `(season_id, course_type)` key, where `season_id` names a September–August result year and `course_type` is `short` or `long`. Result pool course is an independent `Y`, `S`, or `L` value and is never inferred from roster course type. Lifecycle dates and availability live in `src/swimresults/shared/season.py:CourseSeason`, not in storage.
 
-## Migrations 27–31
+## Migration versioning
 
-- **27:** completed-review/timing JSON and source-result evidence; backfills only surviving provenance.
-- **28:** durable jobs, unique source/parser identity, artifact/review/decision JSON, leases and safe failure state.
-- **29:** transactional shared-schema cutover, standards copy, trusted-identifier reconciliation, explicit visibility, transfer/membership audit, and retired club state.
-- **30:** idempotency receipts, import attempt history, worker heartbeat, and persisted-review translation.
-- **31:** club-owned manual PB baselines with exact event/course dimensions and swimmer ownership.
+Migration files use `MAJOR.MINOR.PATCH+NNN_description.sql`.
 
-Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the version-29 ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at 28 with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
+- `MAJOR.MINOR.PATCH` is the human-facing schema release. A minor version adds or deliberately changes a schema capability; a patch version performs cleanup or a bounded data correction within that capability.
+- `+NNN` is immutable SemVer build metadata carrying the original integer ledger ID already stored in deployed `schema_version` rows. The runner still compares this ledger ID internally, so renaming files cannot replay an applied migration.
+- Both semantic versions and ledger IDs must be unique and increase together. The loader rejects malformed, duplicate, or reordered migration files.
+
+| Schema | Ledger | Purpose |
+| --- | ---: | --- |
+| **1.0.0** | 17 | Establish the centralized current-schema baseline. |
+| **1.0.1** | 18 | Remove obsolete bare runtime tables after the baseline. |
+| **1.1.0** | 19 | Introduce durable team-roster storage. |
+| **1.2.0** | 20 | Make rosters exact course-season records with historical membership. |
+| **1.3.0** | 21 | Retain HY3 roster identity/evidence needed for membership reconstruction. |
+| **1.3.1** | 22 | Preserve the official historical roster during reconstruction. |
+| **1.3.2** | 23 | Correct official Long Course eligibility. |
+| **1.3.3** | 24 | Reconcile the copied official roster without overwriting edits. |
+| **1.3.4** | 25 | Restore eligible over-18 roster members. |
+| **1.4.0** | 26 | Persist imported-meet event age/gender eligibility. |
+| **1.5.0** | 27 | Persist import review/timing JSON and surviving source-result evidence. |
+| **1.6.0** | 28 | Add durable import jobs, artifacts, decisions, leases, and safe failure state. |
+| **1.7.0** | 29 | Cut over transactionally to shared facts, explicit grants, transfers, membership audit, and retired-club state. |
+| **1.8.0** | 30 | Add API idempotency receipts, import-attempt history, worker heartbeat, and persisted-review translation. |
+| **1.9.0** | 31 | Add club-owned manual PB baselines with exact event/course dimensions. |
+| **1.10.0** | 32 | Remove offered-event storage and add true non-expiring family links. |
+
+Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the `1.7.0+029` ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at `1.6.0+028` with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
 
 Do not infer matches from a coincident swimmer ID or meet label. USA identifiers require unambiguous matching profile facts; conflicts remain separate. Historical source hashes can identify shared meet provenance. Previously discarded cross-format source evidence cannot be reconstructed without an explicit reprocess.
 

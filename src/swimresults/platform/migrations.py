@@ -5,7 +5,18 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-_VERSION_FILE_RE = re.compile(r"^(?P<version>\d+)_.*\.sql$")
+_VERSION_FILE_RE = re.compile(
+    r"^(?P<label>\d+\.\d+\.\d+)\+(?P<version>\d{3})_.*\.sql$"
+)
+
+
+def _version_match(path: Path) -> re.Match[str] | None:
+    return _VERSION_FILE_RE.match(path.name)
+
+
+def _semantic_key(label: str) -> tuple[int, int, int]:
+    major, minor, patch = (int(part) for part in label.split("."))
+    return major, minor, patch
 
 
 def migration_files(migrations_dir: Path) -> list[tuple[int, Path]]:
@@ -13,20 +24,50 @@ def migration_files(migrations_dir: Path) -> list[tuple[int, Path]]:
     if not migrations_root.exists() or not migrations_root.is_dir():
         return []
     files: list[tuple[int, Path]] = []
+    semantic_versions: dict[int, tuple[int, int, int]] = {}
     for path in migrations_root.glob("*.sql"):
-        match = _VERSION_FILE_RE.match(path.name)
-        if match:
-            files.append((int(match.group("version")), path))
+        match = _version_match(path)
+        if match is None:
+            raise RuntimeError(
+                f"Migration filename must use MAJOR.MINOR.PATCH+NNN_description.sql: {path.name}"
+            )
+        version = int(match.group("version"))
+        files.append((version, path))
+        semantic_versions[version] = _semantic_key(match.group("label"))
     files.sort(key=lambda item: item[0])
     versions = [version for version, _path in files]
     if len(versions) != len(set(versions)):
         raise RuntimeError("Database migration versions must be unique.")
+    labels = [semantic_versions[version] for version in versions]
+    if labels != sorted(labels) or len(labels) != len(set(labels)):
+        raise RuntimeError(
+            "Database migration semantic versions must be unique and increase with ledger order."
+        )
     return files
 
 
 def latest_migration_version(migrations_dir: Path) -> int:
     files = migration_files(migrations_dir)
     return files[-1][0] if files else 0
+
+
+def migration_label(path: Path) -> str:
+    match = _version_match(path)
+    if match is None:
+        raise ValueError(f"Invalid migration filename: {path.name}")
+    return match.group("label")
+
+
+def migration_label_for_version(migrations_dir: Path, version: int) -> str:
+    for ledger_version, path in migration_files(migrations_dir):
+        if ledger_version == version:
+            return migration_label(path)
+    return f"legacy-{version}"
+
+
+def latest_migration_label(migrations_dir: Path) -> str:
+    files = migration_files(migrations_dir)
+    return migration_label(files[-1][1]) if files else "0.0.0"
 
 
 def read_schema_version(connection: sqlite3.Connection) -> int:

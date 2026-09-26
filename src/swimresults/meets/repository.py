@@ -258,7 +258,6 @@ def delete_meet_rows(connection: sqlite3.Connection, planned_meet_id: int) -> No
     )
     for table in (
         "planned_meet_entries",
-        "planned_meet_events",
         "planned_meet_result_links",
     ):
         connection.execute(
@@ -352,64 +351,6 @@ def link_imported_meet(
         "UPDATE planned_meets SET status = 'completed', updated_at = ? WHERE planned_meet_id = ?",
         (linked_at, planned_meet_id),
     )
-
-
-def list_planned_meet_events(
-    connection: sqlite3.Connection, planned_meet_id: int
-) -> list[dict[str, Any]]:
-    rows = connection.execute(
-        """
-        SELECT planned_meet_id, event_key, event_distance, event_stroke, course, is_relay, sort_order
-        FROM planned_meet_events
-        WHERE planned_meet_id = ?
-        ORDER BY sort_order, event_distance, event_stroke
-        """,
-        (planned_meet_id,),
-    ).fetchall()
-    return [dict(row) for row in rows]
-
-
-def replace_planned_meet_events(
-    connection: sqlite3.Connection,
-    planned_meet_id: int,
-    events: list[dict[str, Any]],
-) -> None:
-    with transaction(connection):
-        connection.execute(
-            "DELETE FROM planned_meet_events WHERE planned_meet_id = ?",
-            (planned_meet_id,),
-        )
-        connection.executemany(
-            """
-            INSERT INTO planned_meet_events (
-                planned_meet_id, event_key, event_distance, event_stroke, course, is_relay, sort_order
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            [
-                (
-                    planned_meet_id,
-                    event["event_key"],
-                    event["distance"],
-                    event["stroke"],
-                    event["course"],
-                    1 if event.get("is_relay") else 0,
-                    index,
-                )
-                for index, event in enumerate(events)
-            ],
-        )
-        selected_keys = [str(event["event_key"]) for event in events]
-        if selected_keys:
-            placeholders = ", ".join("?" for _ in selected_keys)
-            connection.execute(
-                f"DELETE FROM planned_meet_entries WHERE planned_meet_id = ? AND event_key NOT IN ({placeholders})",
-                (planned_meet_id, *selected_keys),
-            )
-        else:
-            connection.execute(
-                "DELETE FROM planned_meet_entries WHERE planned_meet_id = ?",
-                (planned_meet_id,),
-            )
 
 
 def list_planned_meet_entries(

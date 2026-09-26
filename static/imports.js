@@ -154,6 +154,21 @@ document.addEventListener("alpine:init", () => {
       } finally { this.uploading = false; }
     },
 
+    async restartReview(submissionId) {
+      if (this.uploading || !submissionId) return;
+      this.uploading = true;
+      this.message = "";
+      this.controller = new AbortController();
+      try {
+        await SwimLib.apiRequest(`/api/v1/meet-results/submissions/${submissionId}/reprocess`, {
+          method: "POST", key: crypto.randomUUID(), body: {}, signal: this.controller.signal,
+        });
+        window.location.assign(SwimLib.clubUrl(`/upload/jobs?ids=${submissionId}`));
+      } catch (error) {
+        if (error.name !== "AbortError") this.message = error.message;
+      } finally { this.uploading = false; }
+    },
+
     nextReview(direction) {
       let index = this.currentReview + direction;
       while (index >= 0 && index < this.reviewCount && this.reviewed.includes(index)) index += direction;

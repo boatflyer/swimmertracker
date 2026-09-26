@@ -758,7 +758,7 @@ def create_share_link(
     label: str,
     created_by: str,
     created_at: str,
-    expires_at: str,
+    expires_at: str | None,
     share_scope: str,
     allowed_season_id: int | None,
     allowed_gender: str,
@@ -838,4 +838,3 @@ def revoke_share_link(
     except Exception:
         connection.rollback()
         raise
-

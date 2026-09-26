@@ -7,8 +7,22 @@ from unittest.mock import patch
 from swimresults.platform.legacy_namespace import provision_club_namespace as provision_legacy
 from tests._test_data import init_db
 from swimresults.platform.database import connect_results_db, configure_sqlite_runtime
-from swimresults.platform.migrations import get_schema_version, latest_migration_version, set_schema_version
-from swimresults.platform.schema import LATEST_SCHEMA_VERSION, TENANT_TABLES, _backfill_tenant_meet_event_eligibility, initialize_control_schema, migrate_database
+from swimresults.platform.migrations import (
+    get_schema_version,
+    latest_migration_label,
+    latest_migration_version,
+    migration_files,
+    migration_label_for_version,
+    set_schema_version,
+)
+from swimresults.platform.schema import (
+    LATEST_SCHEMA_LABEL,
+    LATEST_SCHEMA_VERSION,
+    TENANT_TABLES,
+    _backfill_tenant_meet_event_eligibility,
+    initialize_control_schema,
+    migrate_database,
+)
 
 
 class InfraDatabaseTests(unittest.TestCase):
@@ -25,6 +39,22 @@ class InfraDatabaseTests(unittest.TestCase):
         self.assertTrue({"clubs", "coach_accounts", "audit_logs"}.issubset(tables))
         self.assertFalse(set(TENANT_TABLES).intersection(tables))
         self.assertEqual(migrate_database(connection), 0)
+
+    def test_current_club_schema_has_full_catalog_entries_and_nullable_share_expiry(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        init_db(connection)
+        self.assertIsNone(
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meet_events'"
+            ).fetchone()
+        )
+        expires_column = next(
+            row for row in connection.execute("PRAGMA main.table_info(family_links)")
+            if row["name"] == "expires_at"
+        )
+        self.assertEqual(expires_column["notnull"], 0)
+        connection.close()
 
     def test_version_17_migration_preserves_tenant_rows_and_drops_empty_bare_tables(self) -> None:
         with TemporaryDirectory() as tmpdir:
@@ -290,7 +320,7 @@ class InfraDatabaseTests(unittest.TestCase):
     def test_failed_version_18_migration_rolls_back(self) -> None:
         with TemporaryDirectory() as tmpdir:
             migrations_dir = Path(tmpdir)
-            (migrations_dir / "018_failure.sql").write_text(
+            (migrations_dir / "1.0.1+018_failure.sql").write_text(
                 "DROP TABLE swimmers;\nTHIS IS NOT SQL;\n",
                 encoding="utf-8",
             )
@@ -417,7 +447,26 @@ class InfraDatabaseTests(unittest.TestCase):
         connection.close()
 
     def test_latest_schema_version_is_detected_from_migration_files(self) -> None:
-        self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(Path("migrations/results")))
+        migrations_dir = Path("migrations/results")
+        self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(migrations_dir))
+        self.assertEqual(LATEST_SCHEMA_LABEL, latest_migration_label(migrations_dir))
+        self.assertEqual(LATEST_SCHEMA_LABEL, "1.10.0")
+        self.assertEqual(
+            migration_label_for_version(migrations_dir, 29), "1.7.0"
+        )
+        self.assertEqual(
+            [version for version, _path in migration_files(migrations_dir)],
+            list(range(17, 33)),
+        )
+
+    def test_semantic_rename_does_not_replay_an_applied_ledger(self) -> None:
+        from swimresults.platform.migrations import run_migrations
+
+        connection = sqlite3.connect(":memory:")
+        set_schema_version(connection, LATEST_SCHEMA_VERSION)
+        self.assertEqual(run_migrations(connection, Path("migrations/results")), 0)
+        self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
+        connection.close()
 
     def test_connect_results_db_rejects_unmigrated_database(self) -> None:
         with TemporaryDirectory() as tmpdir:

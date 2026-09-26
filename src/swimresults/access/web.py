@@ -44,6 +44,7 @@ from swimresults.access.service import (
     is_share_link_active,
     is_valid_auth_email,
 )
+from swimresults.access.share_expiration import SHARE_EXPIRATION_OPTIONS
 from swimresults.platform.request_db import current_tenant, get_results_db
 from swimresults.shared.constants import (
     AGE_GROUPS,
@@ -197,7 +198,6 @@ def register_auth_routes(
         "current_season_setup_save",
         "current_season_edit",
         "current_season_edit_save",
-        "spreadsheet_meet_events_update",
         "spreadsheet_meet_entries_update",
     }
     parent_results_endpoints = {"index", "results_page", "help"}
@@ -291,6 +291,7 @@ def register_auth_routes(
                 "current_season_configured": False,
                 "current_season_id": current_season_id(),
                 "current_season_label": current_season_defaults()["season_label"],
+                "share_expiration_options": SHARE_EXPIRATION_OPTIONS,
             }
 
         raw_role = session.get("auth_role")
@@ -381,6 +382,7 @@ def register_auth_routes(
             "current_season_configured": current_roster is not None,
             "current_season_id": current_season_id(),
             "current_season_label": current_season_defaults()["season_label"],
+            "share_expiration_options": SHARE_EXPIRATION_OPTIONS,
         }
 
     def find_admin_account_by_email(email: str) -> dict[str, Any] | None:

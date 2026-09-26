@@ -10,7 +10,7 @@ class ShareLinkRow(TypedDict):
     label: str
     created_by: str
     created_at: str
-    expires_at: str
+    expires_at: str | None
     last_used_at: str | None
     share_scope: str
     allowed_season_id: int | None

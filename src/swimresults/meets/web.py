@@ -207,7 +207,6 @@ def register_meet_routes(
         return render_template(
             "planned_meet_detail.html",
             entry_sheet=entry_sheet,
-            can_edit_program=access.can_manage_meets and not access.gender and not access.age_group,
             results_url=results_url,
             deletion_summary=meet_deletion_summary(connection, planned_meet_id),
             meet=meet,

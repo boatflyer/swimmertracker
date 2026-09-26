@@ -4,7 +4,7 @@ Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loa
 
 ## Snapshot
 
-Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 31), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
+Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 1.10.0, ledger 32), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
 
 ## Commands
 
@@ -69,7 +69,7 @@ Never pass `--timeout` to pytest.
 
 - Tenant pages/APIs require `/club/<slug>/...`; bare tenant APIs fail closed. Browser requests use `SwimLib.clubUrl()`.
 - Repositories query base names such as `swimmers`; `src/swimresults/platform/club_namespace.py` scopes them by numeric club ID over shared storage. New tables/columns require matching `src/swimresults/platform/table_specs.py` and `src/swimresults/platform/shared_schema.py` changes.
-- Add schema changes as `migrations/results/NNN_description.sql`; apply offline with `swimresults-migrate`. Existing-club startup validates the detected head; new-club/bootstrap provisioning inserts owned rows into the existing shared schema. Normal connections install temporary aliases only.
+- Add schema changes as `migrations/results/MAJOR.MINOR.PATCH+NNN_description.sql`, where the SemVer core describes the schema release and `+NNN` preserves the monotonically increasing integer ledger ID; apply offline with `swimresults-migrate`. Existing-club startup validates both detected sequences; new-club/bootstrap provisioning inserts owned rows into the existing shared schema. Normal connections install temporary aliases only.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
 - `src/swimresults/shared/season.py:CourseSeason` is authoritative. `season_id` names a September–August result year; a seasonal roster is exactly `(season_id, short|long)`; result pool course is independently `Y`, `S`, or `L`. Short Course rosters become available August 1 for September–March competition. Long Course rosters become available March 1 for April–August competition. Dashboard/current-roster year rolls August 1; meet/result year rolls September 1. Never publish a course season before its roster availability date.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.

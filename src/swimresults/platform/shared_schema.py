@@ -20,7 +20,6 @@ STORAGE = {
     "import_runs": "imports",
     "import_result_evidence": "source_evidence",
     "planned_meets": "club_meets",
-    "planned_meet_events": "meet_events",
     "planned_meet_entries": "meet_entries",
     "planned_meet_result_links": "meet_source_links",
     "imported_meet_event_eligibility": "event_eligibility",
@@ -73,9 +72,6 @@ def _table_sql(spec):
         ],
         "manual_personal_bests": [
             ("swimmer_id", "club_athletes", "swimmer_id", "CASCADE")
-        ],
-        "planned_meet_events": [
-            ("planned_meet_id", "club_meets", "planned_meet_id", "CASCADE")
         ],
         "planned_meet_entries": [
             ("planned_meet_id", "club_meets", "planned_meet_id", "CASCADE"),

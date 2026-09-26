@@ -62,7 +62,8 @@ def is_expired(iso_timestamp: str | None) -> bool:
 def is_share_link_active(row: dict[str, Any]) -> bool:
     if row.get("revoked_at"):
         return False
-    if is_expired(row.get("expires_at")):
+    expires_at = row.get("expires_at")
+    if expires_at and is_expired(expires_at):
         return False
     return True
 

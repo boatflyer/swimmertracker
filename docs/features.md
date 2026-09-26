@@ -255,19 +255,19 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **State change:** Planned-meet record and audit data.
 - **Key files:** `src/swimresults/meets/web.py`, `src/swimresults/meets/service.py`, `src/swimresults/meets/repository.py`, `src/swimresults/shared/season.py`, `templates/planned_meets.html`, `templates/planned_meet_detail.html`, `static/meets.js`, `static/dynamic_pages.js`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
 
-### F15 — Define a meet program
+### F15 — Use the course event catalog
 
 - **Actor:** Coach, admin, or owner with write access.
 - **Entry point:** Planned-meet detail and meet-entry Group Times mode.
 - **Preconditions:** Planned meet exists.
-- **Inputs:** Offered event keys defined by gender, age group, distance, stroke, and course.
+- **Inputs:** The planned meet's pool course.
 - **Logic:**
-  1. Saving replaces the planned meet's offered-event selection with the submitted event set.
-  2. Entry mode renders only offered events.
-  3. An event removed from the program is not presented for new entry selection.
-- **Observable result:** The meet-entry grid columns match the saved program exactly.
-- **State change:** Planned-meet event-program rows.
-- **Key files:** `src/swimresults/meets/web.py`, `src/swimresults/meets/service.py`, `src/swimresults/meets/repository.py`, `src/swimresults/meets/entries_web.py`, `templates/planned_meet_detail.html`, `templates/spreadsheet.html`, `static/meets.js`, `static/sheet.js`, `tests/test_webapp.py`, `tests/test_api_contracts.py`.
+  1. Entry mode derives every valid individual event from the standards catalog for SCY, SCM, or LCM.
+  2. A meet without a course has no editable event columns until its course is chosen.
+  3. There is no per-meet offered-event program or event-program mutation.
+- **Observable result:** The meet-entry grid always shows the complete course-valid catalog (17 events for LCM; 18 for SCY/SCM, where 100 IM is valid).
+- **State change:** None.
+- **Key files:** `src/swimresults/meets/service.py`, `src/swimresults/results/standards/service.py`, `templates/spreadsheet.html`, `static/sheet.js`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
 
 ### F16 — Build and save meet entries
 
@@ -292,7 +292,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Entry point:** Planned-meet entry export action.
 - **Preconditions:** Planned meet exists.
 - **Inputs:** Planned meet and export format (`csv` or workbook route supported by the page).
-- **Logic:** Export reads the currently saved event program and entry pairs; unsaved browser selections are not authoritative until saved.
+- **Logic:** Export reads the complete course event catalog and saved entry pairs; unsaved browser selections are not authoritative until saved.
 - **Observable result:** Download contains the entered swimmers and events for the selected meet and no other tenant's data.
 - **State change:** None.
 - **Key files:** `src/swimresults/meets/entries_web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/meets/exports.py`, `src/swimresults/results/exports/repository.py`, `templates/spreadsheet.html`, `templates/planned_meet_detail.html`, `static/sheet.js`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
@@ -339,9 +339,9 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Entry point:** `/club/<slug>/upload/review/<filename>`.
 - **Preconditions:** The completed import belongs to the selected club. Its original source file need not exist once the normalized artifact has been saved.
 - **Inputs:** Review URL.
-- **Logic:** Completed review uses its persisted snapshot without parsing the source; older runs show aggregate-only totals. The snapshot is read-only. Upload a corrected file to change results; the saved page has no Review decisions again button or repeated completion banner. Pending review uses its saved normalized artifact; no source is exposed as a public download.
-- **Observable result:** User sees the saved decisions, or aggregate-only totals for legacy imports, without the repeated completion banner or broader Past result files list; missing or foreign-club uploads are not disclosed.
-- **State change:** None.
+- **Logic:** Completed review uses its persisted snapshot without parsing the source; older runs show aggregate-only totals. When the retained source/submission exists, Update decisions reopens the same durable submission for review without another upload. Pending review uses its saved normalized artifact; no source is exposed as a public download.
+- **Observable result:** User sees saved decisions without an outer framed panel and can reopen an available retained submission; aggregate-only, missing-source, deleted, or foreign-club imports do not claim they can be updated.
+- **State change:** Optional submission transition back to parsing/review; results change only after reconfirmation.
 - **Key files:** `src/swimresults/imports/web.py`, `src/swimresults/imports/repository.py`, `src/swimresults/imports/upload.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_webapp.py`.
 
 ## Individual Times and analysis
@@ -499,6 +499,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   1. Server validates CSRF, requested view scope, season, gender, age group, and expiration.
   2. Created link stores a token hash for lookup and token plaintext for later display.
   3. The link grants read-only access no broader than its stored restrictions.
+  4. Both creation surfaces default to a true no-expiration value stored as `NULL` and rendered as **Never**.
 - **Observable result:** Family Access lists the link's URL, scope, active/revoked state, expiration, and last-use time.
 - **State change:** Share-link record and audit record.
 - **Key files:** `src/swimresults/access/family_web.py`, `src/swimresults/access/service.py`, `src/swimresults/access/repository.py`, `src/swimresults/shared/roster_scope.py`, `templates/share_links.html`, `templates/_context_share.html`, `static/share.js`, `tests/test_auth_service.py`, `tests/test_auth_repository.py`, `tests/test_webapp.py`.
@@ -510,11 +511,12 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Preconditions:** Token exists, is not revoked, and is not expired.
 - **Inputs:** Share token.
 - **Logic:**
-  1. Valid token starts a restricted family session and records last use.
+  1. Valid token starts a restricted family session and records last use for an unauthenticated visitor.
   2. Session opens only the stored Individual Times or Group Times scope.
   3. Stored season, gender, and age restrictions are enforced on page data and APIs.
   4. State-changing roster, meet, entry, import, account, share, and administration routes remain forbidden.
   5. Invalid, expired, or revoked token does not authorize access.
+  6. A coach/admin preview keeps the existing higher-permission session and does not replace it with a family session.
 - **Observable result:** Family user sees only permitted result data and no writable club controls.
 - **State change:** Restricted session and share-link last-used timestamp.
 - **Key files:** `src/swimresults/access/family_web.py`, `src/swimresults/access/session_security.py`, `src/swimresults/shared/roster_scope.py`, `src/swimresults/athletes/web.py`, `src/swimresults/results/groups/web.py`, `templates/index.html`, `templates/spreadsheet.html`, `static/results.js`, `static/sheet.js`, `tests/test_routes_auth_matrix.py`, `tests/test_webapp.py`, `tests/test_web_security.py`.
@@ -692,7 +694,7 @@ System owners preview origin swimmer, destination club/season roster, effective 
 
 `/login` accepts email and password once, opens the matching club directly when unambiguous, and offers a club choice only after the credentials match multiple eligible memberships. The retired `/club/<slug>/login` route redirects to this unified entry point. The public root contains no club table; `/signup` provides the searchable registration-club table, and the selected club's form uses the same credential-field and password-visibility system as sign-in while retaining its domain/approval policy. Family links retain their direct scoped flow. See `src/swimresults/access/web.py`, `templates/login.html`, `templates/login_account_choice.html`, `templates/entry_signup.html`, `templates/signup.html`, `static/auth.js`, `tests/test_entry_pages.py`, `tests/test_browser_workflows.py`.
 
-The owner-only unlinked-source preview is now linked from **Home**, not the Meets page.
+The owner-only unlinked-source preview is linked from each club row in the global Admin Console, not tenant coaching pages.
 
 Cancelled uploads can reuse their normalized artifact after being uploaded under a new filename. Application binds identity evidence to the current retained source so matching results, historical roster membership and swimmer history are persisted together.
 
@@ -702,6 +704,6 @@ Re-upload after meet deletion: a completed submission whose latest import run is
 
 Global password recovery opens a club picker. The five-step coach tour begins with roster setup and describes HY3, MDB and ZIP imports. Roster CSV/XLSX guidance includes a downloadable header template. Uploaded season setup/correction first validates a replacement inside a rolled-back transaction, presents profile/member counts, then requires a signed, account/club/roster-bound confirmation before committing; membership changes since review require another review. Manual roster editing and roster copy retain their existing preview/save workflow.
 
-Meet detail counts effective entries with the same scope as the entry editor (saved selections plus imported swims). Home calls its lighter count saved planned entries. Meet detail exposes the existing offered-event command. Open results carries the roster, result season and linked meet IDs, with a return-to-meet action.
+Meet detail counts effective entries with the same scope as the entry editor (saved selections plus imported swims). Home calls its lighter count saved planned entries. Entry columns always use the full course-valid event catalog. Open results carries the roster, result season and linked meet IDs, with a return-to-meet action.
 
 Quick Share blocks multiple age groups and incomplete group scope; wider access requires an explicit choice in Family Access. A single group link covers its year, gender and age group across Short and Long Course; the recipient preview states this. Analysis, Quick Share and relay editing use native modal dialogs.

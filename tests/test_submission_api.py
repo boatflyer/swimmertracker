@@ -240,7 +240,7 @@ def test_api_migration_preserves_populated_results_and_translates_saved_commands
         c.execute('DROP TABLE '+table)
     c.execute('DELETE FROM schema_version WHERE version>=30')
     c.commit()
-    assert migrate_database(c)==2
+    assert migrate_database(c)==3
     assert [tuple(row) for row in c.execute('SELECT * FROM result_facts ORDER BY result_id')]==before
     decision=json.loads(c.execute('SELECT decisions_json FROM import_jobs WHERE job_id=?',(item['id'],)).fetchone()[0])
     assert decision=={'mode':'club','planned_meet_id':None,'create_meet':True,'decisions':{'FMC:42':'match:1'},'reviewed_by':'reviewer'}

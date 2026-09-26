@@ -111,16 +111,18 @@
       </label>
     </aside>
 
-    <section class="roster-table-panel" aria-labelledby="roster-table-title">
-      <div class="roster-table-toolbar">
+    <section class="data-table-panel roster-table-panel" aria-labelledby="roster-table-title">
+      <div class="data-table-toolbar roster-table-toolbar">
         <div>
           <span class="dashboard-kicker">{{ 'Current roster' if roster_settings.is_current else roster_settings.season_label }}</span>
           <h2 id="roster-table-title">Swimmers (<span x-text="filteredSwimmers.length"></span>)</h2>
         </div>
         <div class="roster-table-actions">
           {% if can_manage_roster %}
-          <button class="button-primary button-with-icon" type="button" data-dialog-open="add-swimmer-dialog">{{ icon('plus') }}<span>Add swimmer</span></button>
-          <button class="button-secondary" type="button" data-dialog-open="import-roster-dialog">Import roster</button>
+          <details class="split-menu roster-add-menu">
+            <summary class="button-primary button-with-icon">{{ icon('plus') }}<span>Add</span><span aria-hidden="true">▾</span></summary>
+            <div class="split-menu-panel"><button type="button" data-dialog-open="add-swimmer-dialog"><strong>Add swimmer</strong><span>Enter one swimmer's identity details.</span></button><button type="button" data-dialog-open="import-roster-dialog"><strong>Import roster</strong><span>Add swimmers from a CSV or Excel file.</span></button></div>
+          </details>
           <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkRemove()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
           {% endif %}
           {% if can_open_roster_setup %}<a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>{% endif %}
@@ -128,8 +130,8 @@
         </div>
       </div>
 
-      <div class="roster-table-scroll">
-        <table class="roster-table">
+      <div class="data-table-scroll roster-table-scroll">
+        <table class="data-table roster-table">
           <thead>
             <tr>
               <th class="roster-select-column">

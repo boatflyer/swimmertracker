@@ -437,8 +437,20 @@
 .sheet-view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin-left: auto; }
 .sheet-view-actions .split-menu-panel { right: 0; }
 .sheet-view-actions .split-menu-panel form { margin: 0; }
-.sheet-entry-edit-banner { display: flex; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--rule); background: #fff4df; }
-.sheet-entry-edit-banner span { color: var(--ink-2); font-size: 13px; }
+.sheet-entry-edit-banner,
+.sheet-pb-edit-banner { display: flex; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--rule); background: #fff4df; }
+.sheet-entry-edit-banner span,
+.sheet-pb-edit-banner span { color: var(--ink-2); font-size: 13px; }
+.sheet-pb-edit-banner { background: var(--accent-soft); }
+.sheet-pb-editable { cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
+.sheet-pb-editable:hover { box-shadow: inset 0 0 0 2px var(--accent); }
+.meet-picker-options { display: grid; max-height: min(48vh, 360px); overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--radius-sm); }
+.meet-picker-options > button { display: grid; gap: 2px; padding: 9px 11px; border: 0; border-bottom: 1px solid var(--rule); background: var(--paper-raised); font: inherit; text-align: left; }
+.meet-picker-options > button:last-of-type { border-bottom: 0; }
+.meet-picker-options > button:hover,
+.meet-picker-options > button.is-selected { background: var(--accent-soft); }
+.meet-picker-options > button span { color: var(--ink-3); font-size: 11px; }
+.meet-picker-options > p { padding: 4px 11px; }
 .sheet-entry-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-entry-filters { display: grid; grid-template-columns: minmax(11rem, .7fr) minmax(9rem, .4fr) minmax(18rem, 1.4fr) auto auto; gap: 0.75rem; align-items: end; }
 .sheet-entry-filters > label { display: grid; gap: 0.35rem; }
@@ -498,7 +510,8 @@
   .spreadsheet-page .sheet-view-bar .context-share { align-self: flex-end; }
   .sheet-view-actions { justify-content: flex-start; margin-left: 0; }
   .sheet-view-actions > button { flex: 1 1 auto; }
-  .sheet-entry-edit-banner { align-items: flex-start; flex-direction: column; }
+  .sheet-entry-edit-banner,
+  .sheet-pb-edit-banner { align-items: flex-start; flex-direction: column; }
   .meet-entry-panel { min-height: 70vh; }
   .meet-entry-filters { grid-template-columns: 1fr; }
   .meet-entry-filters .age-multi-filter { grid-column: auto; }
@@ -546,6 +559,10 @@
   font-size: 0.95rem;
   line-height: 1.25;
 }
+.cell-inspector-athlete { display: inline-flex; align-items: center; gap: 7px; }
+.cell-inspector-open-results { display: inline-grid; place-items: center; width: 25px; height: 25px; border: 1px solid var(--rule); border-radius: var(--radius-sm); color: var(--ink-3); }
+.cell-inspector-open-results:hover { border-color: var(--accent); color: var(--accent); text-decoration: none; }
+.cell-inspector-open-results .ui-icon { width: 14px; height: 14px; }
 
 .cell-inspector-athlete {
   font-weight: 700;

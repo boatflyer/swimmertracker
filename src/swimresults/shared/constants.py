@@ -48,7 +48,6 @@ MEET_STANDARD_RULES: tuple[dict[str, Any], ...] = (
     },
 )
 
-SHARE_LINK_DEFAULT_HOURS = 168
 SHARE_LINK_DEFAULT_LABEL = "Parent Full Access"
 PARENT_SHARE_SCOPE_RESULTS_PAGE = "results_page"
 PARENT_SHARE_SCOPE_SPREADSHEET = "spreadsheet_all"

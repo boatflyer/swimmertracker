@@ -17,15 +17,12 @@ from swimresults.shared.constants import (
 )
 from swimresults.access.context import scope_age_groups
 from swimresults.shared.constants import (
-    SHARE_LINK_DEFAULT_HOURS as share_link_default_hours,
-)
-from swimresults.shared.constants import (
     SHARE_LINK_DEFAULT_LABEL as share_link_default_label,
 )
 
 import secrets
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
 from typing import Any
 
@@ -57,10 +54,15 @@ from swimresults.access.service import (
     build_parent_permissions,
     can_activate_share_link,
     hash_share_token,
-    is_expired,
+    is_share_link_active,
     normalize_parent_share_scope,
     parent_share_scope_label,
     share_link_landing_path,
+)
+from swimresults.access.share_expiration import (
+    DEFAULT_SHARE_EXPIRATION,
+    share_expiration,
+    share_expiration_label,
 )
 
 from swimresults.platform.request_db import current_tenant, get_results_db
@@ -86,6 +88,15 @@ def register_family_routes(app, *, limiter=None):
         row = fetch_share_link_by_token_hash(connection, hash_share_token(token))
         if row is None or not can_activate_share_link(row):
             return Response("This share link is invalid or expired.", status=403)
+        landing_path = share_link_landing_path(row)
+        if is_coach_session():
+            record_audit_event(
+                "share.previewed",
+                f"Family share link {row['share_link_id']} was previewed.",
+                category="sharing",
+                metadata={"scope": row.get("share_scope")},
+            )
+            return redirect(url_for("spreadsheet" if landing_path == "/spreadsheet" else "index"))
         increment_share_link_usage(
             connection, int(row["share_link_id"]), used_at=datetime.now(UTC).isoformat()
         )
@@ -107,7 +118,6 @@ def register_family_routes(app, *, limiter=None):
             actor_id=int(row["share_link_id"]),
             metadata={"scope": permissions["scope"]},
         )
-        landing_path = share_link_landing_path(row)
         if landing_path == "/spreadsheet":
             return redirect(url_for("spreadsheet"))
         return redirect(url_for("index"))
@@ -132,23 +142,15 @@ def register_family_routes(app, *, limiter=None):
         allowed_age_group = str(form_data.get("allowed_age_group", "")).strip()
         coach_scope = get_coach_scope_permissions()
 
-        if not expires_hours_text:
-            option_to_hours = {
-                "24h": "24",
-                "7d": "168",
-                "30d": "720",
-                "never": str(24 * 365 * 100),
-            }
-            expires_hours_text = option_to_hours.get(
-                expires_option, str(share_link_default_hours)
-            )
-
+        now = datetime.now(UTC)
         try:
-            expires_hours = int(expires_hours_text)
-            if expires_hours <= 0:
-                raise ValueError("hours")
-        except ValueError:
-            return "", "Expiration hours must be a positive integer.", None
+            expires_at, expires_hours = share_expiration(
+                now,
+                option=expires_option or DEFAULT_SHARE_EXPIRATION,
+                custom_hours=expires_hours_text,
+            )
+        except ValueError as error:
+            return "", str(error), None
 
         allowed_season_id: int | None = None
         if share_scope == parent_share_scope_spreadsheet_group:
@@ -191,7 +193,6 @@ def register_family_routes(app, *, limiter=None):
                 return "", "Share link age group must match your coach scope.", None
 
         token = secrets.token_urlsafe(32)
-        now = datetime.now(UTC)
         share_link_id = create_share_link(
             connection,
             token_hash=hash_share_token(token),
@@ -201,7 +202,7 @@ def register_family_routes(app, *, limiter=None):
             or session.get("admin_email")
             or "system",
             created_at=now.isoformat(),
-            expires_at=(now + timedelta(hours=expires_hours)).isoformat(),
+            expires_at=expires_at,
             share_scope=share_scope,
             allowed_season_id=allowed_season_id,
             allowed_gender=allowed_gender,
@@ -262,12 +263,12 @@ def register_family_routes(app, *, limiter=None):
 
         rows = list_share_links(connection)
         for row in rows:
-            row["is_active"] = bool(
-                not row["revoked_at"] and not is_expired(row["expires_at"])
-            )
+            row["is_active"] = is_share_link_active(row)
             row["scope_label"] = parent_share_scope_label(row.get("share_scope"))
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
-            row["expires_at_display"] = format_datetime_label(row.get("expires_at"))
+            row["expires_at_display"] = share_expiration_label(
+                row.get("expires_at"), format_datetime_label
+            )
             row["last_used_at_display"] = format_datetime_label(row.get("last_used_at"))
             token_plaintext = str(row.get("token_plaintext") or "").strip()
             if token_plaintext:

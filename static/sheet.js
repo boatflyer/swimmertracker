@@ -129,6 +129,7 @@ document.addEventListener("alpine:init", () => {
     inspectorTouchAllowed: false,
     standardsWarning: "",
     plannedMeets: [],
+    meetSearch: "",
     selectedPlannedMeetId: "",
     entryPlannedMeetId: "",
     entrySheet: null,
@@ -144,6 +145,7 @@ document.addEventListener("alpine:init", () => {
     meetEntries: {},
     originalMeetEntries: {},
     canEditPreviousBests: false,
+    pbEditMode: false,
     pbEditOpen: false,
     pbTimeText: "",
     pbSaving: false,
@@ -349,7 +351,12 @@ document.addEventListener("alpine:init", () => {
 
     openMeetPicker() {
       this.selectedPlannedMeetId = this.entryPlannedMeetId || "";
+      this.meetSearch = "";
       this.$refs.meetPickerDialog?.showModal();
+    },
+
+    get filteredPlannedMeets() {
+      return SwimLib.filterMeets(this.plannedMeets, this.meetSearch);
     },
 
     async openSelectedMeet() {
@@ -359,6 +366,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async openMeetEntries(plannedMeetId, { updateHistory = true } = {}) {
+      this.pbEditMode = false;
       const meet = this.plannedMeets.find((row) => String(row.planned_meet_id) === String(plannedMeetId));
       if (meet) {
         const meetCourse = String(meet.course || "").toUpperCase();
@@ -964,7 +972,8 @@ document.addEventListener("alpine:init", () => {
             ${columns.map((event) => {
               const cell = previousBest[event] || null;
               const classification = this.classifyCell(cell, event, sheet.filters.gender, athleteAgeGroup);
-              return cellMarkup(cell, `sheet-time ${`${classification.className} ${classification.emphasisClass}`.trim()}`);
+              const editClass = this.pbEditMode ? "sheet-pb-editable " : "";
+              return cellMarkup(cell, `sheet-time ${editClass}${`${classification.className} ${classification.emphasisClass}`.trim()}`);
             }).join("")}
           </tr>
         `;
@@ -1127,6 +1136,18 @@ document.addEventListener("alpine:init", () => {
       this.inspectorOpen = false;
       this.pbEditOpen = false;
       this.pbError = "";
+    },
+
+    startPreviousBestEditing() {
+      if (!this.canEditPreviousBests || !this.sheet) return;
+      this.pbEditMode = true;
+      this.renderTable();
+    },
+
+    stopPreviousBestEditing() {
+      this.pbEditMode = false;
+      this.closeInspector();
+      this.renderTable();
     },
 
     openPreviousBestEditor() {
@@ -1339,6 +1360,9 @@ document.addEventListener("alpine:init", () => {
       this.pbEditOpen = false;
       this.pbError = "";
       this.inspectorOpen = true;
+      if (this.pbEditMode && rowMeta.type === "previous_best") {
+        this.$nextTick(() => this.openPreviousBestEditor());
+      }
     },
 
     eventHistory(athlete, event) {

@@ -14,7 +14,9 @@ from swimresults.shared.time_utils import age_on_date
 
 from swimresults.platform.migrations import (
     get_schema_version,
+    latest_migration_label,
     latest_migration_version,
+    migration_label_for_version,
     read_schema_version,
     run_migrations,
 )
@@ -27,6 +29,7 @@ from swimresults.shared.paths import (
 )
 
 LATEST_SCHEMA_VERSION = latest_migration_version(MIGRATIONS_DIR)
+LATEST_SCHEMA_LABEL = latest_migration_label(MIGRATIONS_DIR)
 SUPPORTED_UPGRADE_VERSION = 17
 TENANT_TABLES = (
     "swimmers",
@@ -37,7 +40,6 @@ TENANT_TABLES = (
     "import_runs",
     "import_result_evidence",
     "planned_meets",
-    "planned_meet_events",
     "planned_meet_entries",
     "planned_meet_result_links",
     "imported_meet_event_eligibility",
@@ -152,8 +154,10 @@ def initialize_control_schema(connection: sqlite3.Connection) -> None:
 def assert_schema_current(connection: sqlite3.Connection) -> None:
     version = read_schema_version(connection)
     if version != LATEST_SCHEMA_VERSION:
+        label = migration_label_for_version(MIGRATIONS_DIR, version)
         raise RuntimeError(
-            f"Database schema is version {version}; run swimresults-migrate to install version {LATEST_SCHEMA_VERSION}."
+            f"Database schema is {label} (ledger {version}); run swimresults-migrate "
+            f"to install {LATEST_SCHEMA_LABEL} (ledger {LATEST_SCHEMA_VERSION})."
         )
 
 
@@ -195,9 +199,11 @@ def migrate_database(
         current_version != 0
         and not SUPPORTED_UPGRADE_VERSION <= current_version < LATEST_SCHEMA_VERSION
     ):
+        current_label = migration_label_for_version(MIGRATIONS_DIR, current_version)
         raise RuntimeError(
-            f"Unsupported database schema version {current_version}; expected a fresh database or version "
-            f"{SUPPORTED_UPGRADE_VERSION} through {LATEST_SCHEMA_VERSION - 1}."
+            f"Unsupported database schema {current_label} (ledger {current_version}); "
+            f"expected a fresh database or ledger {SUPPORTED_UPGRADE_VERSION} "
+            f"through {LATEST_SCHEMA_VERSION - 1}."
         )
 
     if current_version >= 29:
