@@ -8,6 +8,8 @@ from swimresults.shared.season import (
     current_course_season,
     roster_season_label,
 )
+from swimresults.shared.result_flags import eligible_result_sql
+from swimresults.shared.result_origin import official_result_sql
 
 
 def fetch_archive_roster(connection: sqlite3.Connection) -> dict[str, Any] | None:
@@ -43,7 +45,7 @@ def fetch_season_roster(
 
 def list_known_season_rosters(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = connection.execute(
-        """
+        f"""
         SELECT team_roster_id, season_id, course_type, name
         FROM team_rosters
         WHERE roster_kind = 'seasonal'
@@ -132,7 +134,7 @@ def list_current_season_members(
 
 def list_archive_members(connection: sqlite3.Connection) -> list[dict[str, Any]]:
     rows = connection.execute(
-        """
+        f"""
         SELECT
             s.swimmer_id,
             s.name,
@@ -154,6 +156,8 @@ def list_archive_members(connection: sqlite3.Connection) -> list[dict[str, Any]]
         JOIN swimmers s ON s.swimmer_id = archive_member.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
+          AND {eligible_result_sql('r.flags')}
+          AND {official_result_sql('r.origin')}
         WHERE archive_roster.roster_kind = 'archive'
         GROUP BY
             s.swimmer_id, s.name, s.gender, s.swimmer_age, s.usaswimming_id,
@@ -205,7 +209,7 @@ def fetch_archive_history(
         (int(swimmer_id),),
     ).fetchall()
     results = connection.execute(
-        """
+        f"""
         SELECT
             r.meet_id,
             r.season_id,
@@ -223,6 +227,8 @@ def fetch_archive_history(
         LEFT JOIN swimmer_meets m
           ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         WHERE r.swimmer_id = ?
+          AND {eligible_result_sql('r.flags')}
+          AND {official_result_sql('r.origin')}
         ORDER BY COALESCE(m.meet_date, '') DESC, r.meet_id DESC, r.event_name, r.time_seconds
         LIMIT 500
         """,

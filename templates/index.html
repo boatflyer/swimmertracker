@@ -12,22 +12,23 @@
       <div class="layout" :class="{ 'detail-active': detailActive }">
         <aside class="panel sidebar" aria-label="Swimmer list and filters">
           {% if is_coach %}
-          <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views">
+          <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views" x-show="!contextMeetId" x-cloak>
             <a class="active" data-team-results-view="swimmers" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="page">Individual Times</a>
             <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
           </nav>
+          <a class="page-back-button results-meet-back" x-show="contextMeetId" x-cloak :href="SwimLib.clubUrl(`/meets/${contextMeetId}`)">← Back to meet</a>
           {% endif %}
           <div class="panel-head">
             <h2>Roster</h2>
             <div class="panel-head-actions">
               <span class="muted" x-text="`${displaySwimmers.length} swimmers`"></span>
-              {% include "_context_share.html" %}
+              <div x-show="!contextMeetId" x-cloak>{% include "_context_share.html" %}</div>
             </div>
           </div>
 
           <form class="filters" @submit.prevent>
             {% if is_coach %}
-            <label class="results-roster-season">
+            <label class="results-roster-season" x-show="!contextMeetId" x-cloak>
               <span>Roster season</span>
               <select name="roster_key" x-model="rosterSeasonKey" @change="handleRosterSeasonChange()">
                 {% for season in roster_season_options | default([], true) %}<option value="{{ season.value }}">{{ season.label }}</option>{% endfor %}
@@ -84,8 +85,8 @@
                     <strong class="swimmer-card-name" x-text="swimmer.name"></strong>
                     <div class="swimmer-stats">
                       <span x-text="`${swimmer.result_count} results`"></span>
-                      <span x-text="`${swimmer.event_count} events`"></span>
-                      <span x-text="`${swimmer.meet_count} meets`"></span>
+                      <span x-show="!contextMeetId" x-text="`${swimmer.event_count} events`" x-cloak></span>
+                      <span x-show="!contextMeetId" x-text="`${swimmer.meet_count} meets`" x-cloak></span>
                     </div>
                   </a>
                 </template>
@@ -102,7 +103,6 @@
             <span class="muted">Loading swimmer…</span>
           </div>
 
-          <a class="page-back-button" x-show="contextMeetId" x-cloak :href="SwimLib.clubUrl(`/meets/${contextMeetId}`)">← Back to meet</a>
           <div x-show="!selectedId" class="empty-state" x-cloak>
             <h2>Select a swimmer</h2>
             <p>Pick a swimmer from the roster to view results and national-standard coloring.</p>
@@ -112,21 +112,21 @@
             <div class="detail-header">
               <div>
                 <h2 x-text="swimmer?.name"></h2>
-                <p class="lede small" x-text="swimmerMeta(swimmer || {})"></p>
+                <p class="lede small" x-show="!contextMeetId" x-text="swimmerMeta(swimmer || {})" x-cloak></p>
               </div>
               <div class="detail-header-actions">
                 <div class="summary-grid">
-                  <div class="summary-card">
+                  <div class="summary-card" x-show="!contextMeetId" x-cloak>
                     <span>Results</span>
                     <strong x-text="swimmer?.result_count || 0"></strong>
                   </div>
-                  <div class="summary-card">
+                  <div class="summary-card" x-show="!contextMeetId" x-cloak>
                     <span>Events</span>
                     <strong x-text="swimmer?.event_count || 0"></strong>
                   </div>
                   <div class="summary-card">
                     <span>Meets</span>
-                    <strong x-text="swimmer?.meet_count || 0"></strong>
+                    <strong x-text="visibleMeetCount"></strong>
                   </div>
                 </div>
                 <button
@@ -139,7 +139,7 @@
               </div>
             </div>
 
-            <div class="detail-toolbar">
+            <div class="detail-toolbar" x-show="!contextMeetId" x-cloak>
               <label>
                 <span>Event Search</span>
                 <input type="search" placeholder="Event name" x-model="eventSearch">
@@ -201,7 +201,7 @@
                   <template x-for="result in displayResults" :key="result.result_id || result.insight.key">
                     <tr :class="classifyStandard(result).cssClass">
                       <td>
-                        <span x-text="result.is_manual_pb ? 'Manual PB' : (result.meet_name || 'Unknown meet')"></span>
+                        <span x-text="result.is_manual_pb ? '—' : (result.meet_name || 'Unknown meet')"></span>
                       </td>
                       <td x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></td>
                       <td>
@@ -273,7 +273,7 @@
                 <article class="result-mobile-card" :class="classifyStandard(result).cssClass">
                   <div><strong x-text="result.event_name || 'Unknown event'"></strong><span class="course-pill" x-text="result.event_course || '—'"></span></div>
                   <p><span x-text="formatTime(result)"></span><span class="time-delta" :class="improvementClass(result)" x-show="improvementLabel(result)" x-text="improvementLabel(result)"></span></p>
-                  <dl><div><dt>Meet</dt><dd x-text="result.is_manual_pb ? 'Manual PB' : (result.meet_name || 'Unknown meet')"></dd></div><div><dt>Date</dt><dd x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></dd></div><div><dt>Round</dt><dd x-text="result.round_name || '—'"></dd></div><div><dt>Place</dt><dd x-text="result.place_text || '—'"></dd></div></dl>
+                  <dl><div><dt>Meet</dt><dd x-text="result.is_manual_pb ? '—' : (result.meet_name || 'Unknown meet')"></dd></div><div><dt>Date</dt><dd x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></dd></div><div><dt>Round</dt><dd x-text="result.round_name || '—'"></dd></div><div><dt>Place</dt><dd x-text="result.place_text || '—'"></dd></div></dl>
                   <div class="result-mobile-status"><div class="standard-badge-stack"><template x-for="badge in standardBadges(result)" :key="`mobile-${result.meet_id}-${result.event_id}-${badge.label}`"><span class="status-pill" :class="badge.cssClass" x-text="badge.label"></span></template></div><span x-text="result.flags || 'No flags'"></span></div>
                   <button type="button" class="button-secondary" x-show="!result.is_manual_pb" @click="openAnalysisForResult(result)" x-cloak>Analyze this event</button>
                 </article>

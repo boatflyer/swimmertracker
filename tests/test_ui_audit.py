@@ -36,6 +36,29 @@ def test_public_recovery_and_lean_assets(workspace):
     assert b'All seasons' in page.data or b'all seasons' in page.data
 
 
+def test_browser_build_gate_blocks_outdated_async_mutations(workspace):
+    fixture, client = workspace
+    fixture._coach_login(client)
+    page = client.get('/club/fmc/meets')
+    build = page.headers['X-Swimresults-Build']
+    soup = BeautifulSoup(page.data, 'html.parser')
+    assert soup.select_one('meta[name="swimresults-build"]')['content'] == build
+    assert client.head('/health').headers['X-Swimresults-Build'] == build
+
+    browser_headers = {'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'cors'}
+    path = '/club/fmc/api/v1/personal-bests'
+    stale = client.post(path, json={}, headers=browser_headers)
+    assert stale.status_code == 409
+    assert stale.json['error']['code'] == 'client_outdated'
+    mismatched = client.post(path, json={}, headers={**browser_headers, 'X-Swimresults-Build': 'old-build'})
+    assert mismatched.status_code == 409
+    current = client.post(path, json={}, headers={**browser_headers, 'X-Swimresults-Build': build})
+    assert current.status_code == 403
+
+    regular_form = client.post('/logout', headers={'Sec-Fetch-Site': 'same-origin', 'Sec-Fetch-Mode': 'navigate'})
+    assert regular_form.status_code != 409
+
+
 def test_reference_revalidation_and_compression_preserve_private_policy(workspace):
     fixture, client = workspace
     fixture._coach_login(client)

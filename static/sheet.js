@@ -146,8 +146,8 @@ document.addEventListener("alpine:init", () => {
     originalMeetEntries: {},
     canEditPreviousBests: false,
     pbEditMode: false,
-    pbEditOpen: false,
-    pbTimeText: "",
+    pbDrafts: {},
+    pbOriginalDrafts: {},
     pbSaving: false,
     pbError: "",
     initPromise: null,
@@ -221,12 +221,15 @@ document.addEventListener("alpine:init", () => {
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("keydown", this.onKeydown);
       this.onBeforeUnload = (event) => {
-        if (!this.entryDirty) return;
+        if (!this.entryDirty && !this.pbDirty) return;
         event.preventDefault();
         event.returnValue = "";
       };
       this.onBeforeNavigation = (event) => {
-        if (!this.entryDirty || window.confirm("Discard unsaved meet-entry changes?")) return;
+        const message = this.pbDirty
+          ? "Discard unsaved previous-best changes?"
+          : "Discard unsaved meet-entry changes?";
+        if ((!this.entryDirty && !this.pbDirty) || window.confirm(message)) return;
         event.preventDefault();
       };
       window.addEventListener("beforeunload", this.onBeforeUnload);
@@ -469,14 +472,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     async saveMeetJson(path, body) {
-      const response = await fetch(SwimLib.clubUrl(path), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": window.SwimContext.csrfToken, "Idempotency-Key": crypto.randomUUID() },
-        body: JSON.stringify(body),
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error?.message || `Request failed: ${response.status}`);
-      return payload.data;
+      return SwimLib.apiRequest(path, { method: "POST", body, key: crypto.randomUUID() });
     },
 
     async saveMeetEntries() {
@@ -646,6 +642,18 @@ document.addEventListener("alpine:init", () => {
       const current = Object.keys(this.meetEntries).filter((key) => this.meetEntries[key]).sort();
       const original = Object.keys(this.originalMeetEntries).filter((key) => this.originalMeetEntries[key]).sort();
       return current.length !== original.length || current.some((key, index) => key !== original[index]);
+    },
+
+    get pbDirty() {
+      if (!this.pbEditMode) return false;
+      const keys = new Set([
+        ...Object.keys(this.pbOriginalDrafts),
+        ...Object.keys(this.pbDrafts),
+      ]);
+      return [...keys].some(
+        (key) => String(this.pbDrafts[key] || "").trim()
+          !== String(this.pbOriginalDrafts[key] || "").trim(),
+      );
     },
 
     get entryVisibleSwimmerCount() {
@@ -934,6 +942,7 @@ document.addEventListener("alpine:init", () => {
         rowIndex += 1;
 
         for (const [meetIndex, meet] of meets.entries()) {
+          if (this.pbEditMode) break;
           this.rowMetadata.push({ type: "meet", athleteIndex, meetIndex });
           this.resultRows.push({ type: "meet", athleteIndex, meetIndex, rowIndex });
           rowIndex += 1;
@@ -972,8 +981,14 @@ document.addEventListener("alpine:init", () => {
             ${columns.map((event) => {
               const cell = previousBest[event] || null;
               const classification = this.classifyCell(cell, event, sheet.filters.gender, athleteAgeGroup);
-              const editClass = this.pbEditMode ? "sheet-pb-editable " : "";
-              return cellMarkup(cell, `sheet-time ${editClass}${`${classification.className} ${classification.emphasisClass}`.trim()}`);
+              if (this.pbEditMode) {
+                const key = this.previousBestDraftKey(athlete.swimmer_id, event);
+                const value = this.pbDrafts[key] ?? formatTimeCell(cell);
+                const markup = `<td data-row-index="${row.rowIndex}" data-col-index="${columnIndex}" class="sheet-time sheet-pb-editable"><input class="sheet-pb-input" type="text" inputmode="decimal" data-pb-key="${esc(key)}" data-pb-swimmer-id="${esc(athlete.swimmer_id)}" data-pb-event="${esc(event)}" value="${esc(value)}" aria-label="${esc(`${athlete.name || 'Swimmer'} ${event} previous best`)}" placeholder="—"></td>`;
+                columnIndex += 1;
+                return markup;
+              }
+              return cellMarkup(cell, `sheet-time ${`${classification.className} ${classification.emphasisClass}`.trim()}`);
             }).join("")}
           </tr>
         `;
@@ -1134,55 +1149,78 @@ document.addEventListener("alpine:init", () => {
 
     closeInspector() {
       this.inspectorOpen = false;
-      this.pbEditOpen = false;
       this.pbError = "";
+    },
+
+    previousBestDraftKey(swimmerId, event) {
+      return `${swimmerId}|${event}`;
     },
 
     startPreviousBestEditing() {
       if (!this.canEditPreviousBests || !this.sheet) return;
+      this.pbDrafts = {};
+      for (const athlete of this.sheet.athletes || []) {
+        for (const event of this.sheet.columns || []) {
+          const key = this.previousBestDraftKey(athlete.swimmer_id, event);
+          this.pbDrafts[key] = formatTimeCell(athlete.previous_best?.[event] || null);
+        }
+      }
+      this.pbOriginalDrafts = { ...this.pbDrafts };
+      this.pbError = "";
+      this.closeInspector();
       this.pbEditMode = true;
       this.renderTable();
     },
 
-    stopPreviousBestEditing() {
+    cancelPreviousBestEditing() {
+      if (this.pbDirty && !window.confirm("Discard unsaved previous-best changes?")) return;
       this.pbEditMode = false;
+      this.pbDrafts = {};
+      this.pbOriginalDrafts = {};
       this.closeInspector();
       this.renderTable();
     },
 
-    openPreviousBestEditor() {
-      if (!this.canEditPreviousBests || !this.inspectorData?.isPreviousBest) return;
-      this.pbTimeText = this.inspectorData.timeDisplay === "No time" ? "" : this.inspectorData.timeDisplay;
-      this.pbError = "";
-      this.pbEditOpen = true;
-    },
-
-    async savePreviousBest() {
-      if (!this.canEditPreviousBests || !this.inspectorData?.isPreviousBest) return;
+    async savePreviousBestEdits() {
+      if (!this.canEditPreviousBests || !this.pbEditMode) return;
+      const updates = [];
+      for (const [key, value] of Object.entries(this.pbDrafts)) {
+        const normalized = String(value || "").trim();
+        if (normalized === String(this.pbOriginalDrafts[key] || "").trim()) continue;
+        const separator = key.indexOf("|");
+        if (!normalized || separator < 1) {
+          this.pbError = "Enter a positive time for every changed cell, or restore its original value.";
+          return;
+        }
+        updates.push({
+          swimmer_id: Number(key.slice(0, separator)),
+          event: key.slice(separator + 1),
+          time_text: normalized,
+        });
+      }
+      if (!updates.length) {
+        this.pbEditMode = false;
+        this.renderTable();
+        return;
+      }
       this.pbAbortController?.abort();
       this.pbAbortController = new AbortController();
       this.pbSaving = true;
       this.pbError = "";
       try {
-        const response = await fetch(SwimLib.clubUrl("/api/v1/personal-bests"), {
+        await SwimLib.apiRequest("/api/v1/personal-bests", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": window.SwimContext.csrfToken,
-            "Idempotency-Key": crypto.randomUUID(),
-          },
-          body: JSON.stringify({
+          key: crypto.randomUUID(),
+          body: {
             season_id: this.selectedSeasonId,
             course: this.selectedCourseCode,
-            swimmer_id: Number(this.inspectorData.swimmerId),
-            event: this.inspectorData.event,
-            time_text: this.pbTimeText,
-          }),
+            updates,
+          },
           signal: this.pbAbortController.signal,
         });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.error?.message || `Request failed: ${response.status}`);
-        this.pbEditOpen = false;
+        this.pbEditMode = false;
+        this.pbDrafts = {};
+        this.pbOriginalDrafts = {};
         await this.generate({ force: true });
       } catch (error) {
         if (error.name !== "AbortError") {
@@ -1306,7 +1344,7 @@ document.addEventListener("alpine:init", () => {
       const previousBestCell = previousBest[event] || null;
       const previousBestSeconds = parseCellSeconds(previousBestCell);
       const sourceLabel = selectedCell?.is_manual_pb
-        ? "Manual PB · no meet or date"
+        ? "Coach-entered result · no meet or date"
         : sourceMeet
           ? `${sourceMeet.meet_name || "Meet"} · ${SwimLib.formatDate(sourceMeet.meet_date)}`
           : "No meet context available";
@@ -1357,12 +1395,8 @@ document.addEventListener("alpine:init", () => {
         })),
         improvementText: this.historyImprovementText(history),
       };
-      this.pbEditOpen = false;
       this.pbError = "";
       this.inspectorOpen = true;
-      if (this.pbEditMode && rowMeta.type === "previous_best") {
-        this.$nextTick(() => this.openPreviousBestEditor());
-      }
     },
 
     eventHistory(athlete, event) {
@@ -1496,6 +1530,7 @@ document.addEventListener("alpine:init", () => {
       const tbody = this.currentGridBody();
       if (tbody && !tbody._delegated) {
         tbody.addEventListener("click", (event) => {
+          if (this.pbEditMode && event.target.closest(".sheet-pb-input")) return;
           const cell = event.target.closest("td[data-row-index][data-col-index]");
           if (cell) {
             if (this.entryEditMode && cell.dataset.entrySwimmerId && cell.dataset.entryEvent) {
@@ -1505,6 +1540,10 @@ document.addEventListener("alpine:init", () => {
             }
             this.selectCell(Number(cell.dataset.rowIndex), Number(cell.dataset.colIndex), { focusWrap: true, openInspector: true });
           }
+        });
+        tbody.addEventListener("input", (event) => {
+          const input = event.target.closest("input[data-pb-key]");
+          if (input && this.pbEditMode) this.pbDrafts[input.dataset.pbKey] = input.value;
         });
         tbody._delegated = true;
       }

@@ -3,7 +3,7 @@
 
 {% block content %}
 <div class="content-page archive-page">
-  <header class="hero"><div><p class="eyebrow">Archive history</p><h1>{{ swimmer.name }}</h1><p class="lede">{{ swimmer.meet_count }} meets · {{ swimmer.result_count }} results preserved.</p></div><a class="button-secondary page-back-button" data-smart-back href="{{ url_for('current_season_archive') }}">Back to Archive</a></header>
+  <header class="hero"><div><p class="eyebrow">Archive history</p><h1>{{ swimmer.name }}</h1><p class="lede">{{ swimmer.meet_count }} meets · {{ swimmer.result_count }} results preserved.</p></div><a class="button-secondary page-back-button" href="{{ url_for('current_season_archive') }}">Back to Archive</a></header>
   <section class="panel detail archive-history-summary">
     <dl class="profile-details"><div><dt>Gender</dt><dd>{{ 'Female' if swimmer.gender == 'F' else 'Male' if swimmer.gender == 'M' else swimmer.gender }}</dd></div><div><dt>Date of birth</dt><dd>{{ swimmer.birth_date or 'Not recorded' }}</dd></div><div><dt>USA Swimming ID</dt><dd>{{ swimmer.usaswimming_id or 'Not recorded' }}</dd></div></dl>
     <div class="app-dialog-actions"><form method="post" action="{{ url_for('current_season_archive_restore', swimmer_id=swimmer.swimmer_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button-primary" type="submit">Restore swimmer</button></form></div>

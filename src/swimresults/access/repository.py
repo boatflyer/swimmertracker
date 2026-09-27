@@ -11,6 +11,7 @@ from swimresults.shared.championship_calendar import (
     group_metadata,
 )
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
+from swimresults.shared.result_origin import official_result_sql
 
 
 def init_auth_db(connection: sqlite3.Connection) -> None:
@@ -44,6 +45,7 @@ def parent_group_swimmer_names(
         JOIN results r ON r.swimmer_id = s.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE r.season_id = ? AND s.gender = ? AND s.last_error IS NULL
+          AND {official_result_sql('r.origin')}
           AND {active_sql}
         ORDER BY s.name
         """,

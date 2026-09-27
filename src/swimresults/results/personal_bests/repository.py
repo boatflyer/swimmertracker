@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import sqlite3
 from typing import Any
+from swimresults.shared.result_flags import eligible_result_sql
+from swimresults.shared.result_origin import manual_result_sql, official_result_sql
 
 
 def fetch_swimmer_for_manual_best(
@@ -38,7 +40,7 @@ def fetch_swimmer_for_manual_best(
     return dict(row) if row else None
 
 
-def upsert_manual_personal_best(
+def upsert_manual_result(
     connection: sqlite3.Connection,
     *,
     swimmer_id: int,
@@ -54,30 +56,53 @@ def upsert_manual_personal_best(
     existing = connection.execute(
         """
         SELECT created_at, created_by
-        FROM manual_personal_bests
+        FROM results
         WHERE swimmer_id = ? AND season_id = ? AND event_course = ?
           AND event_distance = ? AND event_stroke = ?
+          AND origin = 'manual'
         """,
         (swimmer_id, season_id, event_course, event_distance, event_stroke),
     ).fetchone()
     connection.execute(
         """
-        DELETE FROM manual_personal_bests
+        DELETE FROM results
         WHERE swimmer_id = ? AND season_id = ? AND event_course = ?
           AND event_distance = ? AND event_stroke = ?
+          AND origin = 'manual'
         """,
         (swimmer_id, season_id, event_course, event_distance, event_stroke),
     )
+    event_name = (
+        f"{event_distance} {event_course} "
+        + {
+            "1": "Free",
+            "2": "Back",
+            "3": "Breast",
+            "4": "Fly",
+            "5": "IM",
+        }[event_stroke]
+    )
     connection.execute(
         """
-        INSERT INTO manual_personal_bests (
-            swimmer_id, season_id, event_course, event_distance, event_stroke,
-            time_text, time_seconds, created_at, created_by, updated_at, updated_by
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO results (
+            swimmer_id, meet_id, season_id, swimmer_age, event_age,
+            event_id, event_name, event_course, event_distance, event_stroke,
+            num_legs, round_name, time_text, time_seconds, place_text,
+            improvement_text, flags, result_url, source_url, origin,
+            created_at, created_by, updated_at, updated_by
+        ) VALUES (
+            ?, NULL, ?, NULL, NULL,
+            ?, ?, ?, ?, ?,
+            1, NULL, ?, ?, NULL,
+            NULL, NULL, NULL, NULL, 'manual',
+            ?, ?, ?, ?
+        )
         """,
         (
             swimmer_id,
             season_id,
+            f"manual-pb:{season_id}:{event_course}:{event_distance}:{event_stroke}",
+            event_name,
             event_course,
             event_distance,
             event_stroke,
@@ -91,7 +116,7 @@ def upsert_manual_personal_best(
     )
 
 
-def fetch_manual_personal_best_rows(
+def fetch_active_manual_result_rows(
     connection: sqlite3.Connection,
     swimmer_id: int,
     *,
@@ -99,75 +124,75 @@ def fetch_manual_personal_best_rows(
     season_id: str = "",
     course_type: str = "",
 ) -> list[dict[str, Any]]:
-    clauses = ["pb.swimmer_id = ?"]
+    clauses = ["manual.swimmer_id = ?", manual_result_sql("manual.origin")]
     params: list[object] = [swimmer_id]
     if event_search.strip():
-        clauses.append(
-            "(CAST(pb.event_distance AS TEXT) || ' ' || "
-            "CASE pb.event_stroke WHEN '1' THEN 'Free' WHEN '2' THEN 'Back' "
-            "WHEN '3' THEN 'Breast' WHEN '4' THEN 'Fly' ELSE 'IM' END) LIKE ?"
-        )
+        clauses.append("manual.event_name LIKE ?")
         params.append(f"%{event_search.strip()}%")
     if season_id:
-        clauses.append("CAST(pb.season_id AS TEXT) = ?")
+        clauses.append("CAST(manual.season_id AS TEXT) = ?")
         params.append(season_id)
     if course_type == "short":
-        clauses.append("pb.event_course IN ('Y', 'S')")
+        clauses.append("manual.event_course IN ('Y', 'S')")
     elif course_type == "long":
-        clauses.append("pb.event_course = 'L'")
+        clauses.append("manual.event_course = 'L'")
     rows = connection.execute(
         f"""
+        WITH ranked_manual AS (
+            SELECT manual.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY manual.swimmer_id, manual.event_course,
+                                 manual.event_distance, manual.event_stroke
+                    ORDER BY manual.season_id DESC, manual.updated_at DESC
+                ) AS manual_rank
+            FROM results manual
+            WHERE {" AND ".join(clauses)}
+        )
         SELECT
-            NULL AS meet_id,
-            pb.season_id,
-            NULL AS swimmer_age,
+            manual.meet_id,
+            manual.season_id,
+            manual.swimmer_age,
             s.swimmer_age AS current_swimmer_age,
             p.birth_date AS _birth_date,
-            NULL AS event_age,
-            'manual-pb:' || pb.season_id || ':' || pb.event_course || ':' ||
-                pb.event_distance || ':' || pb.event_stroke AS event_id,
-            CAST(pb.event_distance AS TEXT) || ' ' || pb.event_course || ' ' ||
-                CASE pb.event_stroke
-                    WHEN '1' THEN 'Free'
-                    WHEN '2' THEN 'Back'
-                    WHEN '3' THEN 'Breast'
-                    WHEN '4' THEN 'Fly'
-                    ELSE 'IM'
-                END AS event_name,
-            pb.event_course,
-            pb.event_distance,
-            pb.event_stroke,
-            1 AS num_legs,
-            NULL AS round_name,
-            pb.time_text,
-            pb.time_seconds,
-            NULL AS place_text,
-            NULL AS improvement_text,
-            'Manual PB' AS flags,
-            NULL AS result_url,
-            NULL AS source_url,
-            'Manual PB' AS meet_name,
+            manual.event_age,
+            manual.event_id,
+            manual.event_name,
+            manual.event_course,
+            manual.event_distance,
+            manual.event_stroke,
+            manual.num_legs,
+            manual.round_name,
+            manual.time_text,
+            manual.time_seconds,
+            manual.place_text,
+            manual.improvement_text,
+            manual.flags,
+            manual.result_url,
+            manual.source_url,
+            manual.origin,
+            NULL AS meet_name,
             NULL AS meet_date,
             1 AS is_manual_pb
-        FROM manual_personal_bests pb
-        JOIN swimmers s ON s.swimmer_id = pb.swimmer_id
-        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = pb.swimmer_id
-        WHERE {" AND ".join(clauses)}
+        FROM ranked_manual manual
+        JOIN swimmers s ON s.swimmer_id = manual.swimmer_id
+        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = manual.swimmer_id
+        WHERE manual.manual_rank = 1
           AND NOT EXISTS (
-              SELECT 1
-              FROM results r
-              WHERE r.swimmer_id = pb.swimmer_id
-                AND r.season_id >= pb.season_id
-                AND r.event_course IN (
-                    CASE pb.event_course WHEN 'S' THEN 'S' ELSE pb.event_course END,
-                    CASE pb.event_course WHEN 'S' THEN 'M' ELSE pb.event_course END
+              SELECT 1 FROM results official
+              WHERE official.swimmer_id = manual.swimmer_id
+                AND {official_result_sql('official.origin')}
+                AND official.season_id >= manual.season_id
+                AND official.event_course IN (
+                    CASE manual.event_course WHEN 'S' THEN 'S' ELSE manual.event_course END,
+                    CASE manual.event_course WHEN 'S' THEN 'M' ELSE manual.event_course END
                 )
-                AND r.event_distance = pb.event_distance
-                AND r.event_stroke = pb.event_stroke
-                AND r.time_seconds > 0
-                AND r.time_seconds <= pb.time_seconds
+                AND official.event_distance = manual.event_distance
+                AND official.event_stroke = manual.event_stroke
+                AND official.time_seconds > 0
+                AND official.time_seconds <= manual.time_seconds
+                AND {eligible_result_sql('official.flags')}
           )
-        ORDER BY pb.season_id DESC, pb.event_distance, pb.event_stroke
+        ORDER BY manual.season_id DESC, manual.event_distance, manual.event_stroke
         """,
         tuple(params),
     ).fetchall()

@@ -161,54 +161,6 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         pk_columns=("swimmer_id",),
     ),
     TableSpec(
-        base_name="manual_personal_bests",
-        columns=(
-            "swimmer_id",
-            "season_id",
-            "event_course",
-            "event_distance",
-            "event_stroke",
-            "time_text",
-            "time_seconds",
-            "created_at",
-            "created_by",
-            "updated_at",
-            "updated_by",
-        ),
-        create_sql=(
-            """
-            CREATE TABLE IF NOT EXISTS {table} (
-                swimmer_id INTEGER NOT NULL,
-                season_id INTEGER NOT NULL,
-                event_course TEXT NOT NULL,
-                event_distance INTEGER NOT NULL,
-                event_stroke TEXT NOT NULL,
-                time_text TEXT NOT NULL,
-                time_seconds REAL NOT NULL,
-                created_at TEXT NOT NULL,
-                created_by TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                updated_by TEXT NOT NULL,
-                CHECK (event_course IN ('Y', 'S', 'L')),
-                CHECK (event_distance > 0),
-                CHECK (event_stroke IN ('1', '2', '3', '4', '5')),
-                CHECK (time_seconds > 0),
-                PRIMARY KEY (
-                    swimmer_id, season_id, event_course,
-                    event_distance, event_stroke
-                )
-            )
-            """
-        ),
-        pk_columns=(
-            "swimmer_id",
-            "season_id",
-            "event_course",
-            "event_distance",
-            "event_stroke",
-        ),
-    ),
-    TableSpec(
         base_name="swimmer_identity_aliases",
         columns=(
             "alias_id",

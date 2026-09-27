@@ -130,8 +130,6 @@ document.addEventListener("alpine:init", () => {
         return;
       }
       this.selectedId = swimmerId;
-      this.resultSeasonKey = resultSeason;
-      this.selectedMeetIds = meetIds;
       this.pbOnly = false;
       this.detailActive = true;
       this.updateShareContext();
@@ -167,6 +165,7 @@ document.addEventListener("alpine:init", () => {
         roster_key: this.rosterSeasonKey,
       });
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
+      for (const meetId of this.contextMeetIds) params.append("meet_id", meetId);
       return SwimLib.clubUrl(`/api/v1/athletes?${params.toString()}`);
     },
 
@@ -260,7 +259,6 @@ document.addEventListener("alpine:init", () => {
         season_key: this.resultSeasonKey,
         pb_only: this.pbOnly ? "1" : "",
       });
-      for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       return SwimLib.clubUrl(`/api/v1/athletes/${this.selectedId}?${params.toString()}`);
     },
@@ -293,14 +291,14 @@ document.addEventListener("alpine:init", () => {
     },
 
     handleMeetFilterChange() {
-      void this.loadDetail();
+      this.replacePageUrl();
     },
 
     clearMeetFilter() {
       if (!this.selectedMeetIds.length) return;
       this.contextMeetIds = [];
       this.selectedMeetIds = [];
-      void this.loadDetail();
+      this.replacePageUrl();
     },
 
     meetFilterLabel() {
@@ -363,8 +361,7 @@ document.addEventListener("alpine:init", () => {
         const validMeetIds = this.selectedMeetIds.filter((meetId) => meetValues.has(String(meetId)));
         if (!this.contextMeetIds.length && validMeetIds.length !== this.selectedMeetIds.length) {
           this.selectedMeetIds = validMeetIds;
-          void this.loadDetail();
-          return;
+          this.replacePageUrl();
         }
       } catch (error) {
         if (requestId !== this.pendingDetailRequestId || error?.name === "AbortError") {
@@ -408,7 +405,16 @@ document.addEventListener("alpine:init", () => {
 
     get displayResults() {
       const query = this.eventSearch.trim().toLocaleLowerCase();
-      return query ? this.results.filter((result) => String(result.event_name || "").toLocaleLowerCase().includes(query)) : this.results;
+      const meets = new Set(this.selectedMeetIds.map(String));
+      return this.results.filter((result) =>
+        (!meets.size || meets.has(String(result.meet_id)))
+        && (!query || String(result.event_name || "").toLocaleLowerCase().includes(query)));
+    },
+
+    get visibleMeetCount() {
+      return this.contextMeetId || this.selectedMeetIds.length
+        ? new Set(this.displayResults.map((result) => result.meet_id).filter(Boolean)).size
+        : this.swimmer?.meet_count || 0;
     },
 
     eventKey(result) {
@@ -560,6 +566,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     swimmerMeta(swimmer) {
+      if (this.contextMeetId) return "";
       const groups = Array.isArray(swimmer?.current_groups) ? swimmer.current_groups : [];
       const parts = [swimmer?.gender, groups.join(", ") || swimmer?.age_group].filter(Boolean);
       if (swimmer?.last_synced_at) {

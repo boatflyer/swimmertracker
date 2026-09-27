@@ -13,7 +13,7 @@ from swimresults.shared.time_utils import (
 )
 from swimresults.results.personal_bests.repository import (
     fetch_swimmer_for_manual_best,
-    upsert_manual_personal_best,
+    upsert_manual_result,
 )
 
 
@@ -63,7 +63,7 @@ def save_manual_personal_best(
     distance, stroke = event
     formatted = format_swim_time_seconds(seconds)
     now = timestamp or datetime.now(UTC).isoformat()
-    upsert_manual_personal_best(
+    upsert_manual_result(
         connection,
         swimmer_id=swimmer_id,
         season_id=effective_season_id,
@@ -84,3 +84,49 @@ def save_manual_personal_best(
         "time_seconds": seconds,
         "is_manual_pb": True,
     }
+
+
+def save_manual_personal_bests(
+    connection: Any,
+    access: Any,
+    payload: dict[str, Any],
+    *,
+    actor: str,
+    timestamp: str | None = None,
+) -> dict[str, Any]:
+    if set(payload) != {"season_id", "course", "updates"}:
+        raise CommandError(
+            "invalid_manual_pb",
+            "Provide season, course, and the previous-best updates.",
+        )
+    updates = payload.get("updates")
+    if not isinstance(updates, list) or not 1 <= len(updates) <= 1000:
+        raise CommandError(
+            "invalid_manual_pb",
+            "Provide between 1 and 1000 previous-best updates.",
+        )
+    saved: list[dict[str, Any]] = []
+    for update in updates:
+        if not isinstance(update, dict) or set(update) != {
+            "swimmer_id",
+            "event",
+            "time_text",
+        }:
+            raise CommandError(
+                "invalid_manual_pb",
+                "Each update needs a swimmer, event, and time.",
+            )
+        saved.append(
+            save_manual_personal_best(
+                connection,
+                access,
+                {
+                    "season_id": payload["season_id"],
+                    "course": payload["course"],
+                    **update,
+                },
+                actor=actor,
+                timestamp=timestamp,
+            )
+        )
+    return {"updates": saved, "updated_count": len(saved)}

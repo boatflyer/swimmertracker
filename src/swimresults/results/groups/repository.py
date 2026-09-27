@@ -9,6 +9,8 @@ from swimresults.shared.championship_calendar import (
 )
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
 from swimresults.shared.season import meet_course_type_for_date_sql
+from swimresults.shared.result_flags import eligible_result_sql
+from swimresults.shared.result_origin import manual_result_sql, official_result_sql
 
 
 def fetch_spreadsheet_season_courses(
@@ -35,6 +37,8 @@ def fetch_spreadsheet_season_courses(
             LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
             WHERE r.season_id IS NOT NULL
               AND r.event_course IN ('Y', 'M', 'S', 'L')
+              AND {eligible_result_sql('r.flags')}
+              AND {official_result_sql('r.origin')}
               AND s.last_error IS NULL
               AND {active_sql}
               AND ({result_season_type_sql}) = ({result_course_type_sql})
@@ -118,6 +122,8 @@ def fetch_spreadsheet_rows(
           AND s.last_error IS NULL
           AND r.event_course IN ({course_placeholders})
           AND ({meet_course_type_for_date_sql("m.meet_date", "r.event_course")}) = ?
+          AND {eligible_result_sql('r.flags')}
+          AND {official_result_sql('r.origin')}
           AND {active_sql}
     """
     params.append(course_type)
@@ -194,7 +200,7 @@ def fetch_previous_best_rows(
               AND s.last_error IS NULL
               AND {active_sql}
               {age_sql}
-        ), candidates AS (
+        ), official_candidates AS (
             SELECT
                 e.name,
                 e.gender,
@@ -209,7 +215,7 @@ def fetch_previous_best_rows(
                 r.time_seconds,
                 r.event_distance,
                 r.event_stroke,
-                r.event_course,
+                CASE WHEN r.event_course = 'M' THEN 'S' ELSE r.event_course END AS event_course,
                 r.event_name,
                 r.round_name,
                 r.meet_id,
@@ -223,7 +229,9 @@ def fetch_previous_best_rows(
               AND r.event_course IN ({course_placeholders})
               AND r.time_seconds IS NOT NULL
               AND r.time_seconds > 0
-            UNION ALL
+              AND {eligible_result_sql('r.flags')}
+              AND {official_result_sql('r.origin')}
+        ), ranked_manual AS (
             SELECT
                 e.name,
                 e.gender,
@@ -231,44 +239,58 @@ def fetch_previous_best_rows(
                 e._birth_date,
                 e.last_error,
                 e.swimmer_id,
-                pb.season_id,
-                NULL AS swimmer_age,
-                NULL AS event_age,
-                pb.time_text,
-                pb.time_seconds,
-                pb.event_distance,
-                pb.event_stroke,
-                pb.event_course,
-                CAST(pb.event_distance AS TEXT) || ' ' || pb.event_course || ' ' ||
-                    CASE pb.event_stroke
-                        WHEN '1' THEN 'Free'
-                        WHEN '2' THEN 'Back'
-                        WHEN '3' THEN 'Breast'
-                        WHEN '4' THEN 'Fly'
-                        ELSE 'IM'
-                    END AS event_name,
-                NULL AS round_name,
-                NULL AS meet_id,
-                'Manual PB' AS meet_name,
+                manual.season_id,
+                manual.swimmer_age,
+                manual.event_age,
+                manual.time_text,
+                manual.time_seconds,
+                manual.event_distance,
+                manual.event_stroke,
+                manual.event_course,
+                manual.event_name,
+                manual.round_name,
+                manual.meet_id,
+                NULL AS meet_name,
                 NULL AS meet_date,
-                1 AS is_manual_pb
-            FROM manual_personal_bests pb
-            JOIN eligible_swimmers e ON e.swimmer_id = pb.swimmer_id
-            WHERE pb.season_id < ?
-              AND pb.event_course IN ({course_placeholders})
+                1 AS is_manual_pb,
+                ROW_NUMBER() OVER (
+                    PARTITION BY manual.swimmer_id, manual.event_course,
+                                 manual.event_distance, manual.event_stroke
+                    ORDER BY manual.season_id DESC, manual.updated_at DESC
+                ) AS manual_rank
+            FROM results manual
+            JOIN eligible_swimmers e ON e.swimmer_id = manual.swimmer_id
+            WHERE manual.season_id < ?
+              AND manual.event_course IN ({course_placeholders})
+              AND {manual_result_sql('manual.origin')}
+        ), active_manual AS (
+            SELECT * FROM ranked_manual manual
+            WHERE manual.manual_rank = 1
               AND NOT EXISTS (
                   SELECT 1
-                  FROM results later
-                  WHERE later.swimmer_id = pb.swimmer_id
-                    AND later.season_id >= pb.season_id
-                    AND later.season_id < ?
-                    AND CASE WHEN later.event_course = 'M' THEN 'S'
-                             ELSE later.event_course END = pb.event_course
-                    AND later.event_distance = pb.event_distance
-                    AND later.event_stroke = pb.event_stroke
-                    AND later.time_seconds > 0
-                    AND later.time_seconds <= pb.time_seconds
+                  FROM results official
+                  WHERE official.swimmer_id = manual.swimmer_id
+                    AND {official_result_sql('official.origin')}
+                    AND official.season_id >= manual.season_id
+                    AND official.season_id < ?
+                    AND CASE WHEN official.event_course = 'M' THEN 'S'
+                             ELSE official.event_course END = manual.event_course
+                    AND official.event_distance = manual.event_distance
+                    AND official.event_stroke = manual.event_stroke
+                    AND official.time_seconds > 0
+                    AND official.time_seconds <= manual.time_seconds
+                    AND {eligible_result_sql('official.flags')}
               )
+        ), candidates AS (
+            SELECT * FROM official_candidates
+            UNION ALL
+            SELECT
+                name, gender, current_swimmer_age, _birth_date, last_error,
+                swimmer_id, season_id, swimmer_age, event_age, time_text,
+                time_seconds, event_distance, event_stroke, event_course,
+                event_name, round_name, meet_id, meet_name, meet_date,
+                is_manual_pb
+            FROM active_manual
         ), ranked AS (
             SELECT candidates.*,
                 ROW_NUMBER() OVER (

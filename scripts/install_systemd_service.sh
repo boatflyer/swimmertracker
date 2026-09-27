@@ -184,6 +184,7 @@ UMask=0077
 Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=SWIMRESULTS_TRUST_PROXY_HEADERS=$TRUST_PROXY_HEADERS
+Environment=SWIMRESULTS_APP_RESTART_ENABLED=1
 EnvironmentFile=-%h/.config/swimresults.env
 ExecStart=$SERVER_BIN --host $HOST --port $PORT
 Restart=always

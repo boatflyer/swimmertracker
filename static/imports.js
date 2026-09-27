@@ -80,7 +80,7 @@ document.addEventListener("alpine:init", () => {
       this.updateFiles(files);
     },
 
-    startUpload(event) {
+    async startUpload(event) {
       if (!this.fileNames.length || this.uploadError) {
         event?.preventDefault();
         return;
@@ -88,11 +88,19 @@ document.addEventListener("alpine:init", () => {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.uploading = true;
+      try {
+        await SwimLib.ensureCurrentBuild();
+      } catch (error) {
+        this.uploading = false;
+        this.uploadError = error.message || "The site could not be checked before uploading.";
+        return;
+      }
       const xhr = new XMLHttpRequest();
       this.xhr = xhr;
       xhr.open("POST", event.target.action);
       xhr.setRequestHeader("Idempotency-Key", this.uploadKey ||= crypto.randomUUID());
       xhr.setRequestHeader("X-CSRF-Token", window.SwimContext.csrfToken);
+      xhr.setRequestHeader("X-Swimresults-Build", SwimLib.buildId);
       xhr.upload.onprogress = (progress) => {
         this.uploadPercent = progress.lengthComputable ? Math.round(100 * progress.loaded / progress.total) : null;
       };
@@ -160,7 +168,7 @@ document.addEventListener("alpine:init", () => {
       this.message = "";
       this.controller = new AbortController();
       try {
-        await SwimLib.apiRequest(`/api/v1/meet-results/submissions/${submissionId}/reprocess`, {
+        await SwimLib.apiRequest(`/api/v1/meet-results/submissions/${submissionId}/reopen`, {
           method: "POST", key: crypto.randomUUID(), body: {}, signal: this.controller.signal,
         });
         window.location.assign(SwimLib.clubUrl(`/upload/jobs?ids=${submissionId}`));

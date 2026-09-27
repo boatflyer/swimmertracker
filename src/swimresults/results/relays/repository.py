@@ -5,6 +5,8 @@ from swimresults.shared.championship_calendar import AgeGroupContext, age_filter
 from swimresults.shared.roster_scope import selected_roster_filter_sql
 from datetime import date
 from swimresults.shared.season import current_course_season
+from swimresults.shared.result_flags import eligible_result_sql
+from swimresults.shared.result_origin import manual_result_sql, official_result_sql
 
 
 def fetch_relay_rows(
@@ -45,29 +47,91 @@ def fetch_relay_rows(
     )
     birth_column = "p.birth_date" if has_profiles else "NULL"
     query = f"""
+        WITH ranked_manual AS (
+            SELECT r.*,
+                ROW_NUMBER() OVER (
+                    PARTITION BY r.swimmer_id, r.event_course,
+                                 r.event_distance, r.event_stroke
+                    ORDER BY r.season_id DESC, r.updated_at DESC
+                ) AS manual_rank
+            FROM results r
+            WHERE {manual_result_sql('r.origin')}
+        ), active_manual AS (
+            SELECT manual.*
+            FROM ranked_manual manual
+            WHERE manual.manual_rank = 1
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM results official
+                  WHERE official.swimmer_id = manual.swimmer_id
+                    AND {official_result_sql('official.origin')}
+                    AND official.season_id >= manual.season_id
+                    AND CASE WHEN official.event_course = 'M' THEN 'S'
+                             ELSE official.event_course END = manual.event_course
+                    AND official.event_distance = manual.event_distance
+                    AND official.event_stroke = manual.event_stroke
+                    AND official.time_seconds > 0
+                    AND official.time_seconds <= manual.time_seconds
+                    AND {eligible_result_sql('official.flags')}
+              )
+        ), performances AS (
+            SELECT
+                r.swimmer_id,
+                r.event_stroke,
+                CASE WHEN r.event_course = 'M' THEN 'S' ELSE r.event_course END AS event_course,
+                r.event_distance,
+                r.num_legs,
+                r.time_seconds,
+                r.time_text,
+                m.meet_name,
+                m.meet_date,
+                r.meet_id,
+                0 AS is_manual_pb
+            FROM results r
+            LEFT JOIN swimmer_meets m
+              ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            WHERE {eligible_result_sql('r.flags')}
+              AND {official_result_sql('r.origin')}
+            UNION ALL
+            SELECT
+                manual.swimmer_id,
+                manual.event_stroke,
+                manual.event_course,
+                manual.event_distance,
+                manual.num_legs,
+                manual.time_seconds,
+                manual.time_text,
+                NULL AS meet_name,
+                NULL AS meet_date,
+                NULL AS meet_id,
+                1 AS is_manual_pb
+            FROM active_manual manual
+        )
         SELECT
-            ROW_NUMBER() OVER (PARTITION BY s.swimmer_id, r.event_stroke
-                ORDER BY r.time_seconds, m.meet_date DESC, r.meet_id, r.time_text) AS performance_rank,
+            ROW_NUMBER() OVER (PARTITION BY s.swimmer_id, performance.event_stroke
+                ORDER BY performance.time_seconds, performance.is_manual_pb,
+                         performance.meet_date DESC, performance.meet_id,
+                         performance.time_text) AS performance_rank,
             s.swimmer_id,
             s.name,
             s.swimmer_age,
             {birth_column} AS _birth_date,
-            r.event_stroke,
-            r.time_seconds,
-            r.time_text,
-            m.meet_name,
-            m.meet_date
+            performance.event_stroke,
+            performance.time_seconds,
+            performance.time_text,
+            performance.meet_name,
+            performance.meet_date,
+            performance.is_manual_pb
         FROM swimmers s
-        JOIN results r ON r.swimmer_id = s.swimmer_id
+        JOIN performances performance ON performance.swimmer_id = s.swimmer_id
         {identity_join}
-        LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         WHERE s.gender = ?
           AND s.last_error IS NULL
-          AND r.event_course IN ({course_placeholders})
-          AND COALESCE(r.num_legs, 1) = 1
-          AND r.event_stroke IN ('1', '2', '3', '4')
-          AND CAST(r.event_distance AS INTEGER) = ?
-          AND r.time_seconds > 0
+          AND performance.event_course IN ({course_placeholders})
+          AND COALESCE(performance.num_legs, 1) = 1
+          AND performance.event_stroke IN ('1', '2', '3', '4')
+          AND CAST(performance.event_distance AS INTEGER) = ?
+          AND performance.time_seconds > 0
           AND {active_sql}
     """
     if age_contexts:

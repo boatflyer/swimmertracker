@@ -117,7 +117,71 @@ def build_e2_line(*, course: str, time_seconds: float = 60.0, round_letter: str 
     return "".join(chars)
 
 
+def build_h1_line() -> str:
+    return "H1" + (" " * 128)
+
+
 class Hy3ImportTests(unittest.TestCase):
+    def test_h1_marks_only_the_active_individual_result_disqualified(self) -> None:
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / "dq.hy3"
+            path.write_text(
+                "\n".join(
+                    [
+                        build_b1_line(),
+                        build_c1_line(),
+                        build_d1_line(),
+                        build_e1_line(member_number="12345", distance=50),
+                        build_e2_line(course="Y", time_seconds=29.51),
+                        "G1" + (" " * 128),
+                        build_h1_line(),
+                        build_e1_line(member_number="12345", distance=100),
+                        build_e2_line(course="Y", time_seconds=61.25),
+                        "F2" + (" " * 128),
+                        build_h1_line(),
+                    ]
+                ),
+                encoding="latin-1",
+            )
+            _swimmers, _meet, results = parse_hy3_file_full(path)
+
+        self.assertEqual([result.flags for result in results], [("DQ",), ()])
+
+    def test_disqualified_result_is_stored_with_participation(self) -> None:
+        with TemporaryDirectory() as directory:
+            connection = sqlite3.connect(Path(directory) / "results.sqlite")
+            init_full_db(connection)
+            connection.execute(
+                """INSERT INTO swimmers (
+                    swimmer_id, name, gender, hometown, swimmer_age, roster_page,
+                    roster_url, swimmer_url, last_seen_at, last_synced_at, last_error
+                ) VALUES (1, 'Jane Doe', 'F', NULL, 14, 0, '', '', '', NULL, NULL)"""
+            )
+            result = ParsedResult(
+                member_number="12345",
+                team_code="FMC",
+                distance=50,
+                stroke_letter="A",
+                course="Y",
+                round_letter="F",
+                time_seconds=29.51,
+                swimmer_age=14,
+                flags=("DQ",),
+            )
+            write_meet_results(
+                connection,
+                source_file="/uploads/dq.hy3",
+                meet=ParsedMeet("DQ Meet", "Pool", "2026-02-01", "2026-02-01"),
+                swimmer_ids_by_member={("FMC", "12345"): 1},
+                parsed_results=[result],
+            )
+            stored = connection.execute("SELECT flags FROM results").fetchone()
+            participated = connection.execute("SELECT COUNT(*) FROM swimmer_meets").fetchone()[0]
+            connection.close()
+
+        self.assertEqual(stored[0], "DQ")
+        self.assertEqual(participated, 1)
+
     def test_logically_identical_cross_format_result_is_replaced(self) -> None:
         with TemporaryDirectory() as directory:
             connection = sqlite3.connect(Path(directory) / "results.sqlite")

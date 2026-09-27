@@ -11,7 +11,7 @@ The dispatcher validates parameters, intersects effective gender/age restriction
 | Endpoint (under `/club/<slug>`) | Capability | Family scopes | Inputs (* required) | Row scope | Maximum nested rows |
 | --- | --- | --- | --- | --- | ---: |
 | `/api/v1/reports/dashboard` | `dashboard.read` | None | None | Current club; refreshed coach permissions | 50000 |
-| `/api/v1/athletes` | `results.read` | results_page | `age_group`, `gender`, `roster_key`, `search` | Selected club roster intersected with effective gender/age scope | 50000 |
+| `/api/v1/athletes` | `results.read` | results_page | `age_group`, `gender`, `meet_id`, `roster_key`, `search` | Selected club roster intersected with effective gender/age scope | 50000 |
 | `/api/v1/athletes/<int:swimmer_id>` | `results.read` | results_page | `age_group`, `course`, `event_name`, `event_search`, `include`, `meet_id`, `pb_only`, `roster_key`, `season_key`, `swimmer_id*` | Same membership and scope as list; invisible ID returns 404 | 50000 |
 | `/api/v1/reports/group-times/options` | `results.read` | spreadsheet_all, spreadsheet_group | None | Effective family/coach season, gender and age choices | 50000 |
 | `/api/v1/reports/group-times` | `results.read` | spreadsheet_all, spreadsheet_group | `age_group`, `course`, `gender`, `season`, `season_id` | Selected club roster and participation; family season is authoritative | 50000 |
@@ -21,5 +21,7 @@ The dispatcher validates parameters, intersects effective gender/age restriction
 | `/api/v1/meet-results/runs/<int:import_run_id>` | `imports.manage` | None | `import_run_id*` | Exact import ID in the current club namespace; no private review evidence | 50000 |
 
 Swimmer charts request `/api/v1/athletes/<id>?include=history,standards`; the `history` projection uses the same scoped result rows as `data.results`. `event_name` and `course` select the chart event, while `roster_key` controls membership. Chart PB milestones and age guides are derived in JavaScript; historical age/classification remain server-owned.
+
+Ordinary swimmer `results` and `history` contain eligible official swims only. With `pb_only=true`, `results` may additionally contain the one active coach-entered row for an event/course, identified by `origin: "manual"` and `is_manual_pb: true`; its meet, meet date, source URL and result URL are null. Source audit timestamps and actors are storage metadata and are not serialized.
 
 The `/api/query` gateway and legacy read APIs are removed. Read dispatch lives in `src/swimresults/api/query_service.py`; registered handlers live with athletes, meets, imports, clubs, and results; the HTTP dispatcher never calls Flask handlers or replaces request arguments. `/admin/diagnostics/metrics` remains an owner operational endpoint outside the tenant data gateway.

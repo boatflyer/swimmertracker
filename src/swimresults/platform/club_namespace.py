@@ -89,14 +89,96 @@ def _generic_alias(connection, spec, club_id):
 
 def _meet_mapping(club_id, meet_id, key, name="'Unknown meet'", date="NULL"):
     return f"""INSERT OR IGNORE INTO canonical_meets(identity_key,name,start_date)
-        SELECT {key},{name},{date} WHERE NOT EXISTS(SELECT 1 FROM meet_keys WHERE club_id={club_id} AND meet_id={meet_id});
+        SELECT {key},{name},{date} WHERE {meet_id} IS NOT NULL
+        AND NOT EXISTS(SELECT 1 FROM meet_keys WHERE club_id={club_id} AND meet_id={meet_id});
         INSERT OR IGNORE INTO meet_keys(club_id,meet_id,canonical_meet_id)
-        SELECT {club_id},{meet_id},canonical_meet_id FROM canonical_meets WHERE identity_key={key};"""
+        SELECT {club_id},{meet_id},canonical_meet_id FROM canonical_meets
+        WHERE {meet_id} IS NOT NULL AND identity_key={key};"""
 
 
 def _results_alias(connection, club_id):
     spec = next(s for s in SPECS if s.base_name == "results")
     _drop(connection, "results")
+    fact_storage_columns = {
+        str(row[1]) for row in connection.execute("PRAGMA main.table_info(result_facts)")
+    }
+    if "origin" not in fact_storage_columns:
+        _legacy_results_alias(connection, club_id, spec)
+        return
+    columns = ",".join(
+        "s." + quote(c)
+        if c in {"swimmer_id", "meet_id", "source_url", "result_url"}
+        else "f." + quote(c)
+        for c in spec.columns
+    )
+    columns += ",f.origin,s.created_at,s.created_by,s.updated_at,s.updated_by"
+    granted = ",".join(
+        {
+            "swimmer_id": "ca.swimmer_id",
+            "meet_id": "mk.meet_id",
+            "source_url": "'transfer://' || g.transfer_id",
+            "result_url": "'result://' || f.result_id",
+        }.get(c, "f." + quote(c))
+        for c in spec.columns
+    )
+    granted += ",f.origin,NULL,NULL,NULL,NULL"
+    connection.execute(f"""CREATE TEMP VIEW results AS SELECT {columns} FROM main.result_sources s
+        JOIN main.result_facts f USING(result_id) WHERE s.club_id={club_id}
+        UNION SELECT {granted} FROM main.result_grants g JOIN main.result_facts f USING(result_id)
+        JOIN main.club_athletes ca ON ca.athlete_id=f.athlete_id AND ca.club_id=g.club_id
+        JOIN main.meet_keys mk ON mk.canonical_meet_id=f.canonical_meet_id AND mk.club_id=g.club_id
+        WHERE g.club_id={club_id} AND f.origin='official'
+        AND NOT EXISTS(SELECT 1 FROM main.result_sources s WHERE s.club_id=g.club_id AND s.result_id=g.result_id)""")
+    athlete = f"(SELECT athlete_id FROM club_athletes WHERE club_id={club_id} AND swimmer_id=NEW.swimmer_id)"
+    meet = f"(SELECT canonical_meet_id FROM meet_keys WHERE club_id={club_id} AND meet_id=NEW.meet_id)"
+    fact_values = ",".join("NEW." + quote(c) for c in FACT_COLUMNS)
+    origin = "COALESCE(NEW.origin,'official')"
+    official_fact_key = f"json_array({athlete},{meet},{fact_values})"
+    manual_fact_key = (
+        f"json_array('manual',{club_id},{athlete},NEW.season_id,NEW.event_course,"
+        "NEW.event_distance,NEW.event_stroke,NEW.time_text,NEW.time_seconds)"
+    )
+    fact_key = f"CASE WHEN {origin}='manual' THEN {manual_fact_key} ELSE {official_fact_key} END"
+    official_source_key = (
+        "json_array(" + ",".join("NEW." + quote(c) for c in spec.pk_columns) + ")"
+    )
+    manual_source_key = (
+        "json_array('manual',NEW.swimmer_id,NEW.season_id,NEW.event_course,"
+        "NEW.event_distance,NEW.event_stroke)"
+    )
+    source_key = f"CASE WHEN {origin}='manual' THEN {manual_source_key} ELSE {official_source_key} END"
+    before = _meet_mapping(
+        club_id, "NEW.meet_id", f"'club:{club_id}:meet:' || NEW.meet_id"
+    )
+    insert = (
+        before
+        + f"""SELECT CASE WHEN {athlete} IS NULL OR NEW.event_id IS NULL OR NEW.event_name IS NULL OR NEW.time_text IS NULL
+            OR {origin} NOT IN ('official','manual')
+            OR ({origin}='official' AND (NEW.meet_id IS NULL OR NEW.source_url IS NULL))
+            OR ({origin}='manual' AND (NEW.meet_id IS NOT NULL OR NEW.source_url IS NOT NULL OR NEW.result_url IS NOT NULL))
+            THEN RAISE(ABORT,'Incomplete club result') END;
+        INSERT INTO result_facts(athlete_id,canonical_meet_id,fact_key,{",".join(map(quote, FACT_COLUMNS))},origin)
+        SELECT {athlete},{meet},{fact_key},{fact_values},{origin}
+        WHERE NOT EXISTS(SELECT 1 FROM result_facts WHERE fact_key={fact_key});
+        INSERT INTO result_sources(club_id,swimmer_id,meet_id,result_id,source_url,result_url,source_key,
+            created_at,created_by,updated_at,updated_by)
+        SELECT {club_id},NEW.swimmer_id,NEW.meet_id,result_id,NEW.source_url,NEW.result_url,{source_key},
+            NEW.created_at,NEW.created_by,NEW.updated_at,NEW.updated_by
+        FROM result_facts WHERE fact_key={fact_key};"""
+    )
+    oldkey = source_key.replace("NEW.", "OLD.")
+    delete = (
+        f"DELETE FROM result_sources WHERE club_id={club_id} AND source_key={oldkey};"
+        "DELETE FROM result_facts WHERE origin='manual' "
+        "AND NOT EXISTS(SELECT 1 FROM result_sources WHERE result_sources.result_id=result_facts.result_id) "
+        "AND NOT EXISTS(SELECT 1 FROM result_grants WHERE result_grants.result_id=result_facts.result_id);"
+    )
+    _trigger(connection, "results", "INSERT", insert)
+    _trigger(connection, "results", "DELETE", delete)
+    _trigger(connection, "results", "UPDATE", delete + insert)
+
+
+def _legacy_results_alias(connection, club_id, spec):
     columns = ",".join(
         "s." + quote(c)
         if c in {"swimmer_id", "meet_id", "source_url", "result_url"}
@@ -122,25 +204,17 @@ def _results_alias(connection, club_id):
     meet = f"(SELECT canonical_meet_id FROM meet_keys WHERE club_id={club_id} AND meet_id=NEW.meet_id)"
     fact_values = ",".join("NEW." + quote(c) for c in FACT_COLUMNS)
     fact_key = f"json_array({athlete},{meet},{fact_values})"
-    source_key = (
-        "json_array(" + ",".join("NEW." + quote(c) for c in spec.pk_columns) + ")"
-    )
-    before = _meet_mapping(
+    source_key = "json_array(" + ",".join("NEW." + quote(c) for c in spec.pk_columns) + ")"
+    insert = _meet_mapping(
         club_id, "NEW.meet_id", f"'club:{club_id}:meet:' || NEW.meet_id"
-    )
-    insert = (
-        before
-        + f"""SELECT CASE WHEN {athlete} IS NULL OR NEW.event_id IS NULL OR NEW.event_name IS NULL OR NEW.time_text IS NULL OR NEW.source_url IS NULL THEN RAISE(ABORT,'Incomplete club result') END;
+    ) + f"""SELECT CASE WHEN {athlete} IS NULL OR NEW.event_id IS NULL OR NEW.event_name IS NULL OR NEW.time_text IS NULL OR NEW.source_url IS NULL THEN RAISE(ABORT,'Incomplete club result') END;
         INSERT INTO result_facts(athlete_id,canonical_meet_id,fact_key,{",".join(map(quote, FACT_COLUMNS))})
         SELECT {athlete},{meet},{fact_key},{fact_values} WHERE NOT EXISTS(SELECT 1 FROM result_facts WHERE fact_key={fact_key});
         INSERT INTO result_sources(club_id,swimmer_id,meet_id,result_id,source_url,result_url,source_key)
         SELECT {club_id},NEW.swimmer_id,NEW.meet_id,result_id,NEW.source_url,NEW.result_url,{source_key}
         FROM result_facts WHERE fact_key={fact_key};"""
-    )
     oldkey = source_key.replace("NEW.", "OLD.")
-    delete = (
-        f"DELETE FROM result_sources WHERE club_id={club_id} AND source_key={oldkey};"
-    )
+    delete = f"DELETE FROM result_sources WHERE club_id={club_id} AND source_key={oldkey};"
     _trigger(connection, "results", "INSERT", insert)
     _trigger(connection, "results", "DELETE", delete)
     _trigger(connection, "results", "UPDATE", delete + insert)
@@ -167,6 +241,18 @@ def install_club_namespace(
         else:
             _generic_alias(connection, spec, club_id)
     return namespace
+
+
+def clear_club_namespace(connection):
+    for spec in SPECS:
+        _drop(connection, spec.base_name)
+    for legacy_name in (
+        "hy3_imports",
+        "hy3_members",
+        "hy3_swimmer_records",
+    ):
+        _drop(connection, legacy_name)
+    connection.execute("DROP VIEW IF EXISTS temp.current_club")
 
 
 def provision_club_namespace(

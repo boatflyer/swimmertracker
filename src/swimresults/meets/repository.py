@@ -6,6 +6,7 @@ from swimresults.platform.transactions import transaction
 from datetime import date
 from pathlib import Path
 from typing import Any
+from swimresults.shared.result_origin import official_result_sql
 
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
 from swimresults.shared.season import meet_course_type_for_date
@@ -269,10 +270,11 @@ def delete_meet_rows(connection: sqlite3.Connection, planned_meet_id: int) -> No
 
 
 def orphan_result_preview(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = connection.execute("""SELECT r.meet_id, r.source_url, MIN(m.meet_name) AS meet_name,
+    rows = connection.execute(f"""SELECT r.meet_id, r.source_url, MIN(m.meet_name) AS meet_name,
         MIN(m.meet_date) AS meet_date, COUNT(*) AS result_count, COUNT(DISTINCT r.swimmer_id) AS swimmer_count
         FROM results r LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-        WHERE NOT EXISTS (SELECT 1 FROM planned_meet_result_links l WHERE l.imported_meet_id = r.meet_id AND l.source_file = r.source_url)
+        WHERE {official_result_sql('r.origin')}
+          AND NOT EXISTS (SELECT 1 FROM planned_meet_result_links l WHERE l.imported_meet_id = r.meet_id AND l.source_file = r.source_url)
         GROUP BY r.meet_id, r.source_url ORDER BY result_count DESC LIMIT 500""").fetchall()
     return [dict(row) for row in rows]
 

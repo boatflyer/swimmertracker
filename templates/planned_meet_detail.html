@@ -9,7 +9,7 @@
 <div class="content-page meets-page meet-workspace-page meet-detail-page" x-data="meetDetailPage" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
   <header class="hero meet-workspace-hero meet-detail-hero">
     <div>
-      <a class="page-back-button meet-back-link" data-smart-back href="{{ url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>Back to meets</span></a>
+      <a class="page-back-button meet-back-link" href="{{ url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>Back to meets</span></a>
       <div class="meet-detail-title-row">
         <h1>{{ meet.name }}</h1>
         {% if meet.status == 'cancelled' %}<span class="meet-table-status is-muted">{{ icon('x-circle') }}Cancelled</span>

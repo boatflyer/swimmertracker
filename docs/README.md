@@ -159,4 +159,4 @@ scripts/rsync_deploy-host.sh --deploy
 
 See [`hosting.md`](hosting.md) before changing the unit, migration policy, database validation, or deploy exclusions.
 
-Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). The current [API V1 boundary](api-v1.md) requires schema 1.10.0 (`+032` ledger); the web server owns import processing; production promotion remains separate. The [illustrated reform report](structural-reform.html) documents the `1.7.0+029` shared-fact cutover.
+Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). The current [API V1 boundary](api-v1.md) requires schema 1.11.1 (`+034` ledger); the web server owns import processing; production promotion remains separate. The [illustrated reform report](structural-reform.html) documents the `1.7.0+029` shared-fact cutover.

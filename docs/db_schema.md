@@ -1,35 +1,41 @@
 # Database schema
 
-Current head: **1.10.0** (compatibility ledger **32**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
+Current head: **1.11.1** (compatibility ledger **34**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
 
 Schema 1.8.0 (`+030`) adds `api_commands` (club/principal/command-scoped idempotency receipts), `import_attempts` (lease and outcome history), and `import_worker_status` (operational heartbeat). These internal tables use explicit repository ownership rather than public resource names or request-local aliases. The migration translates persisted review commands; it does not rewrite result facts or grants.
 
-Schema 1.9.0 (`+031`) adds `manual_pb_baselines`, a club-owned relationship keyed by swimmer, effective season, exact pool course, distance, and stroke. It stores coach-entered PB baselines separately from canonical result facts because they have no meet, date, round, source file, or result provenance. A qualifying official result supersedes the baseline at read time; the row remains auditable rather than being rewritten as an imported swim.
+Schema 1.9.0 (`+031`) introduced the former `manual_pb_baselines` relationship. Schema 1.11.0 (`+033`) replaces it with first-class unlinked result facts. A manual result has `result_facts.origin = 'manual'`, a null canonical meet, and exactly one club-owned `result_sources` row with null meet/source/result URLs. Source-side created/updated actor and timestamp fields are audit metadata, not swim dates. The migration backfills every baseline with its exact effective season/course/event/time and audit values, verifies counts, values, ownership, null linkage, grants and foreign keys, then drops `manual_pb_baselines`.
 
 Schema 1.10.0 (`+032`) removes the unused `meet_events` relation; meet entry columns now always come from the canonical course-specific individual event catalog. It also makes `family_links.expires_at` nullable so **Never** is a real no-expiration state rather than a distant timestamp.
+
+`result_facts.origin` is `official` or `manual`; origin is never encoded in `flags`. Official facts require a canonical meet. Manual facts require null canonical-meet linkage and valid individual event/course/time dimensions. `result_sources` requires meet and source URL together or neither. Manual facts are never granted across clubs; their one owning source row supplies the club/swimmer boundary.
+
+`result_facts.flags` is the canonical result-status field; no additional DQ column is needed. Importers normalize disqualification to `DQ`. The fact and its participation/source evidence remain durable, while time-consuming projections exclude it. This behavior uses the existing schema and does not advance the migration head.
 
 | Area | Tables | Boundary |
 | --- | --- | --- |
 | Control | `clubs`, `coach_accounts`, verification/reset tables, `audit_logs`, `schema_version` | Global control-plane repositories |
 | Canonical identity | `athletes`, `athlete_identifiers` | Shared identity; no public global athlete enumeration |
 | Club identity | `club_athletes`, `athlete_profiles`, `identity_decisions`, `membership_periods` | Numeric club ownership; local swimmer IDs preserved |
-| Facts | `canonical_meets`, `meet_keys`, `result_facts` | Canonical facts plus club-local meet IDs |
-| Visibility/provenance | `result_sources`, `source_evidence`, `result_grants` | Own source contributions or explicit historical grants |
+| Facts | `canonical_meets`, `meet_keys`, `result_facts` | Official meet-backed facts and manual unlinked swimmer results |
+| Visibility/provenance | `result_sources`, `source_evidence`, `result_grants` | Club ownership, imported source contributions, or explicit official-history grants |
 | Planning | `club_meets`, `meet_entries`, `meet_source_links`, `event_eligibility`, `meet_participants` | Club-owned planning, eligibility and participation |
-| Rosters/sharing | `rosters`, `roster_members`, `family_links`, `manual_pb_baselines` | Seasonal eligibility, read-only family scope, and club-owned PB baselines |
+| Rosters/sharing | `rosters`, `roster_members`, `family_links` | Seasonal eligibility and read-only family scope |
 | Imports | `imports`, `import_jobs`, `club_import_identities`, `import_identity_evidence`, `import_source_summaries` | Private source artifacts, decisions, lifecycle, summaries |
 | Standards | `time_standards` | National/Illinois dimensions in one runtime table |
 | Transfers/migration | `athlete_transfers`, `identity_conflicts`, `migration_inventory`, `legacy_archive`, `roster_data_migration_markers` | Durable audit and lossless historical reconciliation |
 
 SQLite uses WAL, foreign keys and a five-second busy timeout. Composite club keys prevent cross-club child references for profiles, roster memberships and meet entries. Owned meet children/roster memberships cascade with their parent; factual identity/result deletion is not a cascade. Indexes cover source/result/meet lookups, canonical athlete membership, roster seasons and entries.
 
+Schema 1.11.1 (`+034`) verifies each result source against its fact's athlete and canonical meet, then guards source insert/update. Once a fact has a source or transfer grant, its athlete, canonical meet and origin cannot change. Migration SQL and its ledger entry commit together; runtime checks the complete applied ledger sequence.
+
 ## Request-local contract
 
 `src/swimresults/platform/table_specs.py` describes the temporary logical views. `src/swimresults/platform/shared_schema.py:STORAGE` maps them to physical relations. Most existing repositories continue to use `swimmers`, `results`, `planned_meets`, `team_rosters` and similar local vocabulary.
 
-`results` joins own `result_sources` with `result_facts` and unions explicitly granted history. The grant projection maps back to the destination's local swimmer/meet IDs and replaces private origin source paths with `transfer://<id>`. Deleting a scoped result removes only that club's source contribution. Canonical facts are retained, including facts supporting grants.
+`results` joins own `result_sources` with `result_facts` and unions explicitly granted official history. The grant projection maps back to the destination's local swimmer/meet IDs and replaces private origin source paths with `transfer://<id>`. Manual facts cannot enter grants and remain visible only through their owning club/source row. Deleting an imported scoped result removes only that club's source contribution. Canonical official facts are retained when supporting grants; superseded manual facts with no owner are removed.
 
 `club_athletes.athlete_id` is canonical; its `swimmer_id` is a club-local UI/reference ID. Import evidence uses `club_swimmer_id` to avoid confusing the two. Imported member numbers are `source_member_number`; historical opaque source keys and URIs retain their spelling so remembered decisions remain valid.
 
@@ -61,6 +67,8 @@ Migration files use `MAJOR.MINOR.PATCH+NNN_description.sql`.
 | **1.8.0** | 30 | Add API idempotency receipts, import-attempt history, worker heartbeat, and persisted-review translation. |
 | **1.9.0** | 31 | Add club-owned manual PB baselines with exact event/course dimensions. |
 | **1.10.0** | 32 | Remove offered-event storage and add true non-expiring family links. |
+| **1.11.0** | 33 | Backfill PB baselines as club-owned unlinked results and remove the parallel table. |
+| **1.11.1** | 34 | Guard result-source athlete/meet ownership and linked fact identity. |
 
 Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the `1.7.0+029` ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at `1.6.0+028` with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
 

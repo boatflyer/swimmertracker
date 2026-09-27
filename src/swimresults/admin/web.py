@@ -29,6 +29,9 @@ from swimresults.clubs.service import normalize_club_form
 from swimresults.platform.request_db import get_results_db
 from swimresults.platform.runtime_metrics import RuntimeMetrics
 from swimresults.shared.web_security import is_valid_csrf_request
+from swimresults.access.admin_login import verify_admin_credentials
+from swimresults.access.repository import fetch_coach_account_by_id
+from swimresults.access.admin_login import verify_password_with_optional_pepper
 
 from swimresults.admin.service import build_diagnostics, refresh_tenant_configuration
 
@@ -230,6 +233,63 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             },
         )
         return redirect(url_for("admin_dashboard"))
+
+    @app.post("/admin/restart")
+    def admin_app_restart() -> Response:
+        denied = owner_required()
+        if denied is not None:
+            return denied
+        if not is_valid_csrf_request(enabled=csrf_enabled):
+            return Response("Invalid request token.", status=400)
+        if request.form.get("confirmation", "") != "RESTART":
+            return Response("Type RESTART exactly to confirm.", status=400)
+        password = request.form.get("password", "")
+        email = str(session.get("admin_email") or "").strip().lower()
+        source = str(session.get("admin_auth_source") or "")
+        password_ok = False
+        if source == "file":
+            password_ok = verify_admin_credentials(email, password)
+        else:
+            account_id = session.get("coach_account_id")
+            account = (
+                fetch_coach_account_by_id(get_results_db(), account_id)
+                if isinstance(account_id, int)
+                else None
+            )
+            password_ok = bool(
+                account
+                and str(account.get("email") or "").strip().lower() == email
+                and str(account.get("role") or "") == "owner"
+                and verify_password_with_optional_pepper(
+                    str(account.get("password_hash") or ""), password
+                )
+            )
+        if not password_ok:
+            record_audit_event(
+                "application.restart_denied",
+                "Rejected an app restart because owner reauthentication failed.",
+                category="security",
+                level="warning",
+                status_code=403,
+            )
+            return Response("Current owner password is incorrect.", status=403)
+        requester = current_app.config.get("APP_RESTART_REQUESTER")
+        if not callable(requester):
+            return Response(
+                "App restart is unavailable outside the managed production service.",
+                status=503,
+            )
+        record_audit_event(
+            "application.restart_requested",
+            "The owner requested a managed restart of the web app process.",
+            category="administration",
+        )
+        if requester() is False:
+            return Response("An app restart is already pending.", status=409)
+        return Response(
+            "The Swimresults app is restarting. Reload this page in a few seconds.",
+            status=202,
+        )
 
     @app.get("/admin/diagnostics")
     def admin_diagnostics() -> str:

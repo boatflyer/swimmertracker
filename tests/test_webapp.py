@@ -730,6 +730,17 @@ class WebAppTests(unittest.TestCase):
                       100, '1', 1, 'FIN', '51.00', 51.0, '1', NULL, NULL, '', 'earlier')
             """
         )
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, place_text, improvement_text,
+                flags, result_url, source_url
+            ) VALUES (1, 11, 28, 14, '13-14', '1|50|Y|1', '50 Y Free', 'Y',
+                      50, '1', 1, 'FIN', '1.00', 1.0, NULL, NULL, 'DQ', 'dq', 'earlier')
+            """
+        )
         connection.commit()
         detail = fetch_swimmer_detail(connection, 1)
         pb_detail = fetch_swimmer_detail(connection, 1, pb_only=True)
@@ -761,6 +772,36 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual([meet["meet_id"] for meet in scoped_detail["available_meets"]], [10])
         self.assertEqual({result["meet_id"] for result in meet_detail["results"]}, {10})
         self.assertIsNone(hidden)
+
+    def test_detail_meet_filter_has_empty_state_and_excludes_dq_only_options(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            "INSERT INTO swimmer_meets "
+            "(swimmer_id, meet_id, meet_name, meet_date, meet_url, source_url) "
+            "VALUES (1, 88, 'DQ Only Meet', '2026-03-19', '', 'dq-only')"
+        )
+        connection.execute(
+            "INSERT INTO results "
+            "(swimmer_id, meet_id, season_id, event_id, event_name, event_course, "
+            "event_distance, event_stroke, num_legs, time_text, time_seconds, flags, source_url) "
+            "VALUES (1, 88, 29, '1|50|Y|1', '50 Y Free', 'Y', 50, '1', 1, "
+            "'24.00', 24.0, 'DQ', 'dq-only')"
+        )
+        connection.commit()
+        detail = fetch_swimmer_detail(connection, 1)
+        stale = fetch_swimmer_detail(connection, 1, meet_ids=(999999,))
+        self.assertNotIn(88, [meet["meet_id"] for meet in detail["available_meets"]])
+        self.assertIsNotNone(stale)
+        self.assertEqual(stale["swimmer"]["result_count"], 0)
+        self.assertEqual(stale["results"], [])
+        connection.close()
+
+        client = create_app(self.db_path).test_client()
+        self._coach_login(client)
+        response = client.get("/club/fmc/api/v1/athletes/1?meet_id=999999")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json["data"]["results"], [])
 
     def test_date_based_course_seasons_keep_summer_scy_out_of_group_times(self) -> None:
         connection = connect_test_db(self.db_path)
@@ -940,6 +981,7 @@ class WebAppTests(unittest.TestCase):
         self.assertNotIn("100 BK", alice["previous_best"])
 
     def test_manual_previous_best_carries_forward_and_official_swim_replaces_it(self) -> None:
+        self._configure_roster(season_id=28, course_type="short", swimmer_ids=(1,))
         self._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
         self._configure_roster(season_id=30, course_type="short", swimmer_ids=(1,))
         app = create_app(self.db_path)
@@ -959,6 +1001,23 @@ class WebAppTests(unittest.TestCase):
             headers={"Idempotency-Key": "manual-pb-missing-csrf"},
         )
         self.assertEqual(missing_csrf.status_code, 403)
+
+        older = client.post(
+            "/club/fmc/api/v1/personal-bests",
+            json={
+                "season_id": 28,
+                "course": "Y",
+                "swimmer_id": 1,
+                "event": "100 FR",
+                "time_text": "40.00",
+            },
+            headers={
+                "X-CSRF-Token": csrf_token,
+                "Idempotency-Key": "manual-pb-older-faster",
+            },
+        )
+        self.assertEqual(older.status_code, 200)
+        self.assertEqual(response_data(older)["season_id"], 27)
 
         response = client.post(
             "/club/fmc/api/v1/personal-bests",
@@ -984,7 +1043,7 @@ class WebAppTests(unittest.TestCase):
                 "course": "Y",
                 "swimmer_id": 1,
                 "event": "100 FR",
-                "time_text": "50.40",
+                "time_text": "50.75",
             },
             headers={
                 "X-CSRF-Token": csrf_token,
@@ -992,7 +1051,62 @@ class WebAppTests(unittest.TestCase):
             },
         )
         self.assertEqual(edited.status_code, 200)
-        self.assertEqual(response_data(edited)["time_text"], "50.40")
+        self.assertEqual(response_data(edited)["time_text"], "50.75")
+        replayed = client.post(
+            "/club/fmc/api/v1/personal-bests",
+            json={
+                "season_id": 29,
+                "course": "Y",
+                "swimmer_id": 1,
+                "event": "100 FR",
+                "time_text": "50.75",
+            },
+            headers={
+                "X-CSRF-Token": csrf_token,
+                "Idempotency-Key": "manual-pb-edit-existing",
+            },
+        )
+        self.assertEqual(replayed.status_code, 200)
+        cross_club = client.post(
+            "/club/rise/api/v1/personal-bests",
+            json={
+                "season_id": 29,
+                "course": "Y",
+                "swimmer_id": 1,
+                "event": "100 FR",
+                "time_text": "50.75",
+            },
+            headers={
+                "X-CSRF-Token": csrf_token,
+                "Idempotency-Key": "manual-pb-cross-club",
+            },
+        )
+        self.assertEqual(cross_club.status_code, 403)
+
+        personal_bests = client.get(
+            "/club/fmc/api/v1/athletes/1?pb_only=true"
+        )
+        self.assertEqual(personal_bests.status_code, 200)
+        manual_api_rows = [
+            row
+            for row in response_data(personal_bests)["results"]
+            if row.get("is_manual_pb")
+        ]
+        self.assertEqual(len(manual_api_rows), 1)
+        self.assertEqual(manual_api_rows[0]["origin"], "manual")
+        self.assertIsNone(manual_api_rows[0]["meet_id"])
+        self.assertFalse(
+            {"created_at", "created_by", "updated_at", "updated_by"}
+            & set(manual_api_rows[0])
+        )
+        ordinary_times = client.get("/club/fmc/api/v1/athletes/1")
+        self.assertEqual(ordinary_times.status_code, 200)
+        self.assertFalse(
+            any(
+                row.get("is_manual_pb")
+                for row in response_data(ordinary_times)["results"]
+            )
+        )
 
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
@@ -1004,13 +1118,70 @@ class WebAppTests(unittest.TestCase):
             course="Y",
         )
         manual = sheet["athletes"][0]["previous_best"]["100 FR"]
-        self.assertEqual(manual["time_text"], "50.40")
+        self.assertEqual(manual["time_text"], "50.75")
         self.assertTrue(manual["is_manual_pb"])
+        manual_rows = connection.execute(
+            """
+            SELECT source.club_id, source.swimmer_id, source.meet_id,
+                   source.source_url, source.result_url,
+                   fact.canonical_meet_id, fact.season_id, fact.event_course,
+                   fact.event_distance, fact.event_stroke, fact.time_text,
+                   fact.flags, fact.origin
+            FROM main.result_sources source
+            JOIN main.result_facts fact USING (result_id)
+            WHERE fact.origin = 'manual'
+            ORDER BY fact.season_id
+            """
+        ).fetchall()
+        self.assertEqual(len(manual_rows), 2)
         self.assertEqual(
+            [(row["season_id"], row["time_text"]) for row in manual_rows],
+            [(27, "40.00"), (28, "50.75")],
+        )
+        self.assertTrue(
+            all(
+                row["swimmer_id"] == 1
+                and row["meet_id"] is None
+                and row["source_url"] is None
+                and row["result_url"] is None
+                and row["canonical_meet_id"] is None
+                and row["flags"] is None
+                for row in manual_rows
+            )
+        )
+        self.assertIsNone(
             connection.execute(
-                "SELECT COUNT(*) FROM manual_personal_bests WHERE swimmer_id = 1"
-            ).fetchone()[0],
-            1,
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_pb_baselines'"
+            ).fetchone()
+        )
+        rise = connect_test_db(self.db_path, club_slug="rise")
+        self.assertEqual(
+            rise.execute("SELECT COUNT(*) FROM results WHERE origin='manual'").fetchone()[0],
+            0,
+        )
+        rise.close()
+
+        older_target = build_spreadsheet_payload(
+            connection,
+            season_id="28",
+            gender="F",
+            age_group="15-16",
+            course="Y",
+        )
+        self.assertEqual(
+            older_target["athletes"][0]["previous_best"]["100 FR"]["time_text"],
+            "40.00",
+        )
+        corrected_target = build_spreadsheet_payload(
+            connection,
+            season_id="29",
+            gender="F",
+            age_group="15-16",
+            course="Y",
+        )
+        self.assertEqual(
+            corrected_target["athletes"][0]["previous_best"]["100 FR"]["time_text"],
+            "50.75",
         )
         export_sheets = build_export_sheets(
             connection, season_id=30, course_code="Y"
@@ -1026,13 +1197,13 @@ class WebAppTests(unittest.TestCase):
             if athlete["name"] == "Alice Example"
         )
         self.assertEqual(
-            export_alice["previous_best"]["100 FR"]["time_text"], "50.40"
+            export_alice["previous_best"]["100 FR"]["time_text"], "50.75"
         )
 
         pb_detail = fetch_swimmer_detail(connection, 1, pb_only=True)
         self.assertTrue(
             any(
-                row["time_seconds"] == 50.4 and row["is_manual_pb"]
+                row["time_seconds"] == 50.75 and row["is_manual_pb"]
                 for row in pb_detail["results"]
             )
         )
@@ -1054,8 +1225,36 @@ class WebAppTests(unittest.TestCase):
                 event_stroke, num_legs, round_name, time_text, time_seconds,
                 place_text, improvement_text, flags, result_url, source_url
             ) VALUES (
+                1, 77, 29, 15, '15-16', '1|100|Y|dq',
+                '100 Y Free', 'Y', 100, '1', 1, 'FIN', '1.00', 1.0,
+                '', NULL, 'DQ', 'dq-result', 'replacement'
+            )
+            """
+        )
+        connection.commit()
+
+        dq_sheet = build_spreadsheet_payload(
+            connection,
+            season_id="30",
+            gender="F",
+            age_group="15-16",
+            course="Y",
+        )
+        self.assertEqual(
+            dq_sheet["athletes"][0]["previous_best"]["100 FR"]["time_text"],
+            "50.75",
+        )
+
+        connection.execute(
+            """
+            INSERT INTO results (
+                swimmer_id, meet_id, season_id, swimmer_age, event_age,
+                event_id, event_name, event_course, event_distance,
+                event_stroke, num_legs, round_name, time_text, time_seconds,
+                place_text, improvement_text, flags, result_url, source_url
+            ) VALUES (
                 1, 77, 29, 15, '15-16', '1|100|Y|replacement',
-                '100 Y Free', 'Y', 100, '1', 1, 'FIN', '50.40', 50.4,
+                '100 Y Free', 'Y', 100, '1', 1, 'FIN', '50.75', 50.75,
                 '', NULL, NULL, 'replacement-result', 'replacement'
             )
             """
@@ -3038,6 +3237,62 @@ class WebAppTests(unittest.TestCase):
             else:
                 os.environ["SWIMRESULTS_ADMIN_LOGIN_FILE"] = previous
 
+    def test_admin_restart_requires_owner_reauthentication_and_fixed_callback(self) -> None:
+        admin_email = "restart-owner@example.com"
+        admin_password = "OwnerPassword123!"
+        login_file = Path(self.tmpdir.name) / "restart-mylogin.txt"
+        write_admin_login_file(
+            login_file,
+            email=admin_email,
+            password_hash=generate_password_hash(admin_password),
+        )
+        previous = os.environ.get("SWIMRESULTS_ADMIN_LOGIN_FILE")
+        os.environ["SWIMRESULTS_ADMIN_LOGIN_FILE"] = str(login_file)
+        calls: list[str] = []
+        try:
+            app = create_app(self.db_path)
+            app.config["APP_RESTART_REQUESTER"] = lambda: calls.append("restart") or True
+            client = app.test_client()
+            login_token = self._csrf_token(client, "/admin/login")
+            self.assertEqual(
+                client.post(
+                    "/admin/login",
+                    data={
+                        "csrf_token": login_token,
+                        "email": admin_email,
+                        "password": admin_password,
+                    },
+                ).status_code,
+                302,
+            )
+            token = self._csrf_token(client, "/admin/")
+            denied = client.post(
+                "/admin/restart",
+                data={
+                    "csrf_token": token,
+                    "password": "wrong-password",
+                    "confirmation": "RESTART",
+                },
+            )
+            self.assertEqual(denied.status_code, 403)
+            self.assertEqual(calls, [])
+
+            accepted = client.post(
+                "/admin/restart",
+                data={
+                    "csrf_token": token,
+                    "password": admin_password,
+                    "confirmation": "RESTART",
+                },
+            )
+            self.assertEqual(accepted.status_code, 202)
+            self.assertEqual(calls, ["restart"])
+        finally:
+            if previous is None:
+                os.environ.pop("SWIMRESULTS_ADMIN_LOGIN_FILE", None)
+            else:
+                os.environ["SWIMRESULTS_ADMIN_LOGIN_FILE"] = previous
+
     def test_owner_can_create_edit_clubs_and_review_diagnostics_and_crashes(self) -> None:
         admin_email = "control-owner@example.com"
         admin_password = "OwnerPassword123!"
@@ -4421,7 +4676,6 @@ class WebAppTests(unittest.TestCase):
         information = detail_soup.select_one(".meet-detail-information")
         self.assertIsNotNone(information)
         self.assertIsNotNone(detail_soup.select_one('a.meet-back-link[href="/club/fmc/meets"]'))
-        self.assertIn("data-smart-back", detail_soup.select_one("a.meet-back-link").attrs)
         self.assertNotIn(b"Attendance", detail_response.data)
         self.assertIsNotNone(
             detail_soup.select_one(f'a[href="/club/fmc/spreadsheet?planned_meet_id={planned_meet_id}"]')
@@ -4444,7 +4698,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(contextual_upload_soup.select_one(".import-dropzone-icon svg"))
         self.assertIsNotNone(contextual_upload_soup.select_one(".visually-hidden-file"))
         self.assertIsNotNone(contextual_upload_soup.select_one(".import-upload-progress"))
-        self.assertIsNotNone(contextual_upload_soup.select_one('a.page-back-button[data-smart-back]'))
+        self.assertIsNotNone(contextual_upload_soup.select_one('a.page-back-button[href="/club/fmc/meets/%s"]' % planned_meet_id))
         preview_response = upload_review(client,
             data={
                 "csrf_token": csrf_token,

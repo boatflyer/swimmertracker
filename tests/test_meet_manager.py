@@ -46,13 +46,15 @@ def test_real_meet_manager_backup_parses_hy3_equivalent_results() -> None:
         swimmers, meet, results = parse_meet_manager_file(Path(directory) / member)
 
     assert len(swimmers) == 835
-    assert len(results) == 3774
+    assert len(results) == 3789
+    assert sum(result.flags == ("DQ",) for result in results) == 15
     assert meet.name == "2025 ISI Winter 11-14 Age Group Championships"
     assert meet.start_date == "2025-03-13"
     assert meet.end_date == "2025-03-16"
     assert meet.canonical_course == "Y"
     assert sum(swimmer.team_code == "FMC" for swimmer in swimmers) == 62
-    assert sum(result.team_code == "FMC" for result in results) == 340
+    assert sum(result.team_code == "FMC" for result in results) == 342
+    assert sum(result.team_code == "FMC" and result.flags == ("DQ",) for result in results) == 2
     assert all(result.time_seconds > 0 for result in results)
     assert {result.round_letter for result in results} == {"P", "F"}
     assert {result.event_age for result in results} == {"11-12", "13-14"}
@@ -141,7 +143,7 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
     assert preview_response.status_code == 200
     html = preview_response.data.decode()
     assert "Meet Manager 8" in html
-    assert "3774 results found" in html
+    assert "3789 results found" in html
     saved = next((tmp_path / "hy3_uploads" / "fmc").glob("*.mdb"))
 
     token = html.split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
@@ -169,9 +171,10 @@ def test_web_upload_previews_and_imports_real_meet_manager_backup(tmp_path: Path
     finally:
         connection.close()
     assert import_run[0] == "meet_manager"
-    assert import_run[1] == 340
-    assert len(rows) == 340
-    assert all(row[0] is None and row[1] is None for row in rows)
+    assert import_run[1] == 342
+    assert len(rows) == 342
+    assert sum(row[1] == "DQ" for row in rows) == 2
+    assert all(row[0] is None for row in rows)
     assert all(str(row[2]).startswith("meet_manager://") for row in rows)
     assert {row[3] for row in rows} == {"11-12", "13-14"}
     assert [tuple(row) for row in eligibility] == [

@@ -21,6 +21,7 @@ from swimresults.imports.normalization import (
 )
 
 from swimresults.shared.time_utils import event_age_label
+from swimresults.shared.result_flags import DISQUALIFIED
 
 
 def parse_age(raw_value: str) -> int | None:
@@ -210,6 +211,7 @@ def _parse_hy3_stream_full(
     last_swimmer: ParsedAthlete | None = None
     meet: ParsedMeet | None = None
     results: list[ParsedResult] = []
+    active_individual_result: int | None = None
     for line_number, line in enumerate(stream, start=1):
         prefix = line[:2]
         if prefix == "B1" and meet is None:
@@ -218,6 +220,7 @@ def _parse_hy3_stream_full(
         if prefix == "C1":
             current_team_code = parse_c1_team_code(line)
             last_swimmer = None
+            active_individual_result = None
             continue
         if prefix == "D1":
             swimmer = parse_d1_line(
@@ -229,9 +232,11 @@ def _parse_hy3_stream_full(
             last_swimmer = swimmer
             if swimmer is not None:
                 swimmers.append(swimmer)
+            active_individual_result = None
             continue
         if prefix == "E1":
             last_event = parse_e1_line(line, team_code=current_team_code)
+            active_individual_result = None
             continue
         if prefix == "E2":
             if last_event is None:
@@ -240,7 +245,17 @@ def _parse_hy3_stream_full(
             result = parse_e2_line(line, event=last_event, swimmer_age=swimmer_age)
             if result is not None:
                 results.append(result)
+                active_individual_result = len(results) - 1
             continue
+        if prefix == "H1" and active_individual_result is not None:
+            result = results[active_individual_result]
+            results[active_individual_result] = replace(
+                result,
+                flags=tuple(dict.fromkeys((*result.flags, DISQUALIFIED))),
+            )
+            continue
+        if prefix not in {"G1", "H1"}:
+            active_individual_result = None
     result_courses = {result.course for result in results}
     if meet is not None and len(result_courses) == 1:
         meet = replace(meet, canonical_course=next(iter(result_courses)))

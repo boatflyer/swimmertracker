@@ -33,6 +33,7 @@ class ParsedResult:
     swimmer_age: int | None
     event_age: str | None = None
     gender: str = ""
+    flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -53,7 +54,7 @@ class ParsedAthlete:
 
 
 ARTIFACT_VERSION = 1
-PARSER_VERSION = "1"
+PARSER_VERSION = "2"
 
 
 @dataclass(frozen=True)
@@ -78,5 +79,13 @@ class ParsedMeetBundle:
         return cls(
             [ParsedAthlete(**item) for item in data["athletes"]],
             ParsedMeet(**data["meet"]) if data["meet"] else None,
-            [ParsedResult(**item) for item in data["results"]],
+            [
+                ParsedResult(
+                    **{
+                        **item,
+                        "flags": tuple(item.get("flags") or ()),
+                    }
+                )
+                for item in data["results"]
+            ],
         )

@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import logging
 import os
 import socket
+import signal
 import threading
 import time
 from pathlib import Path
@@ -91,6 +92,24 @@ def _start_watchdog_heartbeat(host: str, port: int, logger: logging.Logger) -> N
     threading.Thread(target=pulse, name="systemd-watchdog", daemon=True).start()
 
 
+def _managed_restart_requester() -> Any:
+    lock = threading.Lock()
+    pending = False
+
+    def request_restart() -> bool:
+        nonlocal pending
+        with lock:
+            if pending:
+                return False
+            pending = True
+        timer = threading.Timer(1.0, os.kill, args=(os.getpid(), signal.SIGTERM))
+        timer.daemon = True
+        timer.start()
+        return True
+
+    return request_restart
+
+
 def waitress_server_options(
     app: Flask, *, host: str, port: int, threads: int
 ) -> dict[str, Any]:
@@ -128,6 +147,9 @@ def main() -> int:
         with processing:
             app.run(host=args.host, port=args.port, debug=True)
         return 0
+
+    if os.getenv("SWIMRESULTS_APP_RESTART_ENABLED") == "1":
+        app.config["APP_RESTART_REQUESTER"] = _managed_restart_requester()
 
     from waitress.server import create_server
 

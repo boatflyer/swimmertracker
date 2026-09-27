@@ -47,7 +47,7 @@ Single and bulk roster removal use the same server-derived gender/championship-a
 
 Registered query filters use normalized `AccessContext` restrictions once at the query boundary. Detail still checks object gender/age, family Group Times still enforces its allowed season, and entry commands retain their own scope checks. Browser search only filters already-authorized data and never grants access.
 
-Manual PB writes are coach/admin-only JSON commands. The service revalidates exact selected-roster membership, course-season availability, coach gender/age scope, event shape, and positive time inside the tenant-scoped connection. Family sessions are read-only and cannot replay the command; successful writes require both CSRF and a principal-scoped idempotency key.
+Manual PB writes are coach/admin-only JSON commands. The service revalidates exact selected-roster membership, course-season availability, coach gender/age scope, event shape, and positive time inside the tenant-scoped connection. Family sessions are read-only and cannot replay the command; successful writes require both CSRF and a principal-scoped idempotency key. The resulting `origin='manual'` fact has no meet/source linkage and exactly one owning `result_sources` row keyed to the current club/swimmer. Manual facts cannot enter transfer grants, import evidence, source deletion, or another club's scoped `results` projection.
 
 ## Sessions and cookies
 
@@ -73,6 +73,8 @@ The session CSRF token is rendered in `<meta name="swimresults-csrf-token">`. `s
 - JSON object field `csrf_token`.
 
 State-changing domain routes call this validator or a local wrapper before mutation. Malformed non-object JSON is rejected instead of being treated as a dictionary.
+
+The rendered page carries a source-derived build ID. Browser JavaScript checks `/health` immediately before mutations and sends `X-Swimresults-Build`; same-origin asynchronous mutations from older pages receive `409 client_outdated` before domain code runs. A reload notice also appears when a response identifies a newer build. Normal forms and independent API clients continue to use the existing CSRF and authorization rules.
 
 Open-redirect targets use `is_safe_next_path()`: the value must start with `/` and must not start with `//`.
 
@@ -217,7 +219,9 @@ The app should expose the listed headers, secure/HttpOnly/SameSite cookies after
 
 The legacy tenant data GET endpoints are replaced by the registry-driven query gateway. `access.web.enforce_authentication` still refreshes sessions and validates explicit tenant routing; `access/context.py` supplies shared session predicates. `src/swimresults/api/access.py` derives effective capabilities and restrictions; `src/swimresults/api/dispatcher.py` validates transport parameters; `src/swimresults/api/query_service.py` checks family compatibility, intersects filters and redacts restricted identity/token fields. Errors are bounded and responses private/no-store, except authenticated standards references (private/no-cache with ETag revalidation). See [query-api.md](query-api.md) for generated declarations.
 
-Persisted import review snapshots and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed reviews work after source removal and are disabled/read-only. Correcting results requires a corrected upload or an explicit CSRF-protected reprocess action. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
+Persisted import review snapshots, normalized artifacts, remembered decisions, and source-result evidence are sensitive club-private data, available through the upload permission boundary, not static files or generic status JSON. Completed snapshots work after source removal and are disabled/read-only. A CSRF-protected reopen action may reuse the retained artifact and choices for decision-only postprocessing; parser changes still require explicit reprocessing and a retained source. Failed application transactions retain no partial feature rows; a separate failure record contains safe copy, not exception internals.
+
+The global restart endpoint is owner-only and requires CSRF, exact typed confirmation, and current-password reauthentication. The endpoint accepts no executable target or unit name. Production injects a one-shot callback only when installed as the managed service; it sends `SIGTERM` only to the current PID, after the response is scheduled, and relies on that unit's fixed `Restart=always` policy. Local/debug apps expose no restart capability.
 
 `/club/<slug>/meets/orphan-results` is owner-only and read-only; unmatched provenance is a review candidate, never sufficient authorization for automatic deletion. Meet-delete confirmation includes affected result/entry counts. Mutation remains POST + CSRF, with source-aware deletion and bounded audit counts.
 

@@ -112,7 +112,6 @@ document.addEventListener("alpine:init", () => {
       if (this.blockedReason) return;
       this.creating = true;
       this.error = "";
-      const csrfToken = window.SwimContext?.csrfToken || "";
       const params = new URLSearchParams({
         label: this.label,
         expires_option: this.expiresOption,
@@ -126,21 +125,12 @@ document.addEventListener("alpine:init", () => {
       }
 
       try {
-        const response = await fetch(SwimLib.clubUrl("/api/v1/access/family-links"), {
+        const data = await SwimLib.apiRequest("/api/v1/access/family-links", {
           method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-CSRF-Token": csrfToken,
-            "Idempotency-Key": crypto.randomUUID(),
-          },
-          body: JSON.stringify(Object.fromEntries(params)),
+          key: crypto.randomUUID(),
+          body: Object.fromEntries(params),
         });
-        const payload = await response.json();
-        if (!response.ok) {
-          this.error = payload?.error?.message || `Failed to create link (${response.status})`;
-          return;
-        }
-        this.createdLinkUrl = payload.data.created_link_url || "";
+        this.createdLinkUrl = data.created_link_url || "";
       } catch (error) {
         this.error = `Failed to create link: ${error.message}`;
       } finally {

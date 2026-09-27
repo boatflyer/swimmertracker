@@ -229,22 +229,27 @@ def test_source_and_result_history_survive_failed_reprocessing(populated):
 
 def test_api_migration_preserves_populated_results_and_translates_saved_commands(populated):
     import json
-    from swimresults.platform.schema import migrate_database
+    from swimresults.platform.migrations import run_migrations
+    from swimresults.shared.paths import MIGRATIONS_DIR
     fixture,app,client=populated
     item=upload(client,source_file(fixture).read_bytes()).json['data']['submissions'][0]
     c=connect_results_db(fixture.db_path,club_slug='fmc')
     before=[tuple(row) for row in c.execute('SELECT * FROM result_facts ORDER BY result_id')]
     legacy={'mode_0':'club','planned_meet_id_0':'new','decision_0_FMC:42':'match:1','_reviewed_by':'reviewer'}
     c.execute('UPDATE import_jobs SET decisions_json=? WHERE job_id=?',(json.dumps(legacy),item['id']))
-    for table in ('api_commands','import_attempts','import_worker_status','manual_pb_baselines'):
+    for table in ('api_commands','import_attempts','import_worker_status'):
         c.execute('DROP TABLE '+table)
     c.execute('DELETE FROM schema_version WHERE version>=30')
     c.commit()
-    assert migrate_database(c)==3
+    assert run_migrations(c, MIGRATIONS_DIR, through_version=32)==3
     assert [tuple(row) for row in c.execute('SELECT * FROM result_facts ORDER BY result_id')]==before
     decision=json.loads(c.execute('SELECT decisions_json FROM import_jobs WHERE job_id=?',(item['id'],)).fetchone()[0])
     assert decision=={'mode':'club','planned_meet_id':None,'create_meet':True,'decisions':{'FMC:42':'match:1'},'reviewed_by':'reviewer'}
     assert c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_pb_baselines'").fetchone()
+    assert {'origin'} <= {row[1] for row in c.execute('PRAGMA table_info(result_facts)')}
+    assert {'created_at','created_by','updated_at','updated_by'} <= {
+        row[1] for row in c.execute('PRAGMA table_info(result_sources)')
+    }
     assert not c.execute('PRAGMA foreign_key_check').fetchall()
     c.close()
 

@@ -102,6 +102,7 @@
       "swimresults-club-short-name",
       "swimresults-club-prefix",
       "swimresults-is-coach",
+      "swimresults-build",
     ]) {
       const current = document.querySelector(`meta[name="${name}"]`);
       const next = nextDocument.querySelector(`meta[name="${name}"]`);
@@ -208,15 +209,19 @@
   async function fetchPage(url, options, { historyMode = "push", preserveScroll = false, signal } = {}) {
     document.documentElement.classList.add("app-navigating");
     try {
+      const requestMethod = String(options?.method || "GET").toUpperCase();
+      if (requestMethod !== "GET") await SwimLib.ensureCurrentBuild(signal);
       const response = await fetch(url, {
         ...options,
         signal,
         headers: {
           Accept: "text/html,application/xhtml+xml",
           "X-Requested-With": "fetch",
+          ...(requestMethod !== "GET" ? { "X-Swimresults-Build": SwimLib.buildId } : {}),
           ...(options?.headers || {}),
         },
       });
+      SwimLib.requireCurrentBuild(response);
       const disposition = response.headers.get("Content-Disposition") || "";
       const contentType = response.headers.get("Content-Type") || "";
       if (/attachment/i.test(disposition) || (!contentType.includes("text/html") && !contentType.includes("application/xhtml+xml"))) {
@@ -231,7 +236,6 @@
         if (!response.ok && responseMessage) throw new Error(responseMessage.slice(0, 300));
         throw new Error("That page needs to open normally.");
       }
-      const requestMethod = String(options?.method || "GET").toUpperCase();
       const effectiveHistoryMode = requestMethod !== "GET" && !response.redirected ? "none" : historyMode;
       replaceShell(nextDocument, response.url || String(url), { historyMode: effectiveHistoryMode, preserveScroll });
       return { downloaded: false };
@@ -246,11 +250,6 @@
     const leaveMessage = link?.dataset.confirmLeave;
     if (leaveMessage !== undefined && !window.confirm(leaveMessage || "Leave this page? Your work is unsaved.")) {
       event.preventDefault();
-      return;
-    }
-    if (link?.dataset.smartBack !== undefined && history.state?.appNavigation) {
-      event.preventDefault();
-      history.back();
       return;
     }
     if (link?.dataset.pending === "true") {

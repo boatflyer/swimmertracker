@@ -115,6 +115,7 @@ def register_auth_routes(
         "admin_club_delete",
         "admin_diagnostics",
         "admin_diagnostics_metrics",
+        "admin_app_restart",
     }
     admin_only_endpoints = {
         "athlete_transfers",
@@ -130,6 +131,7 @@ def register_auth_routes(
         "admin_club_delete",
         "admin_diagnostics",
         "admin_diagnostics_metrics",
+        "admin_app_restart",
     }
     manager_endpoints = {
         "club_manage",

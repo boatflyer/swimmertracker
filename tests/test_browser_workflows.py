@@ -684,8 +684,14 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         page.locator(".results-meet-search input").fill("spring")
         expect(page.locator(".results-meet-options label")).to_have_count(1)
         expect(page.locator(".results-meet-options label")).to_contain_text("Spring Invite")
+        detail_requests = []
+        page.on("request", lambda request: detail_requests.append(request.url) if "/api/v1/athletes/1?" in request.url else None)
         page.locator(".results-meet-options input").check()
+        page.wait_for_timeout(200)
+        assert detail_requests == []
+        expect(page.locator(".results-desktop-table")).to_be_visible()
         expect(meet_trigger).to_contain_text("Spring Invite")
+        expect(page.locator(".summary-card").filter(has_text="Meets").locator("strong")).to_have_text("1")
         page.locator(".detail-header h2").click()
         expect(page.locator(".results-meet-menu")).not_to_be_visible()
         page.get_by_text("Personal Bests", exact=True).locator("..").locator('input[type="checkbox"]').check()
@@ -709,7 +715,7 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         page.get_by_role("link", name="Add results").first.click()
         expect(page.locator(".import-dropzone-icon")).to_be_visible()
         expect(page.locator(".visually-hidden-file")).to_be_attached()
-        back_button = page.locator("a.page-back-button[data-smart-back]")
+        back_button = page.locator("a.page-back-button[href]")
         expect(back_button).to_contain_text("Back to meet")
         back_button.click()
         expect(page.get_by_role("heading", name="Browser Future Meet")).to_be_visible()
@@ -970,17 +976,16 @@ def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
         )
         page.locator(".sheet-edit-menu summary").click()
         page.get_by_role("button", name="Edit PBs").click()
-        previous_row.locator("td").nth(event_index).click()
-        expect(page.locator(".manual-pb-form")).to_be_visible()
-        expect(page.get_by_role("link", name="Open swimmer results in a new tab")).to_have_attribute("target", "_blank")
-        page.locator(".manual-pb-form input").fill("49.99")
+        expect(results_grid.locator("tr.sheet-meet-row")).to_have_count(0)
+        previous_row.locator("td").nth(event_index).locator("input").fill("49.99")
+        expect(page.locator(".cell-inspector")).not_to_be_visible()
         with page.expect_response(
             lambda response: response.url.endswith("/api/v1/personal-bests")
             and response.request.method == "POST"
         ) as saved, page.expect_response(
             lambda response: "/api/v1/reports/group-times?" in response.url
         ) as regenerated:
-            page.get_by_role("button", name="Save PB").click()
+            page.get_by_role("button", name="Save and exit").click()
         assert saved.value.status == 200
         regenerated_payload = regenerated.value.json()["data"]
         regenerated_alice = next(
@@ -999,15 +1004,16 @@ def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
             'input[type="checkbox"]'
         ).check()
         manual_row = page.locator(".results-desktop-table tbody tr").filter(
-            has_text="Manual PB"
+            has_text="49.99"
         )
         expect(manual_row).to_be_visible()
         expect(manual_row.get_by_role("button")).to_have_count(0)
+        expect(manual_row.locator("td").first).to_have_text("—")
         expect(page.get_by_text("49.99", exact=True).first).to_be_visible()
         page.get_by_text("Personal Bests", exact=True).locator("..").locator(
             'input[type="checkbox"]'
         ).uncheck()
-        expect(page.get_by_text("Manual PB", exact=True)).to_have_count(0)
+        expect(page.get_by_text("49.99", exact=True)).to_have_count(0)
         assert page_errors == []
         assert page.evaluate("window.auditCsp") == []
         browser.close()
@@ -1903,21 +1909,79 @@ def test_meet_entries_use_full_course_catalog_without_program_editor():
         browser.close()
 
 
-@pytest.mark.parametrize("result_meet_id", [10, 999999])
-def test_meet_results_context_survives_swimmer_selection_and_can_be_cleared(result_meet_id):
+def test_meet_results_context_lists_only_participants_and_hides_general_controls():
+    with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page()
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&result_season_key=29:short&planned_meet_id={meet_id}&meet_id=10')
+        expect(page.locator('.swimmer-card')).to_have_count(1)
+        expect(page.locator('.swimmer-card')).to_contain_text('2 results')
+        expect(page.locator('.team-results-tabs-sidebar')).not_to_be_visible()
+        expect(page.locator('.context-share')).not_to_be_visible()
+        expect(page.locator('.results-roster-season')).not_to_be_visible()
+        with page.expect_response(lambda response: '/api/v1/athletes/1?' in response.url) as response:
+            page.locator('.swimmer-card').filter(has_text='Alice Example').click()
+        assert 'meet_id=' not in response.value.url
+        assert all(row['meet_id'] == 10 for row in page.locator('.results-root').evaluate(
+            'node => Alpine.$data(node).displayResults'))
+        back = page.get_by_role('link', name='Back to meet', exact=False)
+        expect(back).to_have_attribute('href', f'/club/fmc/meets/{meet_id}')
+        expect(page.locator('.detail-toolbar')).not_to_be_visible()
+        expect(page.locator('.summary-card')).to_have_count(3)
+        expect(page.locator('.summary-card:visible')).to_have_count(1)
+        expect(page.locator('.detail-header .lede')).not_to_be_visible()
+        back.click()
+        expect(page.locator('.meet-detail-page')).to_be_visible()
+        page.locator('.meet-back-link').click()
+        expect(page.locator('.meet-list-page')).to_be_visible()
+        assert page.url.endswith('/club/fmc/meets')
+        assert errors == []
+        browser.close()
+
+
+def test_meet_results_context_with_no_participants_is_empty():
     with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page()
         login(page, base_url)
-        page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&result_season_key=29:short&planned_meet_id={meet_id}&meet_id={result_meet_id}')
-        with page.expect_response(lambda response: '/api/v1/athletes/1?' in response.url) as response:
-            page.locator('.swimmer-card').filter(has_text='Alice Example').click()
-        assert f'meet_id={result_meet_id}' in response.value.url
-        assert all(row['meet_id'] == result_meet_id for row in response.value.json()['data']['results'])
-        back = page.get_by_role('link', name='Back to meet', exact=False)
-        expect(back).to_have_attribute('href', f'/club/fmc/meets/{meet_id}')
-        page.locator('.results-meet-trigger').click()
-        with page.expect_response(lambda response: '/api/v1/athletes/1?' in response.url) as cleared:
-            page.get_by_role('button', name='Clear', exact=True).click()
-        assert 'meet_id=' not in cleared.value.url
+        page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&result_season_key=29:short&planned_meet_id={meet_id}&meet_id=999999')
+        expect(page.locator('.swimmer-card')).to_have_count(0)
+        expect(page.get_by_role('heading', name='No swimmers found')).to_be_visible()
+        browser.close()
+
+
+def test_outdated_open_tab_blocks_api_mutation_before_post():
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page()
+        page_errors = []
+        page.on('pageerror', lambda error: page_errors.append(str(error)))
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/swimmers')
+        page.evaluate("document.addEventListener('securitypolicyviolation', event => { window.buildGateViolations = (window.buildGateViolations || []).concat(event.violatedDirective); })")
+        posts = []
+        page.on('request', lambda request: posts.append(request.url) if request.method == 'POST' else None)
+        page.route('**/health', lambda route: route.fulfill(
+            status=200,
+            headers={'X-Swimresults-Build': 'outdated-build'},
+            body='',
+        ))
+        outcome = page.evaluate('''async () => {
+          try {
+            await SwimLib.apiRequest('/api/v1/personal-bests', {
+              method: 'POST', key: crypto.randomUUID(), body: {},
+            });
+            return 'sent';
+          } catch (error) {
+            return error.code;
+          }
+        }''')
+        assert outcome == 'client_outdated'
+        assert posts == []
+        expect(page.locator('[data-build-notice]')).to_contain_text('Reload this page')
+        assert page_errors == []
+        assert page.evaluate('window.buildGateViolations || []') == []
         browser.close()

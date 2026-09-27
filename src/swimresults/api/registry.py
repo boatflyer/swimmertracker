@@ -44,7 +44,7 @@ QUERY_SPECS = {
             "swimmer.list",
             "results.read",
             RESULTS,
-            "search gender age_group roster_key",
+            "search gender age_group roster_key meet_id",
         ),
         spec(
             "swimmer.detail",

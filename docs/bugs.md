@@ -22,6 +22,15 @@ Priorities, acceptance criteria, likely files, and regression-test plans are in 
 
 # Finished
 
+- [x] ~~Give Back controls fixed destinations, filter Individual Times meets from loaded results, and refresh stale open tabs after deployment.~~
+  - History-based Back links looped, meet selections repeated detail queries, and old browser assets could submit incompatible mutations; explicit links, local authorized-row filtering, and a build-ID mutation gate now have Flask/Chromium coverage (`static/dynamic_pages.js`, `static/results.js`, `static/lib.js`, `src/swimresults/runtime/factory.py`, result templates and tests).
+
+- [x] ~~Replace the parallel manual-PB table with first-class club-owned unlinked swimmer results, and make newer slower corrections authoritative.~~
+  - Manual baselines were synthesized outside result facts and ranked across years by fastest time; schema 1.11.0 backfills them into explicitly manual, null-meet/source result facts, drops the old table, and shared PB/Group Times/export/relay projections now select the latest effective manual season before official/DQ supersession (`migrations/results/1.11.0+033_unlinked_manual_results.sql`, platform/results/athletes/imports/meets/transfers modules, active docs, SQLite/Flask/Chromium tests).
+
+- [x] ~~Correct manual PBs inline, honor DQ flags everywhere, reuse saved upload choices, specialize meet results, simplify Roster actions, and add a secure app-only restart.~~
+  - Manual PB editing, result-status interpretation, upload reopening, meet context, roster controls, and restart authority were inconsistent or incomplete; shared flag rules, artifact-only reopening, inline batch PB edits, participant-scoped results, compact controls, and an owner-reauthenticated self-PID restart now have SQLite and Chromium regressions (`src/swimresults/shared/`, imports/results/athletes/admin/runtime modules, templates/static files, hosting/design/security/API docs, tests).
+
 - [x] ~~Make the current visual system explicit and give migrations meaningful 1.x.x versions.~~
   - Design rules were scattered across page-specific behavior and integer-only filenames hid migration intent; `docs/design.md` now defines the shared visual/interaction system, while semantic filenames and validated `+NNN` compatibility metadata preserve deployed ledgers (`docs/design.md`, `docs/db_schema.md`, `migrations/results/`, migration/runtime/deploy code and tests).
 

@@ -90,6 +90,7 @@ def fetch_swimmer_summaries(
     age_group_for_age_fn: Callable[[int | None], str | None] = coach_age_band_for_age,
     age_contexts: tuple[AgeGroupContext, ...] = (),
     season_key: str = "",
+    meet_ids: tuple[int, ...] = (),
 ) -> list[dict[str, Any]]:
     selected_age_groups = tuple(
         dict.fromkeys(age_groups or ((age_group,) if age_group else ()))
@@ -104,6 +105,7 @@ def fetch_swimmer_summaries(
         age_contexts=selected_contexts,
         season_id=selected_season_id,
         course_type=selected_course_type,
+        meet_ids=meet_ids,
     )
     historical = (
         selected_season_id is not None
@@ -192,6 +194,7 @@ def fetch_swimmer_detail(
         swimmer_id,
         season_id=roster_season_id,
         course_type=roster_course_type,
+        meet_ids=meet_ids,
     )
     if swimmer is None:
         logger.info("swimmer detail not found swimmer_id=%s", swimmer_id)

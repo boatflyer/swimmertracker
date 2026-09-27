@@ -58,6 +58,7 @@ Meet fields: `name`, `start_date`, `end_date`, `venue`, `course`, `entry_deadlin
 | POST | `/meet-results/submissions/{id}/retry` | Empty JSON object; retry a failed job |
 | POST | `/meet-results/submissions/{id}/cancel` | Empty JSON object; cancel before application starts |
 | POST | `/meet-results/submissions/{id}/reprocess` | Empty JSON object; review a completed, failed or cancelled submission again |
+| POST | `/meet-results/submissions/{id}/reopen` | Empty JSON object; reopen a completed submission from its retained artifact and remembered choices without parsing |
 
 Confirmation fields:
 
@@ -74,7 +75,7 @@ A decision value is empty (leave unresolved/use normal matching rules), `ignore`
 
 States retain explicit execution stages: `uploaded → parsing → needs_review → ready → importing → completed`. `ready` means confirmed and queued for application. Failures and cancellation are separate terminal states with explicit actions. These are submission-processing states, not canonical-performance lifecycle states.
 
-File hash/parser deduplication and request idempotency are separate: retrying the same HTTP command returns its recorded acceptance. A new upload command for a cancelled identical file restarts that submission. An already completed identical file returns the existing submission; changing decisions requires explicit reprocessing. Retrying/reprocessing preserves prior accepted results until a new application commits. Individual parsing/application attempts are recorded separately in `import_attempts`, including abandoned leases and cancellation.
+File hash/parser deduplication and request idempotency are separate: retrying the same HTTP command returns its recorded acceptance. A new upload command for a cancelled identical file restarts that submission. An already completed identical file returns the existing submission. Changing review decisions reopens its retained normalized artifact without parsing; explicit reprocessing is reserved for parser changes and requires the retained source. Retrying, reopening, and reprocessing preserve prior accepted results until a new application commits. Individual parsing/application attempts are recorded separately in `import_attempts`, including abandoned leases and cancellation.
 
 The runtime keeps its next heartbeat deadline in memory and persists its heartbeat every 20 seconds; active processing renews leases every 20 seconds. Committed upload, confirmation, retry and reprocess commands signal a database-specific in-memory event. The runtime drains ready work, then sleeps; a read-only 60-second safety poll recovers missed or external notifications. A child starts only when runnable work exists. A heartbeat younger than 45 seconds is reported available. This is evidence of recent activity, not a guarantee that a particular file will succeed. Long SQLite write transactions can delay heartbeat writes. Web `/health` remains a web/database probe, not worker readiness.
 
@@ -84,11 +85,11 @@ Starting `serve-swimresults-web` automatically starts import processing for its 
 
 | Method | Relative path | Contract |
 | --- | --- | --- |
-| POST | `/personal-bests` | Coach/admin only; `{season_id, course, swimmer_id, event, time_text}`; creates or replaces the selected sheet's previous-season PB baseline |
+| POST | `/personal-bests` | Coach/admin only; `{season_id, course, swimmer_id, event, time_text}` or an atomic `updates` batch; creates or replaces the selected sheet's previous-season manual unlinked result |
 
 The swimmer must belong to the exact selected course-season roster and remain within the coach's data scope. `course` is the result pool course (`Y`, `S`, or `L`), not the roster's calendar label. `event` is an individual Group Times event such as `50 FR`; relay events are rejected. Times accept seconds or colon notation and are persisted in canonical display form. The command requires CSRF and an idempotency key.
 
-The baseline is not a result fact and has no meet or date. It appears in Group Times Previous Best cells and in Individual Times only while Personal Bests is enabled. Older active baselines carry into later sheets. An official result with the same swimmer/course/distance/stroke and an equal-or-faster elapsed time supersedes it. Ordinary result history, analysis, meet filters, relays, and imported provenance never consume the manual row.
+The saved value is a first-class `origin='manual'` result belonging to exactly one club swimmer. Its effective season, actual pool course, event and elapsed time are result facts; meet, swim date, imported source and result URL are null. Audit timestamps and actors remain separate source metadata. It appears in Group Times Previous Best cells and in Individual Times only while Personal Bests is enabled. For each target season, the latest applicable manual effective season wins even when it is slower than an older edit. It carries forward until an eligible same-course official swim is equal or faster; slower and DQ swims do not supersede it. Relay Builder consumes the active manual result. Ordinary result history, analysis, meet filters, result counts, imported provenance, source deletion and transfer grants exclude it.
 
 ## Reads and access
 
@@ -108,7 +109,7 @@ The upload page presents a count and one review action. The active jobs view exc
 
 Integrated-processing validation: **19 tests passed**, covering actual server startup/restart, durable import stages, API contracts, server configuration and browser multi-file upload. The localhost server was restarted with the integrated runtime and resumed its existing 25-file queue. Production services were not changed.
 
-Schema 1.10.0 (`+032`) removes persisted offered-event programs and adds true non-expiring family links. Schema 1.9.0 (`+031`) added club-owned manual PB baselines without rewriting canonical facts, club memberships, grants, planned meets, or source evidence. Schema 1.8.0 (`+030`) added API command receipts, processing attempts, worker freshness, and persisted-review translation. Upgrade using `swimresults-migrate` with the web service stopped, then restart it. Processing starts automatically with that service. Never rely on runtime schema changes or old endpoint fallbacks.
+Schema 1.11.1 (`+034`) guards result-source athlete and meet ownership, and startup validates the complete migration ledger. Schema 1.11.0 (`+033`) verifies and backfills the former 1.9.0 manual PB rows into club-owned unlinked result facts, then removes the obsolete table. Schema 1.10.0 (`+032`) removes persisted offered-event programs and adds true non-expiring family links. Schema 1.8.0 (`+030`) added API command receipts, processing attempts, worker freshness, and persisted-review translation. Upgrade using `swimresults-migrate` with the web service stopped, then restart it. Processing starts automatically with that service. Never rely on runtime schema changes or old endpoint fallbacks.
 
 `tests/test_submission_api.py` exercises real SQLite and an ordinary Flask client, including stopped-worker acceptance, separate worker processes, lease recovery, reprocessing rollback, idempotency, stale review/edit rejection, isolation, migration and error contracts. Feature helpers explicitly perform API and worker steps; no test client secretly drains the worker. Browser tests exercise the actual frontend against the new API.
 

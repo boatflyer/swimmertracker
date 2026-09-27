@@ -24,8 +24,9 @@ def transfer_preview(
         r[0]
         for r in connection.execute(
             """SELECT s.result_id FROM main.result_sources s JOIN main.result_facts f USING(result_id)
-        WHERE s.club_id=? AND f.athlete_id=? UNION SELECT g.result_id FROM main.result_grants g JOIN main.result_facts f USING(result_id)
-        WHERE g.club_id=? AND f.athlete_id=?""",
+        WHERE s.club_id=? AND f.athlete_id=? AND f.origin='official'
+        UNION SELECT g.result_id FROM main.result_grants g JOIN main.result_facts f USING(result_id)
+        WHERE g.club_id=? AND f.athlete_id=? AND f.origin='official'""",
             (
                 source_club_id,
                 source["athlete_id"],

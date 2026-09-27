@@ -22,7 +22,7 @@ Private source paths and identity evidence do not travel through the grant proje
 
 Meet deletion removes the exact source/meet contribution from the current club. Other sources and grants remain supported by canonical facts. The global Admin Console links each club's read-only “Unlinked Results” report; a missing planning link is not proof that its factual result should be deleted.
 
-Manual PB baselines are club-owned relationships keyed by the local swimmer ID and protected by composite club foreign keys. They never become canonical result facts or grants, so another club that shares the canonical athlete cannot see or supersede the origin club's baseline.
+Manual previous bests are result facts with `origin='manual'`, but visibility is supplied by exactly one club-owned `result_sources` row keyed to the local swimmer. Their canonical meet, local meet and source URLs are null, and transfer preview/grant queries accept official facts only. Another club sharing the canonical athlete cannot see or supersede the origin club's manual result.
 
 ## Club lifecycle
 

@@ -9,6 +9,7 @@
     <meta name="swimresults-club-short-name" content="{{ current_club_short_name }}">
     <meta name="swimresults-club-prefix" content="{{ club_url_prefix }}">
     <meta name="swimresults-workspace" content="{{ '1' if show_nav else '0' }}">
+    <meta name="swimresults-build" content="{{ config.APP_BUILD_ID }}">
     <meta name="swimresults-is-coach" content="{{ '1' if is_coach else '0' }}">
     <script src="{{ url_for('static', filename='lib.js') }}"></script>
     <script src="{{ url_for('static', filename='auth.js') }}"></script>

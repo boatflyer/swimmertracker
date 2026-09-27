@@ -4,7 +4,7 @@ Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loa
 
 ## Snapshot
 
-Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 1.10.0, ledger 32), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
+Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 1.11.1, ledger 34), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
 
 ## Commands
 
@@ -73,6 +73,7 @@ Never pass `--timeout` to pytest.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
 - `src/swimresults/shared/season.py:CourseSeason` is authoritative. `season_id` names a September–August result year; a seasonal roster is exactly `(season_id, short|long)`; result pool course is independently `Y`, `S`, or `L`. Short Course rosters become available August 1 for September–March competition. Long Course rosters become available March 1 for April–August competition. Dashboard/current-roster year rolls August 1; meet/result year rolls September 1. Never publish a course season before its roster availability date.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
+- Coach-entered previous bests are first-class `origin='manual'` results with an effective season and exactly one club-owned source row, but no meet, swim date, imported source, DQ/status flag, or transfer grant. Select the latest applicable manual effective season before comparing times; only an equal-or-faster eligible official swim on the same actual pool course supersedes it.
 - HY3 E2 contains result fields, not swimmer identity/age. `src/swimresults/imports/formats/hy3.py` must carry the preceding D1 swimmer into E2 parsing.
 - Canonical identity is not a visibility grant. Transfers must preserve local IDs/history and explicitly grant existing result facts; never copy athletes/results or expose origin private source paths.
 - Persist import identity evidence under the current source path, never a path embedded in a reused parser artifact; cancellation/re-upload can change that path. Verify exact committed times and swimmer history after confirmation, not just completed job status.

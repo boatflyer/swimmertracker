@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, g, render_template, request
+from flask import Flask, Response, g, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
 try:
@@ -35,6 +35,7 @@ from swimresults.platform.club_routing import TenantRoutes, register_tenant_rout
 from swimresults.platform.database import connect_results_db
 from swimresults.platform.health import register_health_routes
 from swimresults.platform.request_db import register_db_teardown
+from swimresults.platform.release import build_id
 from swimresults.platform.upload_throttle import UploadThrottleMiddleware
 from swimresults.shared.web_security import request_client_ip, safe_request_path
 from swimresults.results.standards.loader import (
@@ -228,6 +229,7 @@ def _register_security_headers(app: Flask) -> None:
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Content-Security-Policy", _CSP_DIRECTIVES)
         response.headers.setdefault("Permissions-Policy", _PERMISSIONS_POLICY)
+        response.headers["X-Swimresults-Build"] = app.config["APP_BUILD_ID"]
         # HSTS only when the cookie is also Secure — i.e. we believe we're
         # behind HTTPS. Avoid sending HSTS over a misconfigured plain-HTTP
         # local run, which would lock browsers out.
@@ -420,6 +422,22 @@ def create_app(
         template_folder=str(TEMPLATES_DIR),
         static_folder=str(STATIC_DIR),
     )
+    app.config["APP_BUILD_ID"] = build_id()
+
+    @app.before_request
+    def reject_outdated_browser_mutation():
+        if request.method in {"GET", "HEAD", "OPTIONS"}:
+            return None
+        if request.headers.get("Sec-Fetch-Site") != "same-origin":
+            return None
+        if request.headers.get("Sec-Fetch-Mode") == "navigate":
+            return None
+        if request.headers.get("X-Swimresults-Build") == app.config["APP_BUILD_ID"]:
+            return None
+        message = "The site was updated. Reload this page before saving changes."
+        if "/api/v1/" in request.path:
+            return jsonify(error={"code": "client_outdated", "message": message, "details": {}}), 409
+        return Response(message, status=409, mimetype="text/plain")
     from swimresults.platform.response_encoding import register_response_encoding
     register_response_encoding(app)
     from swimresults.shared.paths import original_upload_name

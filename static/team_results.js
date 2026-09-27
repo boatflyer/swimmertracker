@@ -54,6 +54,7 @@ document.addEventListener("DOMContentLoaded", () => {
       headers: { Accept: "text/html", "X-Requested-With": "fetch" },
       signal: controller.signal,
     });
+    SwimLib.requireCurrentBuild(response);
     if (!response.ok) throw new Error("The requested Team Results view could not be loaded.");
     const documentNode = new DOMParser().parseFromString(await response.text(), "text/html");
     const sourceRoot = documentNode.querySelector(`[data-team-results-page="${view}"]`);

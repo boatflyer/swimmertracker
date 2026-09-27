@@ -29,7 +29,7 @@
 <div class="content-page import-page" x-data="importCenter" data-dynamic-page-root="imports" data-dynamic-page-history="stay" data-review-count="{{ previews | length }}" data-max-upload-files="{{ max_upload_files }}" data-max-upload-bytes="{{ max_upload_bytes }}">
   <header class="hero import-hero">
     <div>
-      <a class="page-back-button" data-smart-back{% if previews and not saved_review %} data-confirm-leave="Leave this review? Your work is unsaved."{% endif %} href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) if selected_planned_meet else url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>{{ 'Back to meet' if selected_planned_meet else 'Back to meets' }}</span></a>
+      <a class="page-back-button"{% if previews and not saved_review %} data-confirm-leave="Leave this review? Your work is unsaved."{% endif %} href="{{ url_for('planned_meet_detail', planned_meet_id=selected_planned_meet.planned_meet_id) if selected_planned_meet else url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>{{ 'Back to meet' if selected_planned_meet else 'Back to meets' }}</span></a>
       <h1>{% if reviewing_existing %}Review result upload{% elif multiple_previews %}Review meet results{% elif selected_planned_meet %}{{ 'Update results for' if selected_planned_meet.imported_meet_count else 'Add results to' }} {{ selected_planned_meet.name }}{% elif create_meet %}Create meet from results{% else %}Add meet results{% endif %}</h1>
     </div>
   </header>
@@ -110,7 +110,7 @@
   {% if saved_run.status == 'deleted' %}
   <p class="callout callout-warning">This meet and its imported results were removed. These decisions are kept as a historical snapshot; upload the source file again to add the results back.</p>
   {% else %}
-  <div class="callout callout-info import-saved-review-actions"><span>These decisions were used for the imported results.</span>{% if previews[0].submission_id %}<button class="button-primary" type="button" :disabled="uploading" @click="restartReview({{ previews[0].submission_id }})" x-text="uploading ? 'Preparing review…' : 'Update decisions'"></button>{% else %}<span>The retained source file is no longer available.</span>{% endif %}</div>
+  <div class="callout callout-info import-saved-review-actions"><span>These decisions were used for the imported results.</span>{% if previews[0].submission_id %}<button class="button-primary" type="button" :disabled="uploading" @click="restartReview({{ previews[0].submission_id }})" x-text="uploading ? 'Opening review…' : 'Update decisions'"></button>{% else %}<span>This older import has no retained review artifact.</span>{% endif %}</div>
   {% endif %}
   {% endif %}
   <form class="import-review-form" method="post" @submit="confirmReviews($event)">

@@ -21,7 +21,7 @@ The app should answer these questions quickly:
 2. **One shared pattern per job.** Meets and Roster use the same table shell, search/sort behavior, and header density. Searchable meet selection uses the shared meet filtering rules. Pages may specialize content, not rebuild the interaction.
 3. **Context before decoration.** Course season, meet, swimmer, event, and permission scope should be visible where they affect an action. Remove eyebrow text, helper copy, and badges that merely restate the heading.
 4. **Progressive actions.** Show the likely next action. Group closely related secondary choices under a labeled split menu such as **Add** or **Edit**; do not hide unrelated or frequent actions in a generic overflow menu.
-5. **Facts stay distinct.** A roster course season, result pool course, meet course, saved entry, imported swim, and temporary PB baseline are different concepts and must look and read differently.
+5. **Facts stay distinct.** A roster course season, result pool course, meet course, saved entry, imported swim, and coach-entered unlinked swim are different concepts and must look and read differently.
 6. **Quiet confidence.** Use warm neutral surfaces, dark text, restrained rust accents, thin rules, minimal shadows, and short direct copy. Status and standards colors always retain a text or icon cue.
 7. **Permission-preserving preview.** A higher-permission user previewing family or result context keeps that identity. Preview must not silently replace a coach/admin session.
 
@@ -120,7 +120,7 @@ Group Times arranges swimmers by event and meet and can include multiple selecte
 The grid supports:
 
 - selected-roster blank rows and actual results;
-- current/previous best context, with coach/admin editing from the Previous Best inspector;
+- current/previous best context, with coach/admin editing directly in Previous Best grid cells;
 - prelim/final/swim-off history in the inspector while the headline cell remains the meet's fastest swim;
 - national standard and Illinois cut presentation;
 - keyboard navigation and a dismissible inspector;
@@ -129,7 +129,9 @@ The grid supports:
 
 Exports are available once a valid export season/course context exists, even before a screen sheet has been generated. Current-view XLSX and CSV ZIP exports must retain reference rows, qualifier styling, swimmer boundaries, and the same selected roster/eligibility rules as the browser.
 
-Editing a Previous Best asks only for a time. Copy must state that the saved value has no meet or date, appears only in PB views, carries forward to later sheets, and is superseded by an equal-or-faster official swim. Family links can read the resulting projections but never see the edit control.
+Editing a Previous Best asks only for a time. Edit mode hides meet-result rows and keeps the Previous Best rows as inline inputs until the coach explicitly saves or cancels. A saved value may replace an earlier manual value with either a faster or slower correction. It is an explicitly manual unlinked result with no meet, swim date, or imported source; PB views render an em dash instead of inventing a meet. The latest applicable effective season carries forward to later sheets, supplies a swum-time candidate to Relay Builder, and is superseded by an equal-or-faster eligible official swim, never by a DQ. Family links can read the resulting projections but never see the edit control.
+
+Meet-scoped Individual Times reuses the same results component with a narrower presentation: its swimmer list contains only meet participants and shows their valid-result counts, the meet fixes the roster/result context, and general season, event, meet, share, and view-switch controls are hidden behind one Back to meet action. A DQ still makes the swimmer a participant, but its elapsed time is not rendered or analyzed.
 
 The current implementation can restore per-club local selections and can carry explicit filter context across Team Results URLs. Requested changes to filter persistence are tracked in `docs/bugs.md`; do not silently redefine that behavior in unrelated work.
 
@@ -197,7 +199,7 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 - Show the selected course-season in the heading/control.
 - Use the same data-table panel, compact toolbar, sticky thin column header, and common search/sort maintainer as Meets.
 - Historical membership is read-only; current membership exposes add/edit/import/bulk actions according to permissions.
-- Consolidate single-swimmer creation and file import under **Add** while keeping bulk removal and season/archive actions distinct.
+- Consolidate single-swimmer creation and file import under **Add**. Show bulk removal only after a selection, with a trash icon; do not repeat the separate current-season editor on the Roster page.
 - Search, gender/age filtering, last-name sorting, continuous scroll, selection count, and explicit bulk confirmation must work together.
 - Identity detail should use dialogs/panels with clear Cancel/Save and focused error summaries.
 
@@ -208,7 +210,7 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 - Long server paths should not be the primary visible label.
 - Saved-file review should show whether the file was imported, linked, duplicated, failed, or still needs attention.
 - Review content belongs directly in the page flow, without an extra framed panel around the whole review UI. It uses the same font, palette, rules, and buttons as the rest of the application.
-- A saved snapshot offers **Update decisions** only when its retained source and durable submission can actually be reopened.
+- A saved snapshot offers **Update decisions** when its durable submission retains the normalized artifact. Reopening preserves prior choices and reruns only confirmation/postprocessing; it does not upload or parse the source again.
 
 ### Admin and diagnostics
 
@@ -216,6 +218,7 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 - Global owners see all clubs, owner-safe account controls, club configuration, and Diagnostics.
 - Diagnostics metrics update without a full refresh and clearly separate process/runtime data, database summaries, and audit entries.
 - Never expose diagnostics to ordinary coaches or families.
+- The owner-only restart control requires CSRF, exact confirmation, and current-password reauthentication. It can signal only the current managed app process; it never accepts a command or controls another service.
 
 ## Interaction system
 
@@ -352,7 +355,7 @@ Put stable interaction assertions in `tests/test_browser_workflows.py` and serve
 
 ## Saved import review and meet deletion
 
-Completed upload review opens as a read-only snapshot and remains available when the original file is absent. When the retained source and durable submission still exist, **Update decisions** explicitly reopens that submission for review without another upload; otherwise the page explains that the source is unavailable. Legacy imports honestly show aggregate totals instead of reconstructed decisions. Upload uses measured XHR byte progress. Saved job pages allow background continuation and reload. Reading/saving use honest indeterminate states; batch labels count actual ready/finished files. Saved review omits the repeated Complete/Results added banner and does not warn about unsaved choices until editing is reopened.
+Completed upload review opens as a read-only snapshot and remains available when the original file is absent. When the durable submission retains its normalized artifact, **Update decisions** explicitly reopens that submission with its prior choices without another upload or parse; otherwise the page explains that the artifact is unavailable. Legacy imports honestly show aggregate totals instead of reconstructed decisions. Upload uses measured XHR byte progress. Saved job pages allow background continuation and reload. Reading/saving use honest indeterminate states; batch labels count actual ready/finished files. Saved review omits the repeated Complete/Results added banner and does not warn about unsaved choices until editing is reopened.
 
 Meet deletion confirmation states linked time and entry counts and explains that another saved source can preserve a time. Owner unlinked-result review explicitly warns that candidates may be legitimate history and makes no changes. The analysis panel retains chart, goal, event/course picker and PB behavior while requesting the shared swimmer-detail history projection with the selected roster.
 
@@ -360,7 +363,7 @@ Review links show Opening review… and block repeat clicks while navigation is 
 
 ## Individual Times search and navigation
 
-Name search changes card visibility without clearing selected detail. Event search changes visible result rows without changing their deltas, sparklines, badges or analysis targets. Both searches are trimmed, case-insensitive literal substrings and make no request. Scope controls still fetch authorized data. A closed detail stays closed when an older response arrives; repeated equivalent navigation reuses its accepted scope.
+Name search changes card visibility without clearing selected detail. Event and meet filters change visible result rows without changing their deltas, sparklines, badges or analysis targets. These presentation controls make no request. Roster, season and Personal Bests controls still fetch authorized data. A closed detail stays closed when an older response arrives; repeated equivalent navigation reuses its accepted scope. In-page Back controls always follow their labeled parent URL.
 
 ## Coach audit interaction rules
 

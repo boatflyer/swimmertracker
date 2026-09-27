@@ -19,6 +19,7 @@ from swimresults.imports.normalization import (
     normalize_usaswimming_id,
 )
 from swimresults.shared.time_utils import event_age_label
+from swimresults.shared.result_flags import DISQUALIFIED
 
 
 REQUIRED_TABLE_COLUMNS = {
@@ -332,11 +333,9 @@ def parse_meet_manager_file(
             if (
                 time_seconds is None
                 or course_letter not in COURSE_LETTER_TO_CODE
-                or dq_code
-                or status in {"F", "Q"}
-                or place == 0
             ):
                 continue
+            disqualified = bool(dq_code or status in {"F", "Q"} or place == 0)
             results.append(
                 ParsedResult(
                     member_number=str(athlete_number),
@@ -356,6 +355,7 @@ def parse_meet_manager_file(
                         else None,
                     ),
                     gender=swimmer.gender,
+                    flags=(DISQUALIFIED,) if disqualified else (),
                 )
             )
 

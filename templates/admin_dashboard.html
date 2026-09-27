@@ -50,6 +50,23 @@
   </div>
 </section>
 
+{% if is_owner %}
+<section class="panel detail top-gap admin-restart-panel">
+  <h2>Restart app</h2>
+  <p>Restart only the managed Swimresults web process. Other services and the computer are not affected.</p>
+  <button class="button-danger" type="button" data-dialog-open="restart-app-dialog">Restart app</button>
+</section>
+<dialog id="restart-app-dialog" class="app-dialog">
+  <form class="app-dialog-card app-form" method="post" action="{{ url_for('admin_app_restart') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div class="panel-head"><div><h2>Restart Swimresults?</h2><p>The site will be unavailable briefly while systemd restarts this app process.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+    <label><span>Current owner password</span><input type="password" name="password" autocomplete="current-password" required></label>
+    <label><span>Type RESTART to confirm</span><input type="text" name="confirmation" autocomplete="off" required></label>
+    <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-danger" type="submit">Restart app</button></div>
+  </form>
+</dialog>
+{% endif %}
+
 <section class="panel detail top-gap">
   <h2>Coach Accounts</h2>
   <div class="table-wrap top-gap">

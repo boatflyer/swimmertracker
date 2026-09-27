@@ -100,7 +100,7 @@ def submission_view(job):
         "needs_review": ["confirm", "cancel"],
         "ready": ["cancel"],
         "importing": [],
-        "completed": ["reprocess"],
+        "completed": ["reopen", "reprocess"],
         "failed": ["retry", "cancel", "reprocess"],
         "cancelled": ["reprocess"],
     }
@@ -191,6 +191,44 @@ def submission_review(connection, namespace, submission_id, *, identity_version=
         )
     preview = json.loads(job["preview_json"])
     preview.pop("path", None)
+    remembered = json.loads(job.get("decisions_json") or "{}")
+    remembered_decisions = remembered.get("decisions") or {}
+    for row in preview.get("review_rows") or []:
+        saved = remembered_decisions.get(row.get("source_key"))
+        if saved is None:
+            continue
+        row["default_decision"] = saved
+        if saved.startswith("match:"):
+            swimmer_id = int(saved.partition(":")[2])
+            candidate = next(
+                (
+                    item
+                    for item in row.get("candidates") or []
+                    if int(item.get("swimmer_id") or 0) == swimmer_id
+                ),
+                None,
+            )
+            if candidate is not None:
+                row["matched_swimmer"] = candidate
+                row["match_reason"] = "saved decision"
+    if remembered_decisions:
+        preview["attention_rows"] = [
+            row for row in preview.get("review_rows") or [] if not row.get("default_decision")
+        ]
+        preview["automatic_rows"] = [
+            row for row in preview.get("review_rows") or [] if row.get("default_decision")
+        ]
+        preview["club_attention_count"] = sum(
+            not row.get("is_unaffiliated") for row in preview["attention_rows"]
+        )
+        preview["unaffiliated_attention_count"] = sum(
+            bool(row.get("is_unaffiliated")) for row in preview["attention_rows"]
+        )
+        preview["automatic_count"] = len(preview["automatic_rows"])
+    if remembered.get("mode") in {"club", "external"}:
+        preview["mode"] = remembered["mode"]
+    preview["remembered_planned_meet_id"] = remembered.get("planned_meet_id")
+    preview["remembered_create_meet"] = bool(remembered.get("create_meet"))
     revision = sha256(
         json.dumps(
             [
@@ -317,12 +355,18 @@ def confirm_submissions(connection, namespace, payload, actor):
 def submission_action(connection, namespace, submission_id, action, actor):
     with transaction(connection):
         job = require_submission(connection, namespace, submission_id)
-        if action not in {"retry", "cancel", "reprocess"}:
+        if action not in {"retry", "cancel", "reprocess", "reopen"}:
             raise CommandError("not_found", "Unknown submission action.", 404)
         if action not in submission_view(job)["allowed_actions"]:
             raise CommandError(
                 "invalid_transition",
                 "This action is not available in the current state.",
+                409,
+            )
+        if action == "reopen" and not job.get("artifact_json"):
+            raise CommandError(
+                "review_unavailable",
+                "This older import has no retained review artifact.",
                 409,
             )
         if action == "reprocess" and job["parser_version"] != PARSER_VERSION:

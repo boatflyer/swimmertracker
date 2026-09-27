@@ -17,6 +17,7 @@ from swimresults.platform.migrations import (
     latest_migration_label,
     latest_migration_version,
     migration_label_for_version,
+    migration_files,
     read_schema_version,
     run_migrations,
 )
@@ -50,6 +51,45 @@ TENANT_TABLES = (
     "hy3_members",
     "hy3_swimmer_records",
 )
+
+
+def _run_schema_migrations(
+    connection: sqlite3.Connection, *, restore_namespace: str | None = None
+) -> int:
+    if restore_namespace is None:
+        row = None
+        has_namespace = connection.execute(
+            "SELECT 1 FROM sqlite_temp_master WHERE type='view' AND name='current_club'"
+        ).fetchone()
+        if has_namespace:
+            row = connection.execute(
+                """
+                SELECT club.namespace_slug
+                FROM temp.current_club current
+                JOIN main.clubs club ON club.club_id = current.club_id
+                LIMIT 1
+                """
+            ).fetchone()
+        restore_namespace = str(row[0]) if row else None
+    if restore_namespace is None:
+        return run_migrations(connection, MIGRATIONS_DIR)
+
+    from swimresults.platform.club_namespace import (
+        clear_club_namespace,
+        install_club_namespace,
+    )
+
+    clear_club_namespace(connection)
+    try:
+        applied = run_migrations(connection, MIGRATIONS_DIR)
+    finally:
+        install_club_namespace(
+            connection,
+            restore_namespace,
+            include_results_tables=True,
+            include_hy3_tables=True,
+        )
+    return applied
 
 
 def initialize_control_schema(connection: sqlite3.Connection) -> None:
@@ -159,6 +199,15 @@ def assert_schema_current(connection: sqlite3.Connection) -> None:
             f"Database schema is {label} (ledger {version}); run swimresults-migrate "
             f"to install {LATEST_SCHEMA_LABEL} (ledger {LATEST_SCHEMA_VERSION})."
         )
+    applied = tuple(
+        int(row[0])
+        for row in connection.execute(
+            "SELECT version FROM schema_version WHERE version >= 17 ORDER BY version"
+        )
+    )
+    expected = tuple(version for version, _ in migration_files(MIGRATIONS_DIR))
+    if applied != expected:
+        raise RuntimeError("Database migration ledger is incomplete or duplicated.")
 
 
 def _validate_legacy_tables_empty(connection: sqlite3.Connection) -> None:
@@ -188,6 +237,7 @@ def migrate_database(
 ) -> int:
     current_version = get_schema_version(connection)
     if current_version == LATEST_SCHEMA_VERSION:
+        assert_schema_current(connection)
         if standards_path is not None:
             from swimresults.results.standards.repository import copy_reference
             from swimresults.platform.transactions import transaction
@@ -207,7 +257,7 @@ def migrate_database(
         )
 
     if current_version >= 29:
-        return run_migrations(connection, MIGRATIONS_DIR)
+        return _run_schema_migrations(connection)
 
     _upgrade_import_reviews(connection)
     initialize_control_schema(connection)
@@ -223,8 +273,16 @@ def migrate_database(
     _repair_official_fmc_2025_2026_long_roster(connection)
     from swimresults.platform.shared_schema import cutover
 
+    restore_namespace_row = connection.execute(
+        "SELECT namespace_slug FROM clubs ORDER BY club_id DESC LIMIT 1"
+    ).fetchone()
+    restore_namespace = (
+        str(restore_namespace_row[0]) if restore_namespace_row else None
+    )
     cutover(connection, standards_path or DEFAULT_STANDARDS_DB_PATH)
-    return applied + 1 + run_migrations(connection, MIGRATIONS_DIR)
+    return applied + 1 + _run_schema_migrations(
+        connection, restore_namespace=restore_namespace
+    )
 
 
 def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:

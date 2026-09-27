@@ -97,6 +97,11 @@ def get_schema_version(connection: sqlite3.Connection) -> int:
 
 
 def set_schema_version(connection: sqlite3.Connection, version: int) -> None:
+    _insert_schema_version(connection, version)
+    connection.commit()
+
+
+def _insert_schema_version(connection: sqlite3.Connection, version: int) -> None:
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS schema_version (
@@ -109,31 +114,35 @@ def set_schema_version(connection: sqlite3.Connection, version: int) -> None:
         "INSERT INTO schema_version (version, applied_at) VALUES (?, ?)",
         (int(version), datetime.now(UTC).isoformat()),
     )
-    connection.commit()
 
 
 def _split_sql_statements(sql_text: str) -> list[str]:
     statements: list[str] = []
-    current: list[str] = []
+    current = ""
     for line in sql_text.splitlines():
         stripped = line.strip()
         if stripped.startswith("--"):
             continue
-        current.append(line)
-    joined = "\n".join(current)
-    for statement in joined.split(";"):
-        cleaned = statement.strip()
-        if cleaned:
-            statements.append(cleaned)
+        current += line + "\n"
+        if sqlite3.complete_statement(current):
+            cleaned = current.strip()
+            if cleaned:
+                statements.append(cleaned)
+            current = ""
+    if current.strip():
+        raise ValueError("Migration contains an incomplete SQL statement")
     return statements
 
 
-def _execute_migration_sql(connection: sqlite3.Connection, sql_text: str) -> None:
+def _execute_migration_sql(
+    connection: sqlite3.Connection, sql_text: str, version: int
+) -> None:
     statements = _split_sql_statements(sql_text)
     connection.execute("BEGIN IMMEDIATE")
     try:
         for statement in statements:
             connection.execute(statement)
+        _insert_schema_version(connection, version)
         connection.commit()
     except Exception:
         connection.rollback()
@@ -154,8 +163,7 @@ def run_migrations(
             through_version is not None and version > through_version
         ):
             continue
-        _execute_migration_sql(connection, path.read_text(encoding="utf-8"))
-        set_schema_version(connection, version)
+        _execute_migration_sql(connection, path.read_text(encoding="utf-8"), version)
         current_version = version
         applied += 1
 

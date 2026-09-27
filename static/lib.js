@@ -215,6 +215,37 @@ document.addEventListener("submit", (event) => {
 });
 
 window.SwimLib = {
+  buildId: swimresultsMetaContent("swimresults-build"),
+
+  requireCurrentBuild(response) {
+    const serverBuild = response.headers.get("X-Swimresults-Build");
+    if (!serverBuild || serverBuild === this.buildId) return;
+    let notice = document.querySelector("[data-build-notice]");
+    if (!notice) {
+      notice = document.createElement("div");
+      notice.className = "app-build-notice";
+      notice.dataset.buildNotice = "";
+      notice.setAttribute("role", "alert");
+      notice.textContent = "The site was updated. Reload this page before saving changes. ";
+      const reload = document.createElement("button");
+      reload.type = "button";
+      reload.textContent = "Reload page";
+      reload.addEventListener("click", () => window.location.reload());
+      notice.append(reload);
+      document.body.prepend(notice);
+    }
+    const error = new Error("The site was updated. Reload this page before saving changes.");
+    error.code = "client_outdated";
+    throw error;
+  },
+
+  async ensureCurrentBuild(signal) {
+    const response = await fetch("/health", { method: "HEAD", cache: "no-store", signal });
+    if (!response.ok) throw new Error("The site could not be checked before saving. Try again.");
+    if (!response.headers.get("X-Swimresults-Build")) throw new Error("The site could not verify its version. Reload this page before saving.");
+    this.requireCurrentBuild(response);
+  },
+
   clubUrl(path) {
     const rawPath = String(path || "");
     const prefix = String(window.SwimContext?.clubPrefix || "").replace(/\/+$/, "");
@@ -296,12 +327,15 @@ window.SwimLib = {
   async apiRequest(path, { method = "GET", body, key, revision, signal } = {}) {
     const headers = { Accept: "application/json" };
     if (method !== "GET") {
+      await this.ensureCurrentBuild(signal);
       headers["Content-Type"] = "application/json";
       headers["X-CSRF-Token"] = window.SwimContext.csrfToken;
       headers["Idempotency-Key"] = key;
+      headers["X-Swimresults-Build"] = this.buildId;
     }
     if (revision) headers["If-Match"] = `"${revision}"`;
     const response = await fetch(this.clubUrl(path), { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal });
+    this.requireCurrentBuild(response);
     const payload = await response.json();
     if (!response.ok) {
       const error = new Error(payload.error.message);
@@ -326,6 +360,7 @@ window.SwimLib = {
 
   async fetchJson(url, options = {}) {
     const response = await fetch(url, options);
+    this.requireCurrentBuild(response);
     let payload = null;
     try {
       payload = await response.json();

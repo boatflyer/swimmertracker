@@ -30,7 +30,8 @@
               </div>
             </details>
             {% endif %}
-            <button class="button-primary" type="button" x-show="pbEditMode && !entryEditMode" @click="stopPreviousBestEditing()" x-cloak>Done editing PBs</button>
+            <button class="button-secondary" type="button" x-show="pbEditMode && !entryEditMode" @click="cancelPreviousBestEditing()" :disabled="pbSaving" x-cloak>Cancel</button>
+            <button class="button-primary" type="button" x-show="pbEditMode && !entryEditMode" @click="savePreviousBestEdits()" :disabled="pbSaving" x-text="pbSaving ? 'Saving…' : 'Save and exit'" x-cloak></button>
             <button class="button-secondary" type="button" x-show="entryEditMode" @click="cancelEntryEditing()" x-cloak>Cancel</button>
             <button class="button-primary" type="button" x-show="entryEditMode" @click="saveMeetEntries()" :disabled="entrySaving || !entrySheet?.can_edit" x-text="entrySaving ? 'Saving…' : 'Save and exit'" x-cloak></button>
             <button class="button-secondary" type="button" x-show="!entryEditMode" @click="openExportDialog()" :disabled="!selectedSeasonId || !selectedCourseCode" x-cloak>Export</button>
@@ -90,7 +91,8 @@
             <strong x-text="entryCountLabel"></strong>
             <span>Click a cell or use the arrow keys and press Space or Enter to toggle an X.</span>
           </div>
-          <div class="sheet-pb-edit-banner" x-show="pbEditMode && !entryEditMode" x-cloak><strong>Editing previous bests</strong><span>Select a Previous Best cell to add or replace its temporary baseline.</span></div>
+          <div class="sheet-pb-edit-banner" x-show="pbEditMode && !entryEditMode" x-cloak><strong>Editing previous bests</strong><span>Enter corrected times directly in the grid, then save or cancel to exit.</span></div>
+          <div class="callout" x-show="pbError" x-text="pbError" x-cloak></div>
           <div x-show="entryLoading" class="callout callout-info" x-cloak>Loading meet entries…</div>
           <div x-show="entryError" class="callout" x-text="entryError" x-cloak></div>
 
@@ -140,15 +142,6 @@
           <div class="cell-inspector-body">
             <h3 class="cell-inspector-heading"><span class="cell-inspector-athlete"><span x-text="inspectorData.athleteName"></span><a class="cell-inspector-open-results" :href="swimmerResultsUrl(inspectorData.swimmerId)" target="_blank" rel="noopener" aria-label="Open swimmer results in a new tab">{{ icon('external') }}</a></span><span class="cell-inspector-event" x-text="inspectorData.event"></span></h3>
             <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
-            <div class="manual-pb-editor" x-show="pbEditMode && inspectorData.isPreviousBest && canEditPreviousBests" x-cloak>
-              <button class="button-secondary" type="button" x-show="!pbEditOpen" @click="openPreviousBestEditor()">Edit previous best</button>
-              <form class="manual-pb-form" x-show="pbEditOpen" @submit.prevent="savePreviousBest()" x-cloak>
-                <label><span>Best time</span><input type="text" inputmode="decimal" x-model="pbTimeText" placeholder="29.51 or 1:02.34" required></label>
-                <p class="callout" x-show="pbError" x-text="pbError" x-cloak></p>
-                <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="pbEditOpen = false; pbError = ''">Cancel</button><button class="button-primary" type="submit" :disabled="pbSaving" x-text="pbSaving ? 'Saving…' : 'Save PB'"></button></div>
-              </form>
-              <small>Saved without a meet or date. An equal or faster official swim replaces it.</small>
-            </div>
             <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified && !inspectorData.ageGroupQualified" x-cloak>Regionals ✓</span><span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified && (item.style !== 'cutoff-regional' || !inspectorData.seniorCuts.some((candidate) => candidate.qualified && candidate.style === 'cutoff-age-group')))" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" x-text="`${cut.label} ✓`"></span></template></div>
             <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
             <p class="cell-inspector-detail accent-down" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>

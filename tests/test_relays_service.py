@@ -23,14 +23,17 @@ class RelayServiceTests(unittest.TestCase):
             );
             CREATE TABLE results (
                 swimmer_id INTEGER NOT NULL,
-                meet_id INTEGER NOT NULL,
+                meet_id INTEGER,
                 season_id INTEGER NOT NULL,
                 event_stroke TEXT NOT NULL,
                 event_course TEXT NOT NULL,
                 event_distance INTEGER NOT NULL,
                 num_legs INTEGER NOT NULL,
                 time_seconds REAL,
-                time_text TEXT
+                time_text TEXT,
+                flags TEXT,
+                origin TEXT NOT NULL,
+                updated_at TEXT
             );
             CREATE TABLE team_rosters (team_roster_id INTEGER PRIMARY KEY, roster_kind TEXT, season_id INTEGER, course_type TEXT);
             CREATE TABLE team_roster_members (team_roster_id INTEGER, swimmer_id INTEGER);
@@ -55,11 +58,11 @@ class RelayServiceTests(unittest.TestCase):
                 (swimmer_id,),
             )
             self.connection.execute(
-                "INSERT INTO results VALUES (?, 1, 29, '1', 'Y', 50, 1, ?, ?)",
+                "INSERT INTO results VALUES (?, 1, 29, '1', 'Y', 50, 1, ?, ?, NULL, 'official', NULL)",
                 (swimmer_id, 29.0 + swimmer_id, str(29.0 + swimmer_id)),
             )
             self.connection.execute(
-                "INSERT INTO results VALUES (?, 1, 29, '1', 'L', 50, 1, ?, ?)",
+                "INSERT INTO results VALUES (?, 1, 29, '1', 'L', 50, 1, ?, ?, NULL, 'official', NULL)",
                 (swimmer_id, 39.0 + swimmer_id, str(39.0 + swimmer_id)),
             )
         self.connection.commit()
@@ -112,8 +115,8 @@ class RelayServiceTests(unittest.TestCase):
     def test_all_history_best_times_but_only_exact_current_roster(self):
         from swimresults.results.relays.repository import fetch_relay_rows
         self.connection.execute("INSERT INTO swimmers VALUES (5, 'Former Swimmer', 'F', 15, NULL)")
-        self.connection.execute("INSERT INTO results VALUES (5, 1, 20, '1', 'Y', 50, 1, 10, '10.00')")
-        self.connection.executemany("INSERT INTO results VALUES (1, 1, ?, '1', 'Y', 50, 1, ?, ?)",
+        self.connection.execute("INSERT INTO results VALUES (5, 1, 20, '1', 'Y', 50, 1, 10, '10.00', NULL, 'official', NULL)")
+        self.connection.executemany("INSERT INTO results VALUES (1, 1, ?, '1', 'Y', 50, 1, ?, ?, NULL, 'official', NULL)",
             [(20, 25, '25.00'), (30, 28, '28.00'), (30, 0, 'DQ'), (30, -1, 'NS')])
         rows = fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('Y',))
         self.assertEqual(len(rows), 4)
@@ -127,7 +130,52 @@ class RelayServiceTests(unittest.TestCase):
 
     def test_relay_query_output_does_not_grow_with_history(self):
         from swimresults.results.relays.repository import fetch_relay_rows
-        self.connection.executemany("INSERT INTO results VALUES (1, 1, 10, '1', 'Y', 50, 1, 45, '45.00')", [()] * 5000)
+        self.connection.executemany("INSERT INTO results VALUES (1, 1, 10, '1', 'Y', 50, 1, 45, '45.00', NULL, 'official', NULL)", [()] * 5000)
         rows = fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('Y',))
         self.assertEqual(len(rows), 4)
         self.assertEqual(rows[0]['time_seconds'], 30)
+
+    def test_manual_previous_best_is_a_relay_time_and_dq_is_not(self):
+        from swimresults.results.relays.repository import fetch_relay_rows
+
+        self.connection.execute(
+            "INSERT INTO results VALUES (1, NULL, 28, '1', 'Y', 50, 1, 10.0, '10.00', NULL, 'manual', '2025-09-01')"
+        )
+        self.connection.execute(
+            "INSERT INTO results VALUES (1, NULL, 29, '1', 'Y', 50, 1, 20.0, '20.00', NULL, 'manual', '2026-09-01')"
+        )
+        self.connection.execute(
+            "INSERT INTO results VALUES (2, 2, 29, '1', 'Y', 50, 1, 1.0, '1.00', 'DQ', 'official', NULL)"
+        )
+        self.connection.execute(
+            "INSERT INTO results VALUES (1, 1, 30, '1', 'Y', 50, 1, 1.0, '1.00', 'DQ', 'official', NULL)"
+        )
+
+        rows = fetch_relay_rows(
+            self.connection,
+            gender='F',
+            age_group='15-16',
+            distance=50,
+            course_aliases=('Y',),
+        )
+
+        swimmer_one = next(row for row in rows if row['swimmer_id'] == 1)
+        swimmer_two = next(row for row in rows if row['swimmer_id'] == 2)
+        self.assertEqual(swimmer_one['time_seconds'], 20.0)
+        self.assertIsNone(swimmer_one['meet_name'])
+        self.assertEqual(swimmer_one['is_manual_pb'], 1)
+        self.assertEqual(swimmer_two['time_seconds'], 31.0)
+
+        self.connection.execute(
+            "INSERT INTO results VALUES (1, 1, 30, '1', 'Y', 50, 1, 20.0, '20.00', NULL, 'official', NULL)"
+        )
+        superseded = fetch_relay_rows(
+            self.connection,
+            gender='F',
+            age_group='15-16',
+            distance=50,
+            course_aliases=('Y',),
+        )
+        swimmer_one = next(row for row in superseded if row['swimmer_id'] == 1)
+        self.assertEqual(swimmer_one['time_seconds'], 20.0)
+        self.assertEqual(swimmer_one['is_manual_pb'], 0)

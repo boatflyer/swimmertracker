@@ -184,9 +184,15 @@ def register_import_routes(
                 preview["suggested_planned_meet_id"] = matching_planned_meet_id(
                     get_results_db(), preview.get("meet")
                 )
+                if preview.get("remembered_planned_meet_id"):
+                    preview["suggested_planned_meet_id"] = int(
+                        preview["remembered_planned_meet_id"]
+                    )
                 previews.append(preview)
             context = json.loads(jobs[0]["context_json"])
-            planned_id = context.get("planned_meet_id")
+            planned_id = previews[0].get("remembered_planned_meet_id") or context.get(
+                "planned_meet_id"
+            )
             planned = (
                 fetch_planned_meet(get_results_db(), int(planned_id))
                 if str(planned_id).isdigit()
@@ -215,12 +221,8 @@ def register_import_routes(
         if saved is not None:
             preview = json.loads(saved.get("review_json") or "{}")
             path = (tenant_upload_dir() / safe_name).resolve()
-            job = (
-                fetch_job_for_path(
-                    get_results_db(), current_tenant().database_slug, path
-                )
-                if path.is_file()
-                else None
+            job = fetch_job_for_path(
+                get_results_db(), current_tenant().database_slug, path
             )
             if preview and job is not None:
                 preview["submission_id"] = job["job_id"]

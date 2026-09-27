@@ -303,7 +303,17 @@ def retain_result_evidence(
 
 
 def backfill_result_evidence(connection: sqlite3.Connection) -> None:
-    cursor = connection.execute("SELECT * FROM results")
+    columns_available = {
+        str(row[1]) for row in connection.execute("PRAGMA temp.table_info(results)")
+    }
+    where = (
+        "origin = 'official' AND source_url IS NOT NULL"
+        if "origin" in columns_available
+        else "source_url IS NOT NULL"
+    )
+    cursor = connection.execute(
+        f"SELECT * FROM results WHERE {where}"
+    )
     columns = [column[0] for column in cursor.description]
     for row in cursor.fetchall():
         values = dict(zip(columns, row))
@@ -375,7 +385,7 @@ def fetch_job(connection, namespace, job_id):
 
 def fetch_review_job(connection, namespace, job_id):
     row = connection.execute(
-        "SELECT job_id,source_file,status,created_at,updated_at,completed_run_id,error_message,preview_json,decisions_json!='{}' AS is_approved FROM main.import_jobs WHERE club_namespace=? AND job_id=?",
+        "SELECT job_id,source_file,status,created_at,updated_at,completed_run_id,error_message,preview_json,decisions_json,decisions_json!='{}' AS is_approved FROM main.import_jobs WHERE club_namespace=? AND job_id=?",
         (namespace, job_id),
     ).fetchone()
     return dict(row) if row else None
@@ -501,6 +511,7 @@ def transition_job(connection, namespace, job_id, *, action, decisions, timestam
         raise LookupError("File not found.")
     transitions = {
         "reprocess": ({"completed", "failed", "cancelled"}, "uploaded"),
+        "reopen": ({"completed"}, "needs_review"),
         "confirm": ({"needs_review"}, "ready"),
         "retry": (
             {"failed"},
@@ -523,7 +534,7 @@ def transition_job(connection, namespace, job_id, *, action, decisions, timestam
             "UPDATE main.import_attempts SET finished_at=?,outcome='cancelled' WHERE job_id=? AND finished_at IS NULL",
             (timestamp, job_id),
         )
-    if action == "reprocess":
+    if action in {"reprocess", "reopen"}:
         context = json.loads(job["context_json"])
         context["auto_confirm"] = False
         connection.execute(
@@ -840,6 +851,8 @@ def write_meet_results(
     source_kind: str = "hy3",
     source_hash: str | None = None,
 ) -> int:
+    from swimresults.shared.result_flags import normalize_result_flags
+
     meet_id = build_meet_id(meet)
     register_canonical_meet(roster_connection, meet, meet_id, source_hash)
     season_id = derive_season_id(meet.start_date)
@@ -951,7 +964,7 @@ def write_meet_results(
                 result.time_seconds,
                 None,
                 None,
-                None,
+                normalize_result_flags(result.flags),
                 result_url,
                 source_file,
             ),

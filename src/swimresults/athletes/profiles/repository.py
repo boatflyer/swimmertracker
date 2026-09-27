@@ -5,6 +5,8 @@ import sqlite3
 from typing import Any, Mapping
 
 from swimresults.imports.repository import upsert_identity_profile
+from swimresults.shared.result_flags import eligible_result_sql
+from swimresults.shared.result_origin import official_result_sql
 
 
 def list_roster_rows(
@@ -58,6 +60,8 @@ def list_roster_rows(
         JOIN swimmers s ON s.swimmer_id = member.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
+          AND {eligible_result_sql('r.flags')}
+          AND {official_result_sql('r.origin')}
         WHERE roster.roster_kind = 'seasonal'
           AND roster.season_id = ?
           AND roster.course_type = ?

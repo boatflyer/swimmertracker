@@ -16,6 +16,7 @@ def swimmers(connection, arguments, access):
         age_groups=selected_age_groups,
         age_contexts=contexts_for_age_groups(selected_age_groups),
         season_key=arguments.get("roster_key", ""),
+        meet_ids=tuple(dict.fromkeys(arguments.getlist("meet_id", type=int))),
     )
     return {"swimmers": payload}
 

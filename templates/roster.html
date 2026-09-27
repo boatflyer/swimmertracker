@@ -123,9 +123,9 @@
             <summary class="button-primary button-with-icon">{{ icon('plus') }}<span>Add</span><span aria-hidden="true">▾</span></summary>
             <div class="split-menu-panel"><button type="button" data-dialog-open="add-swimmer-dialog"><strong>Add swimmer</strong><span>Enter one swimmer's identity details.</span></button><button type="button" data-dialog-open="import-roster-dialog"><strong>Import roster</strong><span>Add swimmers from a CSV or Excel file.</span></button></div>
           </details>
-          <button class="button-danger" type="button" :disabled="!selectedCount" @click="openBulkRemove()">Remove Selected<span x-show="selectedCount" x-text="` (${selectedCount})`"></span></button>
+          <button class="button-danger button-with-icon" type="button" x-show="selectedCount" @click="openBulkRemove()" x-cloak>{{ icon('trash') }}<span>Remove selected (<span x-text="selectedCount"></span>)</span></button>
           {% endif %}
-          {% if can_open_roster_setup %}<a class="button-secondary" href="{{ url_for('current_season_edit') if current_season_configured else url_for('current_season_setup') }}">{{ 'Edit current season' if current_season_configured else 'Set up current season' }}</a>{% endif %}
+          {% if can_open_roster_setup and not current_season_configured %}<a class="button-secondary" href="{{ url_for('current_season_setup') }}">Set up current season</a>{% endif %}
           {% if is_owner %}<a class="button-secondary" href="{{ url_for('current_season_archive') }}">Archive</a>{% endif %}
         </div>
       </div>
