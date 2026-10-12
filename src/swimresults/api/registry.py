@@ -96,7 +96,7 @@ ROW_SCOPES = {
     "group-times.results": "Selected club roster and participation; family season is authoritative",
     "meet.entry-sheet": "Club-owned planned meet and roster; no family access",
     "relay.recommendations": "Selected club roster and championship age context",
-    "standards.list": "Public reference dimensions behind results capability",
+    "standards.list": "Applied standards for the current club behind results capability",
     "import.status": "Exact import ID in the current club namespace; no private review evidence",
 }
 

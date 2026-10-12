@@ -1,4 +1,5 @@
 import gzip
+from urllib.parse import urlsplit, parse_qs
 from bs4 import BeautifulSoup
 import pytest
 from swimresults.runtime.factory import create_app
@@ -20,8 +21,8 @@ def test_public_recovery_and_lean_assets(workspace):
     fixture, client = workspace
     page = client.get('/login')
     soup = BeautifulSoup(page.data, 'html.parser')
-    local_scripts = [node['src'] for node in soup.select('script[src]') if node['src'].startswith('/static/')]
-    assert local_scripts == ['/static/lib.js', '/static/auth.js']
+    local_scripts = [urlsplit(node['src']).path for node in soup.select('script[src]') if node['src'].startswith('/static/')]
+    assert local_scripts == ['/static/icons.js', '/static/lib.js', '/static/auth.js', '/static/vendor/alpine-3.14.8.min.js']
     assert not soup.select('link[href="/static/sheet.css"]')
     recovery = client.get('/forgot-password')
     assert recovery.status_code == 200
@@ -98,7 +99,9 @@ def test_meet_detail_counts_effective_entries_and_links_result_context(workspace
     connection.close()
     data = client.get(f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet').json['data']
     assert data['entries']
-    detail = BeautifulSoup(client.get(f'/club/fmc/meets/{meet_id}').data, 'html.parser')
+    detail_response = client.get(f'/club/fmc/meets/{meet_id}', follow_redirects=True)
+    assert detail_response.status_code == 200
+    detail = BeautifulSoup(detail_response.data, 'html.parser')
     count = detail.find('span', string='Entries').parent.find('strong')
     assert int(count.text) == len(data['entries'])
     link = detail.find('a', string='Open results')
@@ -143,3 +146,106 @@ def test_readable_upload_names_and_unambiguous_dates():
     assert '2026' in format_datetime_label('2026-09-07T12:30:00+00:00')
     assert 'UTC' in format_datetime_label('2026-09-07T12:30:00+00:00')
     assert 'timezone unspecified' in format_datetime_label('2026-09-07T12:30:00')
+
+
+def test_ui_icons_have_one_catalog_and_no_font_close_glyphs():
+    import re
+    from pathlib import Path
+    from xml.etree import ElementTree
+
+    root = Path(__file__).resolve().parents[1]
+    sprite = ElementTree.parse(root / "static/icons.svg").getroot()
+    symbols = {node.attrib["id"]: node for node in sprite}
+    assert len(symbols) == len(list(sprite))
+    assert all(node.attrib["viewBox"] == "0 0 24 24" for node in symbols.values())
+    assert symbols["x"][0].attrib["d"] == "m6 6 12 12M18 6 6 18"
+    for path in (root / "templates").glob("*.html"):
+        template = path.read_text()
+        assert not re.search(r"<button\b[^>]*>\s*(?:×|&times;)", template), path.name
+        for name in re.findall(r"\bicon(?:_button)?\(['\"]([^'\"]+)['\"]", template):
+            assert name in symbols, (path.name, name)
+        if path.name not in {"_icons.html", "base.html", "index.html"}:
+            assert "<svg" not in template, path.name
+    assert 'data:image/svg+xml' not in (root / 'static/app.css').read_text()
+    assert 'data:image/svg+xml' not in (root / 'static/sheet.css').read_text()
+
+
+def test_icon_catalog_is_part_of_browser_build_identity(tmp_path, monkeypatch):
+    from swimresults.platform import release
+
+    static = tmp_path / "static"
+    static.mkdir()
+    catalog = static / "icons.svg"
+    catalog.write_text('<svg xmlns="http://www.w3.org/2000/svg"><symbol id="x"/></svg>')
+    monkeypatch.setattr(release, "PROJECT_ROOT", tmp_path)
+    before = release.build_id.__wrapped__()
+    catalog.write_text('<svg xmlns="http://www.w3.org/2000/svg"><symbol id="x"><path/></symbol></svg>')
+    assert release.build_id.__wrapped__() != before
+
+
+def test_individual_times_declares_only_its_features_and_versions_assets(workspace):
+    fixture, client = workspace
+    fixture._coach_login(client)
+    page = client.get('/club/fmc/team-results/swimmers')
+    assert page.data.lstrip().startswith(b'<!doctype html>')
+    soup = BeautifulSoup(page.data, 'html.parser')
+    assert not any(name in soup.get_text() for name in ('results.js', 'analysis.js', 'share.js'))
+    scripts = soup.select('script[src]')
+    local = [node for node in scripts if node['src'].startswith('/static/')]
+    assert [urlsplit(node['src']).path for node in local] == [
+        '/static/icons.js', '/static/lib.js', '/static/bootstrap.js', '/static/nav.js', '/static/dynamic_pages.js',
+        '/static/team_results.js', '/static/results.js', '/static/analysis.js', '/static/share.js',
+        '/static/vendor/alpine-3.14.8.min.js',
+    ]
+    assert all(node.has_attr('defer') for node in scripts)
+    assert not soup.select('link[data-page-asset]')
+    assert all(not urlsplit(node.get('src') or node.get('href')).netloc for node in soup.select('script[src], link[rel="stylesheet"], link[rel="preload"]'))
+    for node in soup.select('link[as="font"]'):
+        response = client.get(node['href'])
+        assert response.headers['Cache-Control'] == 'public, max-age=31536000, immutable'
+        assert response.data.startswith(b'wOF2')
+    build = client.application.config['APP_BUILD_ID']
+    for node in local:
+        assert parse_qs(urlsplit(node['src']).query) == {'v': [build]}
+        response = client.get(node['src'], headers={'Accept-Encoding': 'gzip'})
+        assert response.headers['Cache-Control'] == 'public, max-age=31536000, immutable'
+    for suffix in ['', '?v=old-build']:
+        assert 'immutable' not in client.get('/static/results.js' + suffix).headers['Cache-Control']
+    assert client.get('/club/fmc/api/v1/athletes').headers['Cache-Control'] == 'private, no-store'
+
+
+@pytest.mark.parametrize('path', ['/login', '/signup', '/club/fmc/help', '/club/fmc/team-results/swimmers'])
+def test_feature_asset_declarations_preserve_the_html_doctype(workspace, path):
+    fixture, client = workspace
+    if path.startswith('/club/'):
+        fixture._coach_login(client)
+    response = client.get(path)
+    assert response.status_code == 200
+    assert response.data.lstrip().startswith(b'<!doctype html>')
+    soup = BeautifulSoup(response.data, 'html.parser')
+    assert not any(text.endswith('.js') for text in soup.stripped_strings)
+
+
+def test_public_assets_do_not_refresh_or_revoke_a_family_preview_session(workspace):
+    fixture, client = workspace
+    fixture._coach_login(client)
+    with client.session_transaction() as session:
+        session['family_preview'] = {'token': 'cancelled-preview'}
+        session['auth_revision'] = -1
+    calls = []
+    connector = client.application.config['CONNECT_RESULTS_DB']
+    def connect(*args, **kwargs):
+        calls.append(kwargs)
+        return connector(*args, **kwargs)
+    client.application.config['CONNECT_RESULTS_DB'] = connect
+    response = client.get('/static/results.js')
+    assert response.status_code == 200
+    assert not calls
+    assert 'Set-Cookie' not in response.headers
+    assert 'Cookie' not in response.headers.get('Vary', '')
+    with client.session_transaction() as session:
+        assert session['family_preview'] == {'token': 'cancelled-preview'}
+        assert session['auth_revision'] == -1
+    page = client.get('/club/fmc/team-results/swimmers')
+    assert page.status_code in (302, 401)
+    assert calls

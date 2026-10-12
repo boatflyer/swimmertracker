@@ -87,3 +87,22 @@ File totals overlap in wall-clock terms only when pytest runs concurrently; this
 uv run pytest tests/ -q --durations=0 --junitxml=/tmp/swimresults-pytest-timings.xml
 uv run python scripts/report_pytest_timings.py /tmp/swimresults-pytest-timings.xml --csv docs/test_timings.csv --summary docs/test_timing_summary.md
 ```
+
+
+## Individual Times delivery — October 11, 2026
+
+The acceptance target is an **uncached** the benchmark athlete load below 500 ms at 50 ms simulated network latency. Warm browser-cache numbers do not count. Chromium used a new browser context and a fresh Flask/Waitress app for each of three runs against a private snapshot of the existing club database. Browser caching was disabled; no app-level standards-response cache was used. All 82 results were retained. Bandwidth and CPU were not throttled; other host workloads were not stopped.
+
+Network finish is the last navigation/resource `responseEnd`, excluding Playwright's network-idle wait. Painted results require the selected detail to finish loading followed by two animation frames.
+
+| Run | Network finish | Results painted |
+| --- | ---: | ---: |
+| 1 | 1387 ms | 2390 ms |
+| 2 | 679 ms | 1702 ms |
+| 3 | 621 ms | 1020 ms |
+
+Means: **896 ms network finish**, **1704 ms painted**. The 500 ms target remains unmet.
+
+Delivery changes remove unrelated feature scripts and external Alpine/font requests, preserve standards-mode HTML, start scoped list/detail requests early, reuse classification metadata, avoid redundant framework bindings and constrain the selected-swimmer summary query. Normal public asset caching remains available, but is excluded from this benchmark.
+
+Regression evidence: the broader Flask run passed 449 tests and 157 subtests before the final asset changes; 79 focused standards/UI/browser checks passed during final integration, followed by 13 passing checks on the final asset/startup implementation. A complete browser-suite rerun after those final changes remains outstanding.

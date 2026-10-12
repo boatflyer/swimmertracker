@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from flask import g, session
+from swimresults.access.context import effective_auth_role
 from swimresults.platform.request_db import current_tenant, get_results_db
 from swimresults.clubs.repository import fetch_club_by_slug
 
@@ -37,11 +38,11 @@ class AccessContext:
             tenant.slug,
             str(
                 session.get("coach_account_id")
-                or session.get("parent_share_link_id")
+                or session.get("share_link_id")
                 or session.get("admin_email")
                 or "owner"
             ),
-            str(session.get("auth_role") or ""),
+            effective_auth_role(),
             frozenset(capabilities),
             str(family.get("scope") or ""),
             str(family.get("allowed_gender") or coach.get("allowed_gender") or ""),

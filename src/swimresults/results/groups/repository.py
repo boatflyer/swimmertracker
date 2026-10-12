@@ -81,7 +81,7 @@ def fetch_spreadsheet_rows(
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
     course_placeholders = ", ".join("?" for _ in course_aliases)
-    params: list[object] = [season_id, gender, *course_aliases]
+    params: list[object] = [season_id, gender, gender, *course_aliases]
     active_sql, active_params = active_swimmer_filter_sql(
         connection,
         "s.swimmer_id",
@@ -118,7 +118,7 @@ def fetch_spreadsheet_rows(
           ON l.imported_meet_id = r.meet_id
          AND l.source_file = r.source_url
         WHERE r.season_id = ?
-          AND s.gender = ?
+          AND (? = '' OR s.gender = ?)
           AND s.last_error IS NULL
           AND r.event_course IN ({course_placeholders})
           AND ({meet_course_type_for_date_sql("m.meet_date", "r.event_course")}) = ?
@@ -176,6 +176,7 @@ def fetch_previous_best_rows(
         age_sql = f" AND {age_sql}"
     params: list[object] = [
         gender,
+        gender,
         *active_params,
         *age_params,
         season_id - 1,
@@ -196,7 +197,7 @@ def fetch_previous_best_rows(
                 s.swimmer_id
             FROM swimmers s
             LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-            WHERE s.gender = ?
+            WHERE (? = '' OR s.gender = ?)
               AND s.last_error IS NULL
               AND {active_sql}
               {age_sql}
@@ -318,7 +319,7 @@ def fetch_spreadsheet_roster_rows(
     age_groups: tuple[str, ...],
     age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
-    params: list[object] = [gender]
+    params: list[object] = [gender, gender]
     active_sql, active_params = active_swimmer_filter_sql(
         connection,
         "swimmers.swimmer_id",
@@ -334,7 +335,7 @@ def fetch_spreadsheet_roster_rows(
                p.birth_date AS _birth_date
         FROM swimmers
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = swimmers.swimmer_id
-        WHERE swimmers.gender = ?
+        WHERE (? = '' OR swimmers.gender = ?)
           AND swimmers.last_error IS NULL
           AND {active_sql}
     """

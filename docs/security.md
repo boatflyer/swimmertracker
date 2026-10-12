@@ -47,6 +47,8 @@ Single and bulk roster removal use the same server-derived gender/championship-a
 
 Registered query filters use normalized `AccessContext` restrictions once at the query boundary. Detail still checks object gender/age, family Group Times still enforces its allowed season, and entry commands retain their own scope checks. Browser search only filters already-authorized data and never grants access.
 
+Group Times All is an empty gender filter, not an authorization override. The query boundary and export handler still replace it with the effective coach/family gender when restricted; per-swimmer gender is presentation metadata within the authorized roster.
+
 Manual PB writes are coach/admin-only JSON commands. The service revalidates exact selected-roster membership, course-season availability, coach gender/age scope, event shape, and positive time inside the tenant-scoped connection. Family sessions are read-only and cannot replay the command; successful writes require both CSRF and a principal-scoped idempotency key. The resulting `origin='manual'` fact has no meet/source linkage and exactly one owning `result_sources` row keyed to the current club/swimmer. Manual facts cannot enter transfer grants, import evidence, source deletion, or another club's scoped `results` projection.
 
 ## Sessions and cookies
@@ -80,7 +82,7 @@ Open-redirect targets use `is_safe_next_path()`: the value must start with `/` a
 
 ## Family Access bearer links
 
-Share activation is `/club/<slug>/share/access/<token>`. The database lookup uses SHA-256 `token_hash`; activation rejects missing, expired, or revoked rows. A nullable expiry is the canonical non-expiring state. Anonymous visitors receive a permanent restricted family session; authenticated coach/admin previews retain their existing higher-permission session.
+Share activation is `/club/<slug>/share/access/<token>`. The database lookup uses SHA-256 `token_hash`; activation rejects missing, expired, or revoked rows. A nullable expiry is the canonical non-expiring state. Anonymous visitors receive a permanent restricted family session; authenticated coach/admin previews retain their identity but use effective family permissions. `family_preview` stores the club and link ID, never the bearer token. The access chokepoint refreshes the original account and live link, applies scope to pages/queries, hides write controls, and denies writes. CSRF-protected POST `/share/preview/return` removes preview state and restores the original coach/admin view, including after link revocation.
 
 Supported scopes:
 
@@ -99,7 +101,7 @@ Signup verification and password reset use random URL-safe tokens whose SHA-256 
 - Verification: club-bound, one-time, 24-hour expiry, 30 GETs/hour per client IP. Verification enables read-only login and makes the account eligible for admin approval.
 - Reset: club-bound, one-time, one-hour expiry. A new request invalidates older unused resets; success consumes all outstanding resets for the account. Requests return a generic response for unknown/ineligible email addresses.
 
-Matched request paths are logged as Flask route templates. Fallback redaction replaces token values under `share/access`, `verify-email`, and `reset-password`.
+Matched request paths are logged as Flask route templates. Fallback redaction replaces token values under `share/access`, `verify-email`, `reset-password`, `confirm-email-change`, and `invite`.
 
 ## Rate limits
 
@@ -135,9 +137,9 @@ Current CSP:
 
 ```text
 default-src 'self'
-script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net
-style-src 'self' https://fonts.googleapis.com 'unsafe-inline'
-font-src 'self' https://fonts.gstatic.com data:
+script-src 'self' 'unsafe-eval'
+style-src 'self' 'unsafe-inline'
+font-src 'self' data:
 img-src 'self' data:
 connect-src 'self'
 frame-ancestors 'none'
@@ -146,7 +148,7 @@ form-action 'self'
 object-src 'none'
 ```
 
-Inline JavaScript and `onclick=`-style handlers are blocked. Alpine's standard CDN build requires `'unsafe-eval'` for expressions; this increases the impact of a script-injection bug. Moving to Alpine's CSP build would permit removing it but requires an explicit expression-compatibility migration. Inline styles are currently permitted; application UI should still prefer classes, while transactional email intentionally uses inline CSS.
+Inline JavaScript and `onclick=`-style handlers are blocked. The pinned local Alpine script build requires `'unsafe-eval'` for expressions; this increases the impact of a script-injection bug. Moving to Alpine's CSP build would permit removing it but requires an explicit expression-compatibility migration. Inline styles are currently permitted; application UI should still prefer classes, while transactional email intentionally uses inline CSS.
 
 Browser acceptance must capture `securitypolicyviolation` and JavaScript page errors under these actual response headers, including dynamic navigation into saved review. Assert usable controls and visible layout as well as the absence of violations; a clean console alone does not establish working UX.
 
@@ -233,3 +235,24 @@ Schema 29 scopes ordinary repository views by server-resolved numeric club ID. C
 Jobs, artifacts, decisions and archived legacy payloads are private database data. Status queries expose only job IDs, safe filenames, lifecycle dates and bounded user-facing failures. Confirmation persists the actual reviewer identity. Cancellation invalidates a lease token; a late parser cannot publish. Application and completion commit together. The worker processes already authorized durable commands and does not accept client-selected server paths or parser code.
 
 Only system owners can preview/apply transfers; POST requires CSRF. History policy is explicit and grants only the result snapshot visible at transfer time, never future results. Club retirement retains referenced facts while removing routing/accounts. Global email lookup is rate-limited and CSRF-protected; selecting an email/club never authenticates the user.
+
+Club standards pages and commands share the central Manage permission (club admin or owner). Coaches without Manage privileges and families cannot create, edit, apply, or delete collections. JSON commands require CSRF, a principal-scoped idempotency key, and the current integer revision for existing collections; stale writes return 409. Standard IDs resolve only through the numeric club-scoped views. Table scopes, achievement names, event keys, time syntax and positive time bounds are validated in the service, including on reads of stale custom tables. Appearance accepts only six-digit hexadecimal color or null (no override) and actual boolean bold/italic/underline flags; arbitrary CSS, font, URLs and unknown styling keys reject the entire command. The browser color helper checks the hex shape again before generating styles. User labels are escaped in HTML/SVG and protected against spreadsheet formulas by the existing export helpers.
+
+Copy-source resolution and revision checks run within the same club-scoped transaction as the new collection and activation changes. Opaque standard/meet IDs are presentation identities, not bearer permissions; every lookup still enforces club ownership and account capabilities. Old numeric meet page bookmarks redirect only after club-scoped lookup.
+
+## Invited accounts and branding
+
+Club managers send/cancel invitations through club-specific POST routes protected by CSRF and the manager endpoint set. An invitation is bound to its club and email, valid for seven days, stored as a SHA-256 hash, and consumed only by successful password-confirmed account creation. Acceptance atomically creates a verified active coach with full scopes and no admin role; it never changes an existing account. Ordinary signup retains email-domain and approval checks. Sending failure invalidates the link; provider acceptance is recorded separately from delivery. Invite acceptance POST is limited to 5/hour per client IP. Audit paths redact tokens.
+
+Branding writes require manager access and CSRF. Saved revisions reject stale changes. Logos are limited to PNG/JPEG/WebP, 1 MB and 2048 pixels per dimension; Pillow decodes and re-encodes a PNG up to 256 pixels without original metadata. Club logos are public identity assets at `/club/<slug>/branding/logo`, served with PNG MIME and content ETags. Accent values must come from the named shared palette; CSS is derived from the canonical typed branding model. No arbitrary CSS or SVG uploads are accepted.
+
+
+## Personal account and club settings
+
+Account settings are coach/owner endpoints outside result-view scopes; verified read-only coaches can update themselves. Family sessions/previews cannot open or mutate them. Self identity comes from the refreshed session and the current club, never a submitted account ID. Name changes require CSRF. Email/password changes require CSRF, current-password verification, and an atomic credential revision check; mutation requests are limited to five/hour.
+
+New emails accept any domain. The requested address is immutable in a hashed, club/account-bound, one-time 24-hour link. GET previews confirmation; CSRF-protected POST consumes it. Replaced/cancelled/failed requests, changed credentials, revoked accounts, duplicate emails and expiry reject confirmation. Password and email changes increment account credential revision, invalidating other signed sessions and outstanding reset/change tokens. The successful password-changing session receives the new revision. Confirmation requires sign-in at the new address. Existing role/permissions remain unchanged. Legacy sessions start at revision zero and cannot bypass a subsequent credential change.
+
+Server-managed bootstrap credentials remain an independent owner login. Stable bootstrap identity preserves its materialized account and never overwrites a personal password/email. Club codes/signup domains require manager permission, shared validation, CSRF, and stale-update checks; editing signup domains never revokes existing memberships or restricts personal email changes. Themes accept only canonical preset keys; no arbitrary CSS enters the shell.
+
+Public static assets bypass authenticated-session refresh and cookie renewal, including family previews. Build-versioned `/static/` responses are public/immutable; unversioned or stale-version URLs retain revalidation. Page/API authentication, credential revision checks and private data cache policies are unchanged. Page-specific scripts are loaded from same-origin static URLs before Alpine initialization, using the existing CSP.

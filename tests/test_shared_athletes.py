@@ -4,6 +4,7 @@ from swimresults.athletes.transfers.service import transfer_athlete
 from swimresults.platform.database import connect_results_db
 from swimresults.platform.club_namespace import install_club_namespace
 from swimresults.platform.schema import migrate_database
+from swimresults.platform.schema import LATEST_SCHEMA_VERSION
 from tests.test_cleanup_workflows import populated
 from tests._test_data import connect_test_db
 from tests._legacy import legacy_database
@@ -109,7 +110,7 @@ def test_failed_cutover_retains_legacy_rows_and_can_be_retried(tmp_path):
     # Finish the missing relationship explicitly and retry the same real upgrade.
     connection.execute("INSERT INTO main.club_fmc__swimmers(swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (999,'Recovered Swimmer','F',0,'','','2026-01-01')")
     connection.commit()
-    assert migrate_database(connection)==6
+    assert migrate_database(connection)==LATEST_SCHEMA_VERSION - 28
     assert connection.execute('SELECT count(*) FROM main.result_facts').fetchone()[0]==1
     connection.close()
 

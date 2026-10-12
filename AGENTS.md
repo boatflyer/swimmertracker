@@ -4,7 +4,7 @@ Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loa
 
 ## Snapshot
 
-Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 1.11.1, ledger 34), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + Alpine.js 3.14.8 CDN + vanilla JS/CSS; no build step.
+Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 1.15.0, ledger 38), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + locally hosted Alpine.js 3.14.8 + vanilla JS/CSS; no build step.
 
 ## Commands
 
@@ -45,6 +45,14 @@ Never pass `--timeout` to pytest.
 - When a process is still running, wait/poll at sensible intervals rather than issuing rapid status calls.
 - Keep commentary and final responses outcome-focused; do not narrate routine tool mechanics or paste large logs when a summary is enough.
 
+## Performance discipline
+
+- Measure uncached user-visible readiness, not only HTML, DOMContentLoaded, network idle, or warm-cache timings. Use fresh browser/app processes, disabled HTTP cache, fixed network/CPU settings, and an unchanged source tree; report the dataset, median/range, rendering completion, and cache limits.
+- The Individual Times goal is an uncached the benchmark athlete load below 500 ms at 50 ms simulated network latency, retaining every authorized result. This remains unmet. See `docs/audits/individual-times-cold-load-2026-10-11.md` and `docs/test_timing_summary.md`; desktop and throttled-mobile measurements are separate scenarios.
+- Prioritize main-thread rendering: the measured page has 284 roster cards and 82 results, and compressed API payloads are already small. Reuse keyed nodes and stable presentation values, bound initial roster DOM, and yield between expensive batches. Preserve complete local search/filter data, keyboard access, and every result; report partial-view and full-result readiness separately.
+- `static/bootstrap.js` owns early scoped list/detail reads and shared URL/query builders. Consume prepared responses once, validate selection against the authorized roster, abort superseded work, and overlap independent fetches with feature startup. Optional dialogs may initialize on demand; async fetches do not move DOM work off the main thread.
+- Verify direct loads, dynamic/cached navigation, scope changes, empty results, resize, cancellation, zero duplicate/unnecessary requests, and real CSP/page errors. Profile before changing SQL or standards behavior, and preserve private/no-store responses. Reuse passing checks unless a relevant code/config change justifies another run.
+
 ## Non-negotiable architecture
 
 - Backend code has 11 groups under `src/swimresults/`: `runtime`, `platform`, `api`, `access`, `admin`, `clubs`, `athletes`, `meets`, `imports`, `results`, `shared`. Use cohesive subpackages inside these groups; see `docs/source-layout.md`. Imports use `swimresults.<group>`. `shared/paths.py` owns checkout resources; the standards seed is `resources/standards.sqlite`.
@@ -70,6 +78,7 @@ Never pass `--timeout` to pytest.
 - Tenant pages/APIs require `/club/<slug>/...`; bare tenant APIs fail closed. Browser requests use `SwimLib.clubUrl()`.
 - Repositories query base names such as `swimmers`; `src/swimresults/platform/club_namespace.py` scopes them by numeric club ID over shared storage. New tables/columns require matching `src/swimresults/platform/table_specs.py` and `src/swimresults/platform/shared_schema.py` changes.
 - Add schema changes as `migrations/results/MAJOR.MINOR.PATCH+NNN_description.sql`, where the SemVer core describes the schema release and `+NNN` preserves the monotonically increasing integer ledger ID; apply offline with `swimresults-migrate`. Existing-club startup validates both detected sequences; new-club/bootstrap provisioning inserts owned rows into the existing shared schema. Normal connections install temporary aliases only.
+- The deploy row-count audit in `scripts/rsync_deploy-host.sh` is strict by default. For a reviewed migration that intentionally changes existing-table counts, use `--allow-intended-data-changes` with `--deploy`; it skips only row-count comparisons and retains schema-version, foreign-key, backup/rollback, and smoke checks. Document the intended change in `docs/hosting.md`; do not weaken the default audit.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
 - `src/swimresults/shared/season.py:CourseSeason` is authoritative. `season_id` names a September–August result year; a seasonal roster is exactly `(season_id, short|long)`; result pool course is independently `Y`, `S`, or `L`. Short Course rosters become available August 1 for September–March competition. Long Course rosters become available March 1 for April–August competition. Dashboard/current-roster year rolls August 1; meet/result year rolls September 1. Never publish a course season before its roster availability date.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
@@ -82,9 +91,13 @@ Never pass `--timeout` to pytest.
 
 ## Frontend and security invariants
 
+- Follow `docs/design.md` for every user-visible change. Minimize page redundancy and clutter, show context once, maximize usability with nearby actions and bounded disclosures, sort ages numerically, and use consistent dark sentence-case headings, shared controls, and the existing palette. References support club-owned Copy and edit; object page URLs use stable opaque IDs. Club appearance uses named theme presets; Manage and Account settings share searchable navigation. Only managers edit club codes/signup domains; personal email changes require current-password verification and confirmation at the new address, independent of signup domains.
+- UI icons use the single `static/icons.svg` catalog through `_icons.html` / `SwimIcons.render()` and shared icon-button controls; follow the size, target and semantic rules in `docs/design.md`. Never add font close symbols, duplicate UI glyphs or page-local icon dimensions.
+- Reference and club achievements share `shared/standard_tables.py:AchievementAppearance`; consumers render supplied metadata by context, never infer source/label palettes or recompute qualification emphasis. See `docs/design.md` and `docs/architecture.md`.
+- Normal same-origin API-success transitions and job refreshes use `SwimNavigation.navigate()` from `static/dynamic_pages.js`; never force a full document reload for these actions. Keep full loads within asset-boundary and safe-recovery handling.
 - Every new data mutation validates `is_valid_csrf_request()` or its local wrapper. CSRF comes from the meta token and `window.SwimContext.csrfToken`.
-- CSP blocks inline scripts and native event handlers (`onclick`, etc.). Put behavior in `static/*.js`; pass data via meta/data/form/JSON nodes. The current Alpine CDN build requires script `unsafe-eval`; inline styles are currently allowed, but use stylesheet classes for layout. Verify interactive changes in Chromium with the real response CSP, capture `securitypolicyviolation` and page errors, and exercise both direct loads and dynamic navigation; do not weaken CSP to hide UI failures.
-- Register Alpine components during `alpine:init`. Clean up listeners, timers, observers, and fetches in `destroy()` because `static/dynamic_pages.js` replaces `.app-shell`.
+- CSP blocks inline scripts and native event handlers (`onclick`, etc.). Put behavior in `static/*.js`; pass data via meta/data/form/JSON nodes. The current pinned Alpine build requires script `unsafe-eval`; inline styles are currently allowed, but use stylesheet classes for layout. Verify interactive changes in Chromium with the real response CSP, capture `securitypolicyviolation` and page errors, and exercise both direct loads and dynamic navigation; do not weaken CSP to hide UI failures.
+- Declare feature scripts/styles in the template `page_assets` block; initial scripts are deferred and dynamic navigation loads missing assets once. Register Alpine components through `SwimLib.registerComponents()` for initial `alpine:init` and later feature loading. Clean up listeners, timers, observers, and fetches in `destroy()` because `static/dynamic_pages.js` replaces `.app-shell`.
 - `static/team_results.js` caches Individual/Group Times. Components must accept URL state via initialization/`applyNavigationUrl()` and abort stale requests.
 - `.app-main` does not scroll; page roots need `flex: 1; min-height: 0; overflow-y: auto;` when applicable.
 - Alpine templates cannot reliably create SVG-namespaced nodes. Build SVG strings and inject with `x-html`; preserve case-sensitive `viewBox`.
@@ -92,8 +105,8 @@ Never pass `--timeout` to pytest.
 
 ## Ownership map
 
-- Auth/sharing: `src/swimresults/access/`, `static/auth.js`, `static/share.js`.
-- Clubs/admin/diagnostics: `src/swimresults/clubs/`, `src/swimresults/admin/`, `src/swimresults/admin/audit/`.
+- Auth/sharing/invitations: `src/swimresults/access/`, `static/auth.js`, `static/share.js`.
+- Clubs/admin/diagnostics/settings: `src/swimresults/clubs/`, `src/swimresults/admin/`, `src/swimresults/admin/audit/`, `static/manage.js`. Manage section/search behavior follows `docs/design.md` and shared navigation.
 - Roster/season: `src/swimresults/athletes/profiles/`, `src/swimresults/athletes/rosters/`, `src/swimresults/shared/season.py`, `src/swimresults/shared/roster_scope.py`.
 - Meets/entries: `src/swimresults/meets/`, including `entries_web.py`, `application.py`, and `exports.py`; `static/meets.js`, `static/sheet.js`.
 - Imports: `src/swimresults/imports/` owns web/jobs/matching/writes; `src/swimresults/imports/formats/hy3.py` and `src/swimresults/imports/formats/meet_manager.py` are format adapters. Transfers/canonical membership: `src/swimresults/athletes/transfers/`.

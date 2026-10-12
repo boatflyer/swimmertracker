@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   const relayTypes = [
     { key: "200_free", label: "4x50 Free Relay", kind: "free" },
     { key: "400_free", label: "4x100 Free Relay", kind: "free" },

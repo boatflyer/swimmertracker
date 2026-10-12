@@ -2,6 +2,14 @@
 
 The August plan below is historical completion context. Current follow-up status is tracked in `docs/bugs.md`; `docs/feature_test_matrix.md` names the regression proofs.
 
+## Club branding, invitations and family preview
+
+Preset themes, manager-owned club codes/signup domains, and personal Profile/Email/Password settings now share the settings workspace. New email confirmation is independent of signup domains; credential revisions revoke stale sessions and pending links. Account identity/permissions remain stable.
+
+Implemented in Manage: canonical display name, owned short name/logo/theme, preset theme local preview, revisioned Save and Reset appearance. Reset keeps the display name. Coach/family navigation uses saved identity and readable accents; standards colors remain independent. Settings actions retain the browser document through the existing navigator. Invitations support arbitrary email domains, seven-day email-bound one-time signup, full verified coach access, cancellation and send-failure invalidation. Family previews retain original identity while enforcing live family permissions and offer Return to coach. Close-control shape now follows its context instead of the X glyph.
+
+Proofs and the ledger 36→current-head preservation test are listed in `docs/feature_test_matrix.md`. These changes are local until deployed; deployment must apply migrations through ledger 38 offline.
+
 ## September 6 import and review follow-up
 
 - Bind persisted identity evidence to the active source path when cancelled uploads reuse parser artifacts. Prove exact committed results/history after cancel, replacement upload, confirmation and duplicate delivery.

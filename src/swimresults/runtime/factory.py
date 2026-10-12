@@ -38,10 +38,12 @@ from swimresults.platform.request_db import register_db_teardown
 from swimresults.platform.release import build_id
 from swimresults.platform.upload_throttle import UploadThrottleMiddleware
 from swimresults.shared.web_security import request_client_ip, safe_request_path
+from swimresults.shared.standard_tables import AchievementAppearance
 from swimresults.results.standards.loader import (
     ensure_standards_db,
     set_active_standards_db_path,
 )
+from swimresults.results.standards.web import register_standard_routes
 from swimresults.results.relays.web import register_relays_routes
 from swimresults.athletes.rosters.web import register_seasonal_roster_routes
 from swimresults.results.groups.web import register_spreadsheet_routes
@@ -195,14 +197,10 @@ def _configured_email_domain_map() -> dict[str, str]:
 
 _CSP_DIRECTIVES = (
     "default-src 'self'; "
-    # Alpine.js is loaded from jsdelivr; inline styles/handlers exist in templates.
-    # Alpine.js (loaded from jsdelivr) uses `new Function()` to evaluate
-    # template expressions like x-show / x-text / :class. CSP needs
-    # 'unsafe-eval' or every Alpine expression silently fails — empty
-    # callouts stay visible, x-show never hides elements, etc.
-    "script-src 'self' 'unsafe-eval' https://cdn.jsdelivr.net; "
-    "style-src 'self' https://fonts.googleapis.com 'unsafe-inline'; "
-    "font-src 'self' https://fonts.gstatic.com data:; "
+    # The pinned local Alpine build evaluates template expressions with new Function.
+    "script-src 'self' 'unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline'; "
+    "font-src 'self' data:; "
     "img-src 'self' data:; "
     "connect-src 'self'; "
     "frame-ancestors 'none'; "
@@ -276,7 +274,13 @@ def _register_error_handlers(app: Flask) -> None:
             if registry is not None and registry.lookup(path_slug) is not None:
                 request.environ["swimresults.club_slug"] = path_slug
         if not request.environ.get("swimresults.club_slug"):
-            return render_template("404.html", requested_path=path, show_nav=False, is_coach=False, is_parent=False), 404
+            return render_template(
+                "404.html",
+                requested_path=path,
+                show_nav=False,
+                is_coach=False,
+                is_parent=False,
+            ), 404
         if request.environ.get("swimresults.club_slug") and "/api/" in path:
             from flask import jsonify
 
@@ -342,6 +346,17 @@ def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
 
     register_auth_routes(auth_routes, limiter=limiter)
     register_management_routes(auth_routes)
+    from swimresults.clubs.branding.web import register_branding_routes
+    from swimresults.access.invitations.web import register_invitation_routes
+    from swimresults.clubs.settings_web import register_club_settings_routes
+    from swimresults.access.profile.web import register_profile_routes
+    register_club_settings_routes(tenant_routes)
+    register_profile_routes(tenant_routes, limiter=limiter)
+    register_branding_routes(tenant_routes)
+    register_invitation_routes(tenant_routes, limiter=limiter)
+    register_standard_routes(
+        tenant_routes, csrf_enabled=bool(app.config.get("CSRF_ENABLED", True))
+    )
     register_entry_routes(app, limiter=limiter)
     register_dashboard_routes(dashboard_routes)
 
@@ -423,6 +438,9 @@ def create_app(
         static_folder=str(STATIC_DIR),
     )
     app.config["APP_BUILD_ID"] = build_id()
+    from swimresults.platform.browser_session import BrowserSessionInterface
+
+    app.session_interface = BrowserSessionInterface()
 
     @app.before_request
     def reject_outdated_browser_mutation():
@@ -436,12 +454,20 @@ def create_app(
             return None
         message = "The site was updated. Reload this page before saving changes."
         if "/api/v1/" in request.path:
-            return jsonify(error={"code": "client_outdated", "message": message, "details": {}}), 409
+            return jsonify(
+                error={"code": "client_outdated", "message": message, "details": {}}
+            ), 409
         return Response(message, status=409, mimetype="text/plain")
+
     from swimresults.platform.response_encoding import register_response_encoding
+
     register_response_encoding(app)
     from swimresults.shared.paths import original_upload_name
+
     app.jinja_env.filters["original_upload_name"] = original_upload_name
+    app.jinja_env.globals["achievement_appearance"] = lambda label: (
+        AchievementAppearance.for_label(label).as_dict()
+    )
     register_tenant_routing(app)
     app.config["HY3_UPLOAD_DIR"] = str(
         Path(os.getenv("SWIMRESULTS_HY3_UPLOAD_DIR") or db_path.parent / "hy3_uploads")
@@ -491,9 +517,7 @@ def create_app(
         results_db_path=db_path,
         standards_db_path=standards_db_path,
     )
-    app.config["COACH_EMAIL_DOMAIN_MAP"] = coach_email_domain_map(
-        app.config["TENANT_REGISTRY"]
-    )
+
     app.config["CONNECT_RESULTS_DB"] = connect_results_db
     app.config["APP_STARTED_AT"] = datetime.now(UTC)
     app.config.setdefault("CSRF_ENABLED", True)

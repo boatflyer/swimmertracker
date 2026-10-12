@@ -59,7 +59,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const documentNode = new DOMParser().parseFromString(await response.text(), "text/html");
     const sourceRoot = documentNode.querySelector(`[data-team-results-page="${view}"]`);
     if (!sourceRoot || !appMain) throw new Error("The requested Team Results view was incomplete.");
+    const bootstrap = window.SwimBootstrap?.prepare(documentNode, response.url || url, controller.signal);
+    await SwimLib.loadPageAssets(documentNode, controller.signal);
     const root = document.importNode(sourceRoot, true);
+    window.SwimBootstrap?.attach(root, bootstrap);
     root.hidden = true;
     appMain.append(root);
     const entry = pageMetadata(documentNode, root, response.url || url);

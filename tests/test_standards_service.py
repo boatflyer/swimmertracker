@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import unittest
+
+from swimresults.shared.standard_tables import AchievementAppearance
 from unittest.mock import patch
 
 from swimresults.results.standards.service import classify_illinois_qualifiers, classify_standard, spreadsheet_cell_payload, spreadsheet_columns
@@ -11,8 +13,8 @@ class StandardsServiceTests(unittest.TestCase):
     def test_classify_standard_uses_national_fallback(self, mock_national) -> None:
         mock_national.return_value = {
             ("15-16", "Female", "100 FR", "SCY"): [
-                {"label": "AAA", "time": "52.99", "seconds": 52.99},
-                {"label": "AA", "time": "53.99", "seconds": 53.99},
+                {"label": "AAA", "appearance": AchievementAppearance.for_label("AAA").as_dict(), "time": "52.99", "seconds": 52.99},
+                {"label": "AA", "appearance": AchievementAppearance.for_label("AA").as_dict(), "time": "53.99", "seconds": 53.99},
             ]
         }
         result = classify_standard(
@@ -32,12 +34,12 @@ class StandardsServiceTests(unittest.TestCase):
     def test_classify_standard_prefers_current_swimmer_age(self, mock_national) -> None:
         mock_national.return_value = {
             ("10 & under", "Male", "100 FL", "SCY"): [
-                {"label": "AAAA", "time": "1:09.99", "seconds": 69.99},
+                {"label": "AAAA", "appearance": AchievementAppearance.for_label("AAAA").as_dict(), "time": "1:09.99", "seconds": 69.99},
             ],
             ("17-18", "Male", "100 FL", "SCY"): [
-                {"label": "AAAA", "time": "49.99", "seconds": 49.99},
-                {"label": "AAA", "time": "52.49", "seconds": 52.49},
-                {"label": "AA", "time": "54.99", "seconds": 54.99},
+                {"label": "AAAA", "appearance": AchievementAppearance.for_label("AAAA").as_dict(), "time": "49.99", "seconds": 49.99},
+                {"label": "AAA", "appearance": AchievementAppearance.for_label("AAA").as_dict(), "time": "52.49", "seconds": 52.49},
+                {"label": "AA", "appearance": AchievementAppearance.for_label("AA").as_dict(), "time": "54.99", "seconds": 54.99},
             ],
         }
 
@@ -61,11 +63,13 @@ class StandardsServiceTests(unittest.TestCase):
     def test_illinois_qualifiers_use_current_senior_age(self, mock_illinois) -> None:
         mock_illinois.return_value = {
             ("15-18", "Female", "100 FR", "SCY", "winter_senior_regional"): {
-                "time": "59.09",
+                "time": "59.09", "label": "Regionals",
+                "appearance": AchievementAppearance.for_label("Regionals").as_dict(),
                 "seconds": 59.09,
             },
             ("15-18", "Female", "100 FR", "SCY", "winter_senior_champs"): {
-                "time": "53.39",
+                "time": "53.39", "label": "Championships",
+                "appearance": AchievementAppearance.for_label("Championships").as_dict(),
                 "seconds": 53.39,
             },
         }
@@ -98,10 +102,10 @@ class StandardsServiceTests(unittest.TestCase):
         mock_illinois.return_value = {}
         mock_national.return_value = {
             ("10 & under", "Male", "100 FL", "SCY"): [
-                {"label": "AAAA", "time": "1:09.99", "seconds": 69.99},
+                {"label": "AAAA", "appearance": AchievementAppearance.for_label("AAAA").as_dict(), "time": "1:09.99", "seconds": 69.99},
             ],
             ("17-18", "Male", "100 FL", "SCY"): [
-                {"label": "AA", "time": "54.99", "seconds": 54.99},
+                {"label": "AA", "appearance": AchievementAppearance.for_label("AA").as_dict(), "time": "54.99", "seconds": 54.99},
             ],
         }
 

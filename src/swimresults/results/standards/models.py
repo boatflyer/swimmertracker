@@ -8,6 +8,7 @@ class StandardClassification(TypedDict):
     standard_class: str
     age_group: str | None
     standard_profile: str | None
+    standard_appearance: dict | None
 
 
 class IllinoisQualification(TypedDict):

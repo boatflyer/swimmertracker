@@ -31,7 +31,12 @@ def meet_view(row):
             [row["planned_meet_id"], values, row["updated_at"]], sort_keys=True
         ).encode()
     ).hexdigest()
-    return {"id": row["planned_meet_id"], **values, "revision": revision}
+    return {
+        "id": row["planned_meet_id"],
+        "public_id": row["public_id"],
+        **values,
+        "revision": revision,
+    }
 
 
 def get_meet(connection, meet_id):

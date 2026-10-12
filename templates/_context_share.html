@@ -1,8 +1,7 @@
+{% from "_icons.html" import icon, icon_button %}
 {% if is_coach %}
 <div class="context-share" x-data="contextShare">
-  <button type="button" class="context-share-button" @click="openModal($event)" aria-label="Open share dialog">
-    <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
-  </button>
+  {{ icon_button('share', 'Open share dialog', 'context-share-button ui-icon-button-round', {'@click': 'openModal($event)'}) }}
 
   <dialog class="context-share-modal panel" x-ref="dialog" @close="closeModal()" aria-label="Quick Share">
     <div class="panel-head">

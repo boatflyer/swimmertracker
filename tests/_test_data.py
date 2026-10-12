@@ -232,3 +232,15 @@ def replace_swimmer_results(
         (swimmer_age, synced_at, error, swimmer_id),
     )
     connection.commit()
+
+
+def restore_pre_settings_schema(connection):
+    connection.executescript("""
+        DROP TABLE account_email_changes;
+        DROP INDEX coach_bootstrap_identity;
+        ALTER TABLE coach_accounts DROP COLUMN bootstrap_email;
+        ALTER TABLE coach_accounts DROP COLUMN auth_revision;
+        ALTER TABLE coach_accounts DROP COLUMN display_name;
+        ALTER TABLE club_branding RENAME COLUMN theme_key TO accent_color;
+        DELETE FROM schema_version WHERE version >= 38;
+    """)

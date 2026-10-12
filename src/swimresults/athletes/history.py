@@ -3,32 +3,32 @@ from swimresults.shared.time_utils import (
     standards_gender,
     illinois_age_label,
     age_group_for_age,
+    standards_event_name,
 )
 from swimresults.results.standards.loader import (
-    load_national_standards,
     load_illinois_standards,
 )
+from swimresults.results.standards.service import standard_candidates
 
 
 def _national_standards_for(
-    age_group: str | None,
+    age: int | None,
     gender: str,
     event_name: str,
     course_label: str,
 ) -> list[dict[str, Any]]:
-    if not age_group:
+    if age is None:
         return []
     gender_value = standards_gender(gender)
     if gender_value is None:
         return []
-    rows = load_national_standards().get(
-        (age_group, gender_value, event_name, course_label), []
-    )
+    rows = standard_candidates(age, gender, event_name, course_label)
     return [
         {
             "label": str(row["label"]),
             "seconds": float(row["seconds"]),
             "time": str(row["time"]),
+            "appearance": row["appearance"],
         }
         for row in rows
     ]
@@ -64,10 +64,11 @@ def _illinois_cuts_for(
             "senior": [
                 {
                     "meet_level": meet_level,
-                    "label": level_label,
+                    "label": f"{level_label.split(' ', 1)[0]} {cut['label']}",
                     "css_class": css_class,
                     "seconds": float(cut["seconds"]),
                     "time": str(cut["time"]),
+                    "appearance": cut["appearance"],
                 }
                 for meet_level, level_label, css_class in senior_levels
                 if (
@@ -84,7 +85,12 @@ def _illinois_cuts_for(
     return {
         "illinois_age_label": label,
         "regional": (
-            {"seconds": float(regional["seconds"]), "time": str(regional["time"])}
+            {
+                "seconds": float(regional["seconds"]),
+                "time": str(regional["time"]),
+                "appearance": regional["appearance"],
+                "label": regional["label"],
+            }
             if regional
             else None
         ),
@@ -92,6 +98,8 @@ def _illinois_cuts_for(
             {
                 "seconds": float(age_group_cut["seconds"]),
                 "time": str(age_group_cut["time"]),
+                "appearance": age_group_cut["appearance"],
+                "label": age_group_cut["label"],
             }
             if age_group_cut
             else None
@@ -202,13 +210,16 @@ def build_history_projection(
             key: selected[key] for key in ("event_name", "course", "course_label")
         },
         national_standards=_national_standards_for(
-            age_group_for_age(age),
+            age,
             swimmer["gender"],
-            selected["event_name"],
+            standards_event_name(rows[0]) if rows else "",
             selected["course_label"],
         ),
         illinois_cuts=_illinois_cuts_for(
-            age, swimmer["gender"], selected["event_name"], selected["course_label"]
+            age,
+            swimmer["gender"],
+            standards_event_name(rows[0]) if rows else "",
+            selected["course_label"],
         ),
     )
     return payload

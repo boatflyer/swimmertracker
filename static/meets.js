@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("apiMeetForm", () => ({
     error: "", saving: false, controller: null, key: null, fingerprint: null,
     destroy() { this.controller?.abort(); },
@@ -14,7 +14,7 @@ document.addEventListener("alpine:init", () => {
       try {
         const meet = await SwimLib.apiRequest(form.dataset.apiPath, { method: form.dataset.apiMethod || "POST", body: data,
           key: this.key, revision: form.dataset.revision, signal: this.controller.signal });
-        window.location.assign(SwimLib.clubUrl(`/meets/${meet.id}?message=Meet%20details%20saved.`));
+        await SwimNavigation.navigate(SwimLib.clubUrl(`/meets/${meet.public_id}?message=Meet%20details%20saved.`));
       } catch (error) { if (error.name !== "AbortError") this.error = error.message; }
       finally { this.saving = false; }
     },

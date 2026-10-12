@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("passwordReveal", () => ({
     visible: false,
     confirmVisible: false,

@@ -15,26 +15,12 @@ from swimresults.admin.audit.repository import (
     distinct_club_slugs,
     list_audit_logs,
 )
-from swimresults.clubs.repository import list_clubs
-from swimresults.clubs.service import coach_email_domain_map, tenant_registry_from_rows
 from swimresults.platform.migrations import (
     get_schema_version,
     migration_label_for_version,
 )
 from swimresults.shared.paths import MIGRATIONS_DIR
 
-
-def refresh_tenant_configuration(
-    app: Any, connection: sqlite3.Connection
-) -> TenantRegistry:
-    registry = tenant_registry_from_rows(
-        list_clubs(connection),
-        results_db_path=Path(app.config["RESULTS_DB_PATH"]),
-        standards_db_path=Path(app.config["STANDARDS_DB_PATH"]),
-    )
-    app.config["TENANT_REGISTRY"] = registry
-    app.config["COACH_EMAIL_DOMAIN_MAP"] = coach_email_domain_map(registry)
-    return registry
 
 
 def _format_bytes(value: int) -> str:

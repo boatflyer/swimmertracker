@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon, icon_button %}
 {% extends "base.html" %}
 {% block title %}Admin · Swimresults{% endblock %}
 {% block nav_admin %}active{% endblock %}
@@ -59,7 +60,7 @@
 <dialog id="restart-app-dialog" class="app-dialog">
   <form class="app-dialog-card app-form" method="post" action="{{ url_for('admin_app_restart') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-    <div class="panel-head"><div><h2>Restart Swimresults?</h2><p>The site will be unavailable briefly while systemd restarts this app process.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+    <div class="panel-head"><div><h2>Restart Swimresults?</h2><p>The site will be unavailable briefly while systemd restarts this app process.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
     <label><span>Current owner password</span><input type="password" name="password" autocomplete="current-password" required></label>
     <label><span>Type RESTART to confirm</span><input type="text" name="confirmation" autocomplete="off" required></label>
     <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-danger" type="submit">Restart app</button></div>
@@ -68,7 +69,7 @@
 {% endif %}
 
 <section class="panel detail top-gap">
-  <h2>Coach Accounts</h2>
+  <h2>Coach accounts</h2>
   <div class="table-wrap top-gap">
     <table>
       <thead>
@@ -99,7 +100,7 @@
             {% if account.role == 'owner' %}
             <span class="status-pill cutoff-regional">Owner</span>
             {% elif account.role == 'admin' %}
-            <span class="status-pill standard-aaaa">Admin</span>
+            <span class="status-pill status-accent">Admin</span>
             {% else %}
             —
             {% endif %}

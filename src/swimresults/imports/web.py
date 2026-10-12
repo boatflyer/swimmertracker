@@ -26,6 +26,7 @@ from swimresults.imports.repository import (
 )
 from swimresults.imports.application import completed_summary
 from swimresults.meets.repository import fetch_planned_meet, list_planned_meets
+from swimresults.meets.service import list_meet_choices
 from swimresults.shared.time_utils import normalize_match_text
 
 
@@ -105,7 +106,7 @@ def register_import_routes(
             "errors": [],
             "previews": [],
             "imports": completed_imports,
-            "planned_meets": list_planned_meets(get_results_db()),
+            "planned_meets": list_meet_choices(get_results_db()),
             "import_history": list_import_runs(get_results_db()),
             "selected_planned_meet_id": selected_planned_meet_id,
             "selected_planned_meet": selected_planned_meet,

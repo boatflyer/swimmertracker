@@ -238,14 +238,7 @@ def migrate_database(
     current_version = get_schema_version(connection)
     if current_version == LATEST_SCHEMA_VERSION:
         assert_schema_current(connection)
-        if standards_path is not None:
-            from swimresults.results.standards.repository import copy_reference
-            from swimresults.platform.transactions import transaction
-
-            with transaction(connection):
-                copy_reference(connection, standards_path)
-        return 0
-    if (
+    elif (
         current_version != 0
         and not SUPPORTED_UPGRADE_VERSION <= current_version < LATEST_SCHEMA_VERSION
     ):
@@ -257,7 +250,17 @@ def migrate_database(
         )
 
     if current_version >= 29:
-        return _run_schema_migrations(connection)
+        applied = (
+            0 if current_version == LATEST_SCHEMA_VERSION
+            else _run_schema_migrations(connection)
+        )
+        if standards_path is not None:
+            from swimresults.results.standards.repository import copy_reference
+            from swimresults.platform.transactions import transaction
+
+            with transaction(connection):
+                copy_reference(connection, standards_path)
+        return applied
 
     _upgrade_import_reviews(connection)
     initialize_control_schema(connection)

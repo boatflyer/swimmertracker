@@ -39,9 +39,17 @@ def session_matches_current_tenant() -> bool:
     return session.get("tenant_slug") == current_tenant().slug
 
 
+def is_family_preview() -> bool:
+    return session.get("auth_role") in {"coach", "admin"} and isinstance(session.get("family_preview"), dict)
+
+
+def effective_auth_role() -> str:
+    return "parent" if is_family_preview() else str(session.get("auth_role") or "")
+
+
 def is_admin_session() -> bool:
     # Global owner sessions span every club and do not need a tenant slug.
-    return session.get("auth_role") == "admin"
+    return effective_auth_role() == "admin"
 
 
 def is_owner_session() -> bool:
@@ -50,7 +58,7 @@ def is_owner_session() -> bool:
 
 def is_any_owner_session() -> bool:
     return is_owner_session() or (
-        session.get("auth_role") == "coach"
+        effective_auth_role() == "coach"
         and session_matches_current_tenant()
         and str(session.get("coach_account_role") or "") == "owner"
     )
@@ -61,19 +69,19 @@ def is_coach_session() -> bool:
     # can use the existing coach UI to inspect any tenant's data.
     if is_admin_session():
         return True
-    return session.get("auth_role") == "coach" and session_matches_current_tenant()
+    return effective_auth_role() == "coach" and session_matches_current_tenant()
 
 
 def is_club_admin_session() -> bool:
     return (
-        session.get("auth_role") == "coach"
+        effective_auth_role() == "coach"
         and session_matches_current_tenant()
         and str(session.get("coach_account_role") or "coach") in {"admin", "owner"}
     )
 
 
 def get_coach_scope_permissions() -> dict[str, Any] | None:
-    if session.get("auth_role") != "coach" or not session_matches_current_tenant():
+    if effective_auth_role() != "coach" or not session_matches_current_tenant():
         return None
     if str(session.get("coach_account_role") or "coach") != "coach":
         return None
@@ -98,8 +106,11 @@ def club_slug_for_email(email: str) -> str | None:
     if "@" not in cleaned:
         return None
     domain = cleaned.rsplit("@", 1)[-1]
-    mapping = current_app.config.get("COACH_EMAIL_DOMAIN_MAP") or {}
-    return mapping.get(domain)
+    tenant = current_tenant()
+    if domain in tenant.coach_email_domains:
+        return tenant.slug
+    registry = current_app.config.get("TENANT_REGISTRY")
+    return next((club.slug for club in registry.all() if domain in club.coach_email_domains), None) if registry else None
 
 
 def tenant_domain_rules_label() -> str:

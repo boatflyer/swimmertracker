@@ -1,6 +1,8 @@
 from __future__ import annotations
 from swimresults.access.context import (
     forbidden_response,
+    effective_auth_role,
+    is_family_preview,
     get_coach_scope_permissions,
     is_admin_session,
     is_any_owner_session,
@@ -87,6 +89,8 @@ def register_auth_routes(
         "reset_password",
         "logout",
         "share_access",
+        "invitation_accept", "account_email_confirm",
+        "branding_logo",
         "health",
         "static",
         "admin_login",
@@ -134,7 +138,11 @@ def register_auth_routes(
         "admin_app_restart",
     }
     manager_endpoints = {
+        "standard_set_new", "standard_set_view", "standard_set_create",
+        "standard_set_update", "standard_set_apply", "standard_set_delete",
         "club_manage",
+        "branding_save", "branding_reset", "club_settings_save",
+        "invitation_create", "invitation_cancel",
         "club_manage_approve",
         "club_manage_deny",
         "club_manage_set_role",
@@ -148,6 +156,8 @@ def register_auth_routes(
         "current_season_archive_restore",
     }
     coach_only_endpoints = {
+        "account_settings", "account_profile_save", "account_password_save",
+        "account_email_request", "account_email_cancel",
         "coach_dashboard",
         "import_upload",
         "share_links",
@@ -251,11 +261,17 @@ def register_auth_routes(
         return False
 
     def get_parent_session_permissions() -> dict[str, Any] | None:
-        if session.get("auth_role") != "parent":
+        if effective_auth_role() != "parent":
             return None
-        if not session_matches_current_tenant():
-            return None
-        share_link_id = session.get("share_link_id")
+        if is_family_preview():
+            preview = session["family_preview"]
+            if preview.get("club_slug") != current_tenant().slug:
+                return None
+            share_link_id = preview.get("share_link_id")
+        else:
+            if not session_matches_current_tenant():
+                return None
+            share_link_id = session.get("share_link_id")
         if not isinstance(share_link_id, int):
             return None
         row = fetch_share_link_by_id(get_results_db(), share_link_id)
@@ -296,10 +312,11 @@ def register_auth_routes(
                 "share_expiration_options": SHARE_EXPIRATION_OPTIONS,
             }
 
-        raw_role = session.get("auth_role")
+        raw_role = effective_auth_role()
+        family_permissions = g.get("parent_permissions") or get_parent_session_permissions() or {}
         if raw_role == "admin":
             role = "admin"
-        elif raw_role and session.get("tenant_slug") == tenant.slug:
+        elif raw_role and (is_family_preview() or session.get("tenant_slug") == tenant.slug):
             role = raw_role
         else:
             role = ""
@@ -307,12 +324,12 @@ def register_auth_routes(
         parent_group_swimmer_more_count = 0
         if (
             role == "parent"
-            and session.get("parent_share_scope")
+            and family_permissions.get("scope")
             == parent_share_scope_spreadsheet_group
         ):
-            allowed_season_id = session.get("parent_allowed_season_id")
-            allowed_gender = str(session.get("parent_allowed_gender") or "")
-            allowed_age_group = str(session.get("parent_allowed_age_group") or "")
+            allowed_season_id = family_permissions.get("allowed_season_id")
+            allowed_gender = str(family_permissions.get("allowed_gender") or "")
+            allowed_age_group = str(family_permissions.get("allowed_age_group") or "")
             if (
                 isinstance(allowed_season_id, int)
                 and allowed_gender in {"M", "F"}
@@ -353,7 +370,14 @@ def register_auth_routes(
                 }
                 for navigation_tenant in registry.all()
             ]
+        from swimresults.clubs.branding.service import branding_profile
+        branding = branding_profile(get_results_db())
+        account_id = session.get("coach_account_id")
+        account = fetch_coach_account_by_id(get_results_db(), account_id) if role in {"coach", "admin"} and isinstance(account_id, int) else None
         return {
+            "signed_in_account": account,
+            "account_settings_url": f"/club/{account['club_slug']}/account" if account else "",
+            "branding": branding if has_explicit_club_slug() else None,
             "auth_role": role,
             "is_coach": role in {"coach", "admin"},
             "is_admin": role == "admin",
@@ -370,10 +394,11 @@ def register_auth_routes(
             "show_nav": role in {"coach", "admin", "parent"},
             "coach_email": session.get("coach_email", ""),
             "admin_email": session.get("admin_email", ""),
-            "current_club_name": tenant.display_name,
-            "current_club_short_name": tenant.slug.upper(),
+            "current_club_name": branding.display_name,
+            "current_club_short_name": branding.short_name,
             "csrf_token": get_or_create_csrf_token(),
-            "parent_share_scope": session.get("parent_share_scope", ""),
+            "parent_share_scope": family_permissions.get("scope", ""),
+            "family_preview": is_family_preview(),
             "parent_group_swimmer_names": parent_group_swimmer_names,
             "parent_group_swimmer_more_count": parent_group_swimmer_more_count,
             "coach_scope": coach_scope,
@@ -413,6 +438,8 @@ def register_auth_routes(
                     email=str(session.get("coach_email") or ""),
                     club_slug=str(session.get("tenant_slug") or ""),
                 )
+            if account and int(session.get("auth_revision", 0)) != account.get("auth_revision", 0):
+                return False
             return apply_coach_account_to_session(
                 session, account, age_groups=scope_age_groups
             )
@@ -424,6 +451,10 @@ def register_auth_routes(
             if source == "file" or (
                 not source and admin_email in normalized_file_emails
             ):
+                account_id = session.get("coach_account_id")
+                account = fetch_coach_account_by_id(get_results_db(), account_id) if isinstance(account_id, int) else None
+                if account and int(session.get("auth_revision", 0)) != account.get("auth_revision", 0):
+                    return False
                 return apply_file_admin_to_session(
                     session, allowed_emails=normalized_file_emails
                 )
@@ -432,6 +463,8 @@ def register_auth_routes(
                 account = fetch_coach_account_by_id(get_results_db(), account_id)
             else:
                 account = find_admin_account_by_email(admin_email)
+            if account and int(session.get("auth_revision", 0)) != account.get("auth_revision", 0):
+                return False
             return apply_database_owner_to_session(session, account)
         return True
 
@@ -445,6 +478,37 @@ def register_auth_routes(
         endpoint = request.endpoint or ""
         if endpoint not in club_optional_endpoints and not has_explicit_club_slug():
             return club_specific_url_required_response()
+        if endpoint == "static":
+            return None
+        if is_family_preview():
+            if not refresh_authenticated_session():
+                session.clear()
+                return unauthorized_response()
+            if endpoint == "family_preview_return":
+                return None
+            if endpoint not in {"share_access", "logout", "static", "health", "robots_txt", "branding_logo"}:
+                permissions = get_parent_session_permissions()
+                if permissions is None:
+                    return render_template("family_preview_unavailable.html"), 403
+                g.parent_permissions = permissions
+                if request.method != "GET" or (
+                    endpoint != "query" and not parent_scope_allows_endpoint(permissions, endpoint)
+                ):
+                    return forbidden_response()
+                return None
+        if endpoint == "family_preview_return" and session.get("auth_role") in {"coach", "admin"}:
+            if refresh_authenticated_session():
+                return None
+            session.clear()
+            return unauthorized_response()
+        if endpoint == "index" and session.get("auth_role") == "parent" and has_explicit_club_slug():
+            permissions = get_parent_session_permissions()
+            if permissions is None:
+                session.clear()
+                return unauthorized_response()
+            g.parent_permissions = permissions
+            if not parent_scope_allows_endpoint(permissions, endpoint):
+                return forbidden_response()
         if endpoint in public_endpoints:
             if endpoint in {"index", "login", "entry_signup"} and session.get(
                 "auth_role"
@@ -495,7 +559,7 @@ def register_auth_routes(
         if endpoint in manager_endpoints:
             if is_admin_session() or is_club_admin_session():
                 return None
-            if session.get("auth_role") in {"coach", "admin"}:
+            if session.get("auth_role") in {"coach", "admin"} or get_parent_session_permissions() is not None:
                 if "/api/" in request.path:
                     return jsonify({"error": "Admin privileges required"}), 403
                 return forbidden_response()
@@ -625,6 +689,8 @@ def register_entry_routes(app, *, limiter=None):
                 "Email verified. You can now sign in with read-only access. An "
                 "admin will review your account to grant full permissions."
             )
+        elif request.args.get("email_changed"):
+            message = "Email changed. Sign in with your new address."
         elif request.args.get("password_reset"):
             message = "Password updated. Sign in with your new password."
 

@@ -211,6 +211,7 @@ def test_linked_delete_http_csrf_and_other_club_rows_are_preserved(populated):
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
     _, planned_id = confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     meet = connection.execute("SELECT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?", (planned_id,)).fetchone()[0]
+    public_id = connection.execute("SELECT public_id FROM planned_meets WHERE planned_meet_id=?", (planned_id,)).fetchone()[0]
     connection.close()
     other = connect_results_db(fixture.db_path, club_slug="rise")
     other.execute("INSERT INTO swimmers (swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (1,'Other club athlete','F',0,'','','now')")
@@ -218,7 +219,7 @@ def test_linked_delete_http_csrf_and_other_club_rows_are_preserved(populated):
     other.commit()
     before = counts(other)
     assert client.post(f"/club/fmc/meets/{planned_id}/delete").status_code == 400
-    token = fixture._csrf_token(client, f"/club/fmc/meets/{planned_id}")
+    token = fixture._csrf_token(client, f"/club/fmc/meets/{public_id}")
     assert client.post(f"/club/fmc/meets/{planned_id}/delete", data={"csrf_token":token}).status_code == 302
     assert counts(other) == before
     other.close()

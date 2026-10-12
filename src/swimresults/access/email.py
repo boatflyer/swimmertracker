@@ -144,3 +144,24 @@ def send_password_reset_email(*, to: str, club_name: str, reset_url: str) -> boo
         "message and your password will stay the same."
     )
     return send_email(to=to, subject=subject, html=html, text=text)
+
+
+def send_invitation_email(*, to: str, club_name: str, invite_url: str) -> bool:
+    detail = "This one-time invitation expires in seven days and creates a coach account with full club access. It is only valid for this email address. If you did not expect it, ignore this message."
+    return send_email(
+        to=to,
+        subject=f"You’re invited to {club_name}",
+        html=_email_document(eyebrow=club_name, title="Join your club", intro=f"An administrator invited you to {club_name}. Choose a password to create your coach account.", action_label="Create account", action_url=invite_url, detail=detail),
+        text=f"An administrator invited you to {club_name}.\n\nCreate your account: {invite_url}\n\n{detail}",
+    )
+
+
+def send_email_change_email(*, to: str, club_name: str, confirm_url: str) -> bool:
+    html = _email_document(
+        eyebrow=club_name, title="Confirm your new email",
+        intro="Confirm this address to update the email used to sign in to your account.",
+        action_label="Confirm new email", action_url=confirm_url,
+        detail="This link expires in 24 hours. Your current email keeps working until you confirm. If you did not request this change, ignore this message.",
+    )
+    return send_email(to=to, subject=f"Confirm your new email for {club_name}", html=html,
+                      text=f"Confirm your new sign-in email: {confirm_url}\n\nThis link expires in 24 hours. If you did not request this change, ignore this message.")

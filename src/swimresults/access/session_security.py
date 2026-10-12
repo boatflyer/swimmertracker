@@ -16,6 +16,7 @@ def apply_coach_account_to_session(
     if not is_active and not account.get("email_verified_at"):
         return False
 
+    session_data["auth_revision"] = int(account.get("auth_revision", 0))
     session_data["coach_account_id"] = int(account["coach_account_id"])
     session_data["coach_email"] = str(account.get("email") or "").strip().lower()
     session_data["tenant_slug"] = str(account.get("club_slug") or "").strip().lower()
@@ -55,6 +56,7 @@ def apply_database_owner_to_session(
     role = str(account.get("role") or "").strip().lower()
     if role != "owner":
         return False
+    session_data["auth_revision"] = int(account.get("auth_revision", 0))
     session_data["coach_account_id"] = int(account["coach_account_id"])
     session_data["admin_email"] = str(account.get("email") or "").strip().lower()
     session_data["admin_account_role"] = role

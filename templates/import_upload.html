@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% block page_assets %}imports.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}Add Meet Results{% endblock %}
 {% block nav_upload %}{% if not selected_planned_meet %}active{% endif %}{% endblock %}
 {% block nav_meets %}{% if selected_planned_meet or create_meet %}active{% endif %}{% endblock %}
@@ -69,7 +70,7 @@
       {% if create_meet %}<input type="hidden" name="create_meet" value="1">{% endif %}
       {% if selected_planned_meet_id %}<input type="hidden" name="planned_meet_id" value="{{ selected_planned_meet_id }}">{% endif %}
       <label class="import-dropzone" :class="{ 'is-dragging': dragging }" @dragenter.prevent="dragging = true" @dragover.prevent @dragleave.prevent="dragging = false" @drop.prevent="acceptDrop($event)">
-        <span class="import-dropzone-icon">{{ icon('upload') }}</span>
+        <span class="import-dropzone-icon">{{ icon('upload', size='decorative') }}</span>
         <span class="import-dropzone-title">Choose the result file</span>
         <span class="muted">Drop up to {{ max_upload_files }} HY3, Meet Manager backup ZIP, or MDB files here, up to {{ max_upload_mb }} MB total.</span>
         <span class="import-browse-button">Browse files</span>

@@ -11,6 +11,7 @@ from swimresults.results.standards.service import individual_event_catalog
 
 from swimresults.meets.repository import (
     fetch_planned_meet,
+    list_planned_meets,
     list_meet_entry_swimmers,
     list_planned_meet_entries,
     list_planned_meet_result_entries,
@@ -21,6 +22,13 @@ from swimresults.meets.repository import (
 MEET_STATUSES = ("draft", "open", "closed", "completed", "cancelled")
 MEET_COURSES = ("Y", "S", "L")
 MEET_STANDARDS_COURSES = {"Y": "SCY", "M": "SCM", "S": "SCM", "L": "LCM"}
+
+
+def list_meet_choices(connection: sqlite3.Connection) -> list[dict[str, Any]]:
+    meets = sorted(
+        list_planned_meets(connection), key=lambda meet: str(meet["name"]).casefold()
+    )
+    return sorted(meets, key=lambda meet: str(meet.get("start_date") or ""), reverse=True)
 
 
 def season_id_for_date(value: str) -> int | None:

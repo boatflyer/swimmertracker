@@ -1,10 +1,15 @@
 from __future__ import annotations
 
 import logging
+import json
+import re
+from uuid import uuid4
 from typing import Any
 
 from swimresults.shared.constants import SPREADSHEET_COURSE, STANDARD_LABEL_ORDER
 from swimresults.shared.time_utils import (
+    parse_swim_time_text,
+    format_swim_time_seconds,
     age_group_for_age,
     event_sort_key,
     illinois_age_label,
@@ -12,7 +17,21 @@ from swimresults.shared.time_utils import (
     standards_course,
     standards_event_name,
     standards_gender,
+    age_matches_group,
 )
+from swimresults.shared.commands import CommandError
+from swimresults.shared.public_ids import stable_public_id
+from swimresults.shared.standard_tables import (
+    StandardTableScope,
+    STANDARD_COURSES,
+    standard_css_class,
+    standard_groups_overlap,
+    AchievementAppearance,
+    STANDARD_AGE_GROUPS,
+    standard_age_sort_key,
+)
+from swimresults.platform.transactions import transaction
+from swimresults.results.standards import repository
 
 from swimresults.results.standards.loader import (
     load_illinois_standards,
@@ -72,7 +91,14 @@ def national_standards_payload() -> list[dict[str, Any]]:
                 "gender": gender,
                 "event": event,
                 "course": course,
-                "standards": values,
+                "standards": [
+                    {
+                        key: value[key]
+                        for key in ("label", "time", "seconds", "appearance")
+                        if key in value
+                    }
+                    for value in values
+                ],
             }
         )
     logger.info("built national standards payload rows=%s", len(payload))
@@ -114,9 +140,12 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
             senior_cuts.append(
                 {
                     "meet_level": meet_level,
-                    "label": label,
+                    "label": f"{season} {cut['label']}"
+                    if course == "SCM"
+                    else cut["label"],
                     "style": style,
                     "season": season,
+                    "appearance": cut["appearance"],
                     "time": cut["time"],
                     "seconds": cut["seconds"],
                     "qualified": numeric_time <= cut["seconds"],
@@ -141,6 +170,22 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
             age_group_cut and numeric_time <= age_group_cut["seconds"]
         ),
         "senior_cuts": [],
+        **(
+            {
+                "regional_appearance": regional["appearance"],
+                "regional_label": regional["label"],
+            }
+            if regional
+            else {}
+        ),
+        **(
+            {
+                "age_group_appearance": age_group_cut["appearance"],
+                "age_group_label": age_group_cut["label"],
+            }
+            if age_group_cut
+            else {}
+        ),
     }
 
 
@@ -169,6 +214,7 @@ def spreadsheet_cut_rows(
     for meet_level, label, style, season in meet_levels:
         cells: dict[str, str | None] = {}
         has_value = False
+        appearance = None
         for event in columns:
             match = lookup.get(
                 (age_label, standards_gender_value, event, course, meet_level)
@@ -176,6 +222,13 @@ def spreadsheet_cut_rows(
             value = match["time"] if match else None
             cells[event] = value
             has_value = has_value or value is not None
+            if match:
+                appearance = match["appearance"]
+                label = (
+                    f"{season} {match['label']}"
+                    if course == "SCM" and season
+                    else match["label"]
+                )
         if has_value:
             rows.append(
                 {
@@ -184,6 +237,7 @@ def spreadsheet_cut_rows(
                     "season": season,
                     "meet_level": meet_level,
                     "cells": cells,
+                    **({"appearance": appearance} if appearance else {}),
                 }
             )
     return rows
@@ -191,7 +245,31 @@ def spreadsheet_cut_rows(
 
 def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]:
     qualifiers = classify_illinois_qualifiers(row, gender)
-    label, label_class = _spreadsheet_national_standard(row, gender)
+    classification = classify_standard(row, gender)
+    qualifier_appearance = (
+        qualifiers.get("age_group_appearance")
+        if qualifiers["age_group_qualified"]
+        else qualifiers.get("regional_appearance")
+        if qualifiers["regional_qualified"]
+        else None
+    )
+    senior = [
+        cut
+        for cut in qualifiers.get("senior_cuts", [])
+        if cut["qualified"] and cut.get("appearance")
+    ]
+    if senior:
+        qualifier_appearance = min(senior, key=lambda cut: cut["seconds"])["appearance"]
+    if qualifier_appearance:
+        classification["standard_appearance"] = (
+            AchievementAppearance.from_value(qualifier_appearance)
+            .over(
+                AchievementAppearance.from_value(
+                    classification.get("standard_appearance")
+                )
+            )
+            .as_dict()
+        )
     return {
         "time_text": row["time_text"],
         "time_seconds": row["time_seconds"],
@@ -210,38 +288,16 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
         "age_group_cut": qualifiers["age_group_cut"],
         "age_group_qualified": qualifiers["age_group_qualified"],
         "senior_cuts": qualifiers.get("senior_cuts", []),
-        "standard_label": label,
-        "standard_class": label_class,
+        **{
+            key: value
+            for key, value in qualifiers.items()
+            if key.endswith("_appearance")
+            or key in {"regional_label", "age_group_label"}
+        },
+        "standard_label": classification["standard_label"],
+        "standard_class": classification["standard_class"],
+        "standard_appearance": classification["standard_appearance"],
     }
-
-
-def _spreadsheet_national_standard(
-    row: dict[str, Any], gender: str
-) -> tuple[str | None, str]:
-    """National-standard classification matching the JS `classifyCell` logic
-    in `static/sheet.js` so the inspector pane and the grid cell agree."""
-    age_group = age_group_for_age(_standards_age(row))
-    event_name = standards_event_name(row)
-    course = standards_course(row.get("event_course"))
-    standards_gender_value = standards_gender(gender)
-    time_seconds = row.get("time_seconds")
-    if (
-        not age_group
-        or not event_name
-        or not course
-        or not standards_gender_value
-        or time_seconds in (None, "")
-    ):
-        return None, "standard-none"
-    candidates = load_national_standards().get(
-        (age_group, standards_gender_value, event_name, course), []
-    )
-    label = None
-    for candidate in candidates:
-        if float(time_seconds) <= candidate["seconds"]:
-            label = candidate["label"]
-            break
-    return label, f"standard-{(label or 'none').lower()}"
 
 
 def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
@@ -260,22 +316,44 @@ def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
         return {
             "standard_label": None,
             "standard_class": "standard-none",
+            "standard_appearance": None,
             "age_group": age_group,
         }
 
-    key = (age_group, standards_gender_value, event_name, course)
-    candidates = load_national_standards().get(key, [])
+    candidates = standard_candidates(_standards_age(result), gender, event_name, course)
     label = None
-    for candidate in candidates:
-        if float(time_seconds) <= candidate["seconds"]:
-            label = candidate["label"]
-            break
-    standard_class = f"standard-{(label or 'none').lower()}"
+    profile = "usa_motivational"
+    appearance = None
+    achieved = [
+        candidate
+        for candidate in candidates
+        if float(time_seconds) <= candidate["seconds"]
+    ]
+    if achieved:
+        winner = achieved[0]
+        label = winner["label"]
+        if winner.get("custom"):
+            profile = "club_standard"
+        appearance = AchievementAppearance.from_value(winner["appearance"])
+    colored = next(
+        (
+            candidate
+            for candidate in achieved
+            if candidate["appearance"]["color"] is not None
+        ),
+        None,
+    )
+    standard_class = standard_css_class(colored["label"] if colored else None)
+    if appearance:
+        appearance = appearance.with_inherited_color(
+            AchievementAppearance.from_value(colored["appearance"]) if colored else None
+        ).as_dict()
     return {
         "standard_label": label,
         "standard_class": standard_class,
         "age_group": age_group,
-        "standard_profile": "usa_motivational",
+        "standard_profile": profile,
+        "standard_appearance": appearance,
     }
 
 
@@ -294,18 +372,25 @@ def spreadsheet_columns(
             standard_gender,
             event,
             standard_course,
-        ) in load_national_standards().keys()
+        ) in catalog_standards().keys()
         if standard_age_group == age_group
         and standard_gender == standards_gender_value
         and standard_course == course
     }
+    events.update(
+        event
+        for standard_age_group, standard_gender, event, standard_course in load_national_standards()
+        if standard_groups_overlap(age_group, standard_age_group)
+        and standard_gender == standards_gender_value
+        and standard_course == course
+    )
     return sorted(events, key=event_sort_key)
 
 
 def individual_event_catalog(course: str) -> list[dict[str, Any]]:
     events = {
         event
-        for (_, _, event, standard_course) in load_national_standards().keys()
+        for (_, _, event, standard_course) in catalog_standards().keys()
         if standard_course == course and not event.endswith("-R")
     }
     stroke_labels = {
@@ -346,11 +431,525 @@ def spreadsheet_standard_rows(
     lookup = load_national_standards()
     key_prefix = (age_group, standards_gender_value)
     rows: list[dict[str, Any]] = []
-    for label in STANDARD_LABEL_ORDER:
+    labels = [
+        label
+        for label in STANDARD_LABEL_ORDER
+        if any(
+            item["label"] == label and not item.get("custom")
+            for event in columns
+            for item in lookup.get(
+                (age_group, standards_gender_value, event, course), []
+            )
+        )
+    ]
+    for label in labels:
         cells: dict[str, str | None] = {}
         for event in columns:
             matches = lookup.get((key_prefix[0], key_prefix[1], event, course), [])
-            match = next((item for item in matches if item["label"] == label), None)
+            match = next(
+                (
+                    item
+                    for item in matches
+                    if item["label"] == label and not item.get("custom")
+                ),
+                None,
+            )
             cells[event] = match["time"] if match else None
-        rows.append({"label": label, "cells": cells})
+        rows.append(
+            {
+                "label": label,
+                "cells": cells,
+                "appearance": AchievementAppearance.for_label(label).as_dict(),
+            }
+        )
+    return rows
+
+
+def catalog_standards():
+    from swimresults.results.standards.loader import load_catalog_standards
+
+    return load_catalog_standards()
+
+
+def standard_candidates(age, gender, event, course):
+    lookup = load_national_standards()
+    gender_value = standards_gender(gender)
+    keys = {
+        group
+        for group, candidate_gender, candidate_event, candidate_course in lookup
+        if (candidate_gender, candidate_event, candidate_course)
+        == (gender_value, event, course)
+        and age_matches_group(age, group)
+    }
+    return sorted(
+        (
+            item
+            for group in keys
+            for item in lookup.get((group, gender_value, event, course), [])
+        ),
+        key=lambda item: (item["seconds"], item["label"]),
+    )
+
+
+def custom_standard_rows(age_groups, gender, columns, course):
+    from flask import has_request_context
+
+    if not has_request_context():
+        return []
+    rows = {}
+    for item in effective_standard_rows():
+        if (
+            not item.get("custom")
+            or item["family"] != "national"
+            or item["gender"] != standards_gender(gender)
+            or item["course"] != course
+            or not any(
+                standard_groups_overlap(item["age_group"], group)
+                for group in age_groups
+            )
+        ):
+            continue
+        key = (item["source"], item["age_group"], item["standard"])
+        row = rows.setdefault(
+            key,
+            {
+                "custom": True,
+                "label": f"{item['standard']} · {item['source_name']} · {item['age_group']}",
+                "style": standard_css_class(
+                    item["standard"] if item["appearance"]["color"] else None
+                ),
+                "appearance": item["appearance"],
+                "cells": {event: None for event in columns},
+            },
+        )
+        if item["event"] in row["cells"]:
+            row["cells"][item["event"]] = item["time"]
+    return list(rows.values())
+
+
+REFERENCE_NAMES = {
+    "national": "USA Swimming Motivational Standards",
+    "regional": "Illinois Regionals",
+    "age_group_champs": "Illinois Age Groups",
+    "winter_senior": "Illinois Winter Senior",
+    "summer_senior": "Illinois Summer Senior",
+}
+
+
+def reference_key(row):
+    if row["family"] == "illinois" and row.get("meet_level") in {
+        "regional",
+        "age_group_champs",
+    }:
+        return "illinois_age_group:" + row["source_season"]
+    return row["source"]
+
+
+def list_standard_sets(connection, *, include_removed=False):
+    references = {}
+    for row in repository.reference_sets(connection):
+        key = reference_key(row)
+        if key not in references:
+            level = row.get("meet_level") or "national"
+            category = next(
+                (key for key in REFERENCE_NAMES if level.startswith(key)), level
+            )
+            references[key] = {
+                "standard_set_id": stable_public_id("standard", key),
+                "name": "Illinois Age Groups and Regionals"
+                if key.startswith("illinois_age_group:")
+                else REFERENCE_NAMES.get(
+                    category, row["source"].replace("_", " ").title()
+                ),
+                "reference_source": key,
+                "replaces_standard_set_id": None,
+                "enabled": True,
+                "removed": False,
+                "revision": 0,
+                "source_season": row["source_season"],
+                "source_url": row["source_url"],
+                "sources": [],
+                "source_urls": [],
+            }
+        references[key]["sources"].append(row["source"])
+        if row["source_url"] not in references[key]["source_urls"]:
+            references[key]["source_urls"].append(row["source_url"])
+    custom = []
+    for row in repository.standard_sets(connection):
+        if row["reference_source"]:
+            item = references.get(row["reference_source"])
+            if item is not None:
+                item.update(row)
+        else:
+            custom.append(row)
+    return [
+        item
+        for item in [*references.values(), *custom]
+        if include_removed or not item["removed"]
+    ]
+
+
+def standard_set_detail(connection, standard_set_id, *, include_removed=False):
+    item = next(
+        (
+            item
+            for item in list_standard_sets(connection, include_removed=include_removed)
+            if item["standard_set_id"] == standard_set_id
+        ),
+        None,
+    )
+    if item is None:
+        raise CommandError("not_found", "Standard not found.", 404)
+    if item["reference_source"]:
+        tabs = {}
+        for row in repository.reference_rows(connection):
+            if row["source"] not in item["sources"]:
+                continue
+            if row["event"].endswith("-R"):
+                continue
+            key = (row["age_group"], row["gender"], row["course"])
+            tab = tabs.setdefault(
+                key,
+                {
+                    "age_group": "9 & under"
+                    if row["age_group"] == "9&U"
+                    else row["age_group"],
+                    "gender": "M" if row["gender"] == "Male" else "F",
+                    "course": row["course"],
+                    "rows": [],
+                },
+            )
+            label = row.get("standard") or ILLINOIS_REFERENCE_LABELS.get(
+                row.get("meet_level"), "Qualification"
+            )
+            achievement = next((r for r in tab["rows"] if r["label"] == label), None)
+            if achievement is None:
+                achievement = {
+                    "label": label,
+                    "times": {},
+                    "appearance": AchievementAppearance.for_label(label).as_dict(),
+                }
+                if row.get("meet_level"):
+                    achievement["meet_level"] = row["meet_level"]
+                tab["rows"].append(achievement)
+            achievement["times"][row["event"]] = format_swim_time_seconds(
+                float(row["seconds"])
+            )
+        tables = list(tabs.values())
+    else:
+        tables = [
+            {
+                "age_group": tab["age_group"],
+                "gender": tab["gender"],
+                "course": tab["course"],
+                "rows": json.loads(tab["rows_json"]),
+            }
+            for tab in repository.standard_tables(connection, standard_set_id)
+        ]
+    tables.sort(
+        key=lambda tab: (
+            standard_age_sort_key(tab["age_group"]),
+            tab["gender"],
+            STANDARD_COURSES.index(tab["course"]),
+        )
+    )
+    return {**item, "tables": tables}
+
+
+ILLINOIS_REFERENCE_LABELS = {
+    "regional": "Regional",
+    "age_group_champs": "State",
+    "winter_senior_regional": "Regional",
+    "winter_senior_champs": "State",
+    "summer_senior_regional": "Regional",
+    "summer_senior_champs": "State",
+}
+
+
+def validate_standard_tables(tables):
+    if (
+        not isinstance(tables, list)
+        or not 1 <= len(tables) <= len(STANDARD_AGE_GROUPS) * 6
+    ):
+        raise CommandError("invalid_tables", "Choose at least one age and gender.")
+    catalog = {
+        course: {item["event_key"] for item in individual_event_catalog(course)}
+        for course in STANDARD_COURSES
+    }
+    normalized, seen, populated = [], set(), False
+    for tab in tables:
+        if not isinstance(tab, dict):
+            raise CommandError(
+                "invalid_tables", "Each table needs an age, gender, and course."
+            )
+        try:
+            scope = StandardTableScope(
+                tab.get("age_group"), tab.get("gender"), tab.get("course")
+            )
+        except (ValueError, TypeError) as exc:
+            raise CommandError("invalid_tables", str(exc)) from exc
+        if scope.key in seen:
+            raise CommandError(
+                "invalid_tables", "Each age, gender, and course table must be unique."
+            )
+        seen.add(scope.key)
+        raw_rows = tab.get("rows")
+        if not isinstance(raw_rows, list) or len(raw_rows) > 24:
+            raise CommandError("invalid_tables", "Use up to 24 achievements per table.")
+        rows, labels = [], set()
+        for row in raw_rows:
+            if (
+                not isinstance(row, dict)
+                or not isinstance(row.get("label"), str)
+                or not isinstance(row.get("times"), dict)
+            ):
+                raise CommandError(
+                    "invalid_tables", "Each achievement needs a name and event times."
+                )
+            label = row["label"].strip()
+            if (
+                not label
+                or len(label) > 60
+                or any(ord(c) < 32 for c in label)
+                or label.casefold() in labels
+            ):
+                raise CommandError(
+                    "invalid_tables",
+                    "Achievement names must be unique within a table and contain 1–60 characters.",
+                )
+            labels.add(label.casefold())
+            times = {}
+            for event, value in row["times"].items():
+                if event not in catalog[scope.course] or not isinstance(value, str):
+                    raise CommandError(
+                        "invalid_tables", "Choose an individual event from the table."
+                    )
+                text = value.strip()
+                if not text:
+                    continue
+                if not re.fullmatch(r"(?:\d{1,3}:)?\d{1,2}(?:\.\d{1,2})?", text):
+                    raise CommandError(
+                        "invalid_time",
+                        f"Enter a time such as 28.50 or 1:02.35 for {label}, {event}.",
+                    )
+                if ":" in text and float(text.split(":")[1]) >= 60:
+                    raise CommandError(
+                        "invalid_time", "Seconds after a colon must be less than 60."
+                    )
+                seconds = parse_swim_time_text(text)
+                if seconds is None or not 0 < seconds < 86400:
+                    raise CommandError(
+                        "invalid_time", "Times must be positive and less than 24 hours."
+                    )
+                times[event] = format_swim_time_seconds(seconds)
+            populated = populated or bool(times)
+            achievement = {"label": label, "times": times}
+            if row.get("meet_level") is not None:
+                if row["meet_level"] not in ILLINOIS_REFERENCE_LABELS:
+                    raise CommandError(
+                        "invalid_tables", "Choose a supported qualification level."
+                    )
+                achievement["meet_level"] = row["meet_level"]
+            if "appearance" in row:
+                try:
+                    achievement["appearance"] = AchievementAppearance.from_value(
+                        row["appearance"], label
+                    ).as_dict()
+                except (TypeError, ValueError) as exc:
+                    raise CommandError("invalid_appearance", str(exc)) from exc
+            rows.append(achievement)
+        normalized.append(
+            {
+                "age_group": scope.age_group,
+                "gender": scope.gender,
+                "course": scope.course,
+                "rows": rows,
+            }
+        )
+    if not populated:
+        raise CommandError(
+            "invalid_tables", "Enter at least one achievement time before saving."
+        )
+    return normalized
+
+
+def save_standard_set(connection, payload, *, standard_set_id=None, action="save"):
+    from flask import g, has_request_context
+
+    if has_request_context():
+        for key in (
+            "effective_standard_rows",
+            "national_standard_lookup",
+            "illinois_standard_lookup",
+        ):
+            g.pop(key, None)
+    affected_sets = []
+    with transaction(connection):
+        item = (
+            standard_set_detail(
+                connection, standard_set_id, include_removed=action == "apply"
+            )
+            if standard_set_id
+            else None
+        )
+        if item and (
+            type(payload.get("revision")) is not int
+            or payload["revision"] != item["revision"]
+        ):
+            raise CommandError(
+                "revision_conflict",
+                "This standard changed. Reload it before saving.",
+                409,
+            )
+        if action == "delete":
+            if item["reference_source"]:
+                item.update(enabled=False, removed=True)
+            else:
+                repository.delete_set(connection, standard_set_id)
+                return {"standard_set_id": standard_set_id, "deleted": True}
+        elif action == "apply":
+            if type(payload.get("enabled")) is not bool:
+                raise CommandError(
+                    "invalid_command", "Choose whether to apply this standard."
+                )
+            item["enabled"] = payload["enabled"]
+            if item["enabled"]:
+                item["removed"] = False
+        else:
+            if item and item["reference_source"]:
+                raise CommandError(
+                    "read_only",
+                    "Reference standards are read-only. Create your own standard to enter different times.",
+                    403,
+                )
+            name = payload.get("name")
+            if (
+                not isinstance(name, str)
+                or not 1 <= len(name.strip()) <= 100
+                or any(ord(c) < 32 for c in name)
+            ):
+                raise CommandError(
+                    "invalid_name", "Name your standard using 1–100 characters."
+                )
+            tables = validate_standard_tables(payload.get("tables"))
+            if item is None:
+                item = {
+                    "standard_set_id": uuid4().hex,
+                    "reference_source": None,
+                    "replaces_standard_set_id": None,
+                    "enabled": True,
+                    "removed": False,
+                    "revision": 0,
+                }
+            item["name"] = name.strip()
+            if not standard_set_id and payload.get("copy_from"):
+                original = standard_set_detail(connection, payload["copy_from"])
+                if (
+                    type(payload.get("copy_revision")) is not int
+                    or payload["copy_revision"] != original["revision"]
+                ):
+                    raise CommandError(
+                        "revision_conflict",
+                        "The source standard changed. Copy it again before saving.",
+                        409,
+                    )
+                item["replaces_standard_set_id"] = (
+                    original.get("replaces_standard_set_id")
+                    or original["standard_set_id"]
+                )
+        if action != "delete" and item["enabled"]:
+            for other in list_standard_sets(connection):
+                if (
+                    other["standard_set_id"] != item["standard_set_id"]
+                    and (
+                        other["standard_set_id"] == item.get("replaces_standard_set_id")
+                        or other.get("replaces_standard_set_id")
+                        == item["standard_set_id"]
+                        or (
+                            item.get("replaces_standard_set_id")
+                            and other.get("replaces_standard_set_id")
+                            == item["replaces_standard_set_id"]
+                        )
+                    )
+                    and other["enabled"]
+                ):
+                    other.update(enabled=False, revision=other["revision"] + 1)
+                    (
+                        repository.update_set
+                        if other["revision"] > 1
+                        else repository.insert_set
+                    )(connection, other)
+                    affected_sets.append(
+                        {
+                            key: other[key]
+                            for key in ("standard_set_id", "enabled", "revision")
+                        }
+                    )
+        existed = bool(item["revision"])
+        item["revision"] += 1
+        (repository.update_set if existed else repository.insert_set)(connection, item)
+        if action == "save":
+            repository.replace_tables(connection, item["standard_set_id"], tables)
+        return {
+            **({"affected_sets": affected_sets} if affected_sets else {}),
+            **{
+                key: item[key]
+                for key in ("standard_set_id", "name", "enabled", "removed", "revision")
+            },
+        }
+
+
+def effective_standard_rows():
+    from flask import g
+    from swimresults.platform.request_db import get_results_db
+
+    if "effective_standard_rows" in g:
+        return g.effective_standard_rows
+    connection = get_results_db()
+    sets = {
+        item["standard_set_id"]: item
+        for item in list_standard_sets(connection)
+        if item["enabled"]
+    }
+    sources = {source for item in sets.values() for source in item.get("sources", [])}
+    rows = [
+        row for row in repository.reference_rows(connection) if row["source"] in sources
+    ]
+    for tab in repository.standard_tables(connection):
+        item = sets.get(tab["standard_set_id"])
+        if item is None or item["reference_source"]:
+            continue
+        try:
+            tables = validate_standard_tables(
+                [{**tab, "rows": json.loads(tab["rows_json"])}]
+            )
+        except (CommandError, ValueError, TypeError):
+            continue
+        for achievement in tables[0]["rows"]:
+            for event, time in achievement["times"].items():
+                rows.append(
+                    {
+                        "family": "illinois"
+                        if achievement.get("meet_level")
+                        else "national",
+                        "meet_level": achievement.get("meet_level"),
+                        "custom": True,
+                        "source": item["standard_set_id"],
+                        "source_name": item["name"],
+                        "age_group": "9&U"
+                        if achievement.get("meet_level")
+                        and tab["age_group"] == "9 & under"
+                        else tab["age_group"],
+                        "gender": standards_gender(tab["gender"]),
+                        "course": tab["course"],
+                        "event": event,
+                        "standard": achievement["label"],
+                        "appearance": AchievementAppearance.from_value(
+                            achievement.get("appearance"), achievement["label"]
+                        ).as_dict(),
+                        "time": time,
+                        "seconds": parse_swim_time_text(time),
+                    }
+                )
+    g.effective_standard_rows = rows
     return rows

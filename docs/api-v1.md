@@ -128,3 +128,12 @@ The review UI confirms only the current pane through the individual submission c
 Re-upload after meet deletion: a completed submission whose latest import run is deleted returns to unapproved review when its file is uploaded again. The upload command refreshes the source location and meet context, reuses the saved parser artifact, and clears prior approval. Intact completed imports remain deduplicated; reviewing does not restore a meet until confirmation.
 
 Individual Times browser name/event search is local, but the V1 `search` and `event_search` inputs remain supported, including SQL `LIKE` wildcard behavior. Browser text matching is literal instead. History consumers explicitly select `data.history`; `data.results` remains the detailed table projection. Read success metadata is assembled before serialization; the shared HTTP hook still normalizes authentication/framework errors and other V1 producers.
+
+
+## Settings HTML workflows
+
+Settings retain progressive Flask forms through the shared dynamic page navigator and add no V1 JSON commands. Relative to `/club/<slug>`, manager-only POSTs are `/manage/branding`, `/manage/branding/reset`, `/manage/club-details`, `/manage/invitations`, and `/manage/invitations/{id}/cancel`, all requiring CSRF. GET `/branding/logo` serves a public PNG identity asset. GET/POST `/invite/{token}` validates a recipient-bound seven-day invitation and atomically creates a verified full-scope coach. POST `/share/preview/return` requires retained coach/admin identity and CSRF.
+
+GET `/account` is a self-account settings page. POST `/account/profile`, `/account/password`, `/account/email`, and `/account/email/cancel` require refreshed coach/owner identity and CSRF. Password/email changes require the current password. GET/POST `/confirm-email-change/{token}` is a public bearer workflow: GET previews, POST requires CSRF and atomically updates the same club-bound account. Email confirmation preserves role/scopes and bypasses signup-domain restrictions.
+
+Standards editor HTML workflows use stable opaque IDs, with create/update/apply/delete commands under `/manage/standards`. The standards query carries canonical achievement appearance and qualification/category metadata; the generated [query reference](query-api.md) defines its response.

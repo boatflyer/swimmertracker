@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, icon_button %}
+{% block page_assets %}auth.js{% endblock %}
 {% block title %}{{ 'Reset password' if recovery else 'Register' }}{% endblock %}
 {% block shell_class %}auth-shell{% endblock %}
 {% block content %}
@@ -12,7 +14,7 @@
   {% if clubs %}
   <div class="club-search-field">
     <label for="club-search">Search clubs</label>
-    <input id="club-search" type="search" placeholder="Search by club name" autocomplete="off" x-model.debounce.120ms="search">
+    <span class="club-search-control">{{ icon('search') }}<input id="club-search" type="search" placeholder="Search by club name" autocomplete="off" x-model.debounce.120ms="search"></span>
   </div>
   <div class="club-directory-table-wrap">
     <table class="club-directory-table">

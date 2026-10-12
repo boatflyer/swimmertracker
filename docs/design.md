@@ -18,12 +18,32 @@ The app should answer these questions quickly:
 ## Design principles
 
 1. **Dense, not cramped.** Coaching work is table- and comparison-heavy. Preserve vertical space with compact toolbars and headers, while keeping primary form controls and destructive confirmations comfortably usable.
-2. **One shared pattern per job.** Meets and Roster use the same table shell, search/sort behavior, and header density. Searchable meet selection uses the shared meet filtering rules. Pages may specialize content, not rebuild the interaction.
+2. **One shared pattern per job.** Meets and Roster use the same table shell, search/sort behavior, and header density. Gender filters offer **All, Male, Female**, using the existing page control styling rather than a gender-only size override. Preserve required identity/relay choices and permission scope. Meet dropdowns and searchable pickers show newest dates first, with alphabetical ties and undated meets last. The Meets table retains its independent sorting. Pages may specialize content, not rebuild the interaction.
 3. **Context before decoration.** Course season, meet, swimmer, event, and permission scope should be visible where they affect an action. Remove eyebrow text, helper copy, and badges that merely restate the heading.
 4. **Progressive actions.** Show the likely next action. Group closely related secondary choices under a labeled split menu such as **Add** or **Edit**; do not hide unrelated or frequent actions in a generic overflow menu.
 5. **Facts stay distinct.** A roster course season, result pool course, meet course, saved entry, imported swim, and coach-entered unlinked swim are different concepts and must look and read differently.
 6. **Quiet confidence.** Use warm neutral surfaces, dark text, restrained rust accents, thin rules, minimal shadows, and short direct copy. Status and standards colors always retain a text or icon cue.
-7. **Permission-preserving preview.** A higher-permission user previewing family or result context keeps that identity. Preview must not silently replace a coach/admin session.
+7. **Usability before repetition.** Minimize page redundancy and clutter: show context once, keep controls beside their data, and remove headings or helper paragraphs that repeat selected tabs, fields, or adjacent values. Age groups sort numerically, including under-age groups first. Put rarely used, potentially long recovery lists in a slim disclosure with bounded scrolling; frequent actions stay visible.
+8. **Consistent readable typography.** Section headings use primary dark text and sentence case. Reserve uppercase and subdued text for a functional distinction such as disabled state or secondary metadata, never as a competing heading style. Forms and editors use the shared warm paper/rust controls; do not expose native browser chrome as the main color-choice interface.
+9. **Reusable choices and local ownership.** Offer named visual color swatches with an explicit No color choice; hexadecimal codes are storage values, not the primary choice interface. Shared references are immutable; Copy and edit creates a club-owned draft, preserving all scopes and meanings. Object page URLs use stable opaque identifiers consistently, while authorization remains server-enforced.
+10. **Permission-preserving preview.** A higher-permission user previewing family or result context keeps that identity. Preview must not silently replace a coach/admin session.
+
+## Page delivery and performance
+
+Loading speed is part of usability. Measure when the selected swimmer's results can actually be read and the controls respond, alongside document delivery and data completion. HTML arrival, DOMContentLoaded, network idle and a disappearing spinner are not substitutes for visible result readiness.
+
+The Individual Times acceptance goal remains an uncached the benchmark athlete load below **500 ms at 50 ms simulated network latency**, preserving the complete authorized result set. It has not been achieved. The October 11 cold-load audit measured 82 results and a 284-swimmer roster: bootstrap enabled approximately **857 ms** desktop readiness and **2,308 ms** with 4× CPU slowdown and configured 80 ms/1.6 Mb/s mobile networking. These are different scenarios from the 500 ms target and must be compared separately. See [the cold-load audit](audits/individual-times-cold-load-2026-10-11.md) and [timing evidence](test_timing_summary.md).
+
+The main remaining concern is rendering and layout work. Mobile samples spent about 1.2 seconds in long main-thread tasks, while roster/detail JSON transfers were only about 7.7 KB and 5.3 KB compressed. Optimize in this order:
+
+1. Reuse existing roster cards and result nodes, update only changed fields, and compute stable date/label/style presentation once per data revision. Render the layout required by the current viewport.
+2. Bound initial roster DOM to the useful viewport when profiling supports it; keep the complete authorized dataset for local search and filtering. Any batching or viewport-based list must preserve selection, sorting, keyboard/focus behavior, counts and access to every item. Keep individual render batches below 50 ms where practical and yield so controls can respond.
+3. Start independent scoped reads alongside page initialization through `bootstrap.js`. Reuse its state/query builders and consume each response once. Abort superseded work and display detail only after authorized roster validation.
+4. Initialize optional analysis/share interfaces on demand when measurement shows a benefit. Preserve shared asset loading, accessible dialogs, cleanup and real response CSP. Optimize SQL only after examining query plans; preserve exact roster membership, result history and supplied achievement appearance.
+
+Performance acceptance requires an unchanged source tree and comparable repeated runs with fresh browser/app processes, disabled HTTP caching, fixed viewport/network/CPU settings and the same authorized data. Record median/range, request start/completion, result rendering, main-thread long tasks, DOM counts and cache limitations. Keep direct loads, dynamic navigation and cached revisits as separate measurements. If only the visible viewport is rendered initially, report that milestone separately from full-result rendering; fewer returned or reachable results do not count as an improvement.
+
+Chromium verification must cover direct and dynamic entry, cached Team Results switching, stale navigation cancellation, roster/season/age scope changes, empty and zero-result states, search, resize and keyboard use. Assert exact results and zero duplicate or presentation-only API requests, capture CSP violations and page errors, and reuse passing checks unless relevant implementation changes require another run.
 
 ## Navigation and terminology
 
@@ -37,7 +57,7 @@ Coach navigation is intentionally small:
 | **Team Results** | Workspace containing **Individual Times** and **Group Times** |
 | **More → Relay Builder · Experimental** | Estimated free/medley lineups |
 | **More → Family Access** | Create, copy, filter, and revoke read-only links |
-| **More → Manage Club** | Club admin/owner account approvals and permissions |
+| **More → Manage Club** | Searchable club settings: current season, branding, club details, standards, and coach accounts |
 | **More → Quick Tour** | Short coach/family walkthrough |
 
 Global owners also receive **Admin** and, outside a club, **Diagnostics** plus an **Open Club** menu.
@@ -83,6 +103,8 @@ Meets is the calendar/work queue. The list supports status filtering and two cre
 
 Every meet uses the full course-valid individual event catalog. Entry editing occurs in Group Times so the same swimmer/event grid can show saved selections, seed data, and existing times; the shared meet picker supports search by name, date, or location. Search, gender/age filtering, entered-only filtering, clear filters, unsaved-change warnings, and return-to-meet context are part of the workflow.
 
+Entry mode keeps a single **Meet entries · {meet name}** heading with an adjacent keyboard/cell-help tooltip. Do not add a second swimmer/event/entry-count banner or persistent instruction text. Entries shares the results grid's scroll-only immersive mode; there is no enter button. On desktop, controls slide out continuously over the first 240px of grid scrolling and return along the same path when scrolling back. On mobile, preserve natural page scrolling rather than switching abruptly into a fixed viewport. **Exit Immersive** smoothly returns to the top (instant for reduced-motion preferences). Editing remains keyboard-accessible, marks survive scrolling, and leaving the workspace clears immersive state.
+
 ### 3. Import results
 
 Import accepts direct HY3/MDB files or supported ZIPs. The flow should feel like one staged task:
@@ -116,6 +138,8 @@ Quick Share scopes the roster filters, not merely the currently open swimmer. Co
 #### Group Times
 
 Group Times arranges swimmers by event and meet and can include multiple selected age groups. The season/course, gender, and age-group controls determine the sheet; empty required choices should show an instructional state rather than stale data.
+
+**All** is a valid gender filter, not an incomplete selection. It combines the authorized roster, uses each swimmer's gender for standards/inspector calculations, labels Male/Female reference rows separately, and selects both genders in the export dialog. Scoped accounts remain restricted by the backend; identity forms and relay construction still require a specific gender.
 
 The grid supports:
 
@@ -224,7 +248,9 @@ Family navigation contains only the allowed result view, Quick Tour, club contex
 
 ### Dynamic navigation
 
-Same-origin links and forms normally update the page shell without a full document reload. Downloads remain downloads. Components must behave correctly both on first load and after shell replacement.
+Same-origin links, forms, and programmatic actions normally update the page shell without a full document reload. API success transitions use `SwimNavigation.navigate(url, {historyMode, preserveScroll})`; they must not call `location.assign`, `location.href`, or `location.reload`. The shared navigator owns pending requests, unsaved-change guards, document metadata, history, and Alpine cleanup. Downloads remain downloads. Components must behave correctly both on first load and after shell replacement. Full document loads are reserved for public/workspace asset-boundary changes, stale-build recovery, and navigation that cannot safely complete dynamically.
+
+Upload acceptance, job actions, final review completion/reopening, standards Save/Discard, meet saves, and entry returns follow this shared path. Job polling compares ordered statuses with the rendered job state; a status transition refreshes the shell with history replacement and preserves scroll, while unchanged statuses do not request another HTML page. Automatic refreshes use `background: true` and defer to pending user navigation. Leaving a job page aborts its poll and clears its timer.
 
 The UI should:
 
@@ -320,6 +346,8 @@ Maintain:
 - tabular numerals for times/counts;
 - standards colors that remain readable and are paired with labels.
 
+Table column headers share one 12px, semibold, sentence-case style in dark ink, using Geist with normal spacing. Page selectors own layout and surfaces rather than separate header typography; dark spreadsheet bands retain contrasting text. Section headings use plain semibold dark text (H2 18px, H3 14px), without decorative underlines, italics, or uppercase tracking. Keep functional color, status badges, active-tab markers, and coach-selected achievement formatting.
+
 Avoid decorative eyebrow/kicker text when it repeats the heading. Use it only to add context such as club, workflow stage, or status.
 
 ### Page composition
@@ -329,12 +357,16 @@ Avoid decorative eyebrow/kicker text when it repeats the heading. Use it only to
 - Panels group a real boundary such as a form, summary, or table. Do not nest a bordered panel around content that already has its own headings and rules.
 - Table workspaces use `data-table-panel`, `data-table-toolbar`, `data-table-scroll`, and `data-table`, with domain classes only as modifiers.
 - Search fields sit beside the data they filter. Presentation-only search filters the authorized browser dataset locally and does not trigger a request.
+- Outside clicks and Escape dismiss navigation/split menus. Content disclosures such as deleted standards, history, and import details remain expanded until their summary is toggled; changing a settings section preserves their state.
 
 ### Buttons, icons, and copy
 
 - Primary buttons advance or save the current task. Secondary buttons cancel, navigate, or expose a lower-priority action. Danger styling is reserved for destructive mutations.
 - Prefer a short verb and optional icon: **Add**, **Edit**, **Export**, **Save and exit**. Do not place five peer buttons in one toolbar when two are variants of the same verb.
 - Pencil means edit; plus means add; the external-arrow icon means a new tab. The icon supplements rather than changes the action name.
+- UI glyphs live only in `static/icons.svg`. Use `_icons.html:icon()` / `icon_button()` in Jinja and `SwimIcons.render()` for runtime markup. Both renderers reference the same sprite; Alpine inserts complete SVG markup with `x-html` to preserve the SVG namespace. Charts and the favicon retain their own geometry.
+- The icon family uses a 24×24 viewBox, 1.8 rounded strokes, and `currentColor`. Control icons are 18px; explicit compact and decorative roles are 16px and 32px. Every X uses the control role. Never use a text ×, handwritten UI SVG, CSS data SVG, or page-specific glyph dimensions.
+- Icon-only buttons use the shared `ui-icon-button` component with a 44×44px target, precise accessible label, tooltip, focus, hover and disabled states. Dialog/inspector close and Share controls explicitly opt into the round bordered shape, with a transparent resting background matching their surface. Drawer close, search clear, and inline age/swimmer removal remain borderless. Shape belongs to the control context, never the X glyph. Quiet and danger variants retain the shared target size. Icon colors inherit the action/status color; shared defaults must not overwrite contextual color or surface treatments. X dismisses/closes; trash deletes; plus adds. Keep actions beside their context; a larger hit area does not enlarge the glyph.
 - Compact contextual navigation may be icon-only when it has a precise accessible label and native tooltip. The swimmer inspector’s external-arrow link is the reference pattern.
 - Helper copy explains consequence, scope, or an irreversible distinction. Remove phrases such as “Meet readiness,” “ready,” or “including imported swims” when the surrounding layout already communicates that fact.
 
@@ -370,3 +402,25 @@ Name search changes card visibility without clearing selected detail. Event and 
 Use native modal dialogs for Analysis, Quick Share and relay editing: browser focus containment, Escape dismissal and trigger focus restoration apply on direct and dynamic navigation. Quick Share must never silently expand multiple selected age groups to all-group access. Describe a single group link as year/gender/age across both course seasons.
 
 On phones Group Times pins only a compact swimmer column, lets meet identity scroll, and provides a group-filter collapse toggle. Meets, Roster and Family Access use compact rows with visible actions. Group Times and Relay Builder have an H1; primary share/filter actions retain touch-sized targets while dense table sort headers follow the compact-header exception above. Dates include year and timezone; uploaded-file labels favor the original name with storage detail in disclosure. Owner transfers use searchable swimmer names and readable club/history labels.
+
+### Your Standards
+
+Manage is a settings workspace with a left navigation column and Search settings above its section links. Current season is the default; Club branding and appearance, Club details, Your standards, and Coach accounts each open one panel in the same content area. On phones, search and wrapping section links sit above the content. Section names derive from their actual headings; search matches names and descriptive keywords locally, ignoring case and surrounding whitespace and requiring all query words. Search displays a matching section or a clear empty state without changing club data. Selecting a section clears search and sets `?section=season|branding|club-details|standards|coaches`; direct links, refresh, and Back/Forward preserve the requested section. Search and section switching make no requests and retain existing panel state. Standards view/save/discard returns to Your standards, and coach mutations return to Coach accounts. New settings belong in this structure, with nearby controls and one existing typography/control palette, rather than another stacked page or separate style family.
+
+Manage uses consistent dark, sentence-case headings for Current season, Your standards, and Coach accounts. Your standards lists Apply, View / edit, Copy and edit, and visible trash controls. Deleted references live in a collapsed **Show deleted standards** disclosure with a bounded scrolling table and contextual Recover buttons. Confirmations use the shared opaque dialog card with Close, Cancel, and a clear destructive action.
+
+Club branding and appearance edits the existing club display name, short navigation name, logo, and a named theme dropdown: Warm paper, Ocean, Forest, Plum, or Slate. Themes coordinate page surfaces, rules, accent, and readable text; they never change achievement colors. Preview updates locally. Save applies the theme across coach/family pages without reloading the document; Reset restores Warm paper and the default short name and removes the logo, preserving display name. Logos accept PNG/JPEG/WebP up to 1 MB and 2048 pixels and normalize to a metadata-free PNG thumbnail. Club details edits comma-separated club codes used for imports and signup email domains. Clearing domains means invitations only, without revoking existing accounts.
+
+Account settings opens from the account name/icon or mobile account link. It reuses Manage's searchable sidebar and controls for Profile, Email, and Password. Section URLs, history, direct loads, local search, and dynamic form submissions preserve the shared navigation contract. Name is optional. Email accepts any domain, requires the current password, and changes only after confirmation at the new address; show one pending address with Cancel. Confirmation GET is a preview; the button submits a CSRF-protected POST. Password changes require current password and matching new passwords. Avoid duplicate account/club identity headings and extra typography. Bootstrap server credentials remain separately managed.
+
+Coach accounts includes Invite a coach and a bounded Invitations disclosure. Invitations accept any email domain, disclose full coach access and seven-day expiry, and show a nearby Cancel action while pending. Invite signup fixes the recipient email and grants access only when the one-time link creates the account. Family Preview uses the same read-only scope as the live link, with Return to coach in desktop/mobile navigation instead of logout. Leaving preview restores the original identity; revoked previews still offer Return to coach.
+
+Reference and club collection pages both use opaque IDs. Copy and edit is available in each collection and its Manage row. It opens an unsaved club draft with all ages, genders, courses, achievement names, cuts, and qualification levels preserved; the global reference remains immutable. Saving applies the copy in place of its source. Reapplying the source or another copy unchecks the previous version, avoiding competing definitions. New standard starts with a name and the age/gender grid. Supported reference age bands remain available when copying. Course and numerically ordered age/gender tabs use attached folder shapes, selected states, associated panels, roving focus, and Arrow/Home/End navigation. The active panel does not repeat its tab labels in a second heading. Only the active table mounts, retaining all other drafts locally. Save uses an icon and label beside the title; Discard changes uses a trash icon and confirms unsaved loss. Add achievement sits at the right of the course-tab row. Each editable age tab has a separate close control; removal confirms that all three course tables for that age and gender will be removed. A nearby plus opens only unselected age/gender choices and preserves existing tables. Removing the final scope leaves Add ages available and disables Save. Achievement names/trash controls remain pinned during horizontal scrolling. Table headers use the same neutral `--paper-2` surface as the age-tab bar, dark sentence-case text, and visible `--rule-strong` column dividers. Folder-tab contents fit vertically with no negative offsets or visible scrollbar; horizontal touch/keyboard scrolling remains available for overflowing age tabs.
+
+The Style column groups a color choice and combinable Bold/Italic/Underline controls. The color dialog offers B–AAAA presets (B pink `#f4cccc`, BB pale yellow `#fff2cc`, A pale green `#d9ead3`, AA pale blue `#cfe2f3`, AAA lavender `#d9d2e9`, AAAA gray `#cccccc`), **No color**, and the 8×10 Google Sheets swatch grid with descriptive color names, visible selection, and Arrow/Home/End navigation. Arbitrary colors already saved remain visible as Custom color. The exact palette lives in `shared/color_palette.py`, cross-checked against [the Google Sheets color table](https://kierandixon.com/google-sheets-colors/) and [an exported Sheets palette](https://ncbce.org/wp-content/uploads/2024/02/Activity-04-2b_-Hexcodes-Of-All-Colors-in-Google-Sheets-Color-Picker-Sheet1.pdf). No color means no fill override: a faster colorless State cut can supply the label and bold emphasis while the achieved AA standard supplies the fill. Regional and State/Championship qualification rows default to no color. Saved appearance follows Individual Times tags, Group Times references/swimmer cells/inspector, analysis, and Excel. Reference and club achievements carry the same explicit `AchievementAppearance` metadata. Source ownership controls editing and permissions, never appearance. `shared/standard_tables.py` owns the B–AAAA defaults; consumers do not maintain another label-based palette. `SwimLib.achievementStyle()` renders by context: tinted background with a darker hue-matched border and text for badges (light fills retain 60% of their source color; border/text darken until reaching 4.5:1 contrast against the badge background), solid contrast-aware fills for editor/spreadsheet cells, and matching SVG line/text colors for charts. Excel uses the same appearance and contrast rules. A colorless winner inherits the first achieved colored cut, including a reference donor, while retaining its own text formatting. Qualification emphasis is resolved in the backend cell payload rather than reconstructed from qualification booleans by each renderer. Copying an unchanged reference preserves appearance.
+
+Group actions by the object they affect and keep important commands visible; use familiar icons with readable action labels, and separate destructive actions from Save. This adapts [Apple's toolbar](https://developer.apple.com/design/human-interface-guidelines/toolbars) and [button guidance](https://developer.apple.com/design/human-interface-guidelines/buttons) to the app's existing warm paper/rust web controls.
+
+Illinois youth Age Groups and Regionals are one managed collection per reference season, with both achievement rows in each scoped table. They share Apply, copy, delete, and recovery behavior. Their distinct cutoff values and qualification evidence remain available; within this collection, the higher achieved qualification supplies the displayed badge. Blank cells mean no cut. Empty course tabs stay available, unsaved navigation asks to discard, and backend validation/revision errors preserve entered drafts. Meet event catalogs remain independent of enabled standards.
+
+Page templates declare only their own feature scripts and styles through `page_assets`. Keep shared presentation rules in `app.css`; feature styles must not supply controls used on unrelated pages. Defer initial scripts and load destination assets before dynamic page initialization. Use classifications and appearance already supplied in result data; Individual Times must not fetch the separate standards catalog. Render only the active responsive layout and avoid thousands of repeated framework bindings in dense lists.

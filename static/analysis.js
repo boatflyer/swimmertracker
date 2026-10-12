@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("analysisPanel", () => ({
     open: false,
     swimmerId: null,
@@ -282,13 +282,15 @@ document.addEventListener("alpine:init", () => {
           seconds: std.seconds,
           time: std.time,
           y: yFor(std.seconds),
-          cssClass: `standard-${(std.label || "none").toLowerCase()}`,
+          cssClass: SwimLib.standardClass(std.label),
+          appearance: std.appearance || null,
         }));
 
       const illinoisLines = [];
       if (cuts.regional && inYRange(cuts.regional.seconds)) {
         illinoisLines.push({
-          label: `Regionals ${cuts.illinois_age_label || ""}`.trim(),
+          label: `${cuts.regional.label || 'Regionals'} ${cuts.illinois_age_label || ""}`.trim(),
+          appearance: cuts.regional.appearance || null,
           seconds: cuts.regional.seconds,
           time: cuts.regional.time,
           y: yFor(cuts.regional.seconds),
@@ -297,7 +299,8 @@ document.addEventListener("alpine:init", () => {
       }
       if (cuts.age_group && inYRange(cuts.age_group.seconds)) {
         illinoisLines.push({
-          label: `Age Groups ${cuts.illinois_age_label || ""}`.trim(),
+          label: `${cuts.age_group.label || 'Age Groups'} ${cuts.illinois_age_label || ""}`.trim(),
+          appearance: cuts.age_group.appearance || null,
           seconds: cuts.age_group.seconds,
           time: cuts.age_group.time,
           y: yFor(cuts.age_group.seconds),
@@ -308,6 +311,7 @@ document.addEventListener("alpine:init", () => {
         if (!inYRange(cut.seconds)) continue;
         illinoisLines.push({
           label: cut.label,
+          appearance: cut.appearance || null,
           seconds: cut.seconds,
           time: cut.time,
           y: yFor(cut.seconds),
@@ -394,16 +398,16 @@ document.addEventListener("alpine:init", () => {
       const standardsSvg = standardLines
         .map(
           (line) =>
-            `<line class="analysis-standard-line ${esc(line.cssClass)}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
-            `<text class="analysis-axis-label analysis-standard-label ${esc(line.cssClass)}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
+            `<line class="analysis-standard-line ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
+            `<text class="analysis-axis-label analysis-standard-label ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
         )
         .join("");
 
       const illinoisSvg = illinoisLines
         .map(
           (line) =>
-            `<line class="analysis-standard-line analysis-il-line ${esc(line.cssClass)}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
-            `<text class="analysis-axis-label ${esc(line.cssClass)}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
+            `<line class="analysis-standard-line analysis-il-line ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
+            `<text class="analysis-axis-label analysis-standard-label ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
         )
         .join("");
 

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import sqlite3
+from swimresults.clubs.repository import list_clubs
 from pathlib import Path
 from typing import Any
 
@@ -105,3 +107,35 @@ def coach_email_domain_map(registry: TenantRegistry) -> dict[str, str]:
         for tenant in registry.all()
         for domain in tenant.coach_email_domains
     }
+
+
+def refresh_tenant_configuration(
+    app: Any, connection: sqlite3.Connection
+) -> TenantRegistry:
+    registry = tenant_registry_from_rows(
+        list_clubs(connection),
+        results_db_path=Path(app.config["RESULTS_DB_PATH"]),
+        standards_db_path=Path(app.config["STANDARDS_DB_PATH"]),
+    )
+    app.config["TENANT_REGISTRY"] = registry
+    return registry
+
+
+def update_club_access_settings(connection, form):
+    from datetime import UTC, datetime
+    from swimresults.clubs.repository import fetch_current_club, save_club_access_settings
+    from swimresults.platform.transactions import transaction
+
+    codes = str(form.get("team_codes", ""))
+    domains = str(form.get("coach_email_domains", ""))
+    if len(codes) > 512 or len(domains) > 2048:
+        raise ValueError("Use at most 512 characters for club codes and 2048 for email domains.")
+    with transaction(connection):
+        club = fetch_current_club(connection)
+        if form.get("updated_at") != club["updated_at"]:
+            raise ValueError("Club details changed in another session. Refresh before saving.")
+        normalized = normalize_club_form(slug=club["slug"], display_name=club["display_name"],
+                                         team_codes=codes, coach_email_domains=domains)
+        save_club_access_settings(connection, team_codes=normalized["team_codes"],
+                                  coach_email_domains=normalized["coach_email_domains"],
+                                  updated_at=datetime.now(UTC).isoformat())

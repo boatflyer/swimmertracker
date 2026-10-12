@@ -1,13 +1,14 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, icon_button %}
+{% block page_assets %}results.js analysis.js share.js{% endblock %}
 {% block title %}{{ current_club_short_name }} Swim Results{% endblock %}
 {% block body_attrs %}class="results-page"{% endblock %}
 {% block nav_results %}active{% endblock %}
 
 {% block content %}
   <div class="results-root" x-data="resultsApp" data-team-results-page="swimmers">
-      <script id="results-page-data" type="application/json">{{ {"roster_seasons": roster_season_options | default([], true), "default_roster_season_key": default_roster_season_key | default('', true)} | tojson }}</script>
+      <script id="results-page-data" type="application/json">{{ {"context_meet": context_meet | default(none), "roster_seasons": roster_season_options | default([], true), "default_roster_season_key": default_roster_season_key | default('', true)} | tojson }}</script>
       <h1 class="sr-only">Individual Times</h1>
-      <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
 
       <div class="layout" :class="{ 'detail-active': detailActive }">
         <aside class="panel sidebar" aria-label="Swimmer list and filters">
@@ -16,7 +17,7 @@
             <a class="active" data-team-results-view="swimmers" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="page">Individual Times</a>
             <a data-team-results-view="group-sheet" :href="groupSheetUrl()">Group Times</a>
           </nav>
-          <a class="page-back-button results-meet-back" x-show="contextMeetId" x-cloak :href="SwimLib.clubUrl(`/meets/${contextMeetId}`)">← Back to meet</a>
+          <a class="page-back-button results-meet-back" x-show="contextMeetId" x-cloak :href="SwimLib.clubUrl(`/meets/${contextMeetPublicId || contextMeetId}`)">← Back to meet</a>
           {% endif %}
           <div class="panel-head">
             <h2>Roster</h2>
@@ -68,29 +69,7 @@
             </template>
 
             <template x-if="!swimmersLoading && displaySwimmers.length > 0">
-              <div role="list">
-                <template x-for="swimmer in displaySwimmers" :key="swimmer.swimmer_id">
-                  <a
-                    class="swimmer-card"
-                    role="listitem"
-                    :class="{ active: selectedId === swimmer.swimmer_id }"
-                    :href="swimmerUrl(swimmer.swimmer_id)"
-                    data-no-dynamic
-                    @click="activateSwimmerLink($event, swimmer.swimmer_id)"
-                  >
-                    <div class="swimmer-meta">
-                      <span x-text="swimmer.gender || '—'"></span>
-                      <span x-text="swimmer.age_group || 'Unknown age group'"></span>
-                    </div>
-                    <strong class="swimmer-card-name" x-text="swimmer.name"></strong>
-                    <div class="swimmer-stats">
-                      <span x-text="`${swimmer.result_count} results`"></span>
-                      <span x-show="!contextMeetId" x-text="`${swimmer.event_count} events`" x-cloak></span>
-                      <span x-show="!contextMeetId" x-text="`${swimmer.meet_count} meets`" x-cloak></span>
-                    </div>
-                  </a>
-                </template>
-              </div>
+              <div role="list" x-ref="swimmerList" x-effect="renderSwimmerList()" @click="activateSwimmerLink($event)"></div>
             </template>
           </div>
         </aside>
@@ -135,7 +114,7 @@
                   @click="openAnalysis()"
                   :disabled="!swimmer?.swimmer_id"
                 >Analyze</button>
-                <button class="detail-close" type="button" @click="closeSwimmer()" aria-label="Close swimmer view">&times;</button>
+                {{ icon_button('x', 'Close swimmer view', 'detail-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'closeSwimmer()'}) }}
               </div>
             </div>
 
@@ -180,7 +159,7 @@
 
             <div x-show="detailError || swimmer?.last_error" class="callout" x-text="detailError || swimmer?.last_error" x-cloak></div>
 
-            <div class="table-wrap results-desktop-table">
+            <div class="table-wrap results-desktop-table" @click="handleResultClick($event)">
               <table>
                 <thead>
                   <tr>
@@ -198,85 +177,16 @@
                   <template x-if="displayResults.length === 0">
                     <tr><td colspan="8">No results match the current filters.</td></tr>
                   </template>
-                  <template x-for="result in displayResults" :key="result.result_id || result.insight.key">
-                    <tr :class="classifyStandard(result).cssClass">
-                      <td>
-                        <span x-text="result.is_manual_pb ? '—' : (result.meet_name || 'Unknown meet')"></span>
-                      </td>
-                      <td x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></td>
-                      <td>
-                        <template x-if="result.is_manual_pb">
-                          <span class="event-cell-main">
-                            <span class="course-pill" x-text="result.event_course || '—'"></span>
-                            <span x-text="result.event_name || '—'"></span>
-                          </span>
-                        </template>
-                        <template x-if="!result.is_manual_pb">
-                          <button
-                            type="button"
-                            class="event-cell event-cell-button"
-                            @click="openAnalysisForResult(result)"
-                            :title="`Open analysis for ${result.event_name || 'this event'}`"
-                          >
-                            <span class="event-cell-main">
-                              <span class="course-pill" x-text="result.event_course || '—'"></span>
-                              <span x-text="result.event_name || '—'"></span>
-                            </span>
-                            <svg class="event-sparkline" viewBox="0 0 56 18" preserveAspectRatio="none" x-show="sparklinePoints(result)" x-cloak>
-                              <polyline :points="sparklinePoints(result)"></polyline>
-                            </svg>
-                          </button>
-                        </template>
-                      </td>
-                      <td>
-                        <div class="time-cell">
-                          <span x-text="formatTime(result)"></span>
-                          <span class="time-delta" :class="improvementClass(result)" x-show="improvementLabel(result)" x-text="improvementLabel(result)" x-cloak></span>
-                        </div>
-                      </td>
-                      <td>
-                        <div class="standard-badge-stack">
-                          <template x-for="badge in standardBadges(result)" :key="`${result.meet_id}-${result.event_id}-${badge.label}`">
-                            <span
-                              class="status-pill standard-tip"
-                              :class="badge.cssClass"
-                              :data-tooltip="standardTooltip(badge.label)"
-                              :title="standardTooltip(badge.label)"
-                              tabindex="0"
-                              x-text="badge.label"
-                            ></span>
-                          </template>
-                        </div>
-                      </td>
-                      <td x-text="result.round_name || '—'"></td>
-                      <td x-text="result.place_text || '—'"></td>
-                      <td>
-                        <template x-if="!result.flags">
-                          <span>—</span>
-                        </template>
-                        <template x-if="result.flags">
-                          <span>
-                            <template x-for="flag in result.flags.split(',').filter(Boolean)" :key="`${result.meet_id}-${result.event_id}-${flag}`">
-                              <span class="flag-pill" x-text="flag"></span>
-                            </template>
-                          </span>
-                        </template>
-                      </td>
-                    </tr>
+                  <template x-for="result in desktopResults" :key="result.result_id || result.insight.key">
+                    <tr :class="classifyStandard(result).cssClass" :style="SwimLib.achievementStyle(classifyStandard(result).appearance, 'indicator')" x-html="resultHtml(result)"></tr>
                   </template>
                 </tbody>
               </table>
             </div>
-            <div class="results-mobile-cards" aria-label="Swimmer results">
+            <div class="results-mobile-cards" aria-label="Swimmer results" @click="handleResultClick($event)">
               <p x-show="displayResults.length === 0">No results match the current filters.</p>
-              <template x-for="result in displayResults" :key="`mobile-${result.result_id || result.insight.key}`">
-                <article class="result-mobile-card" :class="classifyStandard(result).cssClass">
-                  <div><strong x-text="result.event_name || 'Unknown event'"></strong><span class="course-pill" x-text="result.event_course || '—'"></span></div>
-                  <p><span x-text="formatTime(result)"></span><span class="time-delta" :class="improvementClass(result)" x-show="improvementLabel(result)" x-text="improvementLabel(result)"></span></p>
-                  <dl><div><dt>Meet</dt><dd x-text="result.is_manual_pb ? '—' : (result.meet_name || 'Unknown meet')"></dd></div><div><dt>Date</dt><dd x-text="result.is_manual_pb ? '—' : formatDate(result.meet_date)"></dd></div><div><dt>Round</dt><dd x-text="result.round_name || '—'"></dd></div><div><dt>Place</dt><dd x-text="result.place_text || '—'"></dd></div></dl>
-                  <div class="result-mobile-status"><div class="standard-badge-stack"><template x-for="badge in standardBadges(result)" :key="`mobile-${result.meet_id}-${result.event_id}-${badge.label}`"><span class="status-pill" :class="badge.cssClass" x-text="badge.label"></span></template></div><span x-text="result.flags || 'No flags'"></span></div>
-                  <button type="button" class="button-secondary" x-show="!result.is_manual_pb" @click="openAnalysisForResult(result)" x-cloak>Analyze this event</button>
-                </article>
+              <template x-for="result in mobileResults" :key="`mobile-${result.result_id || result.insight.key}`">
+                <article class="result-mobile-card" :class="classifyStandard(result).cssClass" :style="SwimLib.achievementStyle(classifyStandard(result).appearance, 'indicator')" x-html="resultHtml(result, true)"></article>
               </template>
             </div>
           </div>
@@ -463,7 +373,7 @@
                             <td x-text="swim.time_text"></td>
                             <td x-text="swim.swimmer_age != null ? swim.swimmer_age : '—'"></td>
                             <td>
-                              <template x-if="isPbSwim(swim)"><span class="status-pill standard-aaaa">PB</span></template>
+                              <template x-if="isPbSwim(swim)"><span class="status-pill status-positive">PB</span></template>
                             </td>
                           </tr>
                         </template>

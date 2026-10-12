@@ -36,6 +36,8 @@ Meet entry updates and downloads live together in `meets`; event columns come fr
 
 Run `uv sync --extra dev` after updating a checkout. Console command names are unchanged; module entry points use `swimresults.runtime.server`, `swimresults.runtime.migrate`, and `swimresults.results.standards.importer`. Worker subprocesses still execute `swimresults.imports.worker`.
 
-`tests/test_source_layout.py` checks the 11 groups, absence of obsolete imports, and dependency rules. Its disposable Flask fixture compares all 90 current route rules and nine query contracts with `tests/fixtures/source_layout_contract.json`, and checks actual template/static paths. Route names are asserted because the authorization matrix uses them.
+`tests/test_source_layout.py` checks the 11 groups, absence of obsolete imports, and dependency rules. Its disposable Flask fixture compares all current route rules and nine query contracts with `tests/fixtures/source_layout_contract.json`, and checks actual template/static paths. Route names are asserted because the authorization matrix uses them.
 
 The initial pre-consolidation suite had two known import-lifecycle failures. Exact outcomes of the current consolidation are recorded in the [release cleanup handoff](SwimResults_release_cleanup_handoff.md); historical counts are not a substitute for a new test run. C01–C11 implementation and verification are recorded in that handoff.
+
+Club settings reuse `clubs/repository.py`/`service.py` with `settings_web.py`; appearance lives in `clubs/branding/`. Personal settings live in `access/profile/`, with typed email-change validity in `shared/account_settings.py` and theme presets in `shared/branding.py`. Both settings pages use the same sidebar template and `static/manage.js` component.

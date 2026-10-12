@@ -282,6 +282,8 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   4. Unsaved changes trigger a leave/cancel warning.
   5. Search and gender filters change visible rows only; they do not delete hidden entries.
   6. Linking imported HY3 results to a past planned meet merges imported individual swimmer/event pairs into saved entries without duplicating manual entries.
+  7. Meet choices are searchable and newest-first; this does not change Meets table sorting. Entry mode uses a single meet heading with cell/keyboard help in its tooltip, without the redundant counts/instruction banner.
+  8. Entries shares the results grid's scroll-only immersive mode. Desktop controls collapse proportionally over 240px of grid scrolling; mobile retains natural page scrolling. Exit smoothly returns to the top (instant with reduced motion), restoring filters and Save/Cancel without losing marks; navigation clears immersive state.
 - **Observable result:** Reopening entry mode reproduces the saved checked pairs; imported historical pairs appear for the historical roster season.
 - **State change:** Planned-meet entry rows and audit data.
 - **Key files:** `src/swimresults/meets/entries_web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/groups/repository.py`, `src/swimresults/meets/service.py`, `src/swimresults/meets/repository.py`, `templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
@@ -311,6 +313,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Rejected uploads do not create result rows.
   4. A planned-meet context locks a single-file preview only; multi-file previews independently match or create their own planned meets.
   5. Browser and server independently enforce at most 100 selected/extracted files and 100 MB per batch; server request intake is paced at 5 MB/s.
+  6. Upload acceptance, job status transitions/actions, and completed or reopened reviews use shared dynamic navigation. Polls refresh HTML only when the ordered job statuses change, replace history rather than adding entries, and stop when their component is removed.
 - **Observable result:** Accepted source opens saved background status and then an import preview; a multi-file upload shows one meet pane at a time, with Add only this meet and Do not add this meet actions; rejected source displays the specific count, size, empty-file, type, archive, or parser reason.
 - **State change:** Private retained upload and staged import metadata; no results until confirmation.
 - **Key files:** `src/swimresults/imports/web.py`, `src/swimresults/imports/upload.py`, `src/swimresults/imports/upload.py`, `src/swimresults/imports/service.py`, `src/swimresults/imports/repository.py`, `src/swimresults/imports/formats/meet_manager.py`, `templates/import_upload.html`, `static/imports.js`, `tests/test_hy3_service.py`, `tests/test_meet_manager.py`, `tests/test_web_security.py`, `tests/test_webapp.py`.
@@ -346,6 +349,8 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 
 ## Individual Times and analysis
 
+Pages load shared shell behavior plus their own declared feature scripts/styles. In-app navigation downloads a destination feature once, preserves the document and reuses its loaded assets thereafter. Individual Times renders its list with shared delegated interactions, creates only the active desktop/mobile result layout, and uses detail-provided standards metadata without another catalog request; build-versioned static assets can be reused from browser cache across visits.
+
 ### F21 — Select an exact roster in Individual Times
 
 - **Actor:** Authenticated club user or family user whose link permits Individual Times.
@@ -375,13 +380,14 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Season options contain only course-season pairs for which the swimmer has an official result, seasonal roster membership, or coach-entered manual result.
   4. A school year is not expanded into both course types; for example, `2026-2027 Long Course` is absent when the swimmer has only `2026-2027 Short Course` membership and no Long Course result.
   5. A pair backed by data is still omitted until its canonical roster availability date.
-  6. Meet filters are limited to meets available inside the selected result-season filter.
+  6. Meet filters are limited to meets available inside the selected result-season filter and show newest dates first.
   7. Personal Bests returns tied fastest positive official performances in the server-selected event/course scope, plus the active coach-entered unlinked result when applicable. Manual results have null meet/date/source, a separate origin, and never appear in ordinary history or analysis.
   8. Event-name search is local, trimmed, case-insensitive and literal. Each canonical row owns its computed delta and sparkline, so desktop/mobile filtering cannot change its insight association. Meet selection filters loaded authorized result rows without another detail request; season and PB changes remain server requests.
   9. Closing or changing detail invalidates its pending request. List replacements accept only the latest scope; initialization and cached URL application share one state transition and avoid duplicate detail loads.
+  10. Initial and dynamically loaded pages start roster and URL-selected swimmer reads before feature initialization finishes. Each response is consumed once, pending reads are cancelled on superseded navigation, and detail is displayed only after the authorized roster validates the selection.
 - **Observable result:** Detail shows the selected swimmer's matching event, meet date, course, time, place, and standards context; changing result filters leaves the roster and swimmer selection unchanged.
 - **State change:** URL and browser component state only.
-- **Key files:** `src/swimresults/athletes/web.py`, `src/swimresults/athletes/service.py`, `src/swimresults/athletes/repository.py`, `src/swimresults/results/standards/service.py`, `templates/index.html`, `static/results.js`, `tests/test_swimmer_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
+- **Key files:** `src/swimresults/athletes/web.py`, `src/swimresults/athletes/service.py`, `src/swimresults/athletes/repository.py`, `src/swimresults/results/standards/service.py`, `templates/index.html`, `static/bootstrap.js`, `static/results.js`, `tests/test_swimmer_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
 
 ### F23 — Explore swimmer progress analysis
 
@@ -419,6 +425,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   10. A coach-entered result from an earlier effective season may carry forward. Coaches and club admins edit one or more Previous Best cells inline, may replace an earlier manual value with a slower correction, and must save or cancel to leave the isolated edit grid. The latest applicable manual effective season wins over older manual edits regardless of elapsed time. It has no meet/date/imported source, contributes as a swum relay time, and an equal-or-faster eligible official result on the same actual pool course supersedes it while slower or DQ results do not.
   11. Result flags are canonical facts. `DQ` rows preserve meet participation and entry evidence but their elapsed times are excluded from Individual Times, Group Times, PBs, analysis, exports, roster result counts, and relay candidates.
   12. Large grids virtualize visible browser rows without changing the server payload.
+  13. Gender choices are All, Male, Female; an empty gender means All, while season/course and age groups remain required. All combines the authorized roster, classifies each swimmer with their own gender, labels reference rows by gender and selects both genders for exports. Effective coach/family restrictions override All on the server.
 - **Observable result:** Age-group-only meets do not appear for Senior groups, Senior-only meets do not appear for younger groups, and one participating group swimmer makes the meet visible with blank cells for every non-participating teammate in that group.
 - **State change:** URL/browser filter state only unless meet-entry mode is active.
 - **Key files:** `src/swimresults/results/groups/`, `src/swimresults/results/personal_bests/`, `src/swimresults/shared/meet_filters.py`, `src/swimresults/shared/championship_calendar.py`, `templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
@@ -460,7 +467,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 ### F27 — View time-standard and qualification context
 
 - **Actor:** User permitted to view the underlying result.
-- **Entry point:** Individual Times, Group Times inspector/grid, swimmer analysis, and `/api/national-standards`.
+- **Entry point:** Individual Times, Group Times inspector/grid, swimmer analysis, and `/api/v1/standards`; club administrators manage collections under Manage → Your Standards.
 - **Preconditions:** Result has enough course, age, gender, stroke, and distance data to resolve a standard.
 - **Inputs:** Result identity and applicable age/championship context.
 - **Logic:**
@@ -468,9 +475,11 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   2. Championship qualification uses the configured championship calendar and age basis.
   3. The relay solver and display consumers read classifications; they do not rewrite result times.
   4. Missing standard rows produce an unclassified result rather than a fabricated cut.
+  5. Manage lists the shared reference collections and club-owned collections with Apply, View, and trash actions with confirmed deletion. New standard asks for a name and export-style age/gender selections before opening attached SCY/SCM/LCM and age/gender tabs. A plus beside age tabs adds unselected scopes without losing drafts; separate close controls confirm removing all three course tables for an age/gender. Save sits beside the title; Add achievement sits beside course tabs. Achievement rows have custom names, optional event times, and color plus combinable bold/italic/underline styling. Named visual choices include the app presets, No color, and the exact 80-color Sheets grid; saves validate all tables atomically and reject stale revisions. Keyboard tab/color navigation and confirmed discard protect drafts; deletion stays beside achievement names during scrolling.
+  6. Only enabled collections participate in classification, analysis and exports. Achievement labels use the fastest qualifying cut across applicable enabled tables, carrying saved appearance to Individual Times, Group Times cells/inspector, analysis and Excel. Illinois Regional and Age Group qualifications remain separate; when both qualify, Age Groups/Championships presentation takes precedence. Exact-age custom cuts retain their scope, including empty-result views. Illinois youth Age Groups/Regionals are one managed collection. Copy and edit preserves scopes and qualification levels in a club draft and applies one source/copy version at a time. No color preserves the underlying achieved fill; palette presets match the existing B–AAAA colors. Reference and club collections share explicit appearance metadata and the same tinted badge treatment; editor, Group Times and Excel fills use that same palette, with matching chart colors. Removing references affects the current club only and exposes Recover in a bounded deleted-standards disclosure; deleting custom collections removes their owned tables. Meet event catalogs do not depend on enabled standards.
 - **Observable result:** Labels and progress values are consistent across Individual Times, Group Times, analysis, relay context, and exports.
-- **State change:** None.
-- **Key files:** `src/swimresults/results/standards/service.py`, `src/swimresults/results/standards/models.py`, `src/swimresults/results/standards/loader.py`, `src/swimresults/results/standards/queries.py`, `src/swimresults/shared/championship_calendar.py`, `src/swimresults/shared/time_utils.py`, `resources/standards.sqlite`, `static/results.js`, `static/sheet.js`, `static/analysis.js`, `tests/test_standards_service.py`, `tests/test_championship_age_integration.py`, `tests/test_real_hy3_pipeline.py`.
+- **State change:** Result reads are read-only; Manage saves club-owned collection settings and tables.
+- **Key files:** `src/swimresults/results/standards/service.py`, `src/swimresults/results/standards/models.py`, `src/swimresults/results/standards/loader.py`, `src/swimresults/results/standards/queries.py`, `src/swimresults/shared/championship_calendar.py`, `src/swimresults/shared/time_utils.py`, `resources/standards.sqlite`, `static/results.js`, `static/sheet.js`, `static/analysis.js`, `templates/standards.html`, `static/standards.js`, `tests/test_club_standards.py`, `tests/test_standards_service.py`, `tests/test_championship_age_integration.py`, `tests/test_real_hy3_pipeline.py`.
 
 ### F28 — Generate and adjust relay lineups
 
@@ -517,7 +526,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Stored season, gender, and age restrictions are enforced on page data and APIs.
   4. State-changing roster, meet, entry, import, account, share, and administration routes remain forbidden.
   5. Invalid, expired, or revoked token does not authorize access.
-  6. A coach/admin preview keeps the existing higher-permission session and does not replace it with a family session.
+  6. A coach/admin preview retains that identity, applies the live family scope to reads and controls, denies writes, and offers Return to coach instead of logout; returning preserves the account and works after link revocation.
 - **Observable result:** Family user sees only permitted result data and no writable club controls.
 - **State change:** Restricted session and share-link last-used timestamp.
 - **Key files:** `src/swimresults/access/family_web.py`, `src/swimresults/access/session_security.py`, `src/swimresults/shared/roster_scope.py`, `src/swimresults/athletes/web.py`, `src/swimresults/results/groups/web.py`, `templates/index.html`, `templates/spreadsheet.html`, `static/results.js`, `static/sheet.js`, `tests/test_routes_auth_matrix.py`, `tests/test_webapp.py`, `tests/test_web_security.py`.
@@ -556,14 +565,15 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Preconditions:** Target account belongs to the current club; actor has permission for the requested role change.
 - **Inputs:** Account, action (`approve`, `deny`, `role`, `remove`, or `scope`), role, gender scope, and age-group scope.
 - **Logic:**
-  1. Approve activates a verified pending account.
-  2. Deny removes the pending account according to account lifecycle rules.
-  3. Role changes accept only supported club roles.
-  4. Scope changes constrain backend reads and writes on subsequent requests.
-  5. An admin cannot modify accounts outside the current club.
+  1. Manage offers Search settings and section navigation for Current season, Club branding and appearance, Club details, Your standards, and Coach accounts. Search and switching use already-authorized browser data without requests. Section URLs survive refresh and browser history; successful account actions return to Coach accounts, while standards saves return to Your standards.
+  2. Approve activates a verified pending account.
+  3. Deny removes the pending account according to account lifecycle rules.
+  4. Role changes accept only supported club roles.
+  5. Scope changes constrain backend reads and writes on subsequent requests.
+  6. An admin cannot modify accounts outside the current club.
 - **Observable result:** Manage page shows the account's new status, role, and scopes; forbidden operations return an authorization error.
 - **State change:** Coach account/role/scope records and audit events.
-- **Key files:** `src/swimresults/admin/members_web.py`, `src/swimresults/access/service.py`, `src/swimresults/access/repository.py`, `src/swimresults/access/session_security.py`, `src/swimresults/shared/roster_scope.py`, `templates/club_manage.html`, `static/auth.js`, `tests/test_auth_service.py`, `tests/test_routes_auth_matrix.py`, `tests/test_webapp.py`.
+- **Key files:** `src/swimresults/admin/members_web.py`, `src/swimresults/access/service.py`, `src/swimresults/access/repository.py`, `src/swimresults/access/session_security.py`, `src/swimresults/shared/roster_scope.py`, `templates/club_manage.html`, `static/manage.js`, `static/dynamic_pages.js`, `static/auth.js`, `tests/test_auth_service.py`, `tests/test_routes_auth_matrix.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
 
 ### F34 — Manage clubs and accounts globally
 
@@ -708,3 +718,43 @@ Global password recovery opens a club picker. The five-step coach tour begins wi
 Meet detail counts effective entries with the same scope as the entry editor (saved selections plus imported swims, including DQs as participation). Home calls its lighter count saved planned entries. Entry columns always use the full course-valid event catalog. Open results carries the fixed roster/result season and linked meet IDs into the shared Individual Times framework, lists only meet participants with valid-result counts, removes general results controls, and provides one return-to-meet action.
 
 Quick Share blocks multiple age groups and incomplete group scope; wider access requires an explicit choice in Family Access. A single group link covers its year, gender and age group across Short and Long Course; the recipient preview states this. Analysis, Quick Share and relay editing use native modal dialogs.
+
+### F43 — Customize club branding and appearance
+
+- **Actor:** Club admin or owner.
+- **Entry point:** Manage → Club branding and appearance (`?section=branding`).
+- **Preconditions:** Current club and manager permissions.
+- **Inputs:** Club display name, short name, logo, named preset theme, save/reset and current revision.
+- **Logic:** Preview changes locally. Save validates names, theme, image size/format, and revision, then updates canonical name and owned settings atomically. Reset restores appearance defaults and removes the logo while retaining display name. Club scope prevents another club's writes.
+- **Observable result:** Names/logo/theme apply to coach and family pages with readable controls; shared achievement colors remain independent. Save/reset use shell navigation without document reloads.
+- **State change:** Club display name and revisioned `club_branding` row.
+- **Key files:** `clubs/branding/`, `shared/branding.py`, `_branding_settings.html`, `base.html`, `static/manage.js`, `tests/test_club_settings.py` and browser workflows.
+
+### F44 — Invite and cancel full-access coach signup
+
+- **Actor:** Club admin or owner sends/cancels; invited recipient accepts.
+- **Entry point:** Manage → Coach accounts → Invite a coach; emailed `/club/<slug>/invite/<token>`.
+- **Preconditions:** Recipient has no account/pending invitation in the club; email sending is configured.
+- **Inputs:** Recipient email; password and confirmation through valid invitation; cancel action with CSRF.
+- **Logic:** Any email domain is allowed for invitations. Link is club/email-bound, expires after seven days, and is consumed only when account creation succeeds. Acceptance creates a verified active coach with full scopes, not an admin. Existing accounts cannot be promoted or overwritten. Cancel, expiry, reuse, wrong club, or send failure denies signup. Ordinary registration keeps its existing checks.
+- **Observable result:** Email contains Create account. Manage shows invitation state and contextual cancellation; successful signup signs in with full coach access.
+- **State change:** Hashed invitation lifecycle and atomically created coach account; security audit events.
+- **Key files:** `access/invitations/`, `access/email.py`, `shared/invitations.py`, `invitation_signup.html`, `club_manage.html`, and settings/browser tests.
+
+
+### F45 — Club codes and signup domains
+
+- **Actor:** Club admin or owner.
+- **Entry point:** Manage → Club details.
+- **Inputs:** Comma-separated club codes and email domains; current update timestamp.
+- **Logic:** Shared club validation normalizes codes/domains and rejects invalid or stale writes. Save refreshes the runtime tenant registry, so new imports and registrations use the saved rules immediately. Empty domains require invitations. Existing memberships and personal email changes are unaffected.
+- **Key files:** `clubs/repository.py`, `clubs/service.py`, `clubs/settings_web.py`, `_club_configuration.html`, account settings integration/browser tests.
+
+### F46 — Personal account settings
+
+- **Actor:** Signed-in coach, club admin or owner, including verified read-only coaches.
+- **Entry point:** Account name/icon → Account settings; mobile account link.
+- **Inputs:** Optional display name, new email/current password, or current/new/confirmed password.
+- **Logic:** Self-account ID comes from the refreshed session. Settings apply to this club membership. Email allows any domain and requires an email-bound 24-hour confirmation link; resend/cancel/failure/password change invalidate older links. Confirmation changes only the email and verified timestamp, retaining identity/role/scopes. Password/email changes advance credential revision, invalidate outstanding reset/change tokens, and revoke other sessions. A successful password change retains the current session. Bootstrap login preserves its materialized account ID and never overwrites personal credentials.
+- **Observable result:** Shared searchable settings layout; name in navigation; pending email cancellation; explicit confirmation; no document reload after normal saves.
+- **Key files:** `access/profile/`, `shared/account_settings.py`, account templates, `session_security.py`, auth repositories/adapters, `static/manage.js`, integration/browser tests.

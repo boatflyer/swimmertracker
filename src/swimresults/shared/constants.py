@@ -7,14 +7,6 @@ from typing import Any
 AGE_GROUPS = ["9 & under", "10", "11", "12", "13", "14", "15-16", "17-18", ">18"]
 NATIONAL_AGE_GROUPS = ["10 & under", "11-12", "13-14", "15-16", "17-18"]
 STANDARD_LABEL_ORDER = ["B", "BB", "A", "AA", "AAA", "AAAA"]
-STANDARD_TIER_FILLS = {
-    "B": "F4CCCC",
-    "BB": "FFF2CC",
-    "A": "D9EAD3",
-    "AA": "CFE2F3",
-    "AAA": "D9D2E9",
-    "AAAA": "CCCCCC",
-}
 SPREADSHEET_COURSE_CODE = "Y"
 SPREADSHEET_COURSE = "SCY"
 SPREADSHEET_COURSE_LABELS = {

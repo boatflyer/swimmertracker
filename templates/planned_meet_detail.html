@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% block page_assets %}meets.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}{{ meet.name }} · Meets{% endblock %}
 {% block nav_meets %}active{% endblock %}
 
@@ -24,10 +25,10 @@
       <a class="button-secondary button-with-icon meet-entry-action" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Mark entries</span></a>
       <button class="button-secondary button-with-icon" type="button" data-dialog-open="edit-meet-dialog">{{ icon('edit') }}<span>Edit meet</span></button>
       {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ results_url }}">Open results</a>{% endif %}
-      <button class="icon-menu-button" type="button" data-dialog-open="meet-action-dialog" aria-label="More actions for {{ meet.name }}">{{ icon('more') }}</button>
+      {{ icon_button('more', 'More actions for ' ~ meet.name, 'icon-menu-button', {'data-dialog-open': 'meet-action-dialog'}) }}
       <dialog id="meet-action-dialog" class="app-dialog action-dialog">
         <div class="app-dialog-card">
-          <div class="panel-head"><div><h2>{{ meet.name }}</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+          <div class="panel-head"><div><h2>{{ meet.name }}</h2></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
           <div class="action-dialog-list">
           <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -88,7 +89,7 @@
 
   <dialog id="edit-meet-dialog" class="app-dialog" x-ref="editDialog">
     <div class="app-dialog-card">
-    <div class="panel-head"><div><h2>Edit meet</h2><p class="muted">Update the schedule and meet details.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+    <div class="panel-head"><div><h2>Edit meet</h2><p class="muted">Update the schedule and meet details.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
     <form class="meet-detail-form app-form" method="post" action="{{ url_for('planned_meet_update', planned_meet_id=meet.planned_meet_id) }}" x-data="apiMeetForm" @submit="save($event)" data-api-method="PATCH" data-api-path="/api/v1/meets/{{ meet.planned_meet_id }}" data-revision="{{ meet_revision }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <p role="alert" x-text="error" x-show="error"></p>

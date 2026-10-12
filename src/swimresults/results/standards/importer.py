@@ -19,31 +19,31 @@ NATIONAL_SOURCE = {
 
 ILLINOIS_SOURCES = (
     {
-        "name": "illinois_regional_standards_2025_2026",
-        "source_season": "2025-2026",
+        "name": "illinois_regional_standards_2026_2027",
+        "source_season": "2026-2027",
         "meet_level": "regional",
-        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/Image/QuickUpload/time-standards-25-26-regional_035896.pdf",
+        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/time-standards-14u---reg_040828.pdf",
     },
     {
-        "name": "illinois_age_group_champs_standards_2025_2026",
-        "source_season": "2025-2026",
+        "name": "illinois_age_group_champs_standards_2026_2027",
+        "source_season": "2026-2027",
         "meet_level": "age_group_champs",
-        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/Image/QuickUpload/time-standards-25-26-age-group-champs_027998.pdf",
+        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/time-standards-14u---chmp_048952.pdf",
     },
 )
 
 ILLINOIS_SENIOR_SOURCES = (
     {
-        "name": "illinois_winter_senior_standards_2025_2026",
-        "source_season": "2025-2026",
+        "name": "illinois_winter_senior_standards_2026_2027",
+        "source_season": "2026-2027",
         "season": "winter",
-        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2025-2026-senior-time-standards---winter_063330.pdf",
+        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2026-2027-senior-time-standards---winter_023135.pdf",
     },
     {
-        "name": "illinois_summer_senior_standards_2025_2026",
-        "source_season": "2025-2026",
+        "name": "illinois_summer_senior_standards_2026_2027",
+        "source_season": "2026-2027",
         "season": "summer",
-        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2025-2026-senior-time-standards---summer_051822.pdf",
+        "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2026-2027-senior-time-standards---summer_018394.pdf",
     },
 )
 
@@ -53,7 +53,7 @@ NATIONAL_BOYS_STANDARDS = ("AAAA", "AAA", "AA", "A", "BB", "B")
 TIME_TOKEN = re.compile(r"^(?:\d{1,2}:\d{2}[.,]\d{2}|:\d{2}[.,]\d{2}|\d{1,2}\.\d{2})$")
 NATIONAL_GROUP_HEADER = re.compile(r"^(?P<girls>.+?) Girls Event (?P<boys>.+?) Boys$")
 ILLINOIS_SECTION_HEADER = re.compile(
-    r"LCM SCM SCY (?P<section>10 and Under|11&12|13&14)\b"
+    r"\b(?P<section>10 and Under|11&12|13&14)\b"
 )
 TIME_FINDER = re.compile(r"\d{1,2}:\d{2}[.,]\d{2}|:\d{2}[.,]\d{2}|\d{1,2}\.\d{2}")
 
@@ -177,11 +177,15 @@ class ParsedRow:
     right_values: list[str]
 
 
-def fetch_pdf_text(url: str) -> str:
+def fetch_pdf_text(url: str, *, layout: bool = False) -> str:
     request = Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    payload = urlopen(request).read()
+    with urlopen(request, timeout=60) as response:
+        payload = response.read()
     reader = PdfReader(BytesIO(payload))
-    return "\n".join((page.extract_text() or "") for page in reader.pages)
+    return "\n".join(
+        (page.extract_text(extraction_mode="layout" if layout else "plain") or "")
+        for page in reader.pages
+    )
 
 
 def normalize_time(value: str) -> str:
@@ -388,7 +392,7 @@ def parse_illinois_text(
         if len(left_values) != len(female_columns) or len(right_values) != len(
             male_columns
         ):
-            continue
+            raise ValueError(f"Invalid {source_name} row: {line}")
 
         for (course, age_group), time in zip(female_columns, left_values):
             rows.append(
@@ -435,6 +439,7 @@ def normalize_senior_event(event: str, course: str) -> str | None:
         "Freestyle": "Free",
         "Backstroke": "Back",
         "Breaststroke": "Breast",
+        "Breastroke": "Breast",
         "Butterfly": "Fly",
         "Individual Medley": "IM",
     }
@@ -457,76 +462,49 @@ def parse_illinois_senior_text(
     season: str,
     source_season: str = "",
 ) -> list[dict[str, str]]:
-    lines = clean_pdf_text(text)
-    time_rows = [
-        [normalize_time(token) for token in line.split()]
-        for line in lines
-        if len(line.split()) == 6
-        and all(is_time_token(token) for token in line.split())
-    ]
-    event_rows = [
-        line.replace("ﬂ", "fl")
-        for line in lines
-        if re.match(r"^(?:\d+/\d+|\d+) ", line)
-        and any(
-            marker in line.replace("ﬂ", "fl")
-            for marker in (
-                "Freestyle",
-                "Backstroke",
-                "Breaststroke",
-                "Butterfly",
-                "Individual Medley",
-                "Relay",
-            )
-        )
-    ]
-    if len(time_rows) != len(event_rows) or not time_rows:
-        raise ValueError(f"Could not parse {season} Illinois senior standards.")
-
-    try:
-        regional_start = event_rows.index("50 Freestyle", 1)
-    except ValueError as exc:
-        raise ValueError(
-            f"Could not separate {season} senior and regional standards."
-        ) from exc
-
     rows: list[dict[str, str]] = []
-    sections = (
-        (0, regional_start, f"{season}_senior_champs", f"{season.title()} Senior"),
-        (
-            regional_start,
-            len(event_rows),
-            f"{season}_senior_regional",
-            f"{season.title()} Senior Regional",
-        ),
-    )
-    female_courses = ("LCM", "SCM", "SCY")
-    male_courses = ("SCY", "SCM", "LCM")
-    for start, end, meet_level, section in sections:
-        for event, values in zip(event_rows[start:end], time_rows[start:end]):
-            for gender, courses, times in (
-                ("Female", female_courses, values[:3]),
-                ("Male", male_courses, values[3:]),
+    level = "champs"
+    for line in clean_pdf_text(text):
+        if "REGIONAL CHAMPIONSHIPS" in line:
+            level = "regional"
+            continue
+        if "Relay" in line:
+            continue
+        parsed = split_symmetric_row(line, left_count=3, right_count=3)
+        if parsed is None:
+            if re.search(
+                r"\b(?:Freestyle|Backstroke|Breaststroke|Breastroke|Butterfly|Individual Medley)\b",
+                line,
             ):
-                for course, time in zip(courses, times):
-                    normalized_event = normalize_senior_event(event, course)
-                    if normalized_event is None:
-                        continue
-                    rows.append(
-                        {
-                            "source": source_name,
-                            "source_url": source_url,
-                            "source_season": source_season,
-                            "meet_level": meet_level,
-                            "gender": gender,
-                            "section": section,
-                            "age_group": "15-18",
-                            "event": normalized_event,
-                            "course": course,
-                            "time": time,
-                            "seconds": f"{time_to_seconds(time):.2f}",
-                        }
-                    )
+                raise ValueError(f"Invalid {source_name} row: {line}")
+            continue
+        for gender, courses, times in (
+            ("Female", ("LCM", "SCM", "SCY"), parsed.left_values),
+            ("Male", ("SCY", "SCM", "LCM"), parsed.right_values),
+        ):
+            for course, time in zip(courses, times):
+                event = normalize_senior_event(parsed.middle_text, course)
+                rows.append(
+                    {
+                        "source": source_name,
+                        "source_url": source_url,
+                        "source_season": source_season,
+                        "meet_level": f"{season}_senior_{level}",
+                        "gender": gender,
+                        "section": f"{season.title()} Senior"
+                        + (" Regional" if level == "regional" else ""),
+                        "age_group": "15-18",
+                        "event": event,
+                        "course": course,
+                        "time": time,
+                        "seconds": f"{time_to_seconds(time):.2f}",
+                    }
+                )
+    if {row["meet_level"] for row in rows} != {
+        f"{season}_senior_champs",
+        f"{season}_senior_regional",
+    }:
+        raise ValueError(f"Could not parse both {season} Illinois senior sections.")
     return rows
 
 
@@ -610,7 +588,7 @@ def export_standards(output_dir: Path) -> Path:
     for source in ILLINOIS_SOURCES:
         illinois_rows.extend(
             parse_illinois_text(
-                fetch_pdf_text(source["url"]),
+                fetch_pdf_text(source["url"], layout=True),
                 source_name=source["name"],
                 source_url=source["url"],
                 meet_level=source["meet_level"],
@@ -621,7 +599,7 @@ def export_standards(output_dir: Path) -> Path:
     for source in ILLINOIS_SENIOR_SOURCES:
         illinois_rows.extend(
             parse_illinois_senior_text(
-                fetch_pdf_text(source["url"]),
+                fetch_pdf_text(source["url"], layout=True),
                 source_name=source["name"],
                 source_url=source["url"],
                 season=source["season"],

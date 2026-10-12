@@ -11,6 +11,7 @@ from flask import (
     g,
 )
 
+from swimresults.access.context import effective_auth_role, is_family_preview
 from swimresults.platform.request_db import current_tenant, get_results_db
 from swimresults.clubs.dashboard.repository import fetch_dashboard_snapshot
 from swimresults.clubs.dashboard.service import build_dashboard_summary
@@ -68,14 +69,14 @@ def register_dashboard_routes(app: Flask) -> None:
                     return redirect(f"/club/{tenant.slug}/spreadsheet")
             return club_selection()
 
-        auth_role = session.get("auth_role")
-        tenant_matches_session = session.get("tenant_slug") == current_tenant().slug
+        auth_role = effective_auth_role()
+        tenant_matches_session = is_family_preview() or session.get("tenant_slug") == current_tenant().slug
         if auth_role == "admin":
             return render_coach_dashboard()
         if auth_role == "coach" and tenant_matches_session:
             return render_coach_dashboard()
         if auth_role == "parent" and tenant_matches_session:
-            if session.get("parent_share_scope") == "results_page":
+            if g.get("parent_permissions", {}).get("scope") == "results_page":
                 return render_template("index.html")
             return Response("Forbidden", status=403)
         return club_selection()

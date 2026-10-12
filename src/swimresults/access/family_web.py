@@ -89,13 +89,17 @@ def register_family_routes(app, *, limiter=None):
         if row is None or not can_activate_share_link(row):
             return Response("This share link is invalid or expired.", status=403)
         landing_path = share_link_landing_path(row)
-        if is_coach_session():
+        if session.get("auth_role") in {"coach", "admin"}:
             record_audit_event(
                 "share.previewed",
                 f"Family share link {row['share_link_id']} was previewed.",
                 category="sharing",
                 metadata={"scope": row.get("share_scope")},
             )
+            session["family_preview"] = {
+                "club_slug": current_tenant().slug,
+                "share_link_id": int(row["share_link_id"]),
+            }
             return redirect(url_for("spreadsheet" if landing_path == "/spreadsheet" else "index"))
         increment_share_link_usage(
             connection, int(row["share_link_id"]), used_at=datetime.now(UTC).isoformat()
@@ -121,6 +125,16 @@ def register_family_routes(app, *, limiter=None):
         if landing_path == "/spreadsheet":
             return redirect(url_for("spreadsheet"))
         return redirect(url_for("index"))
+
+    @app.post("/share/preview/return")
+    def family_preview_return() -> Response:
+        if not is_valid_csrf():
+            return Response("Invalid request token.", status=400)
+        if session.get("auth_role") not in {"coach", "admin"}:
+            return forbidden_response()
+        preview = session.pop("family_preview", {})
+        slug = session.get("tenant_slug") or preview.get("club_slug") or current_tenant().slug
+        return redirect(f"/club/{slug}/")
 
     def create_share_link_submission(
         connection: Any,

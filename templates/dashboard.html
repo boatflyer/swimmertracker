@@ -46,7 +46,7 @@
       {% elif dashboard.reminder.kind == 'identity_due' %}
         <a class="button-primary" href="{{ url_for('roster_page', edit_swimmer_id=dashboard.reminder.swimmer.swimmer_id) }}">Complete identity</a>
       {% elif dashboard.reminder.kind == 'coach_due' %}
-        <a class="button-primary" href="{{ url_for('club_manage') }}">Review coach accounts</a>
+        <a class="button-primary" href="{{ url_for('club_manage', section='coaches') }}">Review coach accounts</a>
       {% endif %}
     </div>
   </section>

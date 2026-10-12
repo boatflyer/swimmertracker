@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% block page_assets %}sheet.css sheet.js share.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}{{ current_club_short_name }} Group Times{% endblock %}
 {% block html_attrs %}class="spreadsheet-page-root"{% endblock %}
 {% block body_attrs %}class="spreadsheet-page"{% endblock %}
@@ -18,7 +19,7 @@
             <a class="active" data-team-results-view="group-sheet" href="{{ club_url_prefix }}/team-results/group-sheet" aria-current="page">Group Times</a>
           </nav>
           <div x-show="!entryEditMode">{% include "_context_share.html" %}</div>
-          <strong class="sheet-entry-title" x-show="entryEditMode" x-text="entrySheet ? `Meet entries · ${entrySheet.meet.name}` : 'Meet entries'" x-cloak></strong>
+          <div class="sheet-entry-heading" x-show="entryEditMode" x-cloak><strong class="sheet-entry-title" x-text="entrySheet ? `Meet entries · ${entrySheet.meet.name}` : 'Meet entries'"></strong><span class="sheet-entry-help" tabindex="0" role="img" aria-label="Entry editing help" title="Click a cell or use the arrow keys and press Space or Enter to toggle an X.">ⓘ</span></div>
           {% if selected_planned_meet %}<a class="sheet-entry-return" x-show="entryEditMode" href="{{ entry_return_url }}" x-cloak>← Back to {{ selected_planned_meet.name }}</a>{% endif %}
           <div class="sheet-view-actions">
             {% if can_edit_previous_bests or (can_edit_entries and planned_meets) %}
@@ -47,7 +48,7 @@
 
         <dialog class="app-dialog meet-picker-dialog" x-ref="meetPickerDialog">
           <div class="app-dialog-card">
-            <div class="panel-head"><div><h2>Edit entries</h2><p>Choose a meet, then click a cell or press Space or Enter to toggle an X.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+            <div class="panel-head"><div><h2>Edit entries</h2><p>Choose a meet, then click a cell or press Space or Enter to toggle an X.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
             <form class="app-form" @submit.prevent="openSelectedMeet()">
               <label><span>Find meet</span><input type="search" x-model.debounce.120ms="meetSearch" placeholder="Name, date, or location" autofocus></label>
               <div class="meet-picker-options" role="listbox" aria-label="Meets">
@@ -61,7 +62,7 @@
 
         <dialog class="app-dialog group-export-dialog" x-ref="exportDialog">
           <div class="app-dialog-card">
-            <div class="panel-head"><div><h2>Export Group Times</h2><p>Choose a season and every age-group and gender combination to include.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+            <div class="panel-head"><div><h2>Export Group Times</h2><p>Choose a season and every age-group and gender combination to include.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
             <form class="app-form" method="post">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
               <input type="hidden" name="season_id" :value="exportSeasonId">
@@ -87,10 +88,6 @@
         {% endif %}
 
         <section class="panel sheet-panel">
-          <div class="sheet-entry-edit-banner" x-show="entryEditMode" x-cloak>
-            <strong x-text="entryCountLabel"></strong>
-            <span>Click a cell or use the arrow keys and press Space or Enter to toggle an X.</span>
-          </div>
           <div class="sheet-pb-edit-banner" x-show="pbEditMode && !entryEditMode" x-cloak><strong>Editing previous bests</strong><span>Enter corrected times directly in the grid, then save or cancel to exit.</span></div>
           <div class="callout" x-show="pbError" x-text="pbError" x-cloak></div>
           <div x-show="entryLoading" class="callout callout-info" x-cloak>Loading meet entries…</div>
@@ -99,14 +96,14 @@
           <button class="button-secondary sheet-filter-toggle" type="button" x-show="!entryEditMode" @click="filtersCollapsed = !filtersCollapsed" :aria-expanded="(!filtersCollapsed).toString()" aria-controls="group-filters" x-text="filtersCollapsed ? 'Show group filters' : 'Hide group filters'"></button>
           <form id="group-filters" class="sheet-filters" :class="{ 'mobile-collapsed': filtersCollapsed }" x-show="!entryEditMode" @submit.prevent="generate()">
             <label><span>Season</span><select x-model="season" :class="{ 'is-placeholder': !season }" :disabled="loading" @change="handleFilterChange()"><option value="">Select season</option><template x-if="options"><template x-for="seasonRow in options.seasons" :key="seasonRow.id"><option :value="String(seasonRow.id)" x-text="seasonRow.label"></option></template></template></select></label>
-            <label><span>Gender</span><select x-model="gender" :class="{ 'is-placeholder': !gender }" :disabled="loading" @change="handleFilterChange()"><option value="">Select gender</option><template x-if="options"><template x-for="genderRow in options.genders" :key="genderRow.value"><option :value="genderRow.value" x-text="genderRow.label"></option></template></template></select></label>
+            <label><span>Gender</span><select x-model="gender" :disabled="loading" @change="handleFilterChange()"><option value="">All</option><template x-if="options"><template x-for="genderRow in options.genders" :key="genderRow.value"><option :value="genderRow.value" x-text="genderRow.label"></option></template></template></select></label>
             <fieldset class="multi-filter sheet-age-filter" :disabled="loading"><legend>Age groups</legend><div><template x-for="age in (options?.age_groups || [])" :key="age"><label><input type="checkbox" :value="age" x-model="ageGroupsSelected" :disabled="loading" @change="handleFilterChange()"><span x-text="age"></span></label></template></div><small>Select one or more age groups.</small></fieldset>
           </form>
 
           <div x-show="!entryEditMode" class="sheet-results-workspace">
             <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
             <div x-show="loading" class="callout callout-info" x-cloak>Loading spreadsheet...</div>
-            <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak><h2>Choose a group</h2><p>Select the season, gender, and age group to compare swimmers by event.</p></div>
+            <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak><h2>Choose a group</h2><p>Select the season and age group to compare swimmers by event.</p></div>
             <div x-show="error" class="callout" x-text="error" x-cloak></div>
 
             <section class="sheet-standards-band" x-show="sheet" x-cloak>
@@ -117,14 +114,13 @@
             <div x-show="sheet && !athleteCount" class="empty-state compact-empty" x-cloak><h2>No results for these choices yet</h2><p>The standards are shown above. Another season or group may have swimmer results.</p></div>
             <div x-show="sheet && athleteCount && !populatedResultCellCount" class="callout callout-info" x-cloak><strong>No times are recorded for this group yet.</strong> The roster and event columns remain visible so you can confirm the selection; choose another season or group to see recorded times.</div>
             <div x-show="sheet && athleteCount" x-cloak x-ref="sheetWrap" class="sheet-wrap" tabindex="0" aria-label="Results spreadsheet grid"><table class="sheet-table"><thead x-ref="sheetHead"></thead><tbody x-ref="sheetBody"></tbody></table></div>
-            <button type="button" class="sheet-immersive-exit" x-show="sheet && immersive" x-cloak @click="exitImmersive()">Exit Immersive</button>
             <div class="sheet-keyboard-hint" x-show="sheet && showKeyboardHint && !isTouchDevice()" x-cloak><span>Hint: use ↑ ↓ ← → to move between spreadsheet cells.</span><button type="button" @click="dismissKeyboardHint()">Dismiss</button></div>
           </div>
 
           <div class="sheet-entry-workspace" x-show="entryEditMode" x-cloak>
             <div class="sheet-entry-filters">
               <label><span>Find swimmer</span><input type="search" x-model="entrySearch" @input.debounce.120ms="renderEntryTable()" placeholder="Name"></label>
-              <label><span>Gender</span><select x-model="entryGender" @change="handleEntryFilterChange()"><option value="">All genders</option><template x-for="genderRow in (options?.genders || [])" :key="`entry-${genderRow.value}`"><option :value="genderRow.value" x-text="genderRow.label"></option></template></select></label>
+              <label><span>Gender</span><select x-model="entryGender" @change="handleEntryFilterChange()"><option value="">All</option><template x-for="genderRow in (options?.genders || [])" :key="`entry-${genderRow.value}`"><option :value="genderRow.value" x-text="genderRow.label"></option></template></select></label>
               <fieldset class="multi-filter sheet-entry-age-filter"><legend>Age groups</legend><div><template x-for="age in (options?.age_groups || [])" :key="`entry-age-${age}`"><label><input type="checkbox" :value="age" x-model="entryAgeGroupsSelected" @change="handleEntryFilterChange()"><span x-text="age"></span></label></template></div><small>Unchecked means all ages.</small></fieldset>
               <label class="checkbox-label"><span>Entered swimmers only</span><input type="checkbox" x-model="entryShowEnteredOnly" @change="renderEntryTable()"></label>
               <button class="button-secondary" type="button" x-show="entryGender || entryAgeGroupsSelected.length || entrySearch || entryShowEnteredOnly" @click="clearEntryFilters()" x-cloak>Show everyone</button>
@@ -132,6 +128,7 @@
             <div class="empty-state compact-empty" x-show="entrySheet && !entryVisibleSwimmerCount" x-cloak><h2>No swimmers match these filters</h2><p>Clear a filter to return to the full permitted roster.</p></div>
             <div x-show="entryVisibleSwimmerCount" x-ref="entryWrap" class="sheet-wrap sheet-entry-wrap" tabindex="0" aria-label="Meet entry matrix"><table class="sheet-table sheet-entry-table"><thead x-ref="entryHead"></thead><tbody x-ref="entryBody"></tbody></table></div>
           </div>
+          <button type="button" class="sheet-immersive-exit" x-show="immersive && (entryEditMode || sheet)" x-cloak @click="exitImmersive()">Exit Immersive</button>
         </section>
       </div>
 
@@ -140,15 +137,15 @@
         <button class="cell-inspector-close" type="button" @click="closeInspector()">Close</button>
         <template x-if="inspectorData">
           <div class="cell-inspector-body">
-            <h3 class="cell-inspector-heading"><span class="cell-inspector-athlete"><span x-text="inspectorData.athleteName"></span><a class="cell-inspector-open-results" :href="swimmerResultsUrl(inspectorData.swimmerId)" target="_blank" rel="noopener" aria-label="Open swimmer results in a new tab">{{ icon('external') }}</a></span><span class="cell-inspector-event" x-text="inspectorData.event"></span></h3>
+            <h3 class="cell-inspector-heading"><span class="cell-inspector-athlete"><span x-text="inspectorData.athleteName"></span><a class="ui-icon-button cell-inspector-open-results" :href="swimmerResultsUrl(inspectorData.swimmerId)" target="_blank" rel="noopener" aria-label="Open swimmer results in a new tab">{{ icon('external') }}</a></span><span class="cell-inspector-event" x-text="inspectorData.event"></span></h3>
             <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
-            <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" x-show="inspectorData.regionalQualified && !inspectorData.ageGroupQualified" x-cloak>Regionals ✓</span><span class="status-pill cutoff-age-group" x-show="inspectorData.ageGroupQualified" x-cloak>Age Groups ✓</span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified && (item.style !== 'cutoff-regional' || !inspectorData.seniorCuts.some((candidate) => candidate.qualified && candidate.style === 'cutoff-age-group')))" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" x-text="`${cut.label} ✓`"></span></template></div>
+            <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" :style="SwimLib.achievementStyle(inspectorData.standardAppearance, 'badge')" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" :style="SwimLib.achievementStyle(inspectorData.regionalAppearance, 'badge')" x-show="inspectorData.regionalQualified && !inspectorData.ageGroupQualified" x-text="`${inspectorData.regionalLabel} ✓`" x-cloak></span><span class="status-pill cutoff-age-group" :style="SwimLib.achievementStyle(inspectorData.ageGroupAppearance, 'badge')" x-show="inspectorData.ageGroupQualified" x-text="`${inspectorData.ageGroupLabel} ✓`" x-cloak></span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified && (item.style !== 'cutoff-regional' || !inspectorData.seniorCuts.some((candidate) => candidate.qualified && candidate.style === 'cutoff-age-group')))" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" :style="SwimLib.achievementStyle(cut.appearance, 'badge')" x-text="`${cut.label} ✓`"></span></template></div>
             <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
             <p class="cell-inspector-detail accent-down" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>
             <dl class="cell-inspector-meta">
               <div><dt>Meet</dt><dd x-text="inspectorData.sourceText"></dd></div><div><dt>Best</dt><dd x-text="inspectorData.bestText"></dd></div>
-              <div x-show="!inspectorData.seniorCuts.length" :class="{ 'is-muted': !inspectorData.regionalQualified }"><dt>Regionals</dt><dd x-text="inspectorData.regionalText"></dd></div>
-              <div x-show="!inspectorData.seniorCuts.length" :class="{ 'is-muted': !inspectorData.ageGroupQualified }"><dt>Age Groups</dt><dd x-text="inspectorData.ageGroupText"></dd></div>
+              <div x-show="!inspectorData.seniorCuts.length" :class="{ 'is-muted': !inspectorData.regionalQualified }"><dt x-text="inspectorData.regionalLabel"></dt><dd x-text="inspectorData.regionalText"></dd></div>
+              <div x-show="!inspectorData.seniorCuts.length" :class="{ 'is-muted': !inspectorData.ageGroupQualified }"><dt x-text="inspectorData.ageGroupLabel"></dt><dd x-text="inspectorData.ageGroupText"></dd></div>
               <template x-for="cut in inspectorData.seniorCuts" :key="cut.meet_level"><div :class="{ 'is-muted': !cut.qualified }"><dt x-text="cut.label"></dt><dd x-text="cut.detail"></dd></div></template>
             </dl>
             <p class="muted" x-show="inspectorData.emptyText" x-text="inspectorData.emptyText" x-cloak></p>

@@ -169,7 +169,7 @@
     animation.finished.then(() => animation.cancel(), () => {});
   }
 
-  function replaceShell(nextDocument, responseUrl, { historyMode, preserveScroll }) {
+  function replaceShell(nextDocument, responseUrl, { historyMode, preserveScroll, bootstrap }) {
     if (nextDocument.querySelector('meta[name="swimresults-workspace"]')?.content !== document.querySelector('meta[name="swimresults-workspace"]')?.content) {
       window.location.assign(responseUrl);
       return;
@@ -183,6 +183,7 @@
     const scrollState = preserveScroll ? captureScrollState() : null;
     if (window.Alpine?.destroyTree) window.Alpine.destroyTree(currentShell);
     const replacement = document.importNode(nextShell, true);
+    window.SwimBootstrap?.attach(replacement, bootstrap);
     currentShell.replaceWith(replacement);
     updateDocumentMetadata(nextDocument);
 
@@ -231,18 +232,46 @@
       }
 
       const nextDocument = new DOMParser().parseFromString(await response.text(), "text/html");
+      if (signal?.aborted) throw new DOMException("Navigation cancelled", "AbortError");
       if (!nextDocument.querySelector(".app-shell")) {
         const responseMessage = (nextDocument.body.textContent || "").trim().replace(/\s+/g, " ");
         if (!response.ok && responseMessage) throw new Error(responseMessage.slice(0, 300));
         throw new Error("That page needs to open normally.");
       }
       const effectiveHistoryMode = requestMethod !== "GET" && !response.redirected ? "none" : historyMode;
-      replaceShell(nextDocument, response.url || String(url), { historyMode: effectiveHistoryMode, preserveScroll });
+      const bootstrap = window.SwimBootstrap?.prepare(nextDocument, response.url || String(url), signal);
+      await SwimLib.loadPageAssets(nextDocument, signal);
+      replaceShell(nextDocument, response.url || String(url), { historyMode: effectiveHistoryMode, preserveScroll, bootstrap });
       return { downloaded: false };
     } finally {
-      document.documentElement.classList.remove("app-navigating");
+      if (!signal?.aborted) document.documentElement.classList.remove("app-navigating");
     }
   }
+
+  async function navigateRequest(url, options, { historyMode = "push", preserveScroll = false, checkGuard = true, background = false } = {}) {
+    const target = new URL(url, location.href);
+    if (target.origin !== location.origin) throw new Error("That destination is outside this app.");
+    if (background && navigationController) return { skipped: true };
+    if (checkGuard && !navigationAllowed(target.href)) return { cancelled: true };
+    navigationController?.abort();
+    if (options.method === "GET" && !document.dispatchEvent(new CustomEvent("swimresults:local-navigation", {
+      cancelable: true,
+      detail: { url: target.href, historyMode },
+    }))) return { local: true };
+    const controller = new AbortController();
+    navigationController = controller;
+    try {
+      return await fetchPage(target.href, options, { historyMode, preserveScroll, signal: controller.signal });
+    } finally {
+      if (navigationController === controller) navigationController = null;
+    }
+  }
+
+  function navigate(url, { historyMode = "push", preserveScroll = false, background = false } = {}) {
+    return navigateRequest(url, { method: "GET" }, { historyMode, preserveScroll, background });
+  }
+
+  window.SwimNavigation = { navigate };
 
   document.addEventListener("click", (event) => {
     if (!(event.target instanceof Element)) return;
@@ -257,24 +286,16 @@
       return;
     }
     if (!link || !shouldHandleLink(link, event)) return;
-    if (!navigationAllowed(link.href)) {
-      event.preventDefault();
-      return;
-    }
     event.preventDefault();
 
     const restoreLink = markPendingLink(link);
-    navigationController?.abort();
-    const controller = new AbortController();
-    navigationController = controller;
-    fetchPage(link.href, { method: "GET" }, { historyMode: "push", signal: controller.signal })
+    navigate(link.href)
       .catch((error) => {
         if (error?.name === "AbortError") return;
         window.location.href = link.href;
       })
       .finally(() => {
         restoreLink();
-        if (navigationController === controller) navigationController = null;
       });
   });
 
@@ -287,15 +308,17 @@
     const request = requestForForm(form, event.submitter);
     const currentUrl = new URL(location.href);
     const preserveScroll = request.url.pathname === currentUrl.pathname;
-    fetchPage(request.url, request.options, {
+    navigateRequest(request.url, request.options, {
       historyMode: request.options.method === "GET" ? "push" : "replace",
       preserveScroll,
+      checkGuard: false,
     })
       .then((result) => {
         if (result?.downloaded) resetPendingForm(form);
       })
       .catch((error) => {
         resetPendingForm(form);
+        if (error?.name === "AbortError") return;
         form.dispatchEvent(new CustomEvent("swimresults:form-complete", {
           bubbles: true,
           detail: { ok: false },
@@ -306,15 +329,9 @@
 
   window.addEventListener("popstate", () => {
     if (window.SwimTeamResultsWorkspace?.canHandle(location.pathname)) return;
-    navigationController?.abort();
-    const controller = new AbortController();
-    navigationController = controller;
-    fetchPage(location.href, { method: "GET" }, { historyMode: "none", signal: controller.signal })
+    navigateRequest(location.href, { method: "GET" }, { historyMode: "none", checkGuard: false })
       .catch((error) => {
         if (error?.name !== "AbortError") window.location.reload();
-      })
-      .finally(() => {
-        if (navigationController === controller) navigationController = null;
       });
   });
 

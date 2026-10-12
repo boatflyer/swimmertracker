@@ -65,6 +65,7 @@ def build_athletes_payload(
         athletes[int(row["swimmer_id"])] = {
             "swimmer_id": int(row["swimmer_id"]),
             "name": row["name"],
+            "gender": row.get("gender") or gender,
             "swimmer_age": current_age,
             "current_swimmer_age": current_age,
             "illinois_ages": set(),
@@ -97,6 +98,7 @@ def build_athletes_payload(
             {
                 "swimmer_id": int(row["swimmer_id"]),
                 "name": row["name"],
+                "gender": row.get("gender") or gender,
                 "swimmer_age": row.get("current_swimmer_age") or row.get("swimmer_age"),
                 "current_swimmer_age": row.get("current_swimmer_age"),
                 "illinois_ages": set(),
@@ -113,7 +115,7 @@ def build_athletes_payload(
         )
         event = standards_event_name_fn(row)
         if event in column_set:
-            athlete["previous_best"][event] = spreadsheet_cell_payload_fn(row, gender)
+            athlete["previous_best"][event] = spreadsheet_cell_payload_fn(row, athlete["gender"])
 
     for row in result_rows:
         current_age_group = age_group_for_age_fn(standards_age(row))
@@ -123,6 +125,7 @@ def build_athletes_payload(
             {
                 "swimmer_id": row["swimmer_id"],
                 "name": row["name"],
+                "gender": row.get("gender") or gender,
                 "swimmer_age": row.get("current_swimmer_age") or row.get("swimmer_age"),
                 "current_swimmer_age": row.get("current_swimmer_age"),
                 "illinois_ages": set(),
@@ -190,7 +193,7 @@ def build_athletes_payload(
                 "is_planned": planned_meet_id is not None,
             },
         )
-        new_payload = spreadsheet_cell_payload_fn(row, gender)
+        new_payload = spreadsheet_cell_payload_fn(row, athlete["gender"])
         round_entry = {
             "round_name": new_payload.get("round_name"),
             "time_text": new_payload.get("time_text"),
@@ -263,6 +266,7 @@ def build_athletes_payload(
             {
                 "swimmer_id": athlete["swimmer_id"],
                 "name": athlete["name"],
+                "gender": athlete["gender"],
                 "swimmer_age": athlete["swimmer_age"],
                 "current_swimmer_age": athlete["current_swimmer_age"],
                 "illinois_ages": sorted(athlete["illinois_ages"]),
@@ -290,36 +294,40 @@ def build_top_cut_rows(
         [int | None, str, list[str]], list[dict[str, Any]]
     ],
 ) -> list[dict[str, Any]]:
-    distinct_ages: set[int] = set()
+    distinct_ages: set[tuple[str, int]] = set()
     for athlete in athletes:
         age = athlete.get("group_age")
         if age is None:
             current_age = athlete.get("current_swimmer_age")
             age = current_age if current_age is not None else athlete.get("swimmer_age")
         if age is not None and illinois_age_label_fn(age) is not None:
-            distinct_ages.add(age)
+            distinct_ages.add((athlete.get("gender") or gender, age))
 
     top_cut_rows: list[dict[str, Any]] = []
-    seen_cut_rows: set[tuple[str, str]] = set()
-    for age in sorted(distinct_ages):
+    seen_cut_rows: set[tuple[str, str, str]] = set()
+    for row_gender, age in sorted(distinct_ages):
         age_label = illinois_age_label_fn(age)
         if age_label is None:
             continue
-        for row in spreadsheet_cut_rows_fn(age, gender, columns):
+        for row in spreadsheet_cut_rows_fn(age, row_gender, columns):
             cut_level = str(
                 row.get("meet_level") or row.get("label") or row.get("style") or ""
             )
-            dedupe_key = (age_label, cut_level)
+            dedupe_key = (row_gender, age_label, cut_level)
             if dedupe_key in seen_cut_rows:
                 continue
             seen_cut_rows.add(dedupe_key)
             top_cut_rows.append(
                 {
-                    "label": f"{row['label']} {age_label}",
+                    "label": f"{row['label']} {age_label}" + (
+                        f" · {'Male' if row_gender == 'M' else 'Female'}"
+                        if not gender else ""
+                    ),
                     "style": row["style"],
                     "season": row.get("season", ""),
                     "meet_level": row.get("meet_level", ""),
                     "cells": row["cells"],
+                    **({"appearance": row["appearance"]} if row.get("appearance") else {}),
                 }
             )
     return top_cut_rows

@@ -11,18 +11,18 @@ window.SwimContext = {
   isCoach: swimresultsMetaContent("swimresults-is-coach") === "1",
 };
 
+function closeDisclosureMenus(outsideTarget = null) {
+  for (const menu of document.querySelectorAll("details:is(.topnav-more, .split-menu)[open]")) {
+    if (!outsideTarget || !menu.contains(outsideTarget)) menu.removeAttribute("open");
+  }
+}
+
 document.addEventListener("click", async (event) => {
   if (!(event.target instanceof Element)) {
     return;
   }
 
-  window.setTimeout(() => {
-    for (const details of document.querySelectorAll("details[open]")) {
-      if (!details.contains(event.target)) {
-        details.removeAttribute("open");
-      }
-    }
-  }, 0);
+  window.setTimeout(() => closeDisclosureMenus(event.target), 0);
 
   if (event.target instanceof HTMLDialogElement && event.target.open) {
     event.target.close();
@@ -96,9 +96,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") {
     return;
   }
-  for (const details of document.querySelectorAll("details[open]")) {
-    details.removeAttribute("open");
-  }
+  closeDisclosureMenus();
 });
 
 function hydrateNativeTooltips(root = document) {
@@ -214,7 +212,48 @@ document.addEventListener("submit", (event) => {
   }, Number.isFinite(timeout) && timeout > 0 ? timeout : 60000);
 });
 
+let alpineReady = false;
+document.addEventListener("alpine:init", () => { alpineReady = true; }, { once: true });
+const pageAssetRequests = new Map(Array.from(document.querySelectorAll("[data-page-asset]"), (node) => [
+  node.src || node.href, Promise.resolve(),
+]));
+
 window.SwimLib = {
+  registerComponents(register) {
+    if (alpineReady) register();
+    else document.addEventListener("alpine:init", register, { once: true });
+  },
+
+  async loadPageAssets(pageDocument, signal) {
+    signal?.throwIfAborted();
+    await Promise.all(Array.from(pageDocument.querySelectorAll("[data-page-asset]"), (source) => {
+      const url = new URL(source.getAttribute("src") || source.getAttribute("href"), location.origin);
+      if (url.origin !== location.origin || !url.pathname.startsWith("/static/")) {
+        throw new Error("That page requested an invalid asset.");
+      }
+      const key = url.href;
+      if (!pageAssetRequests.has(key)) {
+        const stylesheet = source.matches('link[rel="stylesheet"]');
+        const node = document.createElement(stylesheet ? "link" : "script");
+        node.dataset.pageAsset = "";
+        if (stylesheet) { node.rel = "stylesheet"; node.href = key; }
+        else node.src = key;
+        const request = new Promise((resolve, reject) => {
+          node.addEventListener("load", resolve, { once: true });
+          node.addEventListener("error", () => {
+            node.remove();
+            pageAssetRequests.delete(key);
+            reject(new Error("A page asset could not be loaded. Please try again."));
+          }, { once: true });
+        });
+        pageAssetRequests.set(key, request);
+        document.head.append(node);
+      }
+      return pageAssetRequests.get(key);
+    }));
+    signal?.throwIfAborted();
+  },
+
   buildId: swimresultsMetaContent("swimresults-build"),
 
   requireCurrentBuild(response) {
@@ -319,9 +358,9 @@ window.SwimLib = {
   },
 
   filterMeets(meets, query) {
-    return (meets || []).filter((meet) => this.matchesSearch(query, [
+    return this.sortRows((meets || []).filter((meet) => this.matchesSearch(query, [
       meet.name, meet.venue, meet.start_date, meet.date_label,
-    ]));
+    ])), "desc", (meet) => meet.start_date || "", (meet) => meet.name || "");
   },
 
   async apiRequest(path, { method = "GET", body, key, revision, signal } = {}) {
@@ -347,13 +386,34 @@ window.SwimLib = {
   },
 
   standardsRequest: null,
+  standardsController: null,
   standardsLoadedAt: 0,
+  standardsClub: "",
+
+  invalidateStandards() {
+    this.standardsController?.abort();
+    this.standardsController = null;
+    this.standardsRequest = null;
+    this.standardsLoadedAt = 0;
+    this.standardsMap.clear();
+    this.standardAgeGroups.clear();
+  },
 
   fetchStandards() {
+    const club = this.clubUrl("/api/v1/standards");
+    if (club !== this.standardsClub) this.invalidateStandards();
+    this.standardsClub = club;
     if (!this.standardsRequest || Date.now() - this.standardsLoadedAt > 3600000) {
+      this.standardsController?.abort();
+      const controller = new AbortController();
+      this.standardsController = controller;
       this.standardsLoadedAt = Date.now();
-      this.standardsRequest = this.fetchJson(this.clubUrl("/api/v1/standards"))
-        .catch(error => { this.standardsRequest = null; throw error; });
+      const request = this.fetchJson(club, { signal: controller.signal })
+        .catch(error => {
+          if (this.standardsRequest === request) this.standardsRequest = null;
+          throw error;
+        });
+      this.standardsRequest = request;
     }
     return this.standardsRequest;
   },
@@ -453,8 +513,70 @@ window.SwimLib = {
   },
 
   standardsMap: new Map(),
+  standardAgeGroups: new Set(),
+
+  achievementStyle(appearance, role = "cell") {
+    if (!appearance) return "";
+    const formats = `font-weight:${appearance.bold === true ? 700 : 400};font-style:${appearance.italic === true ? 'italic' : 'normal'};text-decoration:${appearance.underline === true ? 'underline' : 'none'};`;
+    const color = /^#[0-9a-f]{6}$/i.test(appearance.color || "") ? appearance.color.toLowerCase() : null;
+    if (role === "chart") return `--achievement-color:${color || '#6b675c'};${formats}`;
+    if (role === "indicator") return `--achievement-color:${color || 'transparent'};`;
+    if (!color) return `color:#16140f;${formats}`;
+    const rgb = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16));
+    const light = rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114 >= 145000;
+    if (role === "badge") {
+      const fill = light ? 0.6 : 0.15;
+      const tint = rgb.map((value, index) => Math.round(value * fill + [255, 253, 250][index] * (1 - fill)));
+      const luminance = values => values.map(value => {
+        const channel = value / 255;
+        return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+      const background = luminance(tint);
+      let tone = rgb;
+      for (let shade = 1; (background + 0.05) / (luminance(tone) + 0.05) < 4.5; shade++) {
+        tone = rgb.map(value => Math.round(value * Math.max(0, 1 - shade * 0.02)));
+      }
+      const accent = `rgb(${tone.join(',')})`;
+      return `background-color:rgb(${tint.join(',')});color:${accent};border-color:${accent};${formats}`;
+    }
+    return `background-color:${color};color:${light ? '#16140f' : '#fffdfa'};${formats}`;
+  },
+
+  colorSwatchStyle(color) {
+    return /^#[0-9a-f]{6}$/i.test(color || "") ? `background-color:${color};` : "";
+  },
+
+  achievementPresentation(candidates, time) {
+    const achieved = candidates.filter(candidate => time <= Number(candidate.seconds));
+    const match = achieved[0];
+    const colored = achieved.find(candidate => candidate.appearance?.color);
+    const appearance = match?.appearance ? {...match.appearance} : null;
+    if (appearance) appearance.color = colored?.appearance?.color || null;
+    return {label: match?.label || null, cssClass: this.standardClass(colored?.label), appearance};
+  },
+
+  standardClass(label) {
+    return ["B", "BB", "A", "AA", "AAA", "AAAA"].includes(label) ? `standard-${label.toLowerCase()}` : label ? "standard-custom" : "standard-none";
+  },
+
+  standardCandidates(ageGroup, gender, event, course, age) {
+    const number = age === null || age === undefined || age === "" ? NaN : Number(age);
+    const keys = Number.isFinite(number) && number >= 0
+      ? [...this.standardAgeGroups].filter(group => {
+        const range = group.match(/^(\d+)-(\d+)$/);
+        const under = group.match(/^(\d+) & under$/);
+        const over = group.match(/^>(\d+)$/);
+        if (range) return number >= Number(range[1]) && number <= Number(range[2]);
+        if (under) return number <= Number(under[1]);
+        if (over) return number > Number(over[1]);
+        return /^\d+$/.test(group) && number === Number(group);
+      }) : [ageGroup];
+    return [...keys].flatMap(group => this.standardsMap.get([group, gender, event, course].join("|")) || [])
+      .sort((left, right) => Number(left.seconds) - Number(right.seconds));
+  },
 
   loadStandards(rows) {
+    this.standardAgeGroups = new Set((rows || []).map(row => row.age_group));
     this.standardsMap = new Map(
       (rows || []).map((row) => [
         [row.age_group, row.gender, row.event, row.course].join("|"),
@@ -468,6 +590,7 @@ window.SwimLib = {
       return {
         label: result.standard_label || null,
         cssClass: result.standard_class || "standard-none",
+        appearance: result.standard_appearance || null,
       };
     }
 
@@ -497,13 +620,7 @@ window.SwimLib = {
       return { label: null, cssClass: "standard-none" };
     }
 
-    const key = [ageGroup, gender, event, course].join("|");
-    const candidates = this.standardsMap.get(key) || [];
-    const match = candidates.find((candidate) => time <= Number(candidate.seconds));
-    const label = match ? match.label : null;
-    return {
-      label,
-      cssClass: `standard-${String(label || "none").toLowerCase()}`,
-    };
+    const candidates = this.standardCandidates(ageGroup, gender, event, course, result?.group_age ?? result?.current_swimmer_age ?? result?.swimmer_age);
+    return this.achievementPresentation(candidates, time);
   },
 };

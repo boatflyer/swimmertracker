@@ -1,0 +1,32 @@
+<section class="panel detail" data-settings-section="branding" data-settings-keywords="club branding appearance name logo accent theme colors" aria-labelledby="settings-branding-title" x-show="visibleSection === 'branding'" x-cloak x-data="brandingEditor">
+  <script type="application/json" data-branding>{{ branding_editor | tojson }}</script>
+  <div class="panel-head"><div><h2 id="settings-branding-title">Club branding and appearance</h2><p>Customize how your club appears to coaches and families.</p></div></div>
+  <div class="branding-layout">
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('branding_save') }}" class="app-form branding-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="revision" value="{{ branding.revision }}">
+      <input type="hidden" name="remove_logo" :value="removeLogo ? '1' : '0'">
+      <label for="brand-display-name">Club name</label>
+      <input id="brand-display-name" name="display_name" maxlength="100" required value="{{ branding.display_name }}" x-model="displayName">
+      <label for="brand-short-name">Short name</label>
+      <input id="brand-short-name" name="short_name" maxlength="24" value="{{ branding.short_name }}" x-model="shortName" placeholder="{{ current_tenant_slug }}">
+      <label for="brand-logo">Logo</label>
+      <input id="brand-logo" name="logo" type="file" accept="image/png,image/jpeg,image/webp" @change="previewLogo($event)" x-ref="logoInput">
+      <p class="form-help">PNG, JPEG, or WebP · Up to 1 MB and 2048 × 2048 pixels</p>
+      <button type="button" class="button-secondary button-with-icon branding-remove-logo" x-show="logoUrl" @click="clearLogo()" x-cloak>{{ icon('trash') }}<span>Remove logo</span></button>
+      <p role="alert" class="form-error" x-show="error" x-text="error" x-cloak></p>
+      <label for="brand-theme">Theme</label>
+      <select id="brand-theme" name="theme_key" x-model="themeKey">
+        {% for theme in branding_themes %}<option value="{{ theme.key }}" {% if branding.theme_key == theme.key %}selected{% endif %}>{{ theme.label }}</option>{% endfor %}
+      </select>
+      <div class="branding-actions"><button type="submit" class="button-primary button-with-icon">{{ icon('save') }}<span>Save branding</span></button><button type="submit" class="button-secondary" formaction="{{ url_for('branding_reset') }}" formnovalidate>Reset appearance</button></div>
+    </form>
+    <div class="branding-preview" :style="selectedTheme.css" aria-label="Branding preview">
+      <h3>Preview</h3>
+      <div class="branding-preview-nav"><img class="club-logo" :src="logoUrl || null" alt="" x-show="logoUrl" x-cloak><strong x-text="shortName.trim() || initial.short_name"></strong><span class="branding-preview-active">Results</span></div>
+      <h2 x-text="displayName || initial.display_name"></h2>
+      <p>Club results and family access</p>
+      <button type="button" class="button-primary" disabled>View results</button>
+    </div>
+  </div>
+</section>

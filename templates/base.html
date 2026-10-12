@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon, icon_button %}
 <!doctype html>
 <html lang="en" {% block html_attrs %}{% endblock %}>
   <head>
@@ -11,51 +12,39 @@
     <meta name="swimresults-workspace" content="{{ '1' if show_nav else '0' }}">
     <meta name="swimresults-build" content="{{ config.APP_BUILD_ID }}">
     <meta name="swimresults-is-coach" content="{{ '1' if is_coach else '0' }}">
-    <script src="{{ url_for('static', filename='lib.js') }}"></script>
-    <script src="{{ url_for('static', filename='auth.js') }}"></script>
-    {% if show_nav %}
-    <script src="{{ url_for('static', filename='nav.js') }}"></script>
-    <script src="{{ url_for('static', filename='dynamic_pages.js') }}"></script>
-    <script src="{{ url_for('static', filename='team_results.js') }}"></script>
-    <script src="{{ url_for('static', filename='share.js') }}"></script>
-    <script src="{{ url_for('static', filename='results.js') }}"></script>
-    <script src="{{ url_for('static', filename='analysis.js') }}"></script>
-    <script src="{{ url_for('static', filename='sheet.js') }}"></script>
-    <script src="{{ url_for('static', filename='relays.js') }}"></script>
-    <script src="{{ url_for('static', filename='meets.js') }}"></script>
-    <script src="{{ url_for('static', filename='roster.js') }}"></script>
-    <script src="{{ url_for('static', filename='season.js') }}"></script>
-    <script src="{{ url_for('static', filename='walkthrough.js') }}"></script>
-    <script src="{{ url_for('static', filename='imports.js') }}"></script>
-    <script src="{{ url_for('static', filename='diagnostics.js') }}"></script>
-    {% endif %}
-    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <meta name="swimresults-icons" content="{{ url_for('static', filename='icons.svg', v=config.APP_BUILD_ID) }}">
+    {% set page_assets %}{% block page_assets %}{% endblock %}{% endset %}
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏊</text></svg>">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-    <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
-    {% if show_nav %}<link rel="stylesheet" href="{{ url_for('static', filename='sheet.css') }}">{% endif %}
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='vendor/fonts/geist-latin-19f9c92546aa300c.woff2') }}">
+    {% if show_nav %}<link rel="preload" as="font" type="font/woff2" crossorigin href="{{ url_for('static', filename='vendor/fonts/geist-mono-latin-684ad5b531f81d43.woff2') }}">{% endif %}
+    <link rel="stylesheet" href="{{ url_for('static', filename='app.css', v=config.APP_BUILD_ID) }}">
+    {% for asset in page_assets.split() if asset.endswith('.css') %}
+    <link rel="stylesheet" data-page-asset href="{{ url_for('static', filename=asset, v=config.APP_BUILD_ID) }}">
+    {% endfor %}
+    <script defer src="{{ url_for('static', filename='icons.js', v=config.APP_BUILD_ID) }}"></script>
+    <script defer src="{{ url_for('static', filename='lib.js', v=config.APP_BUILD_ID) }}"></script>
+    {% if show_nav %}
+    <script defer src="{{ url_for('static', filename='bootstrap.js', v=config.APP_BUILD_ID) }}"></script>
+    <script defer src="{{ url_for('static', filename='nav.js', v=config.APP_BUILD_ID) }}"></script>
+    <script defer src="{{ url_for('static', filename='dynamic_pages.js', v=config.APP_BUILD_ID) }}"></script>
+    <script defer src="{{ url_for('static', filename='team_results.js', v=config.APP_BUILD_ID) }}"></script>
+    {% endif %}
+    {% for asset in page_assets.split() if asset.endswith('.js') %}
+    <script defer data-page-asset src="{{ url_for('static', filename=asset, v=config.APP_BUILD_ID) }}"></script>
+    {% endfor %}
+    <script defer src="{{ url_for('static', filename='vendor/alpine-3.14.8.min.js', v=config.APP_BUILD_ID) }}"></script>
     {% block extra_head %}{% endblock %}
   </head>
   <body {% block body_attrs %}{% endblock %}>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <div class="app-shell{% if show_nav %} with-nav{% endif %} {% block shell_class %}{% endblock %}" {% if show_nav %}x-data="appNav"{% endif %}>
+      {% if branding %}<style>.app-shell { {{ branding.css_variables() | safe }} }</style>{% endif %}
       {% if show_nav %}
       {% set parent_can_results = is_parent and parent_share_scope == 'results_page' %}
       {% set parent_can_spreadsheet = is_parent and parent_share_scope in ('spreadsheet_all', 'spreadsheet_group') %}
       {% set show_club_coach_nav = is_coach and club_url_prefix %}
       <header class="app-topnav" :inert="mobileOpen" :aria-hidden="mobileOpen.toString()">
-        <button
-          class="topnav-burger"
-          type="button"
-          aria-label="Open navigation"
-          aria-controls="mobile-navigation"
-          :aria-expanded="mobileOpen.toString()"
-          @click="openMobile($event.currentTarget)"
-        >
-          <span></span><span></span><span></span>
-        </button>
+        {{ icon_button('menu', 'Open navigation', 'topnav-burger', {'aria-controls': 'mobile-navigation', ':aria-expanded': 'mobileOpen.toString()', '@click': 'openMobile($event.currentTarget)'}) }}
 
         <nav class="topnav-links" aria-label="Primary">
           {% if show_club_coach_nav %}
@@ -97,13 +86,13 @@
         </nav>
 
         <div class="topnav-actions">
-          {% if is_admin %}
-          <span class="topnav-shared">Admin · {{ admin_email }}</span>
+          {% if signed_in_account %}
+          <a class="topnav-account" href="{{ account_settings_url }}" aria-label="Account settings" title="Account settings">{{ icon('user') }}<span>{{ signed_in_account.display_name or signed_in_account.email }}</span></a>
           {% elif is_parent %}
           <span class="topnav-shared">Shared View{% if parent_group_swimmer_names %} · {{ parent_group_swimmer_names | join(", ") }}{% if parent_group_swimmer_more_count %} +{{ parent_group_swimmer_more_count }} more{% endif %}{% endif %}</span>
           {% endif %}
-          <span class="topnav-club">{{ 'All clubs' if is_admin and not club_url_prefix else current_club_short_name }}</span>
-          <a class="topnav-logout" href="{{ url_for('logout') }}">{{ "End Session" if is_parent else "Log out" }}</a>
+          {% if branding and branding.has_logo %}<img class="club-logo" src="{{ url_for('branding_logo', v=branding.revision) }}" alt="">{% endif %}<span class="topnav-club">{{ 'All clubs' if is_admin and not club_url_prefix else current_club_short_name }}</span>
+          {% if family_preview %}<form method="post" action="{{ url_for('family_preview_return') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="topnav-logout" type="submit">Return to coach</button></form>{% else %}<a class="topnav-logout" href="{{ url_for('logout') }}">{{ "End Session" if is_parent else "Log out" }}</a>{% endif %}
         </div>
       </header>
 
@@ -122,7 +111,7 @@
       >
         <div class="drawer-head">
           <span class="drawer-title">{{ 'Admin Console' if is_admin and not club_url_prefix else current_club_name }}</span>
-          <button class="drawer-close" type="button" aria-label="Close navigation" @click="closeMobile()">&times;</button>
+          {{ icon_button('x', 'Close navigation', 'drawer-close ui-icon-button-quiet', {'@click': 'closeMobile()'}) }}
         </div>
         {% if show_club_coach_nav %}
         <a class="drawer-link {{ self.nav_dashboard() }}" href="{{ url_for('index') }}" aria-current="{{ 'page' if self.nav_dashboard() | trim else 'false' }}" @click="closeMobile()">Home</a>
@@ -153,7 +142,8 @@
         {% endif %}
         {% if is_parent %}<a class="drawer-link {{ self.nav_help() }}" href="{{ url_for('help') }}" aria-current="{{ 'page' if self.nav_help() | trim else 'false' }}" @click="closeMobile()">Quick Tour</a>{% endif %}
         <div class="drawer-spacer"></div>
-        <a class="drawer-link drawer-logout" href="{{ url_for('logout') }}" @click="closeMobile()">{{ "End Session" if is_parent else "Log out" }}</a>
+        {% if signed_in_account %}<a class="drawer-link" href="{{ account_settings_url }}" @click="closeMobile()">Account settings</a>{% endif %}
+        {% if family_preview %}<form method="post" action="{{ url_for('family_preview_return') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="drawer-link drawer-logout" type="submit">Return to coach</button></form>{% else %}<a class="drawer-link drawer-logout" href="{{ url_for('logout') }}" @click="closeMobile()">{{ "End Session" if is_parent else "Log out" }}</a>{% endif %}
       </nav>
       {% endif %}
 

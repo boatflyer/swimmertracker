@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("quickTour", (stepCount) => ({
     step: 0,
     stepCount,

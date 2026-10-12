@@ -85,7 +85,7 @@ def fetch_coach_account_by_email(
                         scope_gender,
                         scope_age_group,
             role,
-            email_verified_at
+            email_verified_at, display_name, auth_revision, bootstrap_email
         FROM coach_accounts
         WHERE email = ?
           AND club_slug = ?
@@ -117,7 +117,7 @@ def fetch_login_accounts_by_email(
             account.scope_gender,
             account.scope_age_group,
             account.role,
-            account.email_verified_at,
+            account.email_verified_at, account.display_name, account.auth_revision, account.bootstrap_email,
             club.display_name AS club_display_name
         FROM main.coach_accounts account
         JOIN main.clubs club ON club.slug = account.club_slug
@@ -151,7 +151,7 @@ def fetch_coach_account_by_id(
             scope_gender,
             scope_age_group,
             role,
-            email_verified_at
+            email_verified_at, display_name, auth_revision, bootstrap_email
         FROM coach_accounts
         WHERE coach_account_id = ?
         """,
@@ -177,7 +177,7 @@ def list_coach_accounts(connection: sqlite3.Connection) -> list[dict[str, Any]]:
             scope_gender,
             scope_age_group,
             role,
-            email_verified_at
+            email_verified_at, display_name, auth_revision, bootstrap_email
         FROM coach_accounts
         ORDER BY
             CASE role WHEN 'owner' THEN 2 WHEN 'admin' THEN 1 ELSE 0 END DESC,
@@ -210,7 +210,7 @@ def list_coach_accounts_by_club(
             scope_gender,
             scope_age_group,
             role,
-            email_verified_at
+            email_verified_at, display_name, auth_revision, bootstrap_email
         FROM coach_accounts
         WHERE club_slug = ?
         ORDER BY
@@ -236,16 +236,16 @@ def upsert_owner_account(
     connection.execute("BEGIN IMMEDIATE")
     try:
         existing = connection.execute(
-            "SELECT coach_account_id FROM coach_accounts WHERE email = ? AND club_slug = ?",
-            (email.strip().lower(), club_slug.strip().lower()),
+            "SELECT coach_account_id FROM coach_accounts WHERE (email = ? OR bootstrap_email = ?) AND club_slug = ? ORDER BY CASE WHEN bootstrap_email = ? THEN 0 ELSE 1 END LIMIT 1",
+            (email.strip().lower(), email.strip().lower(), club_slug.strip().lower(), email.strip().lower()),
         ).fetchone()
         if existing is None:
             cursor = connection.execute(
                 """
                 INSERT INTO coach_accounts (
                     email, club_slug, password_hash, created_at, approved_at,
-                    is_active, role
-                ) VALUES (?, ?, ?, ?, ?, 1, 'owner')
+                    is_active, role, bootstrap_email
+                ) VALUES (?, ?, ?, ?, ?, 1, 'owner', ?)
                 """,
                 (
                     email.strip().lower(),
@@ -253,6 +253,7 @@ def upsert_owner_account(
                     password_hash,
                     created_at,
                     approved_at,
+                    email.strip().lower(),
                 ),
             )
             account_id = int(cursor.lastrowid)
@@ -263,10 +264,10 @@ def upsert_owner_account(
                 UPDATE coach_accounts
                 SET is_active = 1, role = 'owner',
                     approved_at = COALESCE(approved_at, ?),
-                    password_hash = ?
+                    bootstrap_email = COALESCE(bootstrap_email, ?)
                 WHERE coach_account_id = ?
                 """,
-                (approved_at, password_hash, account_id),
+                (approved_at, email.strip().lower(), account_id),
             )
         connection.commit()
         return account_id
@@ -519,7 +520,7 @@ def reset_password_with_token(
             return None
         account_id = int(record["coach_account_id"])
         connection.execute(
-            "UPDATE coach_accounts SET password_hash = ? WHERE coach_account_id = ?",
+            "UPDATE coach_accounts SET password_hash = ?, auth_revision = auth_revision + 1 WHERE coach_account_id = ?",
             (password_hash, account_id),
         )
         connection.execute(
@@ -527,6 +528,7 @@ def reset_password_with_token(
             "WHERE coach_account_id = ? AND consumed_at IS NULL",
             (reset_at, account_id),
         )
+        connection.execute("UPDATE account_email_changes SET consumed_at = ? WHERE coach_account_id = ? AND consumed_at IS NULL", (reset_at, account_id))
         connection.commit()
         return record
     except Exception:
@@ -840,3 +842,14 @@ def revoke_share_link(
     except Exception:
         connection.rollback()
         raise
+
+
+def insert_invited_coach_account(connection, *, email, club_slug, password_hash, now):
+    connection.execute(
+        """INSERT INTO coach_accounts (
+            email, club_slug, password_hash, created_at, approved_at, email_verified_at,
+            is_active, role, scope_can_view, scope_can_share, scope_can_upload,
+            scope_can_manage_meets, scope_gender, scope_age_group
+        ) VALUES (?, ?, ?, ?, ?, ?, 1, 'coach', 1, 1, 1, 1, '', '')""",
+        (email, club_slug, password_hash, now, now, now),
+    )

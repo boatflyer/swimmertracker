@@ -11,6 +11,10 @@ from swimresults.platform.transactions import transaction
 
 SPECS = (*_RESULTS_TABLES, *_ROSTER_TABLES, *_HY3_TABLES)
 STORAGE = {
+    "branding_settings": "club_branding",
+    "coach_invitations": "club_invitations",
+    "standard_sets": "club_standard_sets",
+    "standard_tables": "club_standard_tables",
     "swimmers": "club_athletes",
     "swimmer_meets": "meet_participants",
     "results": "result_sources",
@@ -44,6 +48,10 @@ def quote(value):
 
 def _table_sql(spec):
     sql = spec.create_sql.format(table=quote(STORAGE[spec.base_name]))
+    # Cutover creates ledger 29 storage; subsequent migrations add these fields.
+    sql = sql.replace("theme_key TEXT NOT NULL DEFAULT 'warm'", "accent_color TEXT")
+    sql = sql.replace("            replaces_standard_set_id TEXT,\n", "")
+    sql = sql.replace("                public_id TEXT NOT NULL DEFAULT '',\n", "")
     sql = (
         sql.replace(
             "(\n", "(\n club_id INTEGER NOT NULL REFERENCES clubs(club_id),\n", 1
@@ -66,6 +74,9 @@ def _table_sql(spec):
         else ""
     )
     references = {
+        "standard_tables": [
+            ("standard_set_id", "club_standard_sets", "standard_set_id", "CASCADE")
+        ],
         "swimmer_identity_profiles": [
             ("swimmer_id", "club_athletes", "swimmer_id", "RESTRICT")
         ],
@@ -245,7 +256,16 @@ def cutover(connection, standards_path):
                 table = f"club_{namespace}__{legacy_name}"
                 if table not in known:
                     continue
-                columns = ",".join(map(quote, spec.columns))
+                available = {
+                    row[1]
+                    for row in connection.execute(
+                        f"PRAGMA temp.table_info({quote(spec.base_name)})"
+                    )
+                }
+                copy_columns = tuple(
+                    column for column in spec.columns if column in available
+                )
+                columns = ",".join(map(quote, copy_columns))
                 legacy_columns = ",".join(
                     quote(
                         {
@@ -254,7 +274,7 @@ def cutover(connection, standards_path):
                             "source_member_number": "hy3_member_number",
                         }.get(c, c)
                     )
-                    for c in spec.columns
+                    for c in copy_columns
                 )
                 if spec.base_name == "swimmers":
                     _copy_athletes(connection, club_id, namespace, spec, table)

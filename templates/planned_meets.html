@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% block page_assets %}meets.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}Meets · {{ current_club_short_name }}{% endblock %}
 {% block nav_meets %}active{% endblock %}
 
@@ -28,7 +29,7 @@
 
   <dialog id="create-meet-dialog" class="app-dialog" x-ref="createDialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>Plan a meet</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2>Plan a meet</h2></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <form class="meet-create-form app-form" method="post" action="{{ url_for('planned_meet_create') }}" x-data="apiMeetForm" @submit="save($event)" data-api-path="/api/v1/meets">
         <p role="alert" x-text="error" x-show="error"></p>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -110,7 +111,7 @@
               <td class="meet-table-actions">
                 <div class="meet-table-action-group">
                   {% if meet_is_past and not meet.imported_meet_count and meet.status != 'cancelled' %}<a class="button-secondary button-with-icon meet-upload-action" href="{{ url_for('import_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>Upload results</span></a>{% endif %}
-                  <button class="icon-menu-button meet-row-menu" type="button" data-dialog-open="meet-actions-{{ meet.planned_meet_id }}" aria-label="Actions for {{ meet.name }}">{{ icon('more') }}</button>
+                  {{ icon_button('more', 'Actions for ' ~ meet.name, 'icon-menu-button meet-row-menu', {'data-dialog-open': 'meet-actions-' ~ meet.planned_meet_id}) }}
                 </div>
               </td>
             </tr>
@@ -129,7 +130,7 @@
   {% for meet in meets %}
   <dialog id="meet-actions-{{ meet.planned_meet_id }}" class="app-dialog action-dialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <div class="action-dialog-list">
         <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}?edit=1">Edit meet details</a>
         <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Mark entries manually</a>

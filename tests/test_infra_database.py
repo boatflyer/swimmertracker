@@ -234,9 +234,14 @@ class InfraDatabaseTests(unittest.TestCase):
             );
             """
         )
+        from swimresults.platform.shared_schema import SPECS, _table_sql
+        from swimresults.results.standards.repository import create_schema
+
+        connection.execute(_table_sql(next(spec for spec in SPECS if spec.base_name == "planned_meets")))
+        create_schema(connection)
         set_schema_version(connection, 32)
 
-        self.assertEqual(migrate_database(connection), 2)
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 32)
 
         self.assertIsNone(
             connection.execute(
@@ -730,13 +735,13 @@ class InfraDatabaseTests(unittest.TestCase):
         migrations_dir = Path("migrations/results")
         self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(migrations_dir))
         self.assertEqual(LATEST_SCHEMA_LABEL, latest_migration_label(migrations_dir))
-        self.assertEqual(LATEST_SCHEMA_LABEL, "1.11.1")
+        self.assertEqual(LATEST_SCHEMA_LABEL, "1.15.0")
         self.assertEqual(
             migration_label_for_version(migrations_dir, 29), "1.7.0"
         )
         self.assertEqual(
             [version for version, _path in migration_files(migrations_dir)],
-            list(range(17, 35)),
+            list(range(17, LATEST_SCHEMA_VERSION + 1)),
         )
 
     def test_semantic_rename_does_not_replay_an_applied_ledger(self) -> None:

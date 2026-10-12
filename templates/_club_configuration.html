@@ -1,0 +1,14 @@
+<section class="panel detail" data-settings-section="club-details" data-settings-keywords="club codes team import signup registration email domains access" aria-labelledby="settings-club-title" x-show="visibleSection === 'club-details'" x-cloak>
+  <div class="panel-head"><h2 id="settings-club-title">Club details</h2></div>
+  <form method="post" action="{{ url_for('club_settings_save') }}" class="app-form settings-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="updated_at" value="{{ club_configuration.updated_at }}">
+    <label for="club-team-codes">Club codes</label>
+    <input id="club-team-codes" name="team_codes" maxlength="512" value="{{ club_configuration.team_codes }}" aria-describedby="club-team-codes-help">
+    <p id="club-team-codes-help" class="form-help">Codes used to recognize your club in meet imports. Separate codes with commas.</p>
+    <label for="club-email-domains">Signup email domains</label>
+    <input id="club-email-domains" name="coach_email_domains" maxlength="2048" value="{{ club_configuration.coach_email_domains }}" aria-describedby="club-email-domains-help">
+    <p id="club-email-domains-help" class="form-help">Separate domains with commas, such as example.com. Leave empty to use invitations only. Invitations and account email changes accept any domain.</p>
+    <div><button type="submit" class="button-primary button-with-icon">{{ icon('save') }}<span>Save club details</span></button></div>
+  </form>
+</section>

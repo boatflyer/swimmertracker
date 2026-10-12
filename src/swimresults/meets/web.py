@@ -14,12 +14,18 @@ from swimresults.shared.season import (
     season_course_sort_key,
 )
 from swimresults.shared.web_security import is_valid_csrf_request
-from swimresults.meets.repository import fetch_planned_meet, list_planned_meets, linked_result_meet_ids
+from swimresults.shared.public_ids import is_public_id
+from swimresults.meets.repository import (
+    fetch_planned_meet,
+    list_planned_meets,
+    linked_result_meet_ids,
+)
 from swimresults.meets.application import scoped_meet_payload
 from swimresults.api.access import AccessContext
 from swimresults.meets.repository import meet_deletion_summary, orphan_result_preview
 from swimresults.meets.service import delete_planned_meet
 from swimresults.meets.service import MEET_COURSES, MEET_STATUSES
+from swimresults.meets.repository import meet_page_key, resolve_meet_page_key
 
 
 def _meet_date_label(start_value: str, end_value: str | None) -> str:
@@ -44,6 +50,21 @@ def register_meet_routes(
     csrf_enabled: bool = True,
 ) -> None:
     from swimresults.meets.commands import meet_view
+
+    @app.url_defaults
+    def public_meet_urls(endpoint, values):
+        if (
+            endpoint in {"planned_meet_detail", "planned_meet_delete"}
+            and "planned_meet_id" in values
+        ):
+            local_id = values.pop("planned_meet_id")
+            values["meet_key"] = (
+                meet_page_key(get_results_db(), local_id)
+                if not is_public_id(local_id) and str(local_id).isdecimal()
+                else local_id
+            )
+            if values["meet_key"] is None:
+                values["meet_key"] = str(local_id)
 
     def actor_email() -> str:
         return str(
@@ -72,7 +93,6 @@ def register_meet_routes(
             )
         current_season = current_course_season(today_value)
         default_season_id = current_season.season_id
-        default_course_type = current_season.course_type
         default_season_key = current_season.key
         season_ids = {default_season_id}
         season_ids.update(
@@ -190,20 +210,41 @@ def register_meet_routes(
     def planned_meet_create():
         return meet_command()
 
-    @app.get("/meets/<int:planned_meet_id>")
-    def planned_meet_detail(planned_meet_id: int) -> str | Response:
+    @app.get("/meets/<meet_key>")
+    def planned_meet_detail(meet_key: str) -> str | Response:
         connection = get_results_db()
+        planned_meet_id = resolve_meet_page_key(connection, meet_key)
+        if planned_meet_id is None:
+            return Response("That meet could not be found.", status=404)
+        if not is_public_id(meet_key):
+            return redirect(
+                url_for(
+                    "planned_meet_detail",
+                    **{
+                        **request.args.to_dict(flat=False),
+                        "planned_meet_id": planned_meet_id,
+                    },
+                ),
+                code=302,
+            )
         meet = fetch_planned_meet(connection, planned_meet_id)
         if meet is None:
             return Response("That planned meet could not be found.", status=404)
         access = AccessContext.from_request()
         entry_sheet = scoped_meet_payload(connection, access, planned_meet_id)
         meet["entry_count"] = len(entry_sheet["entries"])
-        meet["entered_swimmer_count"] = len({entry["swimmer_id"] for entry in entry_sheet["entries"]})
+        meet["entered_swimmer_count"] = len(
+            {entry["swimmer_id"] for entry in entry_sheet["entries"]}
+        )
         roster_key = f"{meet['season_id']}:{meet_course_type_for_date(date.fromisoformat(meet['start_date']))}"
-        results_url = url_for("results_page", planned_meet_id=planned_meet_id,
-            roster_key=roster_key, result_season_key=roster_key,
-            meet_id=linked_result_meet_ids(connection, planned_meet_id))
+        results_url = url_for(
+            "results_page",
+            planned_meet_id=planned_meet_id,
+            meet_page_id=meet["public_id"],
+            roster_key=roster_key,
+            result_season_key=roster_key,
+            meet_id=linked_result_meet_ids(connection, planned_meet_id),
+        )
         return render_template(
             "planned_meet_detail.html",
             entry_sheet=entry_sheet,
@@ -222,10 +263,13 @@ def register_meet_routes(
     def planned_meet_update(planned_meet_id):
         return meet_command(planned_meet_id)
 
-    @app.post("/meets/<int:planned_meet_id>/delete")
-    def planned_meet_delete(planned_meet_id: int) -> Response:
+    @app.post("/meets/<meet_key>/delete")
+    def planned_meet_delete(meet_key: str) -> Response:
         if (response := invalid_csrf()) is not None:
             return response
+        planned_meet_id = resolve_meet_page_key(get_results_db(), meet_key)
+        if planned_meet_id is None:
+            return Response("That meet could not be found.", status=404)
         connection = get_results_db()
         meet = fetch_planned_meet(connection, planned_meet_id)
         if meet is None:

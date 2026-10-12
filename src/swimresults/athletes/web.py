@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 
-from flask import Flask, Response, render_template, session
+from flask import Flask, Response, render_template, request, g
 
 
+from swimresults.access.context import effective_auth_role
 from swimresults.platform.request_db import get_results_db
+from swimresults.meets.repository import meet_page_key
 
 from swimresults.athletes.rosters.service import current_season_defaults
 
@@ -19,10 +21,10 @@ def register_athlete_results_routes(app: Flask, *, csrf_enabled: bool = True) ->
     @app.get("/team-results/swimmers")
     @app.get("/results")
     def results_page() -> str:
-        auth_role = session.get("auth_role")
+        auth_role = effective_auth_role()
         if (
             auth_role == "parent"
-            and session.get("parent_share_scope") != "results_page"
+            and g.get("parent_permissions", {}).get("scope") != "results_page"
         ):
             return Response("Forbidden", status=403)
         season_defaults = current_season_defaults()
@@ -42,6 +44,14 @@ def register_athlete_results_routes(app: Flask, *, csrf_enabled: bool = True) ->
             )
         return render_template(
             "index.html",
+            context_meet={
+                "id": request.args.get("planned_meet_id", type=int),
+                "public_id": meet_page_key(
+                    get_results_db(), request.args.get("planned_meet_id", type=int)
+                ),
+            }
+            if request.args.get("planned_meet_id", type=int)
+            else None,
             roster_season_options=[
                 {**row, "value": f"{row['season_id']}:{row['course_type']}"}
                 for row in options

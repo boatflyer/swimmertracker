@@ -39,6 +39,11 @@ from swimresults.access.repository import (
 
 
 from swimresults.platform.request_db import current_tenant, get_results_db
+from swimresults.results.standards.service import list_standard_sets
+from swimresults.shared.branding import theme_choices
+from swimresults.clubs.repository import fetch_current_club
+from swimresults.clubs.branding.service import branding_profile
+from swimresults.access.invitations.service import invitation_details
 
 
 def register_management_routes(app):
@@ -145,11 +150,24 @@ def register_management_routes(app):
             for row in accounts
             if not row.get("is_active") and row.get("email_verified_at")
         ]
+        branding = branding_profile(connection)
+        themes = theme_choices()
+        invitations = invitation_details(connection)
+        for item in invitations:
+            item["expires_at_display"] = format_datetime_label(item["expires_at"])
         return render_template(
             "club_manage.html",
+            branding_themes=themes,
+            club_configuration=fetch_current_club(connection),
+            current_tenant_slug=current_tenant().slug.upper(),
+            branding_editor={"display_name": branding.display_name, "short_name": branding.short_name,
+                             "theme_key": branding.theme_key, "themes": themes,
+                             "logo_url": url_for("branding_logo", v=branding.revision) if branding.has_logo else ""},
+            invitations=invitations,
             accounts=accounts,
             pending_count=len(pending),
             age_groups=age_groups,
+            standard_sets=list_standard_sets(connection, include_removed=True),
         )
 
     @app.post("/manage/coaches/<int:coach_account_id>/approve")
@@ -181,7 +199,7 @@ def register_management_routes(app):
                 "target_email": account.get("email"),
             },
         )
-        return redirect(url_for("club_manage"))
+        return redirect(url_for("club_manage", section="coaches"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/deny")
     def club_manage_deny(coach_account_id: int) -> Response:
@@ -205,7 +223,7 @@ def register_management_routes(app):
                 "target_email": account.get("email"),
             },
         )
-        return redirect(url_for("club_manage"))
+        return redirect(url_for("club_manage", section="coaches"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/role")
     def club_manage_set_role(coach_account_id: int) -> Response:
@@ -224,7 +242,7 @@ def register_management_routes(app):
         if _club_manage_is_self_target(account):
             return Response("You cannot modify your own role.", status=400)
         if str(account.get("role") or "coach") == target_role:
-            return redirect(url_for("club_manage"))
+            return redirect(url_for("club_manage", section="coaches"))
         set_coach_account_role(connection, coach_account_id, role=target_role)
         record_audit_event(
             "member.role_changed",
@@ -236,7 +254,7 @@ def register_management_routes(app):
                 "new_role": target_role,
             },
         )
-        return redirect(url_for("club_manage"))
+        return redirect(url_for("club_manage", section="coaches"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/remove")
     def club_manage_remove(coach_account_id: int) -> Response:
@@ -260,7 +278,7 @@ def register_management_routes(app):
                 "target_email": account.get("email"),
             },
         )
-        return redirect(url_for("club_manage"))
+        return redirect(url_for("club_manage", section="coaches"))
 
     @app.post("/manage/coaches/<int:coach_account_id>/scope")
     def club_manage_set_scope(coach_account_id: int) -> Response:
@@ -322,4 +340,4 @@ def register_management_routes(app):
                 "age_group": allowed_age_group,
             },
         )
-        return redirect(url_for("club_manage"))
+        return redirect(url_for("club_manage", section="coaches"))

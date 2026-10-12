@@ -1,3 +1,4 @@
+{% from "_icons.html" import icon, icon_button %}
 <div class="season-additions">
   <div class="season-additions-head">
     <div><h3>Add swimmers</h3><p>All five identity fields are required for each swimmer you add.</p></div>
@@ -8,10 +9,10 @@
       <input name="add_first_name" placeholder="First name" aria-label="First name" x-model="addition.firstName">
       <input name="add_last_name" placeholder="Last name" aria-label="Last name" x-model="addition.lastName">
       <input name="add_birth_date" type="date" aria-label="Date of birth" x-model="addition.birthDate">
-      <select name="add_gender" aria-label="Gender" x-model="addition.gender"><option value="">Gender</option><option value="F">Female</option><option value="M">Male</option></select>
+      <select name="add_gender" aria-label="Gender" x-model="addition.gender"><option value="">Gender</option><option value="M">Male</option><option value="F">Female</option></select>
       <input name="add_usaswimming_id" placeholder="USA Swimming ID" aria-label="USA Swimming ID" x-model="addition.usaswimmingId">
       <input name="add_preferred_name" placeholder="Preferred name (optional)" aria-label="Preferred name" x-model="addition.preferredName">
-      <button class="icon-menu-button" type="button" @click="removeAddition(index)" aria-label="Remove added swimmer">×</button>
+      {{ icon_button('x', 'Remove added swimmer', 'icon-menu-button ui-icon-button-quiet', {'@click': 'removeAddition(index)'}) }}
     </div>
   </template>
 </div>

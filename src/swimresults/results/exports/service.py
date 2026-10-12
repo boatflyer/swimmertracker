@@ -25,16 +25,23 @@ from swimresults.shared.championship_calendar import (
 from swimresults.shared.constants import (
     AGE_GROUPS,
     SPREADSHEET_COURSE_LABELS,
-    STANDARD_TIER_FILLS,
 )
 
 
-from swimresults.shared.time_utils import age_group_for_age, season_label
+from swimresults.shared.time_utils import (
+    age_group_for_age,
+    coach_age_band_for_age,
+    season_label,
+)
 from swimresults.shared.season import is_course_season_available
+from swimresults.shared.standard_tables import AchievementAppearance
 
 from swimresults.results.groups.service import build_spreadsheet_payload
 
-from swimresults.results.standards.service import spreadsheet_cut_rows
+from swimresults.results.standards.service import (
+    spreadsheet_cut_rows,
+    custom_standard_rows,
+)
 
 from swimresults.results.exports.models import ExportAthlete, ExportSheet
 
@@ -198,7 +205,14 @@ def build_export_sheets(
                 "age_group": standards_age_group,
                 "current_groups": [age_group],
                 "columns": columns,
-                "standard_rows": list(payload.get("standard_rows") or []),
+                "standard_rows": [
+                    row
+                    for row in payload.get("standard_rows") or []
+                    if not row.get("custom")
+                ]
+                + custom_standard_rows(
+                    (coach_age_band_for_age(swimmer_age),), gender, columns, course
+                ),
                 "cut_rows": _export_cut_rows(
                     swimmer_age, gender, columns, course=course
                 ),
@@ -324,24 +338,26 @@ def render_current_view_csv(payload: dict[str, object]) -> bytes:
     return stream.getvalue().encode("utf-8-sig")
 
 
-def _apply_data_cell_style(cell: object, payload: dict[str, object] | None) -> None:
-    if not payload:
-        return
-    label = str(payload.get("standard_label") or "")
-    if label in STANDARD_TIER_FILLS:
-        cell.fill = PatternFill("solid", fgColor=STANDARD_TIER_FILLS[label])
-    senior_cuts = list(payload.get("senior_cuts") or [])
-    age_group_qualified = bool(payload.get("age_group_qualified")) or any(
-        cut.get("qualified") and cut.get("style") == "cutoff-age-group"
-        for cut in senior_cuts
-    )
-    regional_qualified = bool(payload.get("regional_qualified")) or any(
-        cut.get("qualified") and cut.get("style") == "cutoff-regional"
-        for cut in senior_cuts
-    )
+def _apply_achievement_style(cell, appearance):
+    if appearance.color:
+        cell.fill = PatternFill("solid", fgColor=appearance.color[1:])
     cell.font = Font(
-        bold=age_group_qualified, italic=regional_qualified and not age_group_qualified
+        bold=appearance.bold,
+        italic=appearance.italic,
+        underline="single" if appearance.underline else None,
+        color=appearance.foreground,
     )
+
+
+def _apply_data_cell_style(cell: object, payload: dict[str, object] | None) -> None:
+    if payload:
+        _apply_achievement_style(
+            cell,
+            AchievementAppearance.from_value(
+                payload.get("standard_appearance"),
+                str(payload.get("standard_label") or ""),
+            ),
+        )
 
 
 def render_xlsx_export(sheets: list[ExportSheet]) -> bytes:
@@ -371,23 +387,24 @@ def render_xlsx_export(sheets: list[ExportSheet]) -> bytes:
                     index,
                     _safe_text((standard_row.get("cells") or {}).get(event) or ""),
                 )
-            fill = PatternFill(
-                "solid", fgColor=STANDARD_TIER_FILLS.get(label, "FFFFFF")
+            appearance = AchievementAppearance.from_value(
+                standard_row.get("appearance"), label.split(" · ", 1)[0]
             )
             for cell in worksheet[row_index][1:]:
-                cell.fill = fill
+                _apply_achievement_style(cell, appearance)
             row_index += 1
 
         for cut_row in sheet["cut_rows"]:
             label = str(cut_row.get("label") or "")
-            label_cell = worksheet.cell(row_index, 2, _safe_text(label))
-            championship = cut_row.get("style") == "cutoff-age-group"
-            regional = cut_row.get("style") == "cutoff-regional"
-            label_cell.font = Font(bold=championship, italic=regional)
+            worksheet.cell(row_index, 2, _safe_text(label))
             for index, event in enumerate(columns, start=3):
                 value = (cut_row.get("cells") or {}).get(event) or ""
-                cell = worksheet.cell(row_index, index, _safe_text(value))
-                cell.font = Font(bold=championship, italic=regional)
+                worksheet.cell(row_index, index, _safe_text(value))
+            appearance = AchievementAppearance.from_value(
+                cut_row.get("appearance"), label
+            )
+            for cell in worksheet[row_index][1:]:
+                _apply_achievement_style(cell, appearance)
             row_index += 1
 
         header_row = row_index

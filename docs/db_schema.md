@@ -1,6 +1,6 @@
 # Database schema
 
-Current head: **1.11.1** (compatibility ledger **34**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
+Current head: **1.15.0** (compatibility ledger **38**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
 
@@ -16,7 +16,7 @@ Schema 1.10.0 (`+032`) removes the unused `meet_events` relation; meet entry col
 
 | Area | Tables | Boundary |
 | --- | --- | --- |
-| Control | `clubs`, `coach_accounts`, verification/reset tables, `audit_logs`, `schema_version` | Global control-plane repositories |
+| Control | `clubs`, `coach_accounts`, verification/reset tables, `account_email_changes`, `audit_logs`, `schema_version` | Global control-plane repositories |
 | Canonical identity | `athletes`, `athlete_identifiers` | Shared identity; no public global athlete enumeration |
 | Club identity | `club_athletes`, `athlete_profiles`, `identity_decisions`, `membership_periods` | Numeric club ownership; local swimmer IDs preserved |
 | Facts | `canonical_meets`, `meet_keys`, `result_facts` | Official meet-backed facts and manual unlinked swimmer results |
@@ -24,7 +24,7 @@ Schema 1.10.0 (`+032`) removes the unused `meet_events` relation; meet entry col
 | Planning | `club_meets`, `meet_entries`, `meet_source_links`, `event_eligibility`, `meet_participants` | Club-owned planning, eligibility and participation |
 | Rosters/sharing | `rosters`, `roster_members`, `family_links` | Seasonal eligibility and read-only family scope |
 | Imports | `imports`, `import_jobs`, `club_import_identities`, `import_identity_evidence`, `import_source_summaries` | Private source artifacts, decisions, lifecycle, summaries |
-| Standards | `time_standards` | National/Illinois dimensions in one runtime table |
+| Standards | `time_standards`, `club_standard_sets`, `club_standard_tables` | Shared reference cuts; club-owned application settings and editable age/gender/course tables |
 | Transfers/migration | `athlete_transfers`, `identity_conflicts`, `migration_inventory`, `legacy_archive`, `roster_data_migration_markers` | Durable audit and lossless historical reconciliation |
 
 SQLite uses WAL, foreign keys and a five-second busy timeout. Composite club keys prevent cross-club child references for profiles, roster memberships and meet entries. Owned meet children/roster memberships cascade with their parent; factual identity/result deletion is not a cascade. Indexes cover source/result/meet lookups, canonical athlete membership, roster seasons and entries.
@@ -69,6 +69,9 @@ Migration files use `MAJOR.MINOR.PATCH+NNN_description.sql`.
 | **1.10.0** | 32 | Remove offered-event storage and add true non-expiring family links. |
 | **1.11.0** | 33 | Backfill PB baselines as club-owned unlinked results and remove the parallel table. |
 | **1.11.1** | 34 | Guard result-source athlete/meet ownership and linked fact identity. |
+| **1.12.0** | 35 | Add club-owned standard collections and age/gender/course tables. |
+| **1.14.0** | 37 | Add club-owned branding/logo settings and hashed, cancellable coach invitations. |
+| **1.13.0** | 36 | Persist standard-copy provenance, merge Illinois youth reference settings, and assign opaque meet page IDs. |
 
 Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the `1.7.0+029` ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at `1.6.0+028` with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
 
@@ -78,7 +81,9 @@ Do not infer matches from a coincident swimmer ID or meet label. USA identifiers
 
 ## Standards maintenance
 
-The live application reads `time_standards` from its result database. `resources/standards.sqlite` is an offline reference input. The migration accepts both the older two-table reference and new unified exports. To deliberately refresh standards at the current head, stop writers and run:
+`club_standard_sets` uses `(club_id, standard_set_id)` ownership. Reference collections group `time_standards.source` by canonical reference key; Illinois youth Regionals/Age Groups share one key per source season. Stable UUID-derived public IDs apply to every reference; a club row stores only its enabled/removed state and revision. Custom collections have no reference source; `replaces_standard_set_id` links copies to the original collection version. Applying a version atomically disables its source and sibling copies. `club_standard_tables` stores one validated achievement-row document per age/gender/course tab, with a composite cascading foreign key to its owning collection. Achievement rows optionally include `appearance: {color, bold, italic, underline}`; colors are six-digit hexadecimal strings or null for no override and formatting flags are booleans. Older rows without appearance derive defaults, so this addition needs no schema migration. Blank cells mean no cut; seconds are derived from canonical time text. Removing a reference collection affects only that club and can be restored from Manage. Deleting a custom collection cascades to its tables. Existing results and shared reference rows are preserved.
+
+The live application reads `time_standards` from its result database. `resources/standards.sqlite` is an offline reference input containing USA 2024–2028 motivational and Illinois 2026–2027 youth/Senior reference cuts. The importer uses layout-preserving PDF extraction for Illinois tables and rejects malformed individual-event rows. The migration accepts both the older two-table reference and new unified exports. An explicit reference refresh works at the current head or alongside a schema upgrade. To deliberately refresh standards, stop writers and run:
 
 ```bash
 uv run swimresults-migrate --db results/swimresults.sqlite --standards resources/standards.sqlite
@@ -89,3 +94,18 @@ Restart the application afterward to clear reference caches. Classification dime
 ## Operational protection
 
 Back up the SQLite database with its backup API and retain matching code before cutover. Stop both web and import services. Restore the matching pre-cutover backup and code to roll back; do not try to downgrade with reverse ALTER statements. Rehearsals must compare populated projections, not just empty schema creation. Sources, artifacts, profiles, tokens and archived payloads are private and must never be printed into deployment logs.
+
+Meet pages use `club_meets.public_id`, an immutable random 32-character hexadecimal ID. Migration 36 backfills existing meets; an insert trigger assigns IDs to every producer, including imports. Numeric IDs remain private relational keys and V1 command identifiers. Numeric page bookmarks redirect to the canonical opaque page URL.
+
+## Branding and invitations
+
+Schema 1.14.0 (`+037`) adds `club_branding` and `club_invitations`, exposed as scoped `branding_settings` and `coach_invitations`. Branding has one `settings_id='brand'` row per club with short name, theme key, normalized PNG BLOB, and revision. The display name remains canonical in `clubs`; branding saves update it atomically with the owned row. Revisions reject stale saves/resets.
+
+Invitations store an opaque ID, immutable recipient email, globally unique SHA-256 token hash, creator and UTC creation/expiry timestamps, plus sent/accepted/cancelled/delivery-failed timestamps. Raw invite tokens are never persisted. Acceptance inserts a verified, active full-scope coach and consumes the invitation in the same immediate transaction. Existing accounts cannot be promoted or overwritten through an invitation. Cancelled, expired, accepted, or failed invitations cannot authorize signup. Migration 37 creates new tables/index only and preserves every existing row.
+
+
+## Themes and account settings
+
+Migration `1.15.0+038` renames branding's accent column to `theme_key`, maps existing palette choices to named color families, and preserves short name/logo/revision and every existing account field. Canonical choices live in `shared/branding.py`. Account rows add optional `display_name`, monotonic `auth_revision` (initially zero), and nullable stable `bootstrap_email`, unique per club when present. Bootstrap identity keeps owner materialization stable after an editable email changes.
+
+The global control-plane `account_email_changes` table stores only a SHA-256 bearer hash, account foreign key (delete cascade), new email, credential revision, and UTC creation/expiry/consumption timestamps. Account membership supplies club binding. A pending link is valid only before its 24-hour expiry, while unconsumed and matching the account's current credential revision and live eligibility. Confirmation checks email uniqueness and updates the same account atomically. No account role, scope, ID or result relationship changes.

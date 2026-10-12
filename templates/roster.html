@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% block page_assets %}roster.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}Roster · {{ current_club_short_name }}{% endblock %}
 {% block nav_roster %}active{% endblock %}
 
@@ -30,13 +31,13 @@
   {% if can_manage_roster %}
   <dialog id="add-swimmer-dialog" class="app-dialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>Add swimmer</h2><p class="muted">All five identity fields are required.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2>Add swimmer</h2><p class="muted">All five identity fields are required.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <form class="roster-profile-form app-form" method="post" action="{{ url_for('roster_swimmer_create') }}" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label><span>First name</span><input name="first_name" required maxlength="80"></label>
         <label><span>Last name</span><input name="last_name" required maxlength="80"></label>
         <label><span>Preferred name</span><input name="preferred_name" maxlength="80"></label>
-        <label><span>Gender</span><select name="gender" required><option value="">Select</option><option value="F">Female</option><option value="M">Male</option></select></label>
+        <label><span>Gender</span><select name="gender" required><option value="">Select</option><option value="M">Male</option><option value="F">Female</option></select></label>
         <label><span>Date of birth</span><input name="birth_date" type="date" required></label>
         <label><span>USA Swimming ID</span><input name="usaswimming_id" maxlength="32" autocomplete="off" required></label>
         <div class="app-dialog-actions"><button class="button-secondary" type="button" data-dialog-close>Cancel</button><button class="button-primary" type="submit">Add swimmer</button></div>
@@ -46,7 +47,7 @@
 
   <dialog id="import-roster-dialog" class="app-dialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>Import roster</h2><p class="muted">Upload a CSV or Excel roster with complete swimmer identity fields.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2>Import roster</h2><p class="muted">Upload a CSV or Excel roster with complete swimmer identity fields.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <form class="app-form" method="post" action="{{ url_for('roster_import') }}" enctype="multipart/form-data" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label><span>Roster file</span><input name="roster_file" type="file" accept=".csv,.xlsx" required></label>
@@ -57,13 +58,13 @@
 
   <dialog class="app-dialog" x-ref="editDialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><h2>Edit swimmer</h2><p class="muted" x-text="editForm.name"></p></div><button class="dialog-close" type="button" @click="closeEdit()" aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2>Edit swimmer</h2><p class="muted" x-text="editForm.name"></p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'closeEdit()'}) }}</div>
       <form class="roster-profile-form app-form" method="post" :action="editAction" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <label><span>First name</span><input name="first_name" x-model="editForm.first_name" required maxlength="80"></label>
         <label><span>Last name</span><input name="last_name" x-model="editForm.last_name" required maxlength="80"></label>
         <label><span>Preferred name</span><input name="preferred_name" x-model="editForm.preferred_name" maxlength="80"></label>
-        <label><span>Gender</span><select name="gender" x-model="editForm.gender" required><option value="F">Female</option><option value="M">Male</option></select></label>
+        <label><span>Gender</span><select name="gender" x-model="editForm.gender" required><option value="M">Male</option><option value="F">Female</option></select></label>
         <label><span>Date of birth</span><input name="birth_date" type="date" x-model="editForm.birth_date" required></label>
         <label><span>USA Swimming ID</span><input name="usaswimming_id" x-model="editForm.usaswimming_id" maxlength="32" autocomplete="off" required></label>
         <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeEdit()">Cancel</button><button class="button-primary" type="submit">Save swimmer</button></div>
@@ -182,7 +183,7 @@
 
   <dialog class="app-dialog profile-dialog" x-ref="profileDialog" @close="profileClosed()">
     <div class="app-dialog-card" x-show="selectedSwimmer" x-cloak>
-      <div class="panel-head"><div><span class="dashboard-kicker">Swimmer profile</span><h2 x-text="selectedSwimmer?.name"></h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><span class="dashboard-kicker">Swimmer profile</span><h2 x-text="selectedSwimmer?.name"></h2></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <dl class="profile-details">
         <div><dt>Gender and age group</dt><dd x-text="selectedSwimmer ? meta(selectedSwimmer) : ''"></dd></div>
         <div><dt>Identity status</dt><dd x-text="selectedSwimmer?.identity_status || '—'"></dd></div>
@@ -194,7 +195,7 @@
 
   <dialog class="app-dialog action-dialog" x-ref="actionDialog">
     <div class="app-dialog-card" x-show="selectedSwimmer" x-cloak>
-      <div class="panel-head"><div><h2 x-text="selectedSwimmer?.name"></h2><p class="muted">Swimmer actions</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+      <div class="panel-head"><div><h2 x-text="selectedSwimmer?.name"></h2><p class="muted">Swimmer actions</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <div class="action-dialog-list">
         <button type="button" @click="$refs.actionDialog.close(); openProfile(selectedSwimmer)">View profile</button>
         <a :href="selectedSwimmer ? resultsUrl(selectedSwimmer.swimmer_id) : '#'">View individual times</a>
@@ -207,7 +208,7 @@
   {% if can_manage_roster %}
   <dialog class="app-dialog action-dialog roster-bulk-dialog" x-ref="bulkRemoveDialog">
     <div class="app-dialog-card">
-      <div class="panel-head"><div><span class="dashboard-kicker">Confirm removal</span><h2>Remove selected swimmers?</h2></div><button class="dialog-close" type="button" @click="closeBulkRemove()" aria-label="Close">×</button></div>
+      <div class="panel-head"><div><span class="dashboard-kicker">Confirm removal</span><h2>Remove selected swimmers?</h2></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'closeBulkRemove()'}) }}</div>
       <p class="roster-bulk-copy"><strong x-text="selectedCount"></strong> selected <span x-text="selectedCount === 1 ? 'swimmer will' : 'swimmers will'"></span> be removed from the current roster. Their identities and history will be preserved.</p>
       <form method="post" action="{{ url_for('roster_swimmers_remove_selected') }}" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

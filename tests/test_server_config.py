@@ -76,6 +76,12 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert 'cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"' not in script
     assert "flock -n 9" in script
     assert "RSYNC_RETRIES" in script
+    assert '--standards "$stage_dir/resources/standards.sqlite"' in script
+    assert 'refresh_standards and table == "time_standards"' in script
+    assert 'installed standards differ from the staged reference' in script
+    result = subprocess.run(["bash", str(script_path), "--refresh-standards"], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "require --deploy" in result.stderr
     subprocess.run(["bash", "-n", str(script_path)], check=True)
     assert 'src/swimresults/runtime/factory.py' in installer
     assert 'app/factory.py' not in installer

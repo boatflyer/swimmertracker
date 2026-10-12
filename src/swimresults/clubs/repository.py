@@ -249,3 +249,20 @@ def delete_club(connection: sqlite3.Connection, club_id: int) -> dict[str, Any]:
     except Exception:
         connection.rollback()
         raise
+
+
+def fetch_current_club(connection: sqlite3.Connection) -> dict[str, Any]:
+    row = connection.execute(
+        "SELECT * FROM clubs WHERE club_id = (SELECT club_id FROM temp.current_club) AND retired_at IS NULL"
+    ).fetchone()
+    if row is None:
+        raise LookupError("Club not found.")
+    return dict(row)
+
+
+def save_club_access_settings(connection, *, team_codes, coach_email_domains, updated_at):
+    connection.execute(
+        """UPDATE clubs SET team_codes = ?, coach_email_domains = ?, updated_at = ?
+           WHERE club_id = (SELECT club_id FROM temp.current_club)""",
+        (team_codes, coach_email_domains, updated_at),
+    )

@@ -43,6 +43,7 @@ from swimresults.access.repository import (
     mark_coach_email_verified,
     reset_password_with_token,
     upsert_owner_account,
+    fetch_coach_account_by_id,
 )
 
 
@@ -444,6 +445,8 @@ def register_account_routes(app, *, limiter=None):
                     )
                 elif materialized_account_id is not None:
                     session["coach_account_id"] = materialized_account_id
+                signed_in_account = fetch_coach_account_by_id(get_results_db(), session.get("coach_account_id"))
+                session["auth_revision"] = signed_in_account.get("auth_revision", 0) if signed_in_account else 0
                 record_audit_event(
                     "auth.admin_login",
                     f"{session_admin_role.title()} signed in to the admin console.",

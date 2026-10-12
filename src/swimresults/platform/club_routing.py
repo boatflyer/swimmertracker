@@ -71,6 +71,9 @@ class TenantRoutes:
     def context_processor(self, function: Callable[..., Any]) -> Callable[..., Any]:
         return self._app.context_processor(function)
 
+    def url_defaults(self, function: Callable[..., Any]) -> Callable[..., Any]:
+        return self._app.url_defaults(function)
+
 
 def register_tenant_routing(app: Flask) -> None:
     @app.url_value_preprocessor

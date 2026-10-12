@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Confirm new email{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+{% block content %}
+<section class="panel auth-panel">
+  {% if error %}<h1>Email change unavailable</h1><p role="alert">{{ error }}</p><a class="button-secondary" href="{{ url_for('login') }}">Sign in</a>
+  {% else %}<h1>Confirm your new email</h1><p>Use {{ change.new_email }} to sign in to {{ current_club_name }}. Your club permissions will stay the same.</p>
+  <form method="post"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button-primary" type="submit">Confirm new email</button></form>{% endif %}
+</section>
+{% endblock %}

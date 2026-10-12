@@ -10,7 +10,7 @@ def build_id() -> str:
     for folder, suffixes in (
         ("src/swimresults", {".py"}),
         ("templates", {".html"}),
-        ("static", {".js", ".css"}),
+        ("static", {".js", ".css", ".svg", ".woff2"}),
         ("migrations/results", {".sql"}),
     ):
         for path in sorted((PROJECT_ROOT / folder).rglob("*")):

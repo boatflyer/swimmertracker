@@ -1,13 +1,23 @@
 import gzip
+import re
 
-from flask import request
+from flask import current_app, request
 
 
 def register_response_encoding(app):
     @app.after_request
     def encode_response(response):
+        versioned_asset = request.args.get("v") == current_app.config["APP_BUILD_ID"]
+        fingerprinted_font = re.fullmatch(
+            r"/static/vendor/fonts/[a-z-]+-[0-9a-f]{16}\.woff2", request.path
+        )
+        if request.endpoint == "static" and (versioned_asset or fingerprinted_font):
+            response.cache_control.no_cache = None
+            response.cache_control.public = True
+            response.cache_control.max_age = 31536000
+            response.cache_control.immutable = True
         static_text = request.endpoint == "static" and response.mimetype in {
-            "text/css", "text/javascript", "application/javascript"
+            "text/css", "text/javascript", "application/javascript", "image/svg+xml"
         }
         report = request.method == "GET" and response.is_json and (
             "/api/v1/reports/" in request.path

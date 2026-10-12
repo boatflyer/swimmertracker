@@ -152,7 +152,7 @@ def fetch_swimmer_detail_swimmer_row(
             COUNT(DISTINCT r.meet_id) AS meet_count
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
+        LEFT JOIN results r ON r.swimmer_id = s.swimmer_id AND r.swimmer_id = ?
           AND {eligible_result_sql('r.flags')}
           AND {official_result_sql('r.origin')}
           {result_meet_sql}
@@ -163,6 +163,7 @@ def fetch_swimmer_detail_swimmer_row(
         (
             season_id,
             course_type,
+            swimmer_id,
             *meet_ids,
             swimmer_id,
             *active_params,

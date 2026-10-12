@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "_icons.html" import icon, icon_button %}
+{% block page_assets %}season.js{% endblock %}
 {% block title %}{{ 'Edit' if edit else 'Set up' }} Season · {{ current_club_short_name }}{% endblock %}
 
 {% block content %}
@@ -145,7 +147,7 @@
           <h2>{{ setup.source_season_label }} roster</h2>
           <p class="muted">Uncheck swimmers who should move to Archive, then add any new swimmers.</p>
         </div>
-        <button class="dialog-close" type="button" data-dialog-close aria-label="Close roster preview">×</button>
+        {{ icon_button('x', 'Close roster preview', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}
       </div>
       <form method="post" action="{{ url_for('current_season_setup_save') }}" class="season-preview-save-form" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -185,7 +187,7 @@
           <h2>{{ setup.season_label }} roster</h2>
           <p class="muted">Uncheck swimmers who should move to Archive, then add any new swimmers.</p>
         </div>
-        <button class="dialog-close" type="button" data-dialog-close aria-label="Close roster preview">×</button>
+        {{ icon_button('x', 'Close roster preview', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}
       </div>
       <form method="post" action="{{ url_for('current_season_edit_save') }}" class="season-preview-save-form" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -209,7 +211,7 @@
           <h2>Upload a corrected roster</h2>{% include "_roster_file_help.html" %}
           <p class="muted">This file replaces the active roster. Matching archived swimmers are restored automatically when their identity and USA Swimming ID agree.</p>
         </div>
-        <button class="dialog-close" type="button" data-dialog-close aria-label="Close roster correction">×</button>
+        {{ icon_button('x', 'Close roster correction', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}
       </div>
       <form method="post" action="{{ url_for('current_season_edit_save') }}" enctype="multipart/form-data" class="season-correction-form" data-pending-form>
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

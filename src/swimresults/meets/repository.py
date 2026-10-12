@@ -10,6 +10,29 @@ from swimresults.shared.result_origin import official_result_sql
 
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
 from swimresults.shared.season import meet_course_type_for_date
+from swimresults.shared.public_ids import is_public_id
+
+
+def meet_page_key(connection, planned_meet_id):
+    row = connection.execute(
+        "SELECT public_id FROM planned_meets WHERE planned_meet_id=?",
+        (planned_meet_id,),
+    ).fetchone()
+    return row[0] if row else None
+
+
+def resolve_meet_page_key(connection, key):
+    if is_public_id(key):
+        row = connection.execute(
+            "SELECT planned_meet_id FROM planned_meets WHERE public_id=?", (key,)
+        ).fetchone()
+    elif str(key).isdecimal():
+        row = connection.execute(
+            "SELECT planned_meet_id FROM planned_meets WHERE planned_meet_id=?", (key,)
+        ).fetchone()
+    else:
+        return None
+    return int(row[0]) if row else None
 
 
 def list_planned_meets(connection: sqlite3.Connection) -> list[dict[str, Any]]:
@@ -273,7 +296,7 @@ def orphan_result_preview(connection: sqlite3.Connection) -> list[dict[str, Any]
     rows = connection.execute(f"""SELECT r.meet_id, r.source_url, MIN(m.meet_name) AS meet_name,
         MIN(m.meet_date) AS meet_date, COUNT(*) AS result_count, COUNT(DISTINCT r.swimmer_id) AS swimmer_count
         FROM results r LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-        WHERE {official_result_sql('r.origin')}
+        WHERE {official_result_sql("r.origin")}
           AND NOT EXISTS (SELECT 1 FROM planned_meet_result_links l WHERE l.imported_meet_id = r.meet_id AND l.source_file = r.source_url)
         GROUP BY r.meet_id, r.source_url ORDER BY result_count DESC LIMIT 500""").fetchall()
     return [dict(row) for row in rows]
@@ -459,7 +482,10 @@ def meet_page(connection, cursor, limit):
 
 
 def linked_result_meet_ids(connection, planned_meet_id):
-    return [int(row[0]) for row in connection.execute(
-        "SELECT DISTINCT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?",
-        (planned_meet_id,),
-    )]
+    return [
+        int(row[0])
+        for row in connection.execute(
+            "SELECT DISTINCT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?",
+            (planned_meet_id,),
+        )
+    ]

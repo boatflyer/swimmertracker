@@ -216,6 +216,7 @@ class ApiContractTests(unittest.TestCase):
                 "is_manual_pb",
                 "standard_label",
                 "standard_class",
+                "standard_appearance",
                 "age_group",
                 "standard_profile",
                 "illinois_age_label",
@@ -291,7 +292,7 @@ class ApiContractTests(unittest.TestCase):
         if payload["national_standards"]:
             self.assertEqual(
                 set(payload["national_standards"][0].keys()),
-                {"label", "seconds", "time"},
+                {"label", "seconds", "time", "appearance"},
             )
         self.assertEqual(
             set(payload["illinois_cuts"].keys()),
@@ -353,13 +354,14 @@ class ApiContractTests(unittest.TestCase):
 
         self.assertIsInstance(payload["standard_rows"], list)
         if payload["standard_rows"]:
-            self.assertEqual(set(payload["standard_rows"][0].keys()), {"label", "cells"})
+            self.assertEqual(set(payload["standard_rows"][0].keys()), {"label", "cells", "appearance"})
             self.assertIsInstance(payload["standard_rows"][0]["label"], str)
             self.assertIsInstance(payload["standard_rows"][0]["cells"], dict)
+            self.assertEqual(set(payload["standard_rows"][0]["appearance"]), {"color", "bold", "italic", "underline"})
 
         self.assertIsInstance(payload["top_cut_rows"], list)
         if payload["top_cut_rows"]:
-            self.assertEqual(set(payload["top_cut_rows"][0].keys()), {"label", "season", "style", "meet_level", "cells"})
+            self.assertEqual(set(payload["top_cut_rows"][0].keys()), {"label", "season", "style", "meet_level", "cells", "appearance"})
             self.assertIsInstance(payload["top_cut_rows"][0]["label"], str)
             self.assertIsInstance(payload["top_cut_rows"][0]["style"], str)
             self.assertIsInstance(payload["top_cut_rows"][0]["cells"], dict)
@@ -375,6 +377,7 @@ class ApiContractTests(unittest.TestCase):
                 "swimmer_age",
                 "current_swimmer_age",
                 "illinois_ages",
+                "gender",
                 "age_group",
                 "current_groups",
                 "group_age",
@@ -408,6 +411,7 @@ class ApiContractTests(unittest.TestCase):
                     "senior_cuts",
                     "standard_label",
                     "standard_class",
+                "standard_appearance",
                     "is_manual_pb",
                     "manual_pb_season_id",
                 },
@@ -450,6 +454,7 @@ class ApiContractTests(unittest.TestCase):
                         "senior_cuts",
                         "standard_label",
                         "standard_class",
+                "standard_appearance",
                         "is_manual_pb",
                         "manual_pb_season_id",
                     },
@@ -474,10 +479,12 @@ class ApiContractTests(unittest.TestCase):
         self.assertIsInstance(first["standards"], list)
         self.assertGreaterEqual(len(first["standards"]), 1)
         first_cut = first["standards"][0]
-        self.assertEqual(set(first_cut.keys()), {"label", "time", "seconds"})
+        self.assertEqual(set(first_cut.keys()), {"label", "time", "seconds", "appearance"})
         self.assertIsInstance(first_cut["label"], str)
         self.assertIsInstance(first_cut["time"], str)
         self.assertIsInstance(first_cut["seconds"], float)
+        self.assertEqual(set(first_cut["appearance"]), {"color", "bold", "italic", "underline"})
+        self.assertEqual(first_cut["appearance"], {"color": "#cccccc", "bold": False, "italic": False, "underline": False})
 
     def test_relays_contract(self) -> None:
         self._coach_login()

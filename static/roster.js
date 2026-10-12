@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("rosterPage", () => ({
     swimmers: [],
     seasonLabel: "",
@@ -240,7 +240,7 @@ document.addEventListener("alpine:init", () => {
   }));
 });
 
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("athleteTransfer", () => ({
     swimmers: [], rosters: [], sourceId: "", destinationId: "", swimmerId: "", rosterId: "", search: "",
     init() {

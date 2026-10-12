@@ -57,5 +57,5 @@ def save_meet_form(client, *, data, meet_id=None, follow_redirects=False):
         headers['If-Match']=client.get(url).headers['ETag']
     response=client.open(url,method='PATCH' if meet_id else 'POST',json=data,headers=headers)
     if follow_redirects and response.status_code in (200,201):
-        return client.get(f'/club/fmc/meets/{response.json["data"]["id"]}')
+        return client.get(f'/club/fmc/meets/{response.json["data"]["public_id"]}')
     return response

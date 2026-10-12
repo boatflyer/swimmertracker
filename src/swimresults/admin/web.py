@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.clubs.service import refresh_tenant_configuration
 
 import sqlite3
 from datetime import UTC, datetime
@@ -33,7 +34,7 @@ from swimresults.access.admin_login import verify_admin_credentials
 from swimresults.access.repository import fetch_coach_account_by_id
 from swimresults.access.admin_login import verify_password_with_optional_pepper
 
-from swimresults.admin.service import build_diagnostics, refresh_tenant_configuration
+from swimresults.admin.service import build_diagnostics
 
 
 def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None:

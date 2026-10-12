@@ -28,7 +28,15 @@ def _trigger(connection, name, operation, body):
 
 
 def _generic_alias(connection, spec, club_id):
+    from dataclasses import replace
+
     name, table = spec.base_name, STORAGE[spec.base_name]
+    info = {
+        r[1]: r for r in connection.execute(f"PRAGMA main.table_info({quote(table)})")
+    }
+    spec = replace(
+        spec, columns=tuple(column for column in spec.columns if column in info)
+    )
     _drop(connection, name)
     columns = ", ".join(map(quote, spec.columns))
     select = f"SELECT {columns} FROM main.{quote(table)} WHERE club_id={club_id}"
@@ -40,9 +48,6 @@ def _generic_alias(connection, spec, club_id):
             JOIN main.canonical_meets cm USING(canonical_meet_id) WHERE g.club_id={club_id}
             AND NOT EXISTS(SELECT 1 FROM main.meet_participants p WHERE p.club_id=g.club_id AND p.swimmer_id=ca.swimmer_id AND p.meet_id=mk.meet_id)"""
     connection.execute(f"CREATE TEMP VIEW {quote(name)} AS {select}")
-    info = {
-        r[1]: r for r in connection.execute(f"PRAGMA main.table_info({quote(table)})")
-    }
     expressions = dict(zip(spec.insert_columns or (), spec.insert_expressions or ()))
     values = []
     for col in spec.columns:
@@ -100,7 +105,8 @@ def _results_alias(connection, club_id):
     spec = next(s for s in SPECS if s.base_name == "results")
     _drop(connection, "results")
     fact_storage_columns = {
-        str(row[1]) for row in connection.execute("PRAGMA main.table_info(result_facts)")
+        str(row[1])
+        for row in connection.execute("PRAGMA main.table_info(result_facts)")
     }
     if "origin" not in fact_storage_columns:
         _legacy_results_alias(connection, club_id, spec)
@@ -204,17 +210,22 @@ def _legacy_results_alias(connection, club_id, spec):
     meet = f"(SELECT canonical_meet_id FROM meet_keys WHERE club_id={club_id} AND meet_id=NEW.meet_id)"
     fact_values = ",".join("NEW." + quote(c) for c in FACT_COLUMNS)
     fact_key = f"json_array({athlete},{meet},{fact_values})"
-    source_key = "json_array(" + ",".join("NEW." + quote(c) for c in spec.pk_columns) + ")"
-    insert = _meet_mapping(
-        club_id, "NEW.meet_id", f"'club:{club_id}:meet:' || NEW.meet_id"
-    ) + f"""SELECT CASE WHEN {athlete} IS NULL OR NEW.event_id IS NULL OR NEW.event_name IS NULL OR NEW.time_text IS NULL OR NEW.source_url IS NULL THEN RAISE(ABORT,'Incomplete club result') END;
+    source_key = (
+        "json_array(" + ",".join("NEW." + quote(c) for c in spec.pk_columns) + ")"
+    )
+    insert = (
+        _meet_mapping(club_id, "NEW.meet_id", f"'club:{club_id}:meet:' || NEW.meet_id")
+        + f"""SELECT CASE WHEN {athlete} IS NULL OR NEW.event_id IS NULL OR NEW.event_name IS NULL OR NEW.time_text IS NULL OR NEW.source_url IS NULL THEN RAISE(ABORT,'Incomplete club result') END;
         INSERT INTO result_facts(athlete_id,canonical_meet_id,fact_key,{",".join(map(quote, FACT_COLUMNS))})
         SELECT {athlete},{meet},{fact_key},{fact_values} WHERE NOT EXISTS(SELECT 1 FROM result_facts WHERE fact_key={fact_key});
         INSERT INTO result_sources(club_id,swimmer_id,meet_id,result_id,source_url,result_url,source_key)
         SELECT {club_id},NEW.swimmer_id,NEW.meet_id,result_id,NEW.source_url,NEW.result_url,{source_key}
         FROM result_facts WHERE fact_key={fact_key};"""
+    )
     oldkey = source_key.replace("NEW.", "OLD.")
-    delete = f"DELETE FROM result_sources WHERE club_id={club_id} AND source_key={oldkey};"
+    delete = (
+        f"DELETE FROM result_sources WHERE club_id={club_id} AND source_key={oldkey};"
+    )
     _trigger(connection, "results", "INSERT", insert)
     _trigger(connection, "results", "DELETE", delete)
     _trigger(connection, "results", "UPDATE", delete + insert)

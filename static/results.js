@@ -1,4 +1,6 @@
-document.addEventListener("alpine:init", () => {
+const swimmerListViews = new WeakMap();
+
+SwimLib.registerComponents(() => {
   Alpine.data("resultsApp", () => ({
     swimmers: [],
     swimmersLoading: true,
@@ -19,6 +21,8 @@ document.addEventListener("alpine:init", () => {
     resultSeasonKey: "",
     selectedMeetIds: [],
     contextMeetId: "",
+    contextMeetPublicId: "",
+    meetPageIds: {},
     contextMeetIds: [],
     meetMenuOpen: false,
     meetSearch: "",
@@ -26,7 +30,9 @@ document.addEventListener("alpine:init", () => {
 
     detailActive: false,
     pendingDetailRequestId: 0,
-    initAbortController: null,
+    mobileLayout: false,
+    layoutQuery: null,
+    layoutListener: null,
     detailAbortController: null,
     listAbortController: null,
     pendingListRequestId: 0,
@@ -36,33 +42,18 @@ document.addEventListener("alpine:init", () => {
     pendingDetailKey: "",
     initialization: null,
     destroyed: false,
-    standardsWarning: "",
 
     init() {
-      this.initAbortController = new AbortController();
-      const pageDataNode = this.$root.querySelector("#results-page-data");
-      try {
-        const pageData = JSON.parse(pageDataNode?.textContent || "{}");
-        this.rosterSeasonOptions = Array.isArray(pageData.roster_seasons) ? pageData.roster_seasons : [];
-        this.defaultRosterSeasonKey = String(pageData.default_roster_season_key || "");
-      } catch (_error) {
-        this.rosterSeasonOptions = [];
-        this.defaultRosterSeasonKey = "";
-      }
-      this.initialization = this.initialize(this.readNavigationState(window.location.href));
-    },
-
-    async initialize(selection) {
-      const { signal } = this.initAbortController;
-      try {
-        const standards = await SwimLib.fetchStandards();
-        SwimLib.loadStandards(standards.standards);
-      } catch (error) {
-        if (error?.name === "AbortError") return;
-        this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
-        console.error(error);
-      }
-      if (!signal.aborted) await this.loadNavigationSelection(selection);
+      this.layoutQuery = window.matchMedia("(max-width: 768px)");
+      this.mobileLayout = this.layoutQuery.matches;
+      this.layoutListener = (event) => { this.mobileLayout = event.matches; };
+      this.layoutQuery.addEventListener("change", this.layoutListener);
+      const pageData = SwimBootstrap.pageData(this.$root);
+      this.rosterSeasonOptions = Array.isArray(pageData.roster_seasons) ? pageData.roster_seasons : [];
+      this.defaultRosterSeasonKey = String(pageData.default_roster_season_key || "");
+      if (pageData.context_meet?.public_id) this.meetPageIds[pageData.context_meet.id] = pageData.context_meet.public_id;
+      const bootstrap = SwimBootstrap.prepare(this.$root, window.location.href);
+      this.initialization = this.loadNavigationSelection(this.readNavigationState(bootstrap?.url || window.location.href));
     },
 
     groupSheetUrl() {
@@ -76,12 +67,16 @@ document.addEventListener("alpine:init", () => {
       if (this.rosterSeasonKey) params.set("roster_key", this.rosterSeasonKey);
       if (this.resultSeasonKey) params.set("result_season_key", this.resultSeasonKey);
       if (this.contextMeetId) params.set("planned_meet_id", this.contextMeetId);
+      if (this.contextMeetId && this.contextMeetPublicId) params.set("meet_page_id", this.contextMeetPublicId);
       for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       params.set("swimmer_id", swimmerId);
       return SwimLib.clubUrl(`/team-results/swimmers?${params.toString()}`);
     },
 
-    activateSwimmerLink(event, swimmerId) {
+    activateSwimmerLink(event) {
+      const link = event.target.closest("[data-swimmer-id]");
+      if (!link) return;
+      const swimmerId = Number(link.dataset.swimmerId);
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       this.selectSwimmer(swimmerId);
@@ -100,40 +95,38 @@ document.addEventListener("alpine:init", () => {
 
     readNavigationState(value) {
       const navigationId = ++this.navigationRequestId;
-      const params = new URL(value, window.location.href).searchParams;
+      const state = SwimBootstrap.selection(value, this);
       this.search = "";
       this.eventSearch = "";
-      this.gender = params.get("gender") || "";
-      this.ageGroupsSelected = [...new Set(params.getAll("age_group"))];
-      const requestedRosterKey = params.get("roster_key") || "";
-      const validRosterKeys = new Set(this.rosterSeasonOptions.map((option) => String(option.value)));
-      this.rosterSeasonKey = validRosterKeys.has(requestedRosterKey) ? requestedRosterKey : this.defaultRosterSeasonKey;
-      const swimmerId = Number(params.get("swimmer_id") || 0);
-      const resultSeason = params.get("result_season_key") || "";
-      const meetIds = [...new Set(params.getAll("meet_id"))];
-      this.contextMeetId = /^\d+$/.test(params.get("planned_meet_id") || "") ? params.get("planned_meet_id") : "";
-      this.contextMeetIds = this.contextMeetId ? meetIds : [];
-      return { navigationId, swimmerId, resultSeason, meetIds };
+      this.gender = state.gender;
+      this.ageGroupsSelected = state.ageGroupsSelected;
+      this.rosterSeasonKey = state.rosterSeasonKey;
+      this.contextMeetId = state.contextMeetId;
+      this.contextMeetPublicId = state.contextMeetPublicId;
+      if (this.contextMeetId && this.contextMeetPublicId) this.meetPageIds[this.contextMeetId] = this.contextMeetPublicId;
+      this.contextMeetIds = state.contextMeetIds;
+      return { navigationId, swimmerId: state.selectedId, resultSeason: state.resultSeasonKey, meetIds: state.selectedMeetIds };
     },
 
     async loadNavigationSelection({ navigationId, swimmerId, resultSeason, meetIds }) {
       if (this.destroyed || navigationId !== this.navigationRequestId) return;
+      let selectionReady = null;
       if (this.loadedListKey !== this.swimmerQuery()) {
         this.closeSwimmer();
-        if (!await this.loadSwimmers()) return;
+        selectionReady = this.loadSwimmers();
       }
-      if (this.destroyed || navigationId !== this.navigationRequestId) return;
       this.resultSeasonKey = resultSeason;
       this.selectedMeetIds = meetIds;
-      if (!swimmerId || !this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId)) {
+      if (!swimmerId || (!selectionReady && !this.swimmers.some((swimmer) => swimmer.swimmer_id === swimmerId))) {
         this.closeSwimmer();
+        await selectionReady;
         return;
       }
       this.selectedId = swimmerId;
       this.pbOnly = false;
       this.detailActive = true;
       this.updateShareContext();
-      await this.loadDetail();
+      await this.loadDetail({ selectionReady });
     },
 
     updateShareContext() {
@@ -160,13 +153,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     swimmerQuery() {
-      const params = new URLSearchParams({
-        gender: this.gender,
-        roster_key: this.rosterSeasonKey,
-      });
-      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      for (const meetId of this.contextMeetIds) params.append("meet_id", meetId);
-      return SwimLib.clubUrl(`/api/v1/athletes?${params.toString()}`);
+      return SwimBootstrap.swimmerQuery(this);
     },
 
     async loadSwimmers() {
@@ -178,7 +165,7 @@ document.addEventListener("alpine:init", () => {
       const query = this.swimmerQuery();
       this.swimmersLoading = true;
       try {
-        const data = await SwimLib.fetchJson(query, { signal: controller.signal });
+        const data = await SwimBootstrap.request(this.$root, query, { signal: controller.signal });
         if (this.destroyed || controller.signal.aborted || requestId !== this.pendingListRequestId) return false;
         this.swimmers = data.swimmers || [];
         this.loadedListKey = query;
@@ -238,6 +225,11 @@ document.addEventListener("alpine:init", () => {
       this.openAnalysis(result.event_name || "", result.event_course || "");
     },
 
+    handleResultClick(event) {
+      const button = event.target.closest("[data-analyze-result]");
+      if (button) this.openAnalysisForResult(this.results[Number(button.dataset.analyzeResult)]);
+    },
+
     backToRoster() {
       this.detailActive = false;
     },
@@ -254,13 +246,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     detailQuery() {
-      const params = new URLSearchParams({
-        roster_key: this.rosterSeasonKey,
-        season_key: this.resultSeasonKey,
-        pb_only: this.pbOnly ? "1" : "",
-      });
-      for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
-      return SwimLib.clubUrl(`/api/v1/athletes/${this.selectedId}?${params.toString()}`);
+      return SwimBootstrap.detailQuery(this);
     },
 
     handleRosterSeasonChange() {
@@ -285,6 +271,7 @@ document.addEventListener("alpine:init", () => {
       for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
       if (this.selectedId) params.set("swimmer_id", this.selectedId);
       if (this.contextMeetId) params.set("planned_meet_id", this.contextMeetId);
+      if (this.contextMeetId && this.contextMeetPublicId) params.set("meet_page_id", this.contextMeetPublicId);
       for (const meetId of this.selectedMeetIds) params.append("meet_id", meetId);
       const query = params.toString();
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
@@ -323,7 +310,7 @@ document.addEventListener("alpine:init", () => {
       this.detailError = null;
     },
 
-    async loadDetail() {
+    async loadDetail({ selectionReady = null } = {}) {
       if (!this.selectedId) {
         this.invalidateDetail();
         return;
@@ -340,13 +327,14 @@ document.addEventListener("alpine:init", () => {
       this.loadedDetailKey = "";
       this.detailError = null;
       try {
-        const payload = await SwimLib.fetchJson(query, { signal: controller.signal });
+        const payload = await SwimBootstrap.request(this.$root, query, { signal: controller.signal });
+        if (selectionReady && !await selectionReady) return;
         if (this.destroyed || controller.signal.aborted || requestId !== this.pendingDetailRequestId) {
           return;
         }
+        this.rebuildResultInsights(payload.results || []);
         this.detail = payload;
         this.loadedDetailKey = query;
-        this.rebuildResultInsights();
         const seasonValues = new Set(
           (payload.available_season_options || []).map((option) => String(option.value)),
         );
@@ -383,10 +371,11 @@ document.addEventListener("alpine:init", () => {
 
     destroy() {
       this.destroyed = true;
+      SwimBootstrap.discard(this.$root);
       this.navigationRequestId += 1;
       this.pendingListRequestId += 1;
       this.listAbortController?.abort();
-      this.initAbortController?.abort();
+      this.layoutQuery?.removeEventListener("change", this.layoutListener);
       this.invalidateDetail();
     },
 
@@ -403,12 +392,55 @@ document.addEventListener("alpine:init", () => {
       return query ? this.swimmers.filter((swimmer) => String(swimmer.name || "").toLocaleLowerCase().includes(query)) : this.swimmers;
     },
 
+    renderSwimmerList() {
+      const list = this.$refs.swimmerList;
+      if (!list) return;
+      const swimmers = this.displaySwimmers;
+      const previous = swimmerListViews.get(list) || new Map();
+      const next = new Map();
+      const nodes = swimmers.map((swimmer) => {
+        let card = previous.get(swimmer.swimmer_id);
+        if (!card) {
+          const element = document.createElement("a");
+          element.className = "swimmer-card";
+          element.setAttribute("role", "listitem");
+          element.dataset.noDynamic = "";
+          element.dataset.swimmerId = swimmer.swimmer_id;
+          element.innerHTML = '<div class="swimmer-meta"><span></span><span></span></div><strong class="swimmer-card-name"></strong><div class="swimmer-stats"><span></span><span></span><span></span></div>';
+          card = { element, fields: element.querySelectorAll("span, strong") };
+        }
+        card.element.href = this.swimmerUrl(swimmer.swimmer_id);
+        card.element.classList.toggle("active", this.selectedId === swimmer.swimmer_id);
+        const values = [swimmer.gender || "—", swimmer.age_group || "Unknown age group", swimmer.name,
+          `${swimmer.result_count} results`, `${swimmer.event_count} events`, `${swimmer.meet_count} meets`];
+        values.forEach((value, index) => {
+          if (card.fields[index].textContent !== String(value)) card.fields[index].textContent = value;
+        });
+        card.fields[4].hidden = Boolean(this.contextMeetId);
+        card.fields[5].hidden = Boolean(this.contextMeetId);
+        next.set(swimmer.swimmer_id, card);
+        return card.element;
+      });
+      if (list.children.length !== nodes.length || nodes.some((node, index) => list.children[index] !== node)) {
+        Alpine.mutateDom(() => list.replaceChildren(...nodes));
+      }
+      swimmerListViews.set(list, next);
+    },
+
     get displayResults() {
       const query = this.eventSearch.trim().toLocaleLowerCase();
       const meets = new Set(this.selectedMeetIds.map(String));
       return this.results.filter((result) =>
         (!meets.size || meets.has(String(result.meet_id)))
         && (!query || String(result.event_name || "").toLocaleLowerCase().includes(query)));
+    },
+
+    get desktopResults() {
+      return this.mobileLayout ? [] : this.displayResults;
+    },
+
+    get mobileResults() {
+      return this.mobileLayout ? this.displayResults : [];
     },
 
     get visibleMeetCount() {
@@ -441,8 +473,7 @@ document.addEventListener("alpine:init", () => {
         .join(" ");
     },
 
-    rebuildResultInsights() {
-      const results = this.results;
+    rebuildResultInsights(results) {
       results.forEach((result, index) => { result.insight = { key: index, improvementSeconds: null, sparklinePoints: "" }; });
 
       // Same-day prelims always swim before finals, so order rounds
@@ -536,7 +567,8 @@ document.addEventListener("alpine:init", () => {
       return this.resultInsight(result).sparklinePoints || "";
     },
 
-    standardTooltip(label) {
+    standardTooltip(label, profile) {
+      if (profile === "club_standard") return `${label} club achievement time.`;
       const descriptions = {
         AAAA: "AAAA is an elite national cut for this age group.",
         AAA: "AAA is a top-tier national cut for this age group.",
@@ -546,11 +578,11 @@ document.addEventListener("alpine:init", () => {
         B: "B is an entry national benchmark for this age group.",
         Regionals: "Regional qualifier for Illinois championship standards.",
         "Age Groups": "Age Groups qualifier for Illinois championship standards.",
-        None: "No national standard is shown for this swim.",
+        None: "No applied standard is shown for this swim.",
       };
       if (String(label || "").includes("Senior")) return `${label} qualifying time.`;
       if (String(label || "").includes("Regionals")) return `${label} qualifying time.`;
-      return descriptions[label] || descriptions.None;
+      return descriptions[label] || (label ? `${label} achievement time.` : descriptions.None);
     },
 
     get availableSeasonOptions() {
@@ -581,12 +613,12 @@ document.addEventListener("alpine:init", () => {
 
     standardBadges(result) {
       const national = this.classifyStandard(result);
-      const badges = [{ label: national.label || "None", cssClass: national.cssClass }];
+      const badges = [{ label: national.label || "None", cssClass: national.cssClass, appearance: national.appearance }];
       if (result.regional_qualified && !result.age_group_qualified) {
-        badges.push({ label: "Regionals", cssClass: "cutoff-regional" });
+        badges.push({ label: result.regional_label || "Regionals", cssClass: "cutoff-regional", appearance: result.regional_appearance });
       }
       if (result.age_group_qualified && national.label !== "Age Groups") {
-        badges.push({ label: "Age Groups", cssClass: "cutoff-age-group" });
+        badges.push({ label: result.age_group_label || "Age Groups", cssClass: "cutoff-age-group", appearance: result.age_group_appearance });
       }
       const seniorChampionshipQualified = (result.senior_cuts || []).some(
         (cut) => cut.qualified && cut.style === "cutoff-age-group",
@@ -594,10 +626,40 @@ document.addEventListener("alpine:init", () => {
       for (const cut of (result.senior_cuts || [])) {
         if (seniorChampionshipQualified && cut.style === "cutoff-regional") continue;
         if (cut.qualified) {
-          badges.push({ label: cut.label, cssClass: cut.style || "cutoff-age-group" });
+          badges.push({ label: cut.label, cssClass: cut.style || "cutoff-age-group", appearance: cut.appearance });
         }
       }
       return badges;
+    },
+
+    resultHtml(result, mobile = false) {
+      const esc = SwimLib.escapeHtml;
+      const event = esc(result.event_name || "Unknown event");
+      const course = `<span class="course-pill">${esc(result.event_course || "—")}</span>`;
+      const meet = esc(result.is_manual_pb ? "—" : (result.meet_name || "Unknown meet"));
+      const date = esc(result.is_manual_pb ? "—" : this.formatDate(result.meet_date));
+      const time = esc(this.formatTime(result));
+      const round = esc(result.round_name || "—");
+      const place = esc(result.place_text || "—");
+      const improvement = this.improvementLabel(result);
+      const delta = improvement ? `<span class="time-delta ${esc(this.improvementClass(result))}">${esc(improvement)}</span>` : "";
+      const badges = this.standardBadges(result).map((badge) => {
+        const tooltip = esc(this.standardTooltip(badge.label, badge.profile));
+        return `<span class="status-pill standard-tip ${esc(badge.cssClass)}" style="${esc(SwimLib.achievementStyle(badge.appearance, 'badge'))}" data-tooltip="${tooltip}" title="${tooltip}" tabindex="0">${esc(badge.label)}</span>`;
+      }).join("");
+      const key = result.insight.key;
+      if (mobile) {
+        return `<div><strong>${event}</strong>${course}</div><p><span>${time}</span>${delta}</p>
+          <dl><div><dt>Meet</dt><dd>${meet}</dd></div><div><dt>Date</dt><dd>${date}</dd></div><div><dt>Round</dt><dd>${round}</dd></div><div><dt>Place</dt><dd>${place}</dd></div></dl>
+          <div class="result-mobile-status"><div class="standard-badge-stack">${badges}</div><span>${esc(result.flags || 'No flags')}</span></div>
+          ${result.is_manual_pb ? '' : `<button type="button" class="button-secondary" data-analyze-result="${key}">Analyze this event</button>`}`;
+      }
+      const eventMain = `<span class="event-cell-main">${course}<span>${event}</span></span>`;
+      const points = this.sparklinePoints(result);
+      const sparkline = points ? `<svg class="event-sparkline" viewBox="0 0 56 18" preserveAspectRatio="none"><polyline points="${esc(points)}"></polyline></svg>` : "";
+      const eventCell = result.is_manual_pb ? eventMain : `<button type="button" class="event-cell event-cell-button" data-analyze-result="${key}" title="${esc(`Open analysis for ${result.event_name || 'this event'}`)}">${eventMain}${sparkline}</button>`;
+      const flags = result.flags ? String(result.flags).split(',').filter(Boolean).map(flag => `<span class="flag-pill">${esc(flag)}</span>`).join('') : '—';
+      return `<td><span>${meet}</span></td><td>${date}</td><td>${eventCell}</td><td><div class="time-cell"><span>${time}</span>${delta}</div></td><td><div class="standard-badge-stack">${badges}</div></td><td>${round}</td><td>${place}</td><td>${flags}</td>`;
     },
 
     formatTime(result) {

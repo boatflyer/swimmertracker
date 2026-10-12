@@ -31,6 +31,7 @@ from swimresults.results.standards.service import (
     spreadsheet_columns,
     spreadsheet_cut_rows,
     spreadsheet_standard_rows,
+    custom_standard_rows,
 )
 
 from swimresults.results.groups.builder import (
@@ -60,6 +61,9 @@ def build_spreadsheet_payload(
     course: str = SPREADSHEET_COURSE_CODE,
 ) -> dict:
     started_at = time.perf_counter()
+    if gender not in {"", "M", "F"}:
+        raise ValueError("Choose a valid gender.")
+    selected_genders = (gender,) if gender else ("M", "F")
     season_id_value = int(season_id) if season_id else None
     requested_course = str(course or SPREADSHEET_COURSE_CODE).strip().upper()
     requested_course = {"M": "S"}.get(requested_course, requested_course)
@@ -106,22 +110,34 @@ def build_spreadsheet_payload(
         dict.fromkeys(
             event
             for standards_age_group in column_age_groups
+            for row_gender in selected_genders
             for event in spreadsheet_columns(
-                standards_age_group, gender, course=course_label
+                standards_age_group, row_gender, course=course_label
             )
         )
     )
     standard_rows: list[dict] = []
     for standards_age_group in standards_age_groups:
-        rows = spreadsheet_standard_rows(
-            standards_age_group, gender, columns, course=course_label
-        )
-        if len(standards_age_groups) > 1:
-            rows = [
-                {**row, "label": f"{row['label']} · {standards_age_group}"}
-                for row in rows
-            ]
-        standard_rows.extend(rows)
+        for row_gender in selected_genders:
+            rows = spreadsheet_standard_rows(
+                standards_age_group, row_gender, columns, course=course_label
+            )
+            labels = []
+            if not gender:
+                labels.append("Male" if row_gender == "M" else "Female")
+            if len(standards_age_groups) > 1:
+                labels.append(standards_age_group)
+            if labels:
+                rows = [
+                    {**row, "label": " · ".join([row["label"], *labels])}
+                    for row in rows
+                ]
+            standard_rows.extend(rows)
+    for row_gender in selected_genders:
+        custom_rows = custom_standard_rows(selected_age_groups, row_gender, columns, course_label)
+        if not gender:
+            custom_rows = [{**row, "label": f"{row['label']} · {'Male' if row_gender == 'M' else 'Female'}"} for row in custom_rows]
+        standard_rows.extend(custom_rows)
     payload: dict = {
         "filters": {
             "season_id": season_id_value,
@@ -147,7 +163,7 @@ def build_spreadsheet_payload(
         "top_cut_rows": [],
         "athletes": [],
     }
-    if season_id_value is None or not gender or not selected_age_groups or not columns:
+    if season_id_value is None or not selected_age_groups or not columns:
         return payload
 
     rows = fetch_spreadsheet_rows(

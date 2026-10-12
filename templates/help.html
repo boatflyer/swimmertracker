@@ -1,4 +1,6 @@
 {% extends "base.html" %}
+{% from "_achievements.html" import achievement_badge %}
+{% block page_assets %}walkthrough.js{% endblock %}
 {% block title %}Quick Tour · {{ current_club_short_name }}{% endblock %}
 {% block nav_help %}active{% endblock %}
 
@@ -74,7 +76,7 @@
     <div class="quick-tour-number">03</div>
     <div><span class="dashboard-card-area">Time standards</span><h2>Colors show the level reached</h2></div>
     <p>B through AAAA are national motivational standards. Regionals and Age Groups show configured championship cuts. The comparison always uses the swimmer’s age, gender, event, and course.</p>
-    <div class="quick-tour-standards"><span class="status-pill standard-b">B</span><span class="status-pill standard-a">A</span><span class="status-pill standard-aa">AA</span><span class="status-pill standard-aaaa">AAAA</span><span class="status-pill cutoff-regional">Regionals</span><span class="status-pill cutoff-age-group">Age Groups</span></div>
+    <div class="quick-tour-standards">{{ achievement_badge("B") }}{{ achievement_badge("A") }}{{ achievement_badge("AA") }}{{ achievement_badge("AAAA") }}{{ achievement_badge("Regionals") }}{{ achievement_badge("Age Groups") }}</div>
   </section>
   {% endif %}
 

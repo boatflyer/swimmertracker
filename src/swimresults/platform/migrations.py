@@ -5,9 +5,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-_VERSION_FILE_RE = re.compile(
-    r"^(?P<label>\d+\.\d+\.\d+)\+(?P<version>\d{3})_.*\.sql$"
-)
+_VERSION_FILE_RE = re.compile(r"^(?P<label>\d+\.\d+\.\d+)\+(?P<version>\d{3})_.*\.sql$")
 
 
 def _version_match(path: Path) -> re.Match[str] | None:
@@ -137,6 +135,11 @@ def _split_sql_statements(sql_text: str) -> list[str]:
 def _execute_migration_sql(
     connection: sqlite3.Connection, sql_text: str, version: int
 ) -> None:
+    from swimresults.shared.public_ids import stable_public_id
+
+    connection.create_function(
+        "stable_public_id", 2, stable_public_id, deterministic=True
+    )
     statements = _split_sql_statements(sql_text)
     connection.execute("BEGIN IMMEDIATE")
     try:
@@ -147,6 +150,8 @@ def _execute_migration_sql(
     except Exception:
         connection.rollback()
         raise
+    finally:
+        connection.create_function("stable_public_id", 2, None)
 
 
 def run_migrations(

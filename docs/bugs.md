@@ -4,6 +4,42 @@ This file is the active user-reported bug/UX queue. It is intentionally terse an
 
 Priorities, acceptance criteria, likely files, and regression-test plans are in [`bug_plan.md`](bug_plan.md). No item is complete merely because a broader feature smoke test passes.
 
+- [x] ~~Start important Individual Times data reads alongside feature startup with bootstrap.js.~~
+  - Reads waited for Alpine initialization; a page-owned bootstrap now starts and transfers scoped reads once, shares URL/query builders, and cancels superseded work (`static/bootstrap.js`, results/navigation scripts, `templates/base.html`, Chromium and asset tests).
+
+- [ ] Bring an uncached the benchmark athlete load below 500 ms at 50 ms latency.
+  - Current fresh-app mean is 896 ms to network finish; full-results paint and remaining regression status are recorded in `test_timing_summary.md`.
+
+- [x] ~~Stop unrelated JavaScript and serialized startup work slowing Individual Times and other pages.~~
+  - The shared template eagerly loaded every feature with blocking scripts and refreshed cookies for public files; deferred template asset declarations, deduplicated dynamic loading, immutable build-version caching and metadata reuse and concurrent list/detail requests now remove that work (`base.html`, feature templates/JS, `platform/browser_session.py`, response encoding/auth guard, achievement serialization and Flask/Chromium tests).
+
+- [x] ~~Use preset club themes, editable club codes/signup domains, and personal account settings.~~
+  - Isolated accent choices and missing self-service settings lacked a shared model; canonical themes/settings navigation now pair with manager-validated club details and verified self-account credential changes (`shared/branding.py`, `clubs/`, `access/profile/`, migration 38, shared settings templates/JS and integration/browser tests).
+
+- [x] ~~Make Manage a searchable settings workspace with left navigation.~~
+  - Stacked sections and blanket disclosure dismissal caused clutter/state loss; local section/search navigation now preserves panels and contextual returns, while outside/Escape closes menus only (`templates/club_manage.html`, `static/manage.js`, shared navigation/lib/CSS, standards returns, coach redirects, browser/Flask tests).
+- [x] ~~Add Club branding and appearance to Manage.~~
+  - Missing owned appearance settings; revisioned names/logo/palette preview/save/reset now use canonical club identity and shared controls, with normalized images, readable accents and isolation (`clubs/branding/`, `shared/branding.py`, migration 37, Manage/base/JS/CSS and settings/browser tests).
+- [x] ~~Fix family preview and show Return to coach instead of logout.~~
+  - Preview redirected into unrestricted coach context; live family permissions now constrain pages, queries and controls while retaining identity, with CSRF-protected return after revocation (`access/`, API access, dashboard/results/group views, base, settings/browser tests).
+- [x] ~~Allow administrators to invite and cancel full-access coach signup outside email-domain rules.~~
+  - Ordinary signup could not express admin-approved access; hashed club/email-bound one-time invites atomically create verified full-scope coaches, with seven-day expiry, cancellation and send-failure invalidation (`access/invitations/`, shared lifecycle, email/templates, migration 37, settings/browser tests).
+- [x] ~~Restore borderless X controls where only some controls originally had circles.~~
+  - Glyph-based styling rounded every X; round shape now belongs explicitly to dialog/inspector/Share contexts, leaving drawer/search/inline removal borderless (`_icons.html`, icon callers, CSS and browser regressions).
+- [x] ~~Make light standard colors readable in result tags.~~
+  - Pastel borders and faint tints lacked contrast; shared badge rendering now retains stronger pastel fills and darkens matching text/borders to at least 4.5:1 without changing stored or spreadsheet colors (`static/lib.js`, browser regressions).
+- [x] ~~Use consistent plain column headers and section headings.~~
+  - Page-specific uppercase, tracking, sizes and decorative heading rules drifted; shared dark sentence-case typography replaces them while preserving functional surfaces, color and table boundaries (`static/app.css`, `static/sheet.css`, `templates/admin_dashboard.html`, browser regressions).
+- [x] ~~Unify reference and club standard appearance across result tags, Group Times, analysis and exports.~~
+  - References omitted appearance while club rows used a second renderer/palette; both now carry canonical metadata with shared context rendering, color inheritance and Excel fills (`shared/standard_tables.py`, standards loader/service, history, `static/lib.js`, results/sheet/analysis templates and JS, exports, regression tests).
+- [x] ~~Standardize UI icons and close controls across the site.~~
+  - Font symbols, duplicate SVGs and arbitrary size overrides diverged; one sprite, Jinja/runtime helpers and shared 18px glyph/44px control replace them, with namespace/focus/CSP proofs (`static/icons.*`, `_icons.html`, templates, app/sheet CSS, UI/browser tests).
+- [x] ~~Prevent full document reloads after standards saves and meet upload/job transitions.~~
+  - Programmatic actions bypassed link/form navigation; shared guarded navigation now handles saves, discards, uploads, job refresh/actions, review completion/reopening and entry returns, with document/history and durable-import proofs (`static/dynamic_pages.js`, `static/standards.js`, `static/imports.js`, `static/meets.js`, `static/sheet.js`, `templates/import_jobs.html`, browser tests).
+
+- [x] ~~Offer All/Male/Female gender filters without restyling, order meet dropdowns newest-first without changing the table, remove the entries banner, and make immersive mode scroll-only and smooth.~~
+  - Required gender selection and binary wheel-triggered collapse caused incomplete filters and snapping; All now uses per-swimmer standards within server scope, original styles are restored, and measured scroll-progress chrome replaces the enter button and instant collapse (`results/groups/`, `static/sheet.*`, gender templates, meet-choice handlers, API/Flask/Chromium tests).
+
 - [x] ~~Implement the September coach UI audit and performance priorities; relays must use the current roster with times from any season.~~
   - Wide pinned columns, ambiguous sharing/counts, custom overlays and unnecessary payload work caused the audit failures; compact mobile views, native dialogs, explicit access previews, shared meet-entry scope/context, roster replacement review and reference/compression/query changes now have SQLite/Chromium coverage (`static/`, templates, access/rosters/meets/relays/API/platform modules; [implementation and measurements](audits/coach-ui-implementation-plan.md)).
 - [x] ~~Uploaded meets report completion but swimmer results are missing from the database/result views.~~
@@ -29,7 +65,7 @@ Priorities, acceptance criteria, likely files, and regression-test plans are in 
   - Manual baselines were synthesized outside result facts and ranked across years by fastest time; schema 1.11.0 backfills them into explicitly manual, null-meet/source result facts, drops the old table, and shared PB/Group Times/export/relay projections now select the latest effective manual season before official/DQ supersession (`migrations/results/1.11.0+033_unlinked_manual_results.sql`, platform/results/athletes/imports/meets/transfers modules, active docs, SQLite/Flask/Chromium tests).
 
 - [x] ~~Correct manual PBs inline, honor DQ flags everywhere, reuse saved upload choices, specialize meet results, simplify Roster actions, and add a secure app-only restart.~~
-  - Manual PB editing, result-status interpretation, upload reopening, meet context, roster controls, and restart authority were inconsistent or incomplete; shared flag rules, artifact-only reopening, inline batch PB edits, participant-scoped results, compact controls, and an owner-reauthenticated self-PID restart now have SQLite and Chromium regressions (`src/swimresults/shared/`, imports/results/athletes/admin/runtime modules, templates/static files, hosting/design/security/API docs, tests).
+  - DQ parsing/filtering was correct, but historical production facts had never received the flags; 26 retained originals were reparsed, 100 exact official facts and 112 source-evidence rows were backfilled, and all 12 already-flagged facts were preserved. The production DB and private pre-backfill backup both passed integrity checks; the related UI/security behavior remains covered by SQLite and Chromium regressions (`src/swimresults/shared/`, imports/results/athletes/admin/runtime modules, templates/static files, hosting/design/security/API docs, tests).
 
 - [x] ~~Make the current visual system explicit and give migrations meaningful 1.x.x versions.~~
   - Design rules were scattered across page-specific behavior and integer-only filenames hid migration intent; `docs/design.md` now defines the shared visual/interaction system, while semantic filenames and validated `+NNN` compatibility metadata preserve deployed ledgers (`docs/design.md`, `docs/db_schema.md`, `migrations/results/`, migration/runtime/deploy code and tests).

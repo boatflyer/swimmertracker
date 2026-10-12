@@ -97,3 +97,102 @@ def read_rows(path, family):
         ]
     finally:
         connection.close()
+
+
+def reference_rows(connection, source=None):
+    condition = " WHERE source=?" if source is not None else ""
+    args = (source,) if source is not None else ()
+    return [
+        dict(row)
+        for row in connection.execute(
+            "SELECT * FROM main.time_standards"
+            + condition
+            + " ORDER BY family,source,age_group,gender,event,course,seconds",
+            args,
+        )
+    ]
+
+
+def reference_sets(connection):
+    return [
+        dict(row)
+        for row in connection.execute(
+            "SELECT family,source,source_season,source_url,MIN(meet_level) AS meet_level FROM main.time_standards GROUP BY source,source_season,source_url ORDER BY family,source"
+        )
+    ]
+
+
+def standard_sets(connection):
+    return [
+        dict(row)
+        for row in connection.execute(
+            "SELECT * FROM standard_sets ORDER BY name,standard_set_id"
+        )
+    ]
+
+
+def standard_tables(connection, standard_set_id=None):
+    sql = "SELECT * FROM standard_tables"
+    args = ()
+    if standard_set_id is not None:
+        sql += " WHERE standard_set_id=?"
+        args = (standard_set_id,)
+    return [
+        dict(row)
+        for row in connection.execute(sql + " ORDER BY age_group,gender,course", args)
+    ]
+
+
+def insert_set(connection, item):
+    connection.execute(
+        "INSERT INTO standard_sets(standard_set_id,name,reference_source,replaces_standard_set_id,enabled,removed,revision) VALUES(?,?,?,?,?,?,?)",
+        tuple(
+            item[key]
+            for key in (
+                "standard_set_id",
+                "name",
+                "reference_source",
+                "replaces_standard_set_id",
+                "enabled",
+                "removed",
+                "revision",
+            )
+        ),
+    )
+
+
+def update_set(connection, item):
+    connection.execute(
+        "UPDATE standard_sets SET name=?,enabled=?,removed=?,revision=? WHERE standard_set_id=?",
+        tuple(
+            item[key]
+            for key in ("name", "enabled", "removed", "revision", "standard_set_id")
+        ),
+    )
+
+
+def replace_tables(connection, standard_set_id, tables):
+    import json
+
+    connection.execute(
+        "DELETE FROM standard_tables WHERE standard_set_id=?", (standard_set_id,)
+    )
+    connection.executemany(
+        "INSERT INTO standard_tables(standard_set_id,age_group,gender,course,rows_json) VALUES(?,?,?,?,?)",
+        [
+            (
+                standard_set_id,
+                tab["age_group"],
+                tab["gender"],
+                tab["course"],
+                json.dumps(tab["rows"]),
+            )
+            for tab in tables
+        ],
+    )
+
+
+def delete_set(connection, standard_set_id):
+    connection.execute(
+        "DELETE FROM standard_sets WHERE standard_set_id=?", (standard_set_id,)
+    )

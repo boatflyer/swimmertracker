@@ -1,41 +1,48 @@
 async function submissionAction(component, id, action) {
+  if (component.busy) return;
+  component.busy = true;
+  clearTimeout(component.timer);
   component.controller?.abort();
   component.controller = new AbortController();
   try {
     await SwimLib.apiRequest(`/api/v1/meet-results/submissions/${id}/${action}`, {
       method: "POST", body: {}, key: crypto.randomUUID(), signal: component.controller.signal,
     });
-    window.location.assign(SwimLib.clubUrl(`/upload/jobs?ids=${id}`));
+    await SwimNavigation.navigate(SwimLib.clubUrl(`/upload/jobs?ids=${id}`), { historyMode: "replace" });
   } catch (error) {
     if (error.name !== "AbortError") component.message = error.message;
+  } finally {
+    component.busy = false;
+    if (!component.destroyed) component.timer = setTimeout(() => component.poll(), 2000);
   }
 }
 
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("importJobStatus", () => ({
-    timer: null, controller: null, message: "Checking your files…", previous: null, destroyed: false,
-    init() { this.poll(); },
+    timer: null, controller: null, message: "Checking your files…", renderedState: "", destroyed: false, busy: false,
+    init() { this.renderedState = this.$root.dataset.jobStates; this.poll(); },
     act(id, action) { return submissionAction(this, id, action); },
     destroy() { this.destroyed = true; clearTimeout(this.timer); this.controller?.abort(); },
     async poll() {
+      if (this.destroyed || this.busy) return;
+      clearTimeout(this.timer);
       this.controller = new AbortController();
       try {
         const ids = this.$root.dataset.jobIds.split(",").map(Number);
         const query = new URLSearchParams(ids.map(id => ["id", id]));
         const data = await SwimLib.apiRequest(`/api/v1/meet-results/submissions?limit=100&${query}`, { signal: this.controller.signal });
-        const jobs = data.submissions.filter(job => ids.includes(job.id));
+        const jobs = ids.map(id => data.submissions.find(job => job.id === id)).filter(Boolean);
         const state = jobs.map(job => job.status).join(",");
         const done = jobs.filter(job => ["needs_review", "completed", "failed", "cancelled"].includes(job.status)).length;
         this.message = data.worker.available ? `${done} of ${ids.length} files ready or finished. You can leave this page.` : "Result processing is recovering. Your files are saved and will resume automatically. If this continues, contact your administrator.";
-        if ((this.previous !== null && this.previous !== state) ||
-            (jobs.length === ids.length && jobs.every(job => job.status === "needs_review" || job.status === "completed") && new Set(jobs.map(job => job.status)).size === 1)) {
-          window.location.reload(); return;
+        if (this.renderedState !== state) {
+          const navigation = await SwimNavigation.navigate(location.href, { historyMode: "replace", preserveScroll: true, background: true });
+          if (!navigation.skipped) return;
         }
-        this.previous = state;
       } catch (error) {
         if (error.name !== "AbortError") this.message = "Could not refresh progress. Your saved files are still available; retry by refreshing this page.";
       }
-      if (!this.destroyed) this.timer = setTimeout(() => this.poll(), 2000);
+      if (!this.destroyed && !this.busy) this.timer = setTimeout(() => this.poll(), 2000);
     },
   }));
   Alpine.data("importCenter", () => ({
@@ -88,8 +95,10 @@ document.addEventListener("alpine:init", () => {
       event.preventDefault();
       event.stopImmediatePropagation();
       this.uploading = true;
+      this.controller?.abort();
+      this.controller = new AbortController();
       try {
-        await SwimLib.ensureCurrentBuild();
+        await SwimLib.ensureCurrentBuild(this.controller.signal);
       } catch (error) {
         this.uploading = false;
         this.uploadError = error.message || "The site could not be checked before uploading.";
@@ -104,11 +113,15 @@ document.addEventListener("alpine:init", () => {
       xhr.upload.onprogress = (progress) => {
         this.uploadPercent = progress.lengthComputable ? Math.round(100 * progress.loaded / progress.total) : null;
       };
-      xhr.onload = () => {
+      xhr.onload = async () => {
         this.uploading = false;
         try {
           const data = JSON.parse(xhr.responseText);
-          if (xhr.status === 202) { window.location.assign(data.data.location); return; }
+          if (xhr.status === 202) {
+            try { await SwimNavigation.navigate(data.data.location); }
+            catch (error) { if (error.name !== "AbortError") this.uploadError = error.message; }
+            return;
+          }
           this.uploadError = data.error.message; return;
         } catch (_) { /* A proxy may return a non-JSON transport error. */ }
         this.uploadError = "The files could not be accepted. Check the file limits and try again.";
@@ -147,7 +160,7 @@ document.addEventListener("alpine:init", () => {
         await SwimLib.apiRequest(`${path}/${action}`, {
           method: 'POST', key: this.reviewKey, revision, body, signal: this.controller.signal,
         });
-        this.finishReview();
+        await this.finishReview();
       } catch (error) {
         if (error.name === 'AbortError') return;
         this.message = error.message;
@@ -171,7 +184,7 @@ document.addEventListener("alpine:init", () => {
         await SwimLib.apiRequest(`/api/v1/meet-results/submissions/${submissionId}/reopen`, {
           method: "POST", key: crypto.randomUUID(), body: {}, signal: this.controller.signal,
         });
-        window.location.assign(SwimLib.clubUrl(`/upload/jobs?ids=${submissionId}`));
+        await SwimNavigation.navigate(SwimLib.clubUrl(`/upload/jobs?ids=${submissionId}`));
       } catch (error) {
         if (error.name !== "AbortError") this.message = error.message;
       } finally { this.uploading = false; }
@@ -192,10 +205,10 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    finishReview() {
+    async finishReview() {
       this.reviewed.push(this.currentReview);
       const next = Array.from({ length: this.reviewCount }, (_, i) => i).find(i => !this.reviewed.includes(i));
-      if (next === undefined) window.location.assign(SwimLib.clubUrl('/upload/jobs'));
+      if (next === undefined) await SwimNavigation.navigate(SwimLib.clubUrl('/upload/jobs'));
       else this.showReview(next);
     },
 

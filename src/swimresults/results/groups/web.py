@@ -1,7 +1,8 @@
+from swimresults.access.context import effective_auth_role
 from swimresults.api.downloads import download_response
 
 
-from flask import Flask, Response, g, render_template, request, session, url_for
+from flask import Flask, Response, g, render_template, request, url_for
 
 
 from swimresults.results.exports.service import (
@@ -19,7 +20,7 @@ from swimresults.shared.time_utils import age_matches_group
 
 from swimresults.shared.web_security import is_valid_csrf_request
 
-from swimresults.meets.repository import list_planned_meets
+from swimresults.meets.service import list_meet_choices
 
 from swimresults.results.groups.service import build_spreadsheet_payload
 
@@ -30,7 +31,7 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
     age_groups_available = {*age_groups, *NATIONAL_AGE_GROUPS}
 
     def meet_entry_edit_allowed() -> bool:
-        if session.get("auth_role") not in {"coach", "admin", "owner"}:
+        if effective_auth_role() not in {"coach", "admin", "owner"}:
             return False
         scope = getattr(g, "coach_scope", None)
         return not scope or bool(scope.get("can_manage_meets"))
@@ -40,7 +41,7 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
     def spreadsheet() -> str:
         connection = get_results_db()
         planned_meets = (
-            list_planned_meets(connection) if meet_entry_edit_allowed() else []
+            list_meet_choices(connection) if meet_entry_edit_allowed() else []
         )
         planned_meet_id = request.args.get("planned_meet_id", type=int)
         selected_planned_meet = next(
@@ -62,7 +63,7 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
                 else ""
             ),
             can_edit_entries=meet_entry_edit_allowed(),
-            can_edit_previous_bests=session.get("auth_role") in {"coach", "admin"},
+            can_edit_previous_bests=effective_auth_role() in {"coach", "admin"},
         )
 
     @app.post("/spreadsheet/export/results/<format_name>")

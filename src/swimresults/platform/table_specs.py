@@ -18,6 +18,58 @@ class TableSpec:
 
 _RESULTS_TABLES: tuple[TableSpec, ...] = (
     TableSpec(
+        base_name="branding_settings",
+        columns=("settings_id", "short_name", "theme_key", "logo_data", "revision"),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            settings_id TEXT PRIMARY KEY DEFAULT 'brand' CHECK(settings_id='brand'),
+            short_name TEXT NOT NULL DEFAULT '', theme_key TEXT NOT NULL DEFAULT 'warm', logo_data BLOB,
+            revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0))""",
+        pk_columns=("settings_id",),
+    ),
+    TableSpec(
+        base_name="coach_invitations",
+        columns=("invitation_id", "email", "token_hash", "created_by", "created_at", "expires_at", "sent_at", "accepted_at", "cancelled_at", "delivery_failed_at"),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            invitation_id TEXT PRIMARY KEY, email TEXT NOT NULL,
+            token_hash TEXT NOT NULL UNIQUE, created_by TEXT NOT NULL,
+            created_at TEXT NOT NULL, expires_at TEXT NOT NULL, sent_at TEXT,
+            accepted_at TEXT, cancelled_at TEXT, delivery_failed_at TEXT,
+            CHECK(accepted_at IS NULL OR cancelled_at IS NULL))""",
+        pk_columns=("invitation_id",),
+    ),
+    TableSpec(
+        base_name="standard_sets",
+        columns=(
+            "standard_set_id",
+            "name",
+            "reference_source",
+            "replaces_standard_set_id",
+            "enabled",
+            "removed",
+            "revision",
+        ),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            standard_set_id TEXT PRIMARY KEY, name TEXT NOT NULL, reference_source TEXT,
+            replaces_standard_set_id TEXT,
+            enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
+            removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0,1)),
+            revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
+            UNIQUE (reference_source),
+            CHECK(removed=0 OR (reference_source IS NOT NULL AND enabled=0)))""",
+        pk_columns=("standard_set_id",),
+    ),
+    TableSpec(
+        base_name="standard_tables",
+        columns=("standard_set_id", "age_group", "gender", "course", "rows_json"),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            standard_set_id TEXT NOT NULL, age_group TEXT NOT NULL,
+            gender TEXT NOT NULL CHECK(gender IN ('M','F')),
+            course TEXT NOT NULL CHECK(course IN ('SCY','SCM','LCM')),
+            rows_json TEXT NOT NULL CHECK(json_valid(rows_json) AND json_type(rows_json)='array'),
+            PRIMARY KEY(standard_set_id,age_group,gender,course))""",
+        pk_columns=("standard_set_id", "age_group", "gender", "course"),
+    ),
+    TableSpec(
         base_name="swimmers",
         columns=(
             "swimmer_id",
@@ -336,6 +388,7 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         base_name="planned_meets",
         columns=(
             "planned_meet_id",
+            "public_id",
             "name",
             "start_date",
             "end_date",
@@ -353,6 +406,7 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             """
             CREATE TABLE IF NOT EXISTS {table} (
                 planned_meet_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                public_id TEXT NOT NULL DEFAULT '',
                 name TEXT NOT NULL,
                 start_date TEXT NOT NULL,
                 end_date TEXT,
