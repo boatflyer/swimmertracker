@@ -1,4 +1,6 @@
 const swimmerListViews = new WeakMap();
+const resultListViews = new WeakMap();
+const resultPresentations = new WeakMap();
 
 SwimLib.registerComponents(() => {
   Alpine.data("resultsApp", () => ({
@@ -197,7 +199,10 @@ SwimLib.registerComponents(() => {
 
     async selectSwimmer(id) {
       if (this.selectedId !== Number(id)) {
-        this.selectedMeetIds = [...this.contextMeetIds];
+        if (this.selectedMeetIds.length !== this.contextMeetIds.length
+            || this.selectedMeetIds.some((meetId, index) => meetId !== this.contextMeetIds[index])) {
+          this.selectedMeetIds = [...this.contextMeetIds];
+        }
         this.meetMenuOpen = false;
       }
       this.selectedId = Number(id);
@@ -371,6 +376,9 @@ SwimLib.registerComponents(() => {
 
     destroy() {
       this.destroyed = true;
+      const rosterView = swimmerListViews.get(this.$refs.swimmerList);
+      if (rosterView?.frame) window.cancelAnimationFrame(rosterView.frame);
+      resultPresentations.delete(this.$root);
       SwimBootstrap.discard(this.$root);
       this.navigationRequestId += 1;
       this.pendingListRequestId += 1;
@@ -396,35 +404,71 @@ SwimLib.registerComponents(() => {
       const list = this.$refs.swimmerList;
       if (!list) return;
       const swimmers = this.displaySwimmers;
-      const previous = swimmerListViews.get(list) || new Map();
+      const view = swimmerListViews.get(list) || { cards: new Map(), selectedId: null, frame: null };
+      if (view.frame) window.cancelAnimationFrame(view.frame);
+      view.frame = null;
+      const previous = view.cards;
       const next = new Map();
-      const nodes = swimmers.map((swimmer) => {
-        let card = previous.get(swimmer.swimmer_id);
+      const urlPrefix = this.swimmerUrl("");
+      const hideCounts = Boolean(this.contextMeetId);
+      const entries = swimmers.map(swimmer => ({ id: swimmer.swimmer_id,
+        values: [swimmer.gender || "—", swimmer.age_group || "Unknown age group", swimmer.name,
+          `${swimmer.result_count} results`, `${swimmer.event_count} events`, `${swimmer.meet_count} meets`] }));
+      const renderCard = ({ id, values }) => {
+        let card = previous.get(id);
         if (!card) {
           const element = document.createElement("a");
           element.className = "swimmer-card";
           element.setAttribute("role", "listitem");
           element.dataset.noDynamic = "";
-          element.dataset.swimmerId = swimmer.swimmer_id;
+          element.dataset.swimmerId = id;
           element.innerHTML = '<div class="swimmer-meta"><span></span><span></span></div><strong class="swimmer-card-name"></strong><div class="swimmer-stats"><span></span><span></span><span></span></div>';
           card = { element, fields: element.querySelectorAll("span, strong") };
         }
-        card.element.href = this.swimmerUrl(swimmer.swimmer_id);
-        card.element.classList.toggle("active", this.selectedId === swimmer.swimmer_id);
-        const values = [swimmer.gender || "—", swimmer.age_group || "Unknown age group", swimmer.name,
-          `${swimmer.result_count} results`, `${swimmer.event_count} events`, `${swimmer.meet_count} meets`];
+        const href = `${urlPrefix}${id}`;
+        if (card.href !== href) {
+          card.element.setAttribute("href", href);
+          card.href = href;
+        }
         values.forEach((value, index) => {
           if (card.fields[index].textContent !== String(value)) card.fields[index].textContent = value;
         });
-        card.fields[4].hidden = Boolean(this.contextMeetId);
-        card.fields[5].hidden = Boolean(this.contextMeetId);
-        next.set(swimmer.swimmer_id, card);
+        if (card.fields[4].hidden !== hideCounts) card.fields[4].hidden = hideCounts;
+        if (card.fields[5].hidden !== hideCounts) card.fields[5].hidden = hideCounts;
+        next.set(id, card);
         return card.element;
-      });
-      if (list.children.length !== nodes.length || nodes.some((node, index) => list.children[index] !== node)) {
-        Alpine.mutateDom(() => list.replaceChildren(...nodes));
+      };
+      view.cards = next;
+      swimmerListViews.set(list, view);
+      const batchSize = () => this.layoutQuery.matches ? 24 : 96;
+      if (!previous.size && entries.length > batchSize()) {
+        const appendBatch = (start) => {
+          view.frame = null;
+          if (this.destroyed || !list.isConnected) return;
+          const size = batchSize();
+          const nodes = entries.slice(start, start + size).map(renderCard);
+          Alpine.mutateDom(() => list.append(...nodes));
+          this.$nextTick(() => { if (!this.destroyed && list.isConnected) this.updateSwimmerSelection(); });
+          if (start + size < entries.length) view.frame = window.requestAnimationFrame(() => appendBatch(start + size));
+        };
+        appendBatch(0);
+      } else {
+        const nodes = entries.map(renderCard);
+        if (list.children.length !== nodes.length || nodes.some((node, index) => list.children[index] !== node)) {
+          Alpine.mutateDom(() => list.replaceChildren(...nodes));
+        }
+        this.$nextTick(() => { if (!this.destroyed) this.updateSwimmerSelection(); });
       }
-      swimmerListViews.set(list, next);
+    },
+
+    updateSwimmerSelection() {
+      const selectedId = this.selectedId;
+      const view = swimmerListViews.get(this.$refs.swimmerList);
+      if (!view) return;
+      if (view.selectedId !== selectedId) view.cards.get(view.selectedId)?.element.classList.remove("active");
+      const selected = view.cards.get(selectedId)?.element;
+      if (selected && !selected.classList.contains("active")) selected.classList.add("active");
+      view.selectedId = selectedId;
     },
 
     get displayResults() {
@@ -435,12 +479,60 @@ SwimLib.registerComponents(() => {
         && (!query || String(result.event_name || "").toLocaleLowerCase().includes(query)));
     },
 
-    get desktopResults() {
-      return this.mobileLayout ? [] : this.displayResults;
+    renderResultList(mobile) {
+      const list = mobile ? this.$refs.mobileResults : this.$refs.desktopResults;
+      if (!list) return;
+      const results = this.mobileLayout === mobile ? this.displayResults : [];
+      const previous = resultListViews.get(list) || new Map();
+      const next = new Map();
+      const nodes = results.map((result) => {
+        const raw = Alpine.raw(result);
+        let row = previous.get(raw);
+        if (!row) row = { element: document.createElement(mobile ? "article" : "tr"), html: null };
+        const presentation = this.resultPresentation(result, mobile);
+        if (row.html !== presentation.html) {
+          row.element.innerHTML = presentation.html;
+          row.html = presentation.html;
+        }
+        const className = `${mobile ? "result-mobile-card " : ""}${presentation.cssClass}`;
+        if (row.element.className !== className) row.element.className = className;
+        if (row.element.getAttribute("style") !== presentation.style) row.element.setAttribute("style", presentation.style);
+        next.set(raw, row);
+        return row.element;
+      });
+      if (this.mobileLayout === mobile && !results.length) {
+        const empty = previous.get("empty") || document.createElement(mobile ? "p" : "tr");
+        if (!empty.firstChild) {
+          if (mobile) empty.textContent = "No results match the current filters.";
+          else empty.innerHTML = '<td colspan="8">No results match the current filters.</td>';
+        }
+        next.set("empty", empty);
+        nodes.push(empty);
+      }
+      if (list.children.length !== nodes.length || nodes.some((node, index) => list.children[index] !== node)) {
+        Alpine.mutateDom(() => list.replaceChildren(...nodes));
+      }
+      resultListViews.set(list, next);
     },
 
-    get mobileResults() {
-      return this.mobileLayout ? this.displayResults : [];
+    resultPresentation(result, mobile) {
+      let cache = resultPresentations.get(this.$root);
+      if (!cache) {
+        cache = new WeakMap();
+        resultPresentations.set(this.$root, cache);
+      }
+      const signature = JSON.stringify(result);
+      const raw = Alpine.raw(result);
+      let entry = cache.get(raw);
+      if (!entry || entry.signature !== signature) {
+        const standard = this.classifyStandard(raw);
+        entry = { signature, standard, cssClass: standard.cssClass,
+          style: SwimLib.achievementStyle(standard.appearance, "indicator") };
+        cache.set(raw, entry);
+      }
+      const key = mobile ? "mobileHtml" : "desktopHtml";
+      entry[key] ??= this.buildResultHtml(raw, mobile, entry.standard);
+      return { html: entry[key], cssClass: entry.cssClass, style: entry.style };
     },
 
     get visibleMeetCount() {
@@ -611,8 +703,7 @@ SwimLib.registerComponents(() => {
       return SwimLib.classifyStandard(result, this.swimmer || {});
     },
 
-    standardBadges(result) {
-      const national = this.classifyStandard(result);
+    standardBadges(result, national) {
       const badges = [{ label: national.label || "None", cssClass: national.cssClass, appearance: national.appearance }];
       if (result.regional_qualified && !result.age_group_qualified) {
         badges.push({ label: result.regional_label || "Regionals", cssClass: "cutoff-regional", appearance: result.regional_appearance });
@@ -632,7 +723,7 @@ SwimLib.registerComponents(() => {
       return badges;
     },
 
-    resultHtml(result, mobile = false) {
+    buildResultHtml(result, mobile, standard) {
       const esc = SwimLib.escapeHtml;
       const event = esc(result.event_name || "Unknown event");
       const course = `<span class="course-pill">${esc(result.event_course || "—")}</span>`;
@@ -643,7 +734,7 @@ SwimLib.registerComponents(() => {
       const place = esc(result.place_text || "—");
       const improvement = this.improvementLabel(result);
       const delta = improvement ? `<span class="time-delta ${esc(this.improvementClass(result))}">${esc(improvement)}</span>` : "";
-      const badges = this.standardBadges(result).map((badge) => {
+      const badges = this.standardBadges(result, standard).map((badge) => {
         const tooltip = esc(this.standardTooltip(badge.label, badge.profile));
         return `<span class="status-pill standard-tip ${esc(badge.cssClass)}" style="${esc(SwimLib.achievementStyle(badge.appearance, 'badge'))}" data-tooltip="${tooltip}" title="${tooltip}" tabindex="0">${esc(badge.label)}</span>`;
       }).join("");

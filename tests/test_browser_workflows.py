@@ -2363,10 +2363,13 @@ def test_group_times_large_grid_virtualizes_and_keeps_keyboard_rows_reachable() 
         browser.close()
 
 
-def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> None:
+def test_analysis_uses_populated_swimmer_query_and_brackets_standard_times() -> None:
     with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script("window.cspErrors=[]; document.addEventListener('securitypolicyviolation', e => window.cspErrors.push(e.violatedDirective));")
         login(page, base_url)
         page.goto(f"{base_url}/team-results/swimmers")
         page.locator(".swimmer-card").filter(has_text="Alice Example").click()
@@ -2381,13 +2384,168 @@ def test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal() -> N
         expect(pane).to_be_visible()
         expect(pane.locator("svg.analysis-chart")).to_be_visible()
         expect(pane.locator(".point").first).to_be_visible()
-        goal = str(data["history"]["swims"][0]["time_seconds"])
-        pane.get_by_label("Goal time").fill(goal)
-        expect(pane.locator(".analysis-goal-line")).to_have_count(1)
+        expect(pane.get_by_label("Goal time")).to_have_count(0)
         component = page.locator('[x-data="analysisPanel"]')
         assert component.evaluate("node => Alpine.$data(node).payload.swims[0].is_pb") is True
+        history = data["history"]
+        cuts = history["illinois_cuts"] or {}
+        references = [*history["national_standards"], *cuts.get("senior", [])]
+        references.extend(cuts[key] for key in ("regional", "age_group") if cuts.get(key))
+        chart = component.evaluate("node => Alpine.$data(node).chartData")
+        drawn = [*chart["standardLines"], *chart["illinoisLines"]]
+        for swim, point in zip(history["swims"], chart["points"]):
+            time_seconds = swim["time_seconds"]
+            faster = [cut["seconds"] for cut in references if cut["seconds"] < time_seconds]
+            slower = [cut["seconds"] for cut in references if cut["seconds"] > time_seconds]
+            if faster:
+                assert any(line["seconds"] == max(faster) and line["y"] < point["cy"] for line in drawn)
+            if slower:
+                assert any(line["seconds"] == min(slower) and line["y"] >= point["cy"] for line in drawn)
+        expect(pane.locator(".analysis-stat-row")).to_contain_text("away from")
+        point = pane.locator(".point").first
+        point.hover()
+        expect(pane.locator(".analysis-hover-tip")).to_contain_text("away from")
+        assert not errors
+        assert not page.evaluate("window.cspErrors")
         pane.get_by_role("button", name="Close", exact=True).click()
         expect(pane).not_to_be_visible()
+        browser.close()
+
+
+def test_results_reuse_nodes_and_selection_only_updates_active_cards() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
+        expect(page.locator(".results-desktop-table tbody tr")).to_have_count(2)
+        expect(page.locator(".swimmer-card")).to_have_count(41)
+        page.evaluate("""() => {
+          window.rosterNodes = [...document.querySelectorAll('.swimmer-card')];
+          window.resultRow = [...document.querySelectorAll('.results-desktop-table tbody tr')]
+            .find(row => row.textContent.includes('100 Y Free'));
+          window.resultTime = resultRow.querySelector('.time-cell');
+          window.rosterChanges = [];
+          window.rosterObserver = new MutationObserver(records => rosterChanges.push(...records
+            .map(record => ({type: record.type, attribute: record.attributeName}))));
+          rosterObserver.observe(document.querySelector('[x-ref="swimmerList"]'),
+            {attributes: true, childList: true, subtree: true});
+        }""")
+        page.get_by_placeholder("Event name").fill("Free")
+        expect(page.locator(".results-desktop-table tbody tr")).to_have_count(1)
+        assert page.evaluate("resultRow === document.querySelector('.results-desktop-table tbody tr') && resultTime === resultRow.querySelector('.time-cell')")
+        card = page.locator('.swimmer-card[data-swimmer-id="3"]')
+        card.focus()
+        page.keyboard.press("Enter")
+        expect(card).to_have_class(re.compile(r"\bactive\b"))
+        expect(page.locator('.swimmer-card[data-swimmer-id="1"]')).not_to_have_class(re.compile(r"\bactive\b"))
+        expect(card).to_be_focused()
+        assert page.evaluate("rosterNodes.every((node, index) => node === document.querySelectorAll('.swimmer-card')[index])")
+        changes = page.evaluate("rosterObserver.disconnect(); rosterChanges")
+        assert changes and all(change == {"type": "attributes", "attribute": "class"} for change in changes)
+        browser.close()
+
+
+def test_roster_batches_cancel_on_search_and_keep_every_authorized_swimmer() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        errors, requests = [], []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        login(page, base_url)
+        page.on("request", lambda request: requests.append(request.url) if "/api/v1/athletes" in request.url else None)
+        page.add_init_script("""window.cspErrors=[];
+          document.addEventListener('securitypolicyviolation', e => cspErrors.push(e.violatedDirective));
+          window.savedFrames = new Map(); window.frameId = 100000;
+          window.holdFrames = true;
+          const realRequest = window.requestAnimationFrame.bind(window);
+          const realCancel = window.cancelAnimationFrame.bind(window);
+          window.requestAnimationFrame = callback => {
+            if (!holdFrames) return realRequest(callback);
+            const id = ++frameId; savedFrames.set(id, callback); return id;
+          };
+          window.cancelAnimationFrame = id => { savedFrames.delete(id); realCancel(id); };
+          window.releaseFrames = () => {
+            holdFrames = false;
+            const frames = [...savedFrames.values()]; savedFrames.clear();
+            frames.forEach(callback => realRequest(callback));
+          };
+        """)
+        page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
+        expect(page.locator(".result-mobile-card")).to_have_count(2)
+        root = page.locator(".results-root")
+        assert root.evaluate("node => Alpine.$data(node).swimmers.length") == 41
+        rendered = page.locator(".swimmer-card").count()
+        assert 0 < rendered < 41
+        page.set_viewport_size({"width": 1280, "height": 900})
+        expect(page.locator(".results-desktop-table tbody tr")).to_have_count(2)
+        page.locator('input[name="search"]').fill("%")
+        expect(page.locator(".swimmer-card")).to_have_count(0)
+        page.evaluate("releaseFrames()")
+        expect(page.get_by_role("heading", name="No swimmers found")).to_be_visible()
+        page.locator('input[name="search"]').fill("Browser")
+        expect(page.locator(".swimmer-card")).to_have_count(40)
+        ids = page.locator(".swimmer-card").evaluate_all("nodes => nodes.map(node => Number(node.dataset.swimmerId))")
+        assert set(ids) == set(range(3, 43))
+        assert len(requests) == 2
+        page.locator('.swimmer-card[data-swimmer-id="42"]').focus()
+        page.keyboard.press("Enter")
+        expect(page.locator(".result-mobile-card")).to_have_count(0)
+        expect(page.get_by_text("No results match the current filters.", exact=True).last).to_be_visible()
+        assert root.evaluate("node => Alpine.$data(node).selectedId") == 42
+        assert len(requests) == 3
+        page.evaluate("SwimNavigation.navigate(SwimLib.clubUrl('/meets'))")
+        expect(root).to_have_count(0)
+        assert not errors
+        assert not page.evaluate("window.cspErrors")
+        browser.close()
+
+
+def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script("window.cspErrors=[]; document.addEventListener('securitypolicyviolation', e => window.cspErrors.push(e.violatedDirective));")
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
+        page.get_by_role("button", name="Analyze", exact=True).click()
+        component = page.locator('[x-data="analysisPanel"]')
+        expect(page.locator("svg.analysis-chart")).to_be_visible()
+        for seconds, expected, drawn in (
+            (52, "2.00s away from A standard (50.00).", {50, 55}),
+            (50, "5.00s away from AAA standard (45.00).", {45, 50, 55}),
+            (40, "All applied standards achieved.", {45}),
+            (60, "5.00s away from B standard (55.00).", {55}),
+        ):
+            result = component.evaluate("""(node, seconds) => {
+              const app = Alpine.$data(node);
+              app.payload = {...app.payload,
+                swims: [{...app.payload.swims[0], time_seconds: seconds, time_text: seconds.toFixed(2)}],
+                national_standards: [
+                  {label: 'AAA', seconds: 45, time: '45.00'},
+                  {label: 'A', seconds: 50, time: '50.00'},
+                  {label: 'B', seconds: 55, time: '55.00'}],
+                illinois_cuts: null};
+              return {gap: app.standardGapText(seconds),
+                drawn: app.chartData.standardLines.map(line => line.seconds)};
+            }""", seconds)
+            assert result["gap"] == expected
+            assert set(result["drawn"]) == drawn
+            expect(page.locator(".analysis-stat-row")).to_contain_text(expected)
+            expect(page.locator(".analysis-standard-line")).to_have_count(len(drawn))
+        component.evaluate("""node => {
+          const app = Alpine.$data(node);
+          app.payload = {...app.payload, national_standards: [], illinois_cuts: null};
+        }""")
+        expect(page.locator(".analysis-standard-line")).to_have_count(0)
+        assert component.evaluate("node => Alpine.$data(node).standardGapText(60)") == ""
+        component.evaluate("node => { const app = Alpine.$data(node); app.payload = {...app.payload, swims: []}; }")
+        expect(page.get_by_text("No swims for this event yet.")).to_be_visible()
+        expect(page.locator("svg.analysis-chart")).to_have_count(0)
+        assert not errors
+        assert not page.evaluate("window.cspErrors")
         browser.close()
 
 
@@ -2574,6 +2732,8 @@ def test_closing_detail_during_first_dynamic_initialization_stays_closed() -> No
         login(page, base_url)
         page.goto(f'{base_url}/team-results/group-sheet')
         expect(page.locator('.sheet-root')).to_be_visible()
+        requests = []
+        page.on("request", lambda request: requests.append(request.url) if "/api/v1/athletes" in request.url else None)
         page.evaluate("""() => {
           const realFetch = window.fetch;
           window.fetch = async (...args) => {
@@ -2594,6 +2754,43 @@ def test_closing_detail_during_first_dynamic_initialization_stays_closed() -> No
         expect(page.locator('.results-root')).to_be_visible()
         page.wait_for_timeout(250)
         assert page.locator('.results-root').evaluate('node => Alpine.$data(node).selectedId') is None
+        assert len(requests) == 2
+        browser.close()
+
+
+def test_pending_team_results_initialization_applies_a_new_requested_swimmer() -> None:
+    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/group-sheet")
+        expect(page.locator(".sheet-root")).to_be_visible()
+        page.evaluate("""() => {
+          const realFetch = window.fetch;
+          window.fetch = async (...args) => {
+            const response = await realFetch(...args);
+            if (String(args[0]).includes('/athletes/1?') && !window.heldInitialDetail) {
+              window.heldInitialDetail = true;
+              await new Promise(resolve => { window.releaseInitialDetail = resolve; });
+            }
+            return response;
+          };
+        }""")
+        link = page.locator('a[data-team-results-view="swimmers"]:visible')
+        link.evaluate("node => { node.href += '?swimmer_id=1'; }")
+        link.click()
+        page.wait_for_function("Boolean(window.releaseInitialDetail)")
+        page.wait_for_function("Boolean(document.querySelector('.results-root'))")
+        page.evaluate("""url => {
+          history.pushState({}, '', url);
+          window.dispatchEvent(new PopStateEvent('popstate'));
+          window.releaseInitialDetail();
+        }""", f"{base_url}/team-results/swimmers?swimmer_id=3")
+        root = page.locator(".results-root")
+        expect(root).to_be_visible()
+        expect(root.locator(".detail-header h2")).to_have_text("Browser Swimmer 03")
+        assert root.evaluate("node => Alpine.$data(node).selectedId") == 3
+        expect(root.locator(".results-desktop-table")).to_contain_text("No results match")
         browser.close()
 
 

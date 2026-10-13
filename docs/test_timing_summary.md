@@ -91,6 +91,8 @@ uv run python scripts/report_pytest_timings.py /tmp/swimresults-pytest-timings.x
 
 ## Individual Times delivery — October 11, 2026
 
+Latest controlled evidence: [October 12 rendering audit](audits/individual-times-rendering-2026-10-12.md). Ten fresh-process visits per scenario measured selected-result medians of 789 ms desktop, 882 ms at 50 ms latency, and 2,166 ms simulated mobile; every visit retained 82 exact results and the full 284-swimmer roster. Mobile full-roster paint was measured separately at 2,342 ms. The 500 ms goal remains unmet. `scripts/benchmark_individual_times.py` provides isolated-backup measurements, exact projection checks and optional Chrome timeline summaries.
+
 The acceptance target is an **uncached** the benchmark athlete load below 500 ms at 50 ms simulated network latency. Warm browser-cache numbers do not count. Chromium used a new browser context and a fresh Flask/Waitress app for each of three runs against a private snapshot of the existing club database. Browser caching was disabled; no app-level standards-response cache was used. All 82 results were retained. Bandwidth and CPU were not throttled; other host workloads were not stopped.
 
 Network finish is the last navigation/resource `responseEnd`, excluding Playwright's network-idle wait. Painted results require the selected detail to finish loading followed by two animation frames.

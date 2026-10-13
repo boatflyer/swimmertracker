@@ -70,7 +70,7 @@ Per-test runtimes are recorded in `docs/test_timings.csv`; the summarized view i
 | Cross-format source deletion and history | `test_cleanup_workflows.py::test_deletion_preserves_other_source_then_removes_all_derived_times`; `test_cleanup_workflows.py::test_deleting_one_plan_preserves_a_source_linked_to_another_plan`; `test_cleanup_workflows.py::test_linked_delete_http_csrf_and_other_club_rows_are_preserved` |
 | Query envelope/validation/history | `test_cleanup_workflows.py::test_query_envelope_validation_and_history_share_populated_rows` |
 | Registry-driven authentication/family access | `test_cleanup_workflows.py::test_every_registered_query_requires_authentication`; `test_routes_auth_matrix.py::AuthMatrixTests::test_registered_query_family_matrix` |
-| Chart, goal and roster context | `test_browser_workflows.py::test_analysis_uses_populated_swimmer_query_and_renders_chart_and_goal` |
+| Chart, surrounding standards and roster context | `test_browser_workflows.py::test_analysis_uses_populated_swimmer_query_and_brackets_standard_times`; `test_browser_workflows.py::test_analysis_standard_boundaries_and_missing_reference_paths` |
 
 Existing populated HY3/MDB, Group Times/export, age eligibility, coach scope, tenant isolation and navigation suites remain required. Empty views alone do not establish acceptance.
 
@@ -111,6 +111,9 @@ Deleted import state edges: `tests/test_import_lifecycle_edges.py::test_deleted_
 | F21 exact membership and ages | `tests/test_release_cleanup.py::test_explicit_missing_roster_is_empty_and_historical_detail_keeps_results`, `test_historical_age_projection_preserves_counts_without_full_roster_reads` |
 | F21/F22 local search, cached navigation, mobile insights | `tests/test_browser_workflows.py::test_individual_local_search_preserves_selection_and_row_insights`, `test_individual_replacement_requests_and_closed_detail_ignore_late_responses`, `test_first_dynamic_selected_swimmer_loads_once_and_history_reuses_scope`, `test_closing_detail_during_first_dynamic_initialization_stays_closed`, `test_initial_roster_response_cannot_reset_early_scope_choices` |
 | F22/F23 independent API projections | `tests/test_release_cleanup.py::test_api_search_and_history_keep_independent_contracts`; strict `tests/test_api_contracts.py::ApiContractTests::test_swimmer_analysis_contract` and championship-age integration |
+| F21/F22 keyed rendering and focus | `tests/test_browser_workflows.py::test_results_reuse_nodes_and_selection_only_updates_active_cards`; `test_results_escape_rendered_fields_and_resize_without_requests` |
+| F21/F22 roster batches, cancellation and final swimmer | `tests/test_browser_workflows.py::test_roster_batches_cancel_on_search_and_keep_every_authorized_swimmer` |
+| F21/F22 changed destination during first initialization | `tests/test_browser_workflows.py::test_pending_team_results_initialization_applies_a_new_requested_swimmer`; `test_closing_detail_during_first_dynamic_initialization_stays_closed` |
 
 Coach audit regressions: `tests/test_ui_audit.py` covers lean public assets, recovery and private cache/compression policy; `tests/test_seasonal_roster.py::test_roster_review_rolls_back_and_rejects_changed_membership` covers replacement review; relay service tests cover exact current membership, all-season best times and bounded query output. `test_audit_mobile_group_times_share_scope_and_reference_cache` and `test_meet_entries_use_full_course_catalog_without_program_editor` in the browser suite cover mobile geometry, scope guards, native focus/Escape, dynamic reference reuse and course-catalog entry editing.
 

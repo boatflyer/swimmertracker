@@ -167,11 +167,13 @@ Analysis is opened from a swimmer/event context. It should show:
 - chronological trend chart;
 - absolute personal best and improvement context;
 - hover/touch details for meet, round, date, and time;
-- standards/cut reference lines when meaningful;
-- age-up markers and goal-time guidance;
+- standards/cut reference lines spanning the nearest faster and slower applied cut around every plotted time, including equal cuts and single-swim histories;
+- age-up markers and a next-standard gap for the personal best and hovered swim;
 - a table that retains multiple rounds/swims.
 
 Same-day swims must remain distinguishable. Only the absolute fastest swim gets the final PB emphasis, while cumulative milestone PBs may still be represented in history.
+
+Show “X.XXs away from [label] standard ([time])” for the next strictly faster applied cut. When every applied cut is achieved, say so; when none apply, omit the gap and reference lines. Expand the chart's time range to include the surrounding cuts. Analysis has no manual goal-time input or goal line; goal times are not persisted in the database.
 
 ### 6. Share with families
 
@@ -424,3 +426,7 @@ Group actions by the object they affect and keep important commands visible; use
 Illinois youth Age Groups and Regionals are one managed collection per reference season, with both achievement rows in each scoped table. They share Apply, copy, delete, and recovery behavior. Their distinct cutoff values and qualification evidence remain available; within this collection, the higher achieved qualification supplies the displayed badge. Blank cells mean no cut. Empty course tabs stay available, unsaved navigation asks to discard, and backend validation/revision errors preserve entered drafts. Meet event catalogs remain independent of enabled standards.
 
 Page templates declare only their own feature scripts and styles through `page_assets`. Keep shared presentation rules in `app.css`; feature styles must not supply controls used on unrelated pages. Defer initial scripts and load destination assets before dynamic page initialization. Use classifications and appearance already supplied in result data; Individual Times must not fetch the separate standards catalog. Render only the active responsive layout and avoid thousands of repeated framework bindings in dense lists.
+
+Individual Times uses keyed native roster/result nodes with component-owned presentation reuse. Selection updates the old/new active roster cards; unchanged links, result markup and focused nodes stay intact. Changes to result values invalidate their formatted markup and supplied achievement styles, including after cached navigation and viewport changes. Keep the complete authorized roster and result history available; local search, filtering and resize must not fetch them again. Use `scripts/benchmark_individual_times.py` for serial fresh-process measurements against an isolated SQLite backup.
+
+Initial roster construction appends up to 24 cards on narrow screens or 96 on desktop and yields to a browser frame between batches. Recheck the viewport before each batch. The complete authorized list is available for validation/search immediately; all cards eventually enter the normal DOM, including the final swimmer. Stop queued work on search/scope replacement, detached roots and destruction. Preserve the all-result readiness measure and report full-roster paint separately when batching leaves cards pending.

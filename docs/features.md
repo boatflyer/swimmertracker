@@ -400,6 +400,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   2. Chart points preserve the underlying meet/result identity.
   3. Personal-best, standard, championship, point, and age-up fields appear only when their source data produces a value.
   4. SVG chart markup is generated as SVG strings and injected into an SVG group so nodes retain the SVG namespace under Alpine.
+  5. The chart includes the nearest strictly faster and slower applied standards around each time, plus any equal cuts. Personal-best and hover guidance show the gap to the next faster standard; empty references and achieved fastest cuts have explicit presentation. Manual goal-time controls and lines are absent; no goal value is stored.
 - **Observable result:** Hover and selection expose the exact result represented by each point; supporting tables match the plotted series.
 - **State change:** None.
 - **Key files:** `src/swimresults/api/dispatcher.py`, `src/swimresults/athletes/history.py`, `src/swimresults/athletes/service.py`, `src/swimresults/results/standards/service.py`, `src/swimresults/shared/championship_calendar.py`, `templates/index.html`, `static/analysis.js`, `static/results.js`, `tests/test_api_contracts.py`, `tests/test_browser_workflows.py`, `tests/test_championship_age_integration.py`.

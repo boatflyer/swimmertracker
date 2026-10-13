@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", () => {
   function pageMetadata(documentNode, root, url) {
     return {
       root,
-      url,
+      initialUrl: url,
       title: documentNode.title,
       bodyClass: documentNode.body.className,
       htmlClass: documentNode.documentElement.className,
@@ -127,8 +127,6 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
 
-    const currentEntry = cache.get(currentView);
-    if (currentEntry) currentEntry.url = location.href;
     const targetEntry = cache.get(view) || await loadView(view, requestedUrl);
     if (requestId !== viewRequestId || !targetEntry.root.isConnected) return;
     const targetUrl = requestedUrl;
@@ -143,14 +141,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     applyPageMetadata(targetEntry);
     if (pushHistory) history.pushState({ teamResultsView: view }, "", targetUrl);
+    const firstInitialization = !targetEntry.initialized;
     if (!targetEntry.initialized && window.Alpine?.initTree) {
       window.Alpine.initTree(targetEntry.root);
       targetEntry.initialized = true;
     }
     const targetData = window.Alpine?.$data ? window.Alpine.$data(targetEntry.root) : null;
-    if (typeof targetData?.applyNavigationUrl === "function") {
+    if (firstInitialization && targetData?.initialization
+        && new URL(targetEntry.initialUrl, location.href).href === new URL(targetUrl, location.href).href) {
+      await targetData.initialization;
+    } else if (typeof targetData?.applyNavigationUrl === "function") {
       await targetData.applyNavigationUrl(targetUrl);
     }
+    if (requestId !== viewRequestId || !targetEntry.root.isConnected) return;
     targetEntry.root.hidden = false;
     refreshViewContext(targetEntry);
     animateIn(targetEntry.root);
@@ -187,7 +190,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const initialView = initialRoot.dataset.teamResultsPage || viewFromPath(location.pathname);
     cache.set(initialView, {
       root: initialRoot,
-      url: location.href,
       title: document.title,
       bodyClass: document.body.className,
       htmlClass: document.documentElement.className,

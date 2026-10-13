@@ -11,7 +11,7 @@
       <h1 class="sr-only">Individual Times</h1>
 
       <div class="layout" :class="{ 'detail-active': detailActive }">
-        <aside class="panel sidebar" aria-label="Swimmer list and filters">
+        <aside class="panel sidebar" aria-label="Swimmer list and filters" x-effect="updateSwimmerSelection()">
           {% if is_coach %}
           <nav class="team-results-tabs team-results-tabs-sidebar" data-active-view="swimmers" aria-label="Team Results views" x-show="!contextMeetId" x-cloak>
             <a class="active" data-team-results-view="swimmers" href="{{ club_url_prefix }}/team-results/swimmers" aria-current="page">Individual Times</a>
@@ -173,22 +173,10 @@
                     <th>Flags</th>
                   </tr>
                 </thead>
-                <tbody>
-                  <template x-if="displayResults.length === 0">
-                    <tr><td colspan="8">No results match the current filters.</td></tr>
-                  </template>
-                  <template x-for="result in desktopResults" :key="result.result_id || result.insight.key">
-                    <tr :class="classifyStandard(result).cssClass" :style="SwimLib.achievementStyle(classifyStandard(result).appearance, 'indicator')" x-html="resultHtml(result)"></tr>
-                  </template>
-                </tbody>
+                <tbody x-ref="desktopResults" x-effect="renderResultList(false)"></tbody>
               </table>
             </div>
-            <div class="results-mobile-cards" aria-label="Swimmer results" @click="handleResultClick($event)">
-              <p x-show="displayResults.length === 0">No results match the current filters.</p>
-              <template x-for="result in mobileResults" :key="`mobile-${result.result_id || result.insight.key}`">
-                <article class="result-mobile-card" :class="classifyStandard(result).cssClass" :style="SwimLib.achievementStyle(classifyStandard(result).appearance, 'indicator')" x-html="resultHtml(result, true)"></article>
-              </template>
-            </div>
+            <div class="results-mobile-cards" aria-label="Swimmer results" @click="handleResultClick($event)" x-ref="mobileResults" x-effect="renderResultList(true)"></div>
           </div>
         </section>
       </div>
@@ -219,10 +207,6 @@
                       </template>
                     </select>
                   </label>
-                  <label>
-                    <span>Goal time</span>
-                    <input type="text" x-model="goalText" @input.debounce.200ms="onGoalInput()">
-                  </label>
                 </div>
 
                 <p class="muted analysis-meta">
@@ -230,7 +214,7 @@
                   <span x-show="payload.swimmer?.age_group" x-cloak>· standards shown for <strong x-text="payload.swimmer.age_group"></strong></span>
                 </p>
 
-                <div class="analysis-stat-row" x-show="pbSeconds !== null || goalGapText" x-cloak>
+                <div class="analysis-stat-row" x-show="pbSeconds !== null" x-cloak>
                   <div class="analysis-stat" x-show="pbSeconds !== null">
                     <span>Personal best</span>
                     <strong x-text="formatSeconds(pbSeconds)"></strong>
@@ -239,9 +223,9 @@
                     <span>Trend</span>
                     <strong x-text="trendText"></strong>
                   </div>
-                  <div class="analysis-stat" x-show="goalGapText">
-                    <span>Goal</span>
-                    <strong x-text="goalGapText"></strong>
+                  <div class="analysis-stat" x-show="standardGapText(pbSeconds)">
+                    <span>Next standard</span>
+                    <strong x-text="standardGapText(pbSeconds)"></strong>
                   </div>
                 </div>
 
@@ -282,11 +266,6 @@
 
                       <!-- Age-up vertical guides -->
                       <g x-html="chartData.ageGuidesSvg"></g>
-
-                      <!-- Goal line (rendered via x-html so the SVG nodes
-                           land in the correct namespace; also lets us cleanly
-                           skip the elements when no goal is set). -->
-                      <g x-html="chartData.goalLineSvg"></g>
 
                       <!-- Trend line connecting swims -->
                       <path :d="chartData.linePath" class="analysis-trend-line"></path>
@@ -345,7 +324,6 @@
                       <span class="legend-pb">Personal best</span>
                       <span class="legend-swim">Swim</span>
                       <span class="legend-trend">Trend</span>
-                      <span class="legend-goal" x-show="goalSeconds !== null" x-cloak>Goal</span>
                     </div>
                   </div>
                 </template>
