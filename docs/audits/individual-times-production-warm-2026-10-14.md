@@ -30,3 +30,14 @@ Roster readiness checks complete DOM count plus two frames. With automatic off-s
 Ten relevant real-CSP browser workflows passed after the CSS change, covering direct/cached/dynamic navigation, cancellation, all roster IDs, visible final-card focus and scrolling, keyboard activation, exact memberships, local search/insights, responsive layouts, escaped text and zero unnecessary reads. Previously passing backend/standards/DB checks were reused because backend behavior is unchanged. Schema remains ledger 39.
 
 Non-private artifacts: `/tmp/swimresults-warm-production-baseline.json`, `/tmp/swimresults-warm-production-trace.json`, `/tmp/swimresults-warm-animation-comparison.json`, `/tmp/swimresults-warm-visibility-comparison.json`. Final source deployment is followed by the same warm-browser production measurement; actual-network desktop results are separate from historical fresh-process/50 ms latency and mobile measurements.
+
+## Released production measurement
+
+Committed and deployed application source: `9a6be1b`, build `f7dfb909723df661ae60`; strict deploy applied zero migrations and retained ledger 39. Public health/build and deployment smoke checks passed. The same warm-browser procedure then made five visits per scenario with HTTP cache cleared/disabled. Every authorized roster ID and exact result projection matched the baseline hash, and reads remained two per reload/one per card selection with zero page/CSP errors.
+
+| Final released production scenario | Median | Range | Baseline median |
+| --- | ---: | ---: | ---: |
+| Reload, all 88 results ready + two frames | 531 ms | 454–614 ms | 581 ms |
+| Select the benchmark athlete on the loaded roster | 214 ms | 205–518 ms | 243 ms |
+
+This is about a 9%/12% median reduction, with substantial variability and a selection outlier. The actual-network reload median remains above 500 ms; no simulated-latency or mobile target is claimed. The next profiled opportunities are roster-summary SQL and per-request standards lookup construction, which were left unchanged in this CSS fix. Final non-private artifact: `/tmp/swimresults-warm-production-final.json`. Temporary production authentication material was deleted after verification.
