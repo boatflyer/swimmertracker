@@ -107,16 +107,15 @@ def fetch_spreadsheet_rows(
             r.event_name,
             r.round_name,
             r.meet_id,
-            m.meet_name,
+            COALESCE(mc.meet_name, m.meet_name) AS meet_name,
+            m.meet_name AS source_meet_name,
             m.meet_date,
-            l.planned_meet_id
+            mc.planned_meet_id
         FROM results r
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-        LEFT JOIN planned_meet_result_links l
-          ON l.imported_meet_id = r.meet_id
-         AND l.source_file = r.source_url
+        LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
         WHERE r.season_id = ?
           AND (? = '' OR s.gender = ?)
           AND s.last_error IS NULL
@@ -220,12 +219,14 @@ def fetch_previous_best_rows(
                 r.event_name,
                 r.round_name,
                 r.meet_id,
-                m.meet_name,
+                COALESCE(mc.meet_name, m.meet_name) AS meet_name,
+                m.meet_name AS source_meet_name,
                 m.meet_date,
                 0 AS is_manual_pb
             FROM results r
             JOIN eligible_swimmers e ON e.swimmer_id = r.swimmer_id
             LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
             WHERE r.season_id = ?
               AND r.event_course IN ({course_placeholders})
               AND r.time_seconds IS NOT NULL
@@ -252,6 +253,7 @@ def fetch_previous_best_rows(
                 manual.round_name,
                 manual.meet_id,
                 NULL AS meet_name,
+                NULL AS source_meet_name,
                 NULL AS meet_date,
                 1 AS is_manual_pb,
                 ROW_NUMBER() OVER (
@@ -289,7 +291,7 @@ def fetch_previous_best_rows(
                 name, gender, current_swimmer_age, _birth_date, last_error,
                 swimmer_id, season_id, swimmer_age, event_age, time_text,
                 time_seconds, event_distance, event_stroke, event_course,
-                event_name, round_name, meet_id, meet_name, meet_date,
+                event_name, round_name, meet_id, meet_name, source_meet_name, meet_date,
                 is_manual_pb
             FROM active_manual
         ), ranked AS (

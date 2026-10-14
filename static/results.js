@@ -1,6 +1,30 @@
 const swimmerListViews = new WeakMap();
 const resultListViews = new WeakMap();
 const resultPresentations = new WeakMap();
+const swimmerCardTemplate = document.createElement("template");
+swimmerCardTemplate.innerHTML = '<a class="swimmer-card" role="listitem" data-no-dynamic><div class="swimmer-meta"><span></span><span></span></div><strong class="swimmer-card-name"></strong><div class="swimmer-stats"><span></span><span></span><span></span></div></a>';
+const resultPresentationFields = [
+  "event_name", "event_course", "meet_name", "meet_date", "is_manual_pb", "time_seconds",
+  "time_text", "round_name", "place_text", "flags", "standard_label", "standard_class",
+  "regional_qualified", "regional_label", "age_group_qualified", "age_group_label",
+  "age_group", "event_stroke", "event_distance", "group_age", "current_swimmer_age", "swimmer_age",
+];
+
+function presentationValues(result, swimmer) {
+  const values = resultPresentationFields.map(field => result[field]);
+  values.push(swimmer?.age_group, swimmer?.gender,
+    result.insight?.key, result.insight?.improvementSeconds, result.insight?.sparklinePoints);
+  const appearanceValues = appearance => values.push(
+    appearance?.color, appearance?.bold, appearance?.italic, appearance?.underline);
+  appearanceValues(result.standard_appearance);
+  appearanceValues(result.regional_appearance);
+  appearanceValues(result.age_group_appearance);
+  for (const cut of result.senior_cuts || []) {
+    values.push(cut.label, cut.style, cut.qualified);
+    appearanceValues(cut.appearance);
+  }
+  return values;
+}
 
 SwimLib.registerComponents(() => {
   Alpine.data("resultsApp", () => ({
@@ -417,13 +441,10 @@ SwimLib.registerComponents(() => {
       const renderCard = ({ id, values }) => {
         let card = previous.get(id);
         if (!card) {
-          const element = document.createElement("a");
-          element.className = "swimmer-card";
-          element.setAttribute("role", "listitem");
-          element.dataset.noDynamic = "";
+          const element = swimmerCardTemplate.content.firstElementChild.cloneNode(true);
           element.dataset.swimmerId = id;
-          element.innerHTML = '<div class="swimmer-meta"><span></span><span></span></div><strong class="swimmer-card-name"></strong><div class="swimmer-stats"><span></span><span></span><span></span></div>';
-          card = { element, fields: element.querySelectorAll("span, strong") };
+          const [meta, name, stats] = element.children;
+          card = { element, fields: [...meta.children, name, ...stats.children] };
         }
         const href = `${urlPrefix}${id}`;
         if (card.href !== href) {
@@ -521,12 +542,14 @@ SwimLib.registerComponents(() => {
         cache = new WeakMap();
         resultPresentations.set(this.$root, cache);
       }
-      const signature = JSON.stringify(result);
+      const signature = result.result_id || `${result.event_id}:${result.round_name}:${result.time_seconds}`;
+      const values = presentationValues(result, this.swimmer);
       const raw = Alpine.raw(result);
       let entry = cache.get(raw);
-      if (!entry || entry.signature !== signature) {
+      if (!entry || entry.signature !== signature || entry.values.length !== values.length
+          || values.some((value, index) => !Object.is(value, entry.values[index]))) {
         const standard = this.classifyStandard(raw);
-        entry = { signature, standard, cssClass: standard.cssClass,
+        entry = { signature, values, standard, cssClass: standard.cssClass,
           style: SwimLib.achievementStyle(standard.appearance, "indicator") };
         cache.set(raw, entry);
       }
@@ -566,8 +589,6 @@ SwimLib.registerComponents(() => {
     },
 
     rebuildResultInsights(results) {
-      results.forEach((result, index) => { result.insight = { key: index, improvementSeconds: null, sparklinePoints: "" }; });
-
       // Same-day prelims always swim before finals, so order rounds
       // chronologically when meet dates tie.
       const roundOrder = (name) => {
@@ -580,19 +601,27 @@ SwimLib.registerComponents(() => {
       };
 
       const groupedByEvent = new Map();
-      results.forEach((result, index) => {
+      const insights = results.map((result, index) => {
+        const insight = { key: index, improvementSeconds: null, sparklinePoints: "" };
         const seconds = Number(result?.time_seconds);
         if (Number.isNaN(seconds) || seconds <= 0) {
-          return;
+          return insight;
         }
         const key = this.eventKey(result);
         const parsedDate = Date.parse(String(result?.meet_date || ""));
-        groupedByEvent.set(key, [...(groupedByEvent.get(key) || []), {
+        let entries = groupedByEvent.get(key);
+        if (!entries) {
+          entries = [];
+          groupedByEvent.set(key, entries);
+        }
+        entries.push({
           index,
+          insight,
           seconds,
           timestamp: Number.isNaN(parsedDate) ? null : parsedDate,
           roundRank: roundOrder(result?.round_name),
-        }]);
+        });
+        return insight;
       });
 
       for (const entries of groupedByEvent.values()) {
@@ -617,21 +646,16 @@ SwimLib.registerComponents(() => {
         for (let index = 1; index < entries.length; index += 1) {
           const previous = entries[index - 1];
           const current = entries[index];
-          results[current.index].insight = {
-            ...results[current.index].insight,
-            improvementSeconds: previous.seconds - current.seconds,
-          };
+          current.insight.improvementSeconds = previous.seconds - current.seconds;
         }
 
         const sparklineValues = entries.slice(-5).map((entry) => entry.seconds);
         const sparklinePoints = this.buildSparklinePoints(sparklineValues);
         for (const entry of entries) {
-          results[entry.index].insight = {
-            ...results[entry.index].insight,
-            sparklinePoints,
-          };
+          entry.insight.sparklinePoints = sparklinePoints;
         }
       }
+      results.forEach((result, index) => { result.insight = insights[index]; });
     },
 
     resultInsight(result) {

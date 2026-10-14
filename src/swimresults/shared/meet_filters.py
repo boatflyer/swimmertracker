@@ -6,10 +6,10 @@ from swimresults.shared.constants import MEET_STANDARD_RULES
 
 
 def standard_context_text(result: dict[str, Any]) -> str:
-    return " ".join(
-        str(result.get(key) or "")
-        for key in ("meet_name", "round_name", "event_name", "source_url", "result_url")
-    )
+    name = result.get("source_meet_name", result.get("meet_name"))
+    return " ".join(str(value or "") for value in (
+        name, result.get("round_name"), result.get("event_name"), result.get("source_url"), result.get("result_url")
+    ))
 
 
 def resolve_standard_rule(result: dict[str, Any]) -> dict[str, Any] | None:

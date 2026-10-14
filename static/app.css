@@ -1350,7 +1350,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .analysis-standard-line {
   stroke-width: 1;
   stroke-dasharray: 4 3;
-  opacity: 0.7;
 }
 .analysis-il-line { stroke-dasharray: 2 2; }
 

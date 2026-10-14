@@ -3,6 +3,7 @@ from tests._submission_helpers import save_meet_form
 
 import os
 import re
+import sqlite3
 import threading
 import time
 from contextlib import contextmanager
@@ -45,6 +46,7 @@ def browser_app(
     include_relay_results: bool = False,
     include_insight_results: bool = False,
     split_rosters: bool = False,
+    include_linked_meet: bool = False,
 ):
     fixture = webapp_fixture.WebAppTests(methodName="runTest")
     fixture.setUp()
@@ -157,6 +159,20 @@ def browser_app(
         )
     if configure_current:
         fixture._configure_roster(swimmer_ids=(1,) if split_rosters else active_swimmer_ids)
+    if include_linked_meet:
+        from swimresults.meets.repository import create_planned_meet, link_imported_meet
+        from swimresults.meets.service import validate_meet_form
+        connection = connect_test_db(fixture.db_path)
+        connection.row_factory = sqlite3.Row
+        connection.execute("UPDATE swimmers SET swimmer_age=15 WHERE swimmer_id=3")
+        imported = connection.execute('SELECT meet_id,meet_date,source_url FROM swimmer_meets WHERE swimmer_id=1').fetchone()
+        linked_id = create_planned_meet(connection, validate_meet_form(
+            {'name': 'FMC Time Trial', 'start_date': imported['meet_date'], 'course': 'Y'}, timestamp='2026-10-13', actor='test'))
+        link_imported_meet(connection, planned_meet_id=linked_id, imported_meet_id=imported['meet_id'], source_file=imported['source_url'], linked_at='2026-10-13', actor='test')
+        connection.execute("INSERT INTO planned_meet_entries(planned_meet_id,swimmer_id,event_key,entry_status,updated_at,updated_by) VALUES (?,3,'100 FR','entered','2026-10-13','test')", (linked_id,))
+        connection.commit()
+        connection.close()
+        fixture._configure_roster(season_id=29, course_type='short', swimmer_ids=(1, 3, 7))
 
     app = webapp_fixture.create_app(fixture.db_path)
     client = app.test_client()
@@ -693,7 +709,15 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
             analysis.locator('select').first.select_option("100 Y Free|Y")
         custom_reference = next(row for row in history_response.value.json()["data"]["history"]["national_standards"] if row["label"] == "Club State")
         assert custom_reference == {"label": "Club State", "time": "53.00", "seconds": 53.0, "appearance": payload["tables"][0]["rows"][0]["appearance"]}
-        expect(analysis.locator(".analysis-standard-label").filter(has_text="Club State")).to_have_count(0)
+        chart_label = analysis.locator(".analysis-standard-label").filter(has_text="Club State")
+        expect(chart_label).to_be_visible()
+        expect(chart_label).to_have_css("fill", "rgb(21, 113, 123)")
+        expect(chart_label).to_have_css("font-weight", "700")
+        expect(chart_label).to_have_css("font-style", "italic")
+        expect(chart_label).to_have_css("text-decoration-line", "underline")
+        chart_line = chart_label.locator("xpath=preceding-sibling::*[1]")
+        expect(chart_line).to_have_css("stroke", "rgb(21, 113, 123)")
+        expect(chart_line).to_have_css("opacity", "1")
         analysis.get_by_role("button", name="Close", exact=True).click()
         page.locator('a[data-team-results-view="group-sheet"]:visible').click()
         page.locator('.sheet-filters select').nth(0).select_option("29:Y")
@@ -2501,6 +2525,56 @@ def test_roster_batches_cancel_on_search_and_keep_every_authorized_swimmer() -> 
         browser.close()
 
 
+def test_linked_meet_rename_updates_results_analysis_and_downloads_with_csp() -> None:
+    import io
+    from openpyxl import load_workbook
+
+    with browser_app(configure_current=True, include_linked_meet=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={'width': 1440, 'height': 900})
+        errors = []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("window.cspErrors=[]; window.renameDocument=crypto.randomUUID(); document.addEventListener('securitypolicyviolation', e => window.cspErrors.push(e.violatedDirective));")
+        login(page, base_url)
+        page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&swimmer_id=1')
+        expect(page.locator('.results-desktop-table tbody')).to_contain_text('FMC Time Trial')
+        document = page.evaluate('window.renameDocument')
+        page.evaluate("SwimNavigation.navigate(SwimLib.clubUrl('/meets'))")
+        page.locator('#meet-season-filter').select_option('29:short')
+        page.locator('.meet-table a').filter(has_text='FMC Time Trial').first.click()
+        page.get_by_role('button', name='Edit meet', exact=True).click()
+        page.locator('.meet-detail-form input[name="name"]').fill('Red White Blue')
+        page.get_by_role('button', name='Save details', exact=True).click()
+        expect(page.get_by_role('heading', name='Red White Blue', exact=True)).to_be_visible()
+        page.evaluate("SwimNavigation.navigate(SwimLib.clubUrl('/team-results/swimmers?roster_key=29:short&swimmer_id=1'))")
+        expect(page.locator('.results-desktop-table tbody')).to_contain_text('Red White Blue')
+        expect(page.locator('.results-desktop-table tbody')).not_to_contain_text('Spring Invite')
+        page.get_by_role('button', name='Analyze', exact=True).click()
+        expect(page.locator('svg.analysis-chart')).to_be_visible()
+        component = page.locator('[x-data="analysisPanel"]')
+        assert {row['meet_name'] for row in component.evaluate('node => Alpine.$data(node).payload.swims')} == {'Red White Blue'}
+        page.get_by_role('dialog', name='Swimmer analysis').get_by_role('button', name='Close', exact=True).click()
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        page.locator('.sheet-filters select').nth(0).select_option('29:Y')
+        page.locator('.sheet-filters select').nth(1).select_option('F')
+        page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
+        expect(page.locator('.sheet-meet-row')).to_contain_text(['Red White Blue', 'Red White Blue', 'Red White Blue'])
+        page.get_by_role('button', name='Export', exact=True).click()
+        export = page.locator('dialog.group-export-dialog')
+        expect(export).to_be_visible()
+        expect(export.locator('input[value="F|15-16"]')).to_be_checked()
+        with page.expect_download() as download:
+            export.get_by_role('button', name='Excel workbook', exact=True).click()
+        with open(download.value.path(), 'rb') as file:
+            workbook = load_workbook(io.BytesIO(file.read()), data_only=True)
+        assert sum(row[1] == 'Red White Blue' for sheet in workbook for row in sheet.iter_rows(values_only=True) if len(row)>1) == 3
+        assert page.evaluate('window.renameDocument') == document
+        page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&swimmer_id=1')
+        expect(page.locator('.results-desktop-table tbody')).to_contain_text('Red White Blue')
+        assert errors == [] and page.evaluate('window.cspErrors') == []
+        browser.close()
+
+
 def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:
     with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
         browser = launch_browser(playwright)
@@ -2524,9 +2598,9 @@ def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:
               app.payload = {...app.payload,
                 swims: [{...app.payload.swims[0], time_seconds: seconds, time_text: seconds.toFixed(2)}],
                 national_standards: [
-                  {label: 'AAA', seconds: 45, time: '45.00'},
-                  {label: 'A', seconds: 50, time: '50.00'},
-                  {label: 'B', seconds: 55, time: '55.00'}],
+                  {label: 'AAA', seconds: 45, time: '45.00', appearance: {color:'#d9d2e9'}},
+                  {label: 'A', seconds: 50, time: '50.00', appearance: {color:'#d9ead3'}},
+                  {label: 'B', seconds: 55, time: '55.00', appearance: {color:'#f4cccc'}}],
                 illinois_cuts: null};
               return {gap: app.standardGapText(seconds),
                 drawn: app.chartData.standardLines.map(line => line.seconds)};
@@ -2535,6 +2609,15 @@ def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:
             assert set(result["drawn"]) == drawn
             expect(page.locator(".analysis-stat-row")).to_contain_text(expected)
             expect(page.locator(".analysis-standard-line")).to_have_count(len(drawn))
+            colors = page.locator('.analysis-standard-line').evaluate_all('''nodes => nodes.map(node => {
+              const label = node.nextElementSibling;
+              const app = Alpine.$data(node.closest('[x-data="analysisPanel"]'));
+              const cut = app.payload.national_standards.find(cut => cut.label === label.textContent);
+              const badge = document.createElement('span');
+              badge.style.cssText = SwimLib.achievementStyle(cut.appearance, 'badge');
+              return [getComputedStyle(node).stroke, badge.style.color, getComputedStyle(label).fill, getComputedStyle(node).opacity];
+            })''')
+            assert all(stroke == accent == label and opacity == '1' for stroke, accent, label, opacity in colors)
         component.evaluate("""node => {
           const app = Alpine.$data(node);
           app.payload = {...app.payload, national_standards: [], illinois_cuts: null};
@@ -3154,9 +3237,10 @@ def test_reference_copy_keeps_badge_and_cell_style_with_shared_icons() -> None:
             expect(reference_line).to_have_count(1)
             assert reference_line.evaluate("node => node.getBBox().width") > 0
             expect(reference_line).to_have_css("stroke-width", "1px")
-            expect(reference_line).to_have_css("stroke", "rgb(204, 204, 204)")
+            expect(reference_line).to_have_css("stroke", "rgb(98, 98, 98)")
+            expect(reference_line).to_have_css("opacity", "1")
             reference_label = analysis.locator(".analysis-standard-label.standard-aaaa").first
-            expect(reference_label).to_have_css("fill", "rgb(204, 204, 204)")
+            expect(reference_label).to_have_css("fill", "rgb(98, 98, 98)")
             expect(reference_label).to_have_css("stroke", "none")
             analysis.get_by_role("button", name="Close", exact=True).click()
             page.locator('a[data-team-results-view="group-sheet"]:visible').click()
@@ -3283,7 +3367,8 @@ def test_shared_table_headings_and_light_badge_contrast_with_csp() -> None:
                 document.body.append(node);
                 const style = getComputedStyle(node);
                 const result = {source:color, background:style.backgroundColor, text:style.color, border:style.borderTopColor,
-                    weight:style.fontWeight, italic:style.fontStyle, underline:style.textDecorationLine, cell:SwimLib.achievementStyle(appearance, 'cell')};
+                    weight:style.fontWeight, italic:style.fontStyle, underline:style.textDecorationLine, cell:SwimLib.achievementStyle(appearance, 'cell'),
+                    chart:SwimLib.achievementStyle(appearance, 'chart')};
                 node.remove();
                 return result;
             });
@@ -3299,6 +3384,7 @@ def test_shared_table_headings_and_light_badge_contrast_with_csp() -> None:
             assert row["text"] == row["border"]
             assert (luminance(row["background"]) + 0.05) / (luminance(row["text"]) + 0.05) >= 4.5
             assert f'background-color:{row["source"]};' in row["cell"]
+            assert f'--achievement-color:{row["text"].replace(" ", "")};' in row["chart"]
             assert (row["weight"], row["italic"], row["underline"]) == ("700", "italic", "underline")
         assert page.evaluate("SwimLib.achievementStyle({color:null,bold:false,italic:false,underline:false}, 'badge')").startswith("color:#16140f;")
         page.evaluate("SwimNavigation.navigate(SwimLib.clubUrl('/meets'))")
@@ -3690,12 +3776,30 @@ def test_results_escape_rendered_fields_and_resize_without_requests() -> None:
         expect(page.locator('.swimmer-card[data-swimmer-id="1"]')).to_contain_text(attack)
         expect(desktop.first).to_contain_text(attack)
         expect(desktop.locator("img")).to_have_count(0)
+        page.locator(".results-root").evaluate("""node => {
+            const result = Alpine.$data(node).detail.results[0];
+            result.standard_appearance = {color: '#177e89', bold: false, italic: false, underline: false};
+            result.senior_cuts = [{label: 'Senior test cut', style: 'cutoff-age-group', qualified: true,
+              appearance: {color: '#177e89', bold: false, italic: false, underline: false}}];
+        }""")
+        badge = desktop.first.locator('.standard-tip').first
+        senior_badge = desktop.first.get_by_text('Senior test cut', exact=True)
+        expect(senior_badge).to_be_visible()
+        expect(badge).to_have_css('font-weight', '400')
+        page.locator(".results-root").evaluate("""node => {
+            const result = Alpine.$data(node).detail.results[0];
+            result.standard_appearance.bold = true;
+            result.senior_cuts[0].appearance.italic = true;
+        }""")
+        expect(badge).to_have_css('font-weight', '700')
+        expect(senior_badge).to_have_css('font-style', 'italic')
         page.on("request", lambda request: requests.append(request.url))
         page.set_viewport_size({"width": 390, "height": 844})
         expect(desktop).to_have_count(0)
         expect(mobile).to_have_count(2)
         expect(mobile.first).to_contain_text(attack)
         expect(mobile.locator("img")).to_have_count(0)
+        expect(mobile.first.get_by_text('Senior test cut', exact=True)).to_have_css('font-style', 'italic')
         assert not page.evaluate("window.unsafeField")
         assert not any("/api/" in url for url in requests)
         page.set_viewport_size({"width": 1280, "height": 900})

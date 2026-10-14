@@ -2,6 +2,16 @@
 
 The August plan below is historical completion context. Current follow-up status is tracked in `docs/bugs.md`; `docs/feature_test_matrix.md` names the regression proofs.
 
+## P0 — One display name for a linked meet
+
+Implemented in schema 1.15.1 / ledger 39 and verified on the migrated local database. The production mismatch came from linking a HY3 whose B1 header says 2026 FMC Red, White, Blue Intersquad to existing planned meet 11, FMC Time Trial. The filename matched the header but did not supply the parsed title. No later saved rename was found in available audits.
+
+The scoped `meet_display_contexts` view resolves coach-owned titles per imported ID/source, and `shared/meet_context.py:MeetContext` carries one Group Times key/metadata. Timed, entry-only and blank rows now agree across results/options, analysis, Group Times/inspector, XLSX and CSV/ZIP. HY3/re-import preserves the planned title; raw participation names, actual swim dates, facts and source-based standards rules remain intact. Ambiguous historical links retain imported result names without duplication or changes to existing link/deletion contracts.
+
+Migration `1.15.1+039_linked_meet_display.sql` adds the lookup index and corrects only verified FMC meet 11 if its original title/date and exact linked participation evidence still match. A private production snapshot rehearsal changed exactly one meet's name/timestamp, preserved 44 other table fingerprints, verified 254 Group Times rows and a 24-tab workbook, and passed integrity/FK/idempotency checks. The normal offline deployment applies this guarded repair before restarting the matching source release.
+
+Proofs: `tests/test_linked_meets.py` exercises actual HY3 upload/confirmation, coach rename, same-header re-import, a differently named later import, exact result/entry/blank rows, source/club scope, ambiguous links, preserved standards and downloaded XLSX/current-view CSV/CSV ZIP. `tests/test_browser_workflows.py::test_linked_meet_rename_updates_results_analysis_and_downloads_with_csp` verifies user rename, dynamic/cached and direct results, analysis and the normal workbook download under real CSP. The [original investigation and plan](audits/linked-meet-plan-2026-10-13.md) is historical.
+
 ## Club branding, invitations and family preview
 
 Preset themes, manager-owned club codes/signup domains, and personal Profile/Email/Password settings now share the settings workspace. New email confirmation is independent of signup domains; credential revisions revoke stale sessions and pending links. Account identity/permissions remain stable.

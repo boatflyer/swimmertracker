@@ -236,6 +236,7 @@ def replace_swimmer_results(
 
 def restore_pre_settings_schema(connection):
     connection.executescript("""
+        DROP INDEX idx_meet_source_display;
         DROP TABLE account_email_changes;
         DROP INDEX coach_bootstrap_identity;
         ALTER TABLE coach_accounts DROP COLUMN bootstrap_email;

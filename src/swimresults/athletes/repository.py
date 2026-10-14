@@ -229,7 +229,8 @@ def fetch_swimmer_detail_results(
             r.flags,
             r.result_url,
             r.source_url,
-            m.meet_name,
+            COALESCE(mc.meet_name, m.meet_name) AS meet_name,
+            m.meet_name AS source_meet_name,
             m.meet_date,
             0 AS is_manual_pb,
             MIN(CASE WHEN r.time_seconds > 0 THEN r.time_seconds END) OVER (
@@ -239,6 +240,7 @@ def fetch_swimmer_detail_results(
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+        LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
         WHERE {" AND ".join(clauses)}
         )
         SELECT *
@@ -397,11 +399,12 @@ def fetch_swimmer_result_meets(
         f"""
         SELECT DISTINCT
             r.meet_id,
-            COALESCE(m.meet_name, 'Unknown meet') AS name,
+            COALESCE(mc.meet_name, m.meet_name, 'Unknown meet') AS name,
             m.meet_date AS start_date
         FROM results r
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+        LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
         WHERE {" AND ".join(clauses)}
         ORDER BY
             CASE WHEN m.meet_date IS NULL THEN 1 ELSE 0 END,

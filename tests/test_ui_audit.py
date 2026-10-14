@@ -1,9 +1,14 @@
 import gzip
+from datetime import UTC, datetime, timedelta
+from email.utils import parsedate_to_datetime
+from http.cookies import SimpleCookie
+from unittest.mock import patch
 from urllib.parse import urlsplit, parse_qs
 from bs4 import BeautifulSoup
 import pytest
 from swimresults.runtime.factory import create_app
 from tests import test_webapp as fixtures
+from tests._test_data import connect_test_db
 
 
 @pytest.fixture
@@ -15,6 +20,76 @@ def workspace():
     client = app.test_client()
     yield fixture, client
     fixture.tearDown()
+
+
+@pytest.mark.parametrize('expiration', ['never', '30d'])
+def test_parent_cookie_survives_coach_timeout_and_browser_restart_until_link_ends(workspace, expiration):
+    fixture, coach = workspace
+    fixture._coach_login(coach)
+    app = coach.application
+    serializer = app.session_interface.get_signing_serializer(app)
+    cookie_name = app.config['SESSION_COOKIE_NAME']
+    coach_data = serializer.loads(coach.get_cookie(cookie_name).value)
+    csrf = fixture._csrf_token(coach, '/club/fmc/share-links')
+    response = coach.post('/club/fmc/share-links', data={
+        'csrf_token': csrf, 'label': 'Persistent family', 'expires_option': expiration,
+        'share_scope': 'results_page', 'allowed_gender': 'F',
+    })
+    assert response.status_code == 303
+    page = coach.get(response.location)
+    soup = BeautifulSoup(page.data, 'html.parser')
+    link = next(node['href'] for node in soup.select('a[href]') if '/share/access/' in node['href'])
+    parent = app.test_client()
+    activated = parent.get(link)
+    assert activated.status_code == 302
+    data = serializer.loads(parent.get_cookie(cookie_name).value)
+    assert data['auth_role'] == 'parent'
+    connection = connect_test_db(fixture.db_path)
+    try:
+        row = connection.execute('SELECT expires_at FROM share_links WHERE share_link_id=?', (data['share_link_id'],)).fetchone()
+        expiry = SimpleCookie(activated.headers['Set-Cookie'])[cookie_name]['expires']
+        cookie_expiry = parsedate_to_datetime(expiry)
+        if expiration == 'never':
+            assert row[0] is None
+            assert 399 < (cookie_expiry - datetime.now(UTC)).total_seconds() / 86400 <= 400
+        else:
+            assert cookie_expiry == datetime.fromisoformat(row[0]).replace(microsecond=0)
+
+        eight_days_ago = int((datetime.now(UTC) - timedelta(days=8)).timestamp())
+        with patch('itsdangerous.timed.TimestampSigner.get_timestamp', return_value=eight_days_ago):
+            old_parent_cookie = serializer.dumps(data)
+            old_coach_cookie = serializer.dumps(coach_data)
+        restarted = app.test_client()
+        restarted.set_cookie(cookie_name, old_parent_cookie)
+        results = restarted.get('/club/fmc/api/v1/athletes')
+        assert results.status_code == 200
+        assert results.json['data']['swimmers']
+        assert all(swimmer['gender'] == 'F' for swimmer in results.json['data']['swimmers'])
+        assert restarted.get('/club/fmc/upload/').status_code == 403
+        assert restarted.post('/club/fmc/api/v1/meet-results/submissions', json={}).status_code == 403
+        assert restarted.get('/club/rise/api/v1/athletes').status_code != 200
+        assert restarted.get('/club/fmc/api/v1/athletes').status_code == 200
+        old_coach = app.test_client()
+        old_coach.set_cookie(cookie_name, old_coach_cookie)
+        assert old_coach.get('/club/fmc/api/v1/athletes').status_code == 401
+        tampered = app.test_client()
+        tampered.set_cookie(cookie_name, old_parent_cookie + 'invalid')
+        assert tampered.get('/club/fmc/api/v1/athletes').status_code == 401
+
+        if expiration == 'never':
+            connection.execute('UPDATE share_links SET revoked_at=? WHERE share_link_id=?', (datetime.now(UTC).isoformat(), data['share_link_id']))
+        else:
+            connection.execute('UPDATE share_links SET expires_at=? WHERE share_link_id=?', ((datetime.now(UTC) - timedelta(seconds=1)).isoformat(), data['share_link_id']))
+        connection.commit()
+        assert restarted.get('/club/fmc/api/v1/athletes').status_code == 401
+        logged_out = restarted.get('/club/fmc/')
+        assert logged_out.status_code == 200
+        assert BeautifulSoup(logged_out.data, 'html.parser').select_one('[x-data="resultsApp"]') is None
+        assert app.test_client().get(link).status_code == 403
+        with restarted.session_transaction() as ended:
+            assert 'auth_role' not in ended
+    finally:
+        connection.close()
 
 
 def test_public_recovery_and_lean_assets(workspace):

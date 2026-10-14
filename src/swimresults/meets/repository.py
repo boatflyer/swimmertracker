@@ -293,9 +293,10 @@ def delete_meet_rows(connection: sqlite3.Connection, planned_meet_id: int) -> No
 
 
 def orphan_result_preview(connection: sqlite3.Connection) -> list[dict[str, Any]]:
-    rows = connection.execute(f"""SELECT r.meet_id, r.source_url, MIN(m.meet_name) AS meet_name,
+    rows = connection.execute(f"""SELECT r.meet_id, r.source_url, MIN(COALESCE(mc.meet_name, m.meet_name)) AS meet_name,
         MIN(m.meet_date) AS meet_date, COUNT(*) AS result_count, COUNT(DISTINCT r.swimmer_id) AS swimmer_count
         FROM results r LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+        LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
         WHERE {official_result_sql("r.origin")}
           AND NOT EXISTS (SELECT 1 FROM planned_meet_result_links l WHERE l.imported_meet_id = r.meet_id AND l.source_file = r.source_url)
         GROUP BY r.meet_id, r.source_url ORDER BY result_count DESC LIMIT 500""").fetchall()

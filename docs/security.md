@@ -59,10 +59,13 @@ Flask's signed cookie session is configured with:
 HttpOnly = true
 SameSite = Lax
 Secure = true in normal operation
-Permanent lifetime = 7 days
+Coach/owner permanent lifetime = 7 days
+Parent lifetime = live share-link expiry/revocation
 ```
 
 Production startup aborts when it cannot obtain a non-default `SWIMRESULTS_SECRET_KEY` from the environment or line 4 of `mylogin.txt`. `SWIMRESULTS_LOCAL_DEV=1` allows the known local secret and insecure cookies; `SWIMRESULTS_INSECURE_COOKIES=1` is another development-only opt-out.
+
+Parent cookies remain signature-verified but do not inherit the coach seven-day signature-age limit. Their browser expiry follows the live link expiry; links without expiry use a rolling 400-day cookie, renewed on non-static requests. Every protected request still checks the tenant-owned link for expiry, revocation and current scope, and invalid links clear the parent session. Browser cookie removal or retention limits can still require reopening a link. Coach/admin family previews retain their normal account lifetime. No session table or schema change is needed.
 
 Changing the secret invalidates all signed sessions. Keep the secret out of source control and logs.
 

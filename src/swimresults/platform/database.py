@@ -8,8 +8,10 @@ from swimresults.platform.schema import assert_schema_current
 
 
 def configure_sqlite_runtime(connection: sqlite3.Connection) -> None:
-    # Tuned defaults reduce lock contention and enforce FK checks.
-    connection.execute("PRAGMA journal_mode=WAL")
+    journal_mode = connection.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+    if journal_mode == "wal":
+        connection.execute("PRAGMA synchronous=NORMAL")
+    connection.execute("PRAGMA temp_store=MEMORY")
     connection.execute("PRAGMA busy_timeout=5000")
     connection.execute("PRAGMA foreign_keys=ON")
 

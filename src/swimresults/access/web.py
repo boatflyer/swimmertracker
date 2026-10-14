@@ -275,10 +275,12 @@ def register_auth_routes(
         if not isinstance(share_link_id, int):
             return None
         row = fetch_share_link_by_id(get_results_db(), share_link_id)
-        if row is None:
+        if row is None or not is_share_link_active(row):
+            if not is_family_preview():
+                session.clear()
             return None
-        if not is_share_link_active(row):
-            return None
+        if not is_family_preview():
+            session["parent_link_expires_at"] = row["expires_at"]
         return build_parent_permissions(row)
 
     @app.context_processor

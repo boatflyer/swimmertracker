@@ -11,7 +11,7 @@ from tests.test_club_settings import settings_app, settings_connection
 from swimresults.access.profile.service import request_email_change, confirm_email_change, valid_email_change, update_password
 from swimresults.access.repository import upsert_owner_account
 from swimresults.access.service import hash_share_token
-from swimresults.platform.schema import migrate_database
+from swimresults.platform.schema import LATEST_SCHEMA_VERSION, migrate_database
 from tests._test_data import restore_pre_settings_schema
 
 
@@ -189,7 +189,7 @@ def test_theme_migration_preserves_records_and_converts_existing_palette(setting
     connection.commit()
     original_columns = [row[1] for row in connection.execute("PRAGMA table_info(coach_accounts)")]
     before = [tuple(row) for row in connection.execute("SELECT * FROM coach_accounts")]
-    assert migrate_database(connection) == 1
+    assert migrate_database(connection) == LATEST_SCHEMA_VERSION - 37
     assert connection.execute("SELECT short_name, theme_key, logo_data, revision FROM club_branding").fetchone()[:] == ("Wave", expected_theme, b"existing logo", 7)
     assert [tuple(row) for row in connection.execute(f"SELECT {','.join(original_columns)} FROM coach_accounts")] == before
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []

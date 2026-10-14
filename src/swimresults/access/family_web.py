@@ -109,6 +109,7 @@ def register_family_routes(app, *, limiter=None):
         session["auth_role"] = "parent"
         session["tenant_slug"] = current_tenant().slug
         session["share_link_id"] = row["share_link_id"]
+        session["parent_link_expires_at"] = row["expires_at"]
         permissions = build_parent_permissions(row)
         session["parent_share_scope"] = permissions["scope"]
         session["parent_allowed_season_id"] = permissions["allowed_season_id"]

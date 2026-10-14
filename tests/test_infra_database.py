@@ -27,6 +27,24 @@ from swimresults.platform.schema import (
 
 
 class InfraDatabaseTests(unittest.TestCase):
+    def test_runtime_uses_memory_temps_and_normal_sync_only_for_wal(self) -> None:
+        with TemporaryDirectory() as temporary:
+            with sqlite3.connect(Path(temporary) / "runtime.sqlite") as connection:
+                configure_sqlite_runtime(connection)
+                self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+                self.assertEqual(connection.execute("PRAGMA synchronous").fetchone()[0], 1)
+                self.assertEqual(connection.execute("PRAGMA temp_store").fetchone()[0], 2)
+                self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+                connection.execute("CREATE TEMP TABLE work (value INTEGER)")
+                connection.execute("INSERT INTO work VALUES (1)")
+                self.assertEqual(connection.execute("SELECT value FROM work").fetchone()[0], 1)
+        with sqlite3.connect(":memory:") as connection:
+            connection.execute("PRAGMA synchronous=FULL")
+            configure_sqlite_runtime(connection)
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "memory")
+            self.assertEqual(connection.execute("PRAGMA synchronous").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA temp_store").fetchone()[0], 2)
+
     def test_fresh_database_installs_current_control_schema(self) -> None:
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
@@ -237,7 +255,8 @@ class InfraDatabaseTests(unittest.TestCase):
         from swimresults.platform.shared_schema import SPECS, _table_sql
         from swimresults.results.standards.repository import create_schema
 
-        connection.execute(_table_sql(next(spec for spec in SPECS if spec.base_name == "planned_meets")))
+        for name in ("planned_meets", "planned_meet_result_links", "swimmer_meets"):
+            connection.execute(_table_sql(next(spec for spec in SPECS if spec.base_name == name)))
         create_schema(connection)
         set_schema_version(connection, 32)
 
@@ -735,7 +754,7 @@ class InfraDatabaseTests(unittest.TestCase):
         migrations_dir = Path("migrations/results")
         self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(migrations_dir))
         self.assertEqual(LATEST_SCHEMA_LABEL, latest_migration_label(migrations_dir))
-        self.assertEqual(LATEST_SCHEMA_LABEL, "1.15.0")
+        self.assertEqual(LATEST_SCHEMA_LABEL, "1.15.1")
         self.assertEqual(
             migration_label_for_version(migrations_dir, 29), "1.7.0"
         )

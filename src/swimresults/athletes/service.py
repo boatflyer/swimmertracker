@@ -295,6 +295,7 @@ def fetch_swimmer_detail(
         result["current_swimmer_age"] = result_age
         result.update(classify_standard_fn(result, swimmer["gender"]))
         result.update(classify_illinois_qualifiers_fn(result, swimmer["gender"]))
+        result.pop("source_meet_name", None)
         if age_contexts:
             result.update(result_metadata)
         result.pop("_birth_date", None)

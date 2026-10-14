@@ -400,7 +400,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   2. Chart points preserve the underlying meet/result identity.
   3. Personal-best, standard, championship, point, and age-up fields appear only when their source data produces a value.
   4. SVG chart markup is generated as SVG strings and injected into an SVG group so nodes retain the SVG namespace under Alpine.
-  5. The chart includes the nearest strictly faster and slower applied standards around each time, plus any equal cuts. Personal-best and hover guidance show the gap to the next faster standard; empty references and achieved fastest cuts have explicit presentation. Manual goal-time controls and lines are absent; no goal value is stored.
+  5. The chart includes the nearest strictly faster and slower applied standards around each time, plus any equal cuts. Personal-best and hover guidance show the gap to the next faster standard; empty references and achieved fastest cuts have explicit presentation. Manual goal-time controls and lines are absent; no goal value is stored. Standard lines and labels use the darker badge accent without transparency, preserving saved text formatting.
 - **Observable result:** Hover and selection expose the exact result represented by each point; supporting tables match the plotted series.
 - **State change:** None.
 - **Key files:** `src/swimresults/api/dispatcher.py`, `src/swimresults/athletes/history.py`, `src/swimresults/athletes/service.py`, `src/swimresults/results/standards/service.py`, `src/swimresults/shared/championship_calendar.py`, `templates/index.html`, `static/analysis.js`, `static/results.js`, `tests/test_api_contracts.py`, `tests/test_browser_workflows.py`, `tests/test_championship_age_integration.py`.
@@ -459,6 +459,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   5. Tabs are derived from the selected roster, so a season with saved entries but no recorded times still exports its swimmers and entry marks.
   6. Tenant and coach/family scopes are enforced again on the export request.
   7. The export rejects a course-season that has not reached its canonical availability date.
+  8. Every linked meet uses its current club-owned planned title for timed, entry-only and blank rows; workbook/current-view CSV/CSV ZIP match Group Times, Individual Times/options and analysis. HY3/re-import retains original source titles without overwriting the planned title, actual swim dates, facts or standards classification. Unlinked or ambiguously linked sources retain imported result names without duplicate rows.
 - **Observable result:** Download contains the same selected result set as Group Times and excludes hidden tenant or scope data.
 - **State change:** None.
 - **Key files:** `src/swimresults/results/groups/web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/exports/service.py`, `src/swimresults/results/exports/repository.py`, `src/swimresults/results/exports/models.py`, `templates/spreadsheet.html`, `static/sheet.js`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_championship_age_integration.py`.
@@ -522,7 +523,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
 - **Preconditions:** Token exists, is not revoked, and is not expired.
 - **Inputs:** Share token.
 - **Logic:**
-  1. Valid token starts a restricted family session and records last use for an unauthenticated visitor.
+  1. Valid token starts a restricted family session and records last use for an unauthenticated visitor. Returning access survives the coach seven-day timeout and browser restarts until link expiry/revocation, subject to browser cookie retention.
   2. Session opens only the stored Individual Times or Group Times scope.
   3. Stored season, gender, and age restrictions are enforced on page data and APIs.
   4. State-changing roster, meet, entry, import, account, share, and administration routes remain forbidden.

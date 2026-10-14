@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from swimresults.shared.meet_context import MeetContext
+
 from typing import Any, Callable
 
 from swimresults.shared.name_utils import person_name_sort_key
@@ -81,15 +83,8 @@ def build_athletes_payload(
         }
 
     for meet in planned_meets:
-        meet_key = f"planned:{int(meet['planned_meet_id'])}"
-        season_meets[meet_key] = {
-            "meet_key": meet_key,
-            "meet_id": None,
-            "planned_meet_id": int(meet["planned_meet_id"]),
-            "meet_name": meet.get("meet_name"),
-            "meet_date": meet.get("meet_date"),
-            "is_planned": True,
-        }
+        context = MeetContext.from_row(meet).as_dict()
+        season_meets[context["meet_key"]] = context
 
     for row in previous_best_rows:
         current_age_group = age_group_for_age_fn(standards_age(row))
@@ -153,26 +148,11 @@ def build_athletes_payload(
                 athlete[key] = row.get(key)
         if row.get("swimmer_age") is not None:
             athlete["illinois_ages"].add(row["swimmer_age"])
-        planned_meet_id = row.get("planned_meet_id")
-        meet_key = (
-            f"planned:{int(planned_meet_id)}"
-            if planned_meet_id is not None
-            else f"result:{int(row['meet_id'])}"
-        )
+        context = MeetContext.from_row(row).as_dict()
+        meet_key = context["meet_key"]
         athlete["participated_meet_keys"].add(meet_key)
-        meet_meta = season_meets.setdefault(
-            meet_key,
-            {
-                "meet_key": meet_key,
-                "meet_id": row["meet_id"],
-                "planned_meet_id": int(planned_meet_id)
-                if planned_meet_id is not None
-                else None,
-                "meet_name": row["meet_name"],
-                "meet_date": row["meet_date"],
-                "is_planned": planned_meet_id is not None,
-            },
-        )
+        meet_meta = season_meets.setdefault(meet_key, context)
+        context["meet_name"] = meet_meta["meet_name"]
 
         event = standards_event_name_fn(row)
         if event not in column_set:
@@ -180,18 +160,7 @@ def build_athletes_payload(
 
         meet = athlete["meets"].setdefault(
             meet_key,
-            {
-                "meet_key": meet_key,
-                "meet_id": row["meet_id"],
-                "planned_meet_id": int(planned_meet_id)
-                if planned_meet_id is not None
-                else None,
-                "meet_name": row["meet_name"],
-                "meet_date": row["meet_date"],
-                "cells": {},
-                "participated": True,
-                "is_planned": planned_meet_id is not None,
-            },
+            {**context, "cells": {}, "participated": True},
         )
         new_payload = spreadsheet_cell_payload_fn(row, athlete["gender"])
         round_entry = {

@@ -1,8 +1,12 @@
 # Database schema
 
-Current head: **1.15.0** (compatibility ledger **38**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
+Current head: **1.15.1** (compatibility ledger **39**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
+
+Schema 1.15.1 (`+039`) adds the `(club_id, imported_meet_id, source_file)` lookup index on `meet_source_links` and corrects only the verified FMC planned meet `11` from FMC Time Trial to 2026 FMC Red, White, Blue Intersquad. The correction requires the original title, October 2 date, imported ID `4135973059`, and matching linked participation evidence. It preserves every existing-table count, imported label, result fact/source, entry and other-club row; an already-renamed record is untouched.
+
+`meet_display_contexts` is a read-only temporary view, rebuilt with the existing scoped aliases. It resolves one unambiguous planned display name per imported-meet/source pair without adding a stored duplicate title. The original `swimmer_meets`/`meet_participants` labels remain provenance, and result dates remain actual imported dates. Ambiguous historical links retain imported result labels rather than selecting an arbitrary planned title or multiplying result rows.
 
 Schema 1.8.0 (`+030`) adds `api_commands` (club/principal/command-scoped idempotency receipts), `import_attempts` (lease and outcome history), and `import_worker_status` (operational heartbeat). These internal tables use explicit repository ownership rather than public resource names or request-local aliases. The migration translates persisted review commands; it does not rewrite result facts or grants.
 
@@ -27,7 +31,7 @@ Schema 1.10.0 (`+032`) removes the unused `meet_events` relation; meet entry col
 | Standards | `time_standards`, `club_standard_sets`, `club_standard_tables` | Shared reference cuts; club-owned application settings and editable age/gender/course tables |
 | Transfers/migration | `athlete_transfers`, `identity_conflicts`, `migration_inventory`, `legacy_archive`, `roster_data_migration_markers` | Durable audit and lossless historical reconciliation |
 
-SQLite uses WAL, foreign keys and a five-second busy timeout. Composite club keys prevent cross-club child references for profiles, roster memberships and meet entries. Owned meet children/roster memberships cascade with their parent; factual identity/result deletion is not a cascade. Indexes cover source/result/meet lookups, canonical athlete membership, roster seasons and entries.
+SQLite uses WAL, foreign keys and a five-second busy timeout. Each connection sets `temp_store=MEMORY` for temporary storage and `synchronous=NORMAL` when WAL is active; other journal modes retain their existing synchronization level. WAL/NORMAL preserves database consistency but can lose recent committed transactions after an operating-system crash or power loss. Composite club keys prevent cross-club child references for profiles, roster memberships and meet entries. Owned meet children/roster memberships cascade with their parent; factual identity/result deletion is not a cascade. Indexes cover source/result/meet lookups, canonical athlete membership, roster seasons and entries.
 
 Schema 1.11.1 (`+034`) verifies each result source against its fact's athlete and canonical meet, then guards source insert/update. Once a fact has a source or transfer grant, its athlete, canonical meet and origin cannot change. Migration SQL and its ledger entry commit together; runtime checks the complete applied ledger sequence.
 
@@ -70,8 +74,10 @@ Migration files use `MAJOR.MINOR.PATCH+NNN_description.sql`.
 | **1.11.0** | 33 | Backfill PB baselines as club-owned unlinked results and remove the parallel table. |
 | **1.11.1** | 34 | Guard result-source athlete/meet ownership and linked fact identity. |
 | **1.12.0** | 35 | Add club-owned standard collections and age/gender/course tables. |
-| **1.14.0** | 37 | Add club-owned branding/logo settings and hashed, cancellable coach invitations. |
 | **1.13.0** | 36 | Persist standard-copy provenance, merge Illinois youth reference settings, and assign opaque meet page IDs. |
+| **1.14.0** | 37 | Add club-owned branding/logo settings and hashed, cancellable coach invitations. |
+| **1.15.0** | 38 | Add preset themes and personal account profile/security settings. |
+| **1.15.1** | 39 | Resolve linked meet display names and correct the verified FMC Red White Blue title. |
 
 Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the `1.7.0+029` ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at `1.6.0+028` with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
 

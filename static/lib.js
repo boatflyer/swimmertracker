@@ -519,12 +519,12 @@ window.SwimLib = {
     if (!appearance) return "";
     const formats = `font-weight:${appearance.bold === true ? 700 : 400};font-style:${appearance.italic === true ? 'italic' : 'normal'};text-decoration:${appearance.underline === true ? 'underline' : 'none'};`;
     const color = /^#[0-9a-f]{6}$/i.test(appearance.color || "") ? appearance.color.toLowerCase() : null;
-    if (role === "chart") return `--achievement-color:${color || '#6b675c'};${formats}`;
+    if (role === "chart" && !color) return `--achievement-color:#6b675c;${formats}`;
     if (role === "indicator") return `--achievement-color:${color || 'transparent'};`;
     if (!color) return `color:#16140f;${formats}`;
     const rgb = [1, 3, 5].map(offset => parseInt(color.slice(offset, offset + 2), 16));
     const light = rgb[0] * 299 + rgb[1] * 587 + rgb[2] * 114 >= 145000;
-    if (role === "badge") {
+    if (role === "badge" || role === "chart") {
       const fill = light ? 0.6 : 0.15;
       const tint = rgb.map((value, index) => Math.round(value * fill + [255, 253, 250][index] * (1 - fill)));
       const luminance = values => values.map(value => {
@@ -537,6 +537,7 @@ window.SwimLib = {
         tone = rgb.map(value => Math.round(value * Math.max(0, 1 - shade * 0.02)));
       }
       const accent = `rgb(${tone.join(',')})`;
+      if (role === "chart") return `--achievement-color:${accent};${formats}`;
       return `background-color:rgb(${tint.join(',')});color:${accent};border-color:${accent};${formats}`;
     }
     return `background-color:${color};color:${light ? '#16140f' : '#fffdfa'};${formats}`;

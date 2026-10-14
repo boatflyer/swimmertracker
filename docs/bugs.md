@@ -4,6 +4,13 @@ This file is the active user-reported bug/UX queue. It is intentionally terse an
 
 Priorities, acceptance criteria, likely files, and regression-test plans are in [`bug_plan.md`](bug_plan.md). No item is complete merely because a broader feature smoke test passes.
 
+- [x] ~~Fix mixed meet names in Group Times and spreadsheet exports after importing/linking/renaming Red White Blue (P0).~~
+  - Timed rows used HY3 headers while entry/blank rows used planned titles; one scoped display projection and typed Group Times context now preserve coach names through imports/renames, with guarded migration 39 correcting only verified FMC meet 11 (`platform/club_namespace.py`, athlete/group/relay/meet repositories, `shared/meet_context.py`, exact SQLite/API/download/Chromium tests).
+- [x] ~~Darken analysis standard lines to match the standard tags.~~
+  - Charts used pale source fills plus opacity; chart lines/labels now reuse the shared darker badge accent and saved formatting (`static/lib.js`, `static/app.css`, Chromium appearance regressions).
+- [x] ~~Keep parent sessions active until their share link expires or is revoked.~~
+  - Family cookies inherited the coach seven-day timeout; signed parent cookies now follow live link expiry with renewed persistence and unchanged tenant/scope/revocation checks (`platform/browser_session.py`, `access/family_web.py`, `access/web.py`, SQLite/Flask session regressions).
+
 - [x] ~~Start important Individual Times data reads alongside feature startup with bootstrap.js.~~
   - Reads waited for Alpine initialization; a page-owned bootstrap now starts and transfers scoped reads once, shares URL/query builders, and cancels superseded work (`static/bootstrap.js`, results/navigation scripts, `templates/base.html`, Chromium and asset tests).
 

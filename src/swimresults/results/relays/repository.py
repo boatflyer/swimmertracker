@@ -83,13 +83,14 @@ def fetch_relay_rows(
                 r.num_legs,
                 r.time_seconds,
                 r.time_text,
-                m.meet_name,
+                COALESCE(mc.meet_name, m.meet_name) AS meet_name,
                 m.meet_date,
                 r.meet_id,
                 0 AS is_manual_pb
             FROM results r
             LEFT JOIN swimmer_meets m
               ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
             WHERE {eligible_result_sql('r.flags')}
               AND {official_result_sql('r.origin')}
             UNION ALL

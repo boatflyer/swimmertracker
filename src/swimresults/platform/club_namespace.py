@@ -251,10 +251,19 @@ def install_club_namespace(
             _results_alias(connection, club_id)
         else:
             _generic_alias(connection, spec, club_id)
+    connection.execute("DROP VIEW IF EXISTS temp.meet_display_contexts")
+    connection.execute("""CREATE TEMP VIEW meet_display_contexts AS
+        SELECT l.imported_meet_id AS meet_id, l.source_file AS source_url, m.name AS meet_name, m.planned_meet_id
+        FROM (
+            SELECT imported_meet_id, source_file, MIN(planned_meet_id) AS planned_meet_id
+            FROM planned_meet_result_links GROUP BY imported_meet_id, source_file
+            HAVING COUNT(*)=1
+        ) l JOIN planned_meets m ON m.planned_meet_id=l.planned_meet_id""")
     return namespace
 
 
 def clear_club_namespace(connection):
+    connection.execute("DROP VIEW IF EXISTS temp.meet_display_contexts")
     for spec in SPECS:
         _drop(connection, spec.base_name)
     for legacy_name in (
