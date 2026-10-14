@@ -2512,7 +2512,10 @@ def test_roster_batches_cancel_on_search_and_keep_every_authorized_swimmer() -> 
         ids = page.locator(".swimmer-card").evaluate_all("nodes => nodes.map(node => Number(node.dataset.swimmerId))")
         assert set(ids) == set(range(3, 43))
         assert len(requests) == 2
-        page.locator('.swimmer-card[data-swimmer-id="42"]').focus()
+        last_card = page.locator('.swimmer-card[data-swimmer-id="42"]')
+        last_card.focus()
+        expect(last_card.locator('.swimmer-card-name')).to_be_visible()
+        assert page.locator('.swimmer-list').evaluate('node => node.scrollTop') > 0
         page.keyboard.press("Enter")
         expect(page.locator(".result-mobile-card")).to_have_count(0)
         expect(page.get_by_text("No results match the current filters.", exact=True).last).to_be_visible()

@@ -658,7 +658,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-left: 2px solid transparent;
   margin: 0;
   min-width: 0;
-  animation: rowEnter 180ms ease-out both;
+}
+@supports (content-visibility: auto) and (contain-intrinsic-block-size: auto 37.25px) {
+  .swimmer-card {
+    content-visibility: auto;
+    /* Two 14px/11px text rows at 1.45 line height, plus the 1px gap. */
+    contain-intrinsic-block-size: auto 37.25px;
+  }
 }
 .swimmer-card:hover { background: var(--paper-2); }
 .swimmer-card.active {
@@ -4203,11 +4209,6 @@ html.app-navigating .app-shell {
   .roster-filters .age-multi-filter,
   .meet-roster-filters > label:first-child,
   .meet-roster-filters .age-multi-filter { grid-column: auto; }
-}
-
-@keyframes rowEnter {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes menuEnter {

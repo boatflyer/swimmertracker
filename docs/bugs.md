@@ -15,7 +15,7 @@ Priorities, acceptance criteria, likely files, and regression-test plans are in 
   - Reads waited for Alpine initialization; a page-owned bootstrap now starts and transfers scoped reads once, shares URL/query builders, and cancels superseded work (`static/bootstrap.js`, results/navigation scripts, `templates/base.html`, Chromium and asset tests).
 
 - [ ] Bring an uncached the benchmark athlete load below 500 ms at 50 ms latency.
-  - Current fresh-app mean is 896 ms to network finish; full-results paint and remaining regression status are recorded in `test_timing_summary.md`.
+  - October 14 warm-browser/cache-cleared production baseline: 581 ms median full-result paint (88 results/254 swimmers); card animations and off-screen layout add avoidable work. Progressive card rendering reduced the browser-only comparison to 480 ms. See `audits/individual-times-production-warm-2026-10-14.md`; this is separate from the historical fresh-process/50 ms target.
 
 - [x] ~~Stop unrelated JavaScript and serialized startup work slowing Individual Times and other pages.~~
   - The shared template eagerly loaded every feature with blocking scripts and refreshed cookies for public files; deferred template asset declarations, deduplicated dynamic loading, immutable build-version caching and metadata reuse and concurrent list/detail requests now remove that work (`base.html`, feature templates/JS, `platform/browser_session.py`, response encoding/auth guard, achievement serialization and Flask/Chromium tests).
