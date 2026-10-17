@@ -2,9 +2,6 @@ from typing import Any
 
 from swimresults.shared.constants import AGE_GROUPS, NATIONAL_AGE_GROUPS
 
-from swimresults.shared.time_utils import age_matches_group
-
-
 from swimresults.meets.service import build_meet_entry_sheet
 
 
@@ -19,9 +16,6 @@ def scoped_meet_payload(
     gender: str = "",
     age_groups: tuple[str, ...] = (),
 ) -> dict[str, Any] | None:
-    payload = build_meet_entry_sheet(connection, planned_meet_id)
-    if payload is None:
-        return None
     scope = access.coach_scope
     if scope:
         allowed_gender = str(scope.get("allowed_gender") or "")
@@ -33,22 +27,11 @@ def scoped_meet_payload(
     normalized_age_groups = tuple(
         dict.fromkeys(group for group in age_groups if group in age_groups_available)
     )
-    payload["swimmers"] = [
-        swimmer
-        for swimmer in payload["swimmers"]
-        if (not normalized_gender or swimmer.get("gender") == normalized_gender)
-        and (
-            not normalized_age_groups
-            or any(
-                age_matches_group(swimmer.get("swimmer_age"), group)
-                for group in normalized_age_groups
-            )
-        )
-    ]
-    allowed_ids = {int(swimmer["swimmer_id"]) for swimmer in payload["swimmers"]}
-    payload["entries"] = [
-        entry for entry in payload["entries"] if int(entry["swimmer_id"]) in allowed_ids
-    ]
+    payload = build_meet_entry_sheet(
+        connection, planned_meet_id, gender=normalized_gender, age_groups=normalized_age_groups,
+    )
+    if payload is None:
+        return None
     payload["filters"] = {
         "gender": normalized_gender,
         "age_groups": list(normalized_age_groups),
@@ -99,11 +82,10 @@ def save_entries(connection, access, meet_id, payload, *, actor, timestamp):
         return {
             "saved": save_meet_entries(
                 connection,
-                meet_id,
+                sheet,
                 entries,
                 updated_at=timestamp,
                 actor=actor,
-                visible_swimmer_ids={int(s["swimmer_id"]) for s in sheet["swimmers"]},
             )
         }
     except ValueError as error:

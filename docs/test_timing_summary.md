@@ -1,5 +1,7 @@
 # Test timing snapshot
 
+The [October 17 meet-entry snapshot audit](audits/meet-entry-snapshot-2026-10-17.md) records #59 on a frozen local snapshot including pending #56–#58 work: 146 authorized swimmers, 254 merged entry pairs and two linked sources. Twenty samples per condition in two alternating blocks preserve complete API payloads, page content and grid rows. Entry API median is 114.60→18.74 ms; meet HTML is 118.41→30.04 ms. Uncached warm-browser meet-page readiness at 50 ms simulated latency is 333.05→257.75 ms. Entry-grid readiness is 894.50→770.65 ms overall, but the direction reverses in block two, so no repeatable grid-readiness gain is established. The audit includes ranges, query plans, source/data fingerprints, work counts and residual profiling; these are separate from deployed-production and #6/#7 gates.
+
 Measured `2026-08-16T21:10:59.683068-05:00` with `uv run pytest tests/ -q --durations=0 --junitxml=/tmp/swimresults-pytest-timings.xml`.
 Timings are machine-specific estimates and include setup, test execution, and teardown for each collected top-level test.
 `unittest` subtests are included in their parent test's duration because pytest's JUnit output does not time them separately.

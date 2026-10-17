@@ -22,6 +22,141 @@ from swimresults.platform.club_namespace import install_club_namespace
 TITLE = '2026 FMC Red, White, Blue Intersquad'
 
 
+@pytest.fixture
+def meet_entry_snapshot(populated):
+    fixture, app, client = populated
+    with connect_results_db(fixture.db_path, club_slug='fmc') as connection:
+        connection.execute("UPDATE swimmers SET gender='M',swimmer_age=12,last_error=NULL WHERE swimmer_id=2")
+        for swimmer_id, name in ((3,'Relay Only'),(4,'Malformed Only'),(5,'Coach Only'),(6,'Archived Only'),(7,'Outside Roster'),(8,'Blank Eight')):
+            connection.execute("""INSERT INTO swimmers(swimmer_id,name,gender,swimmer_age,roster_page,roster_url,swimmer_url,last_seen_at)
+                VALUES (?,?,'F',15,0,'','','2026-01-01')""", (swimmer_id,name))
+        for swimmer_id, distance, stroke, legs, source, event_id in (
+            (1,100,'1',1,'second.hy3','duplicate'), (1,50,'1',1,'second.hy3','sprint'),
+            (1,200,'1',1,'unlinked.hy3','other-source'), (3,100,'1',4,'relay.hy3','relay'),
+            (4,100,'9',1,'relay.hy3','unknown'), (4,None,'1',1,'relay.hy3','missing'),
+            (6,100,'1',1,'relay.hy3','archived'), (7,100,'1',1,'relay.hy3','outside'),
+        ):
+            connection.execute("""INSERT INTO results(swimmer_id,meet_id,season_id,swimmer_age,event_age,event_id,event_name,
+                event_course,event_distance,event_stroke,num_legs,round_name,time_text,time_seconds,source_url)
+                VALUES (?,10,29,15,'15-16',?,'Test event','Y',?,?,?,'FIN','51.00',51,?)""",
+                (swimmer_id,event_id,distance,stroke,legs,source))
+        meet_id = create_planned_meet(connection, validate_meet_form(
+            {'name':'Entry snapshot','start_date':'2026-03-18','course':'Y'}, timestamp='2026-01-01', actor='test'))
+        for source in ('https://example.com/api','second.hy3','relay.hy3','second.hy3'):
+            link_imported_meet(connection, planned_meet_id=meet_id, imported_meet_id=10,
+                               source_file=source, linked_at='2026-01-01', actor='test')
+        other_id = create_planned_meet(connection, validate_meet_form(
+            {'name':'Other source','start_date':'2026-03-18','course':'Y'}, timestamp='2026-01-01', actor='test'))
+        link_imported_meet(connection, planned_meet_id=other_id, imported_meet_id=10,
+                           source_file='unlinked.hy3', linked_at='2026-01-01', actor='test')
+        for swimmer_id, key in ((1,'100 FR'),(5,'50 FR'),(5,'999 ZZ'),(6,'50 FR'),(7,'50 FR'),(2,'100 BK')):
+            connection.execute("""INSERT INTO planned_meet_entries(planned_meet_id,swimmer_id,event_key,entry_status,updated_at,updated_by)
+                VALUES (?,?,?,'entered','2026-01-01','test')""", (meet_id,swimmer_id,key))
+        archive = connection.execute("SELECT team_roster_id FROM team_rosters WHERE roster_kind='archive'").fetchone()[0]
+        connection.execute("INSERT INTO team_roster_members(team_roster_id,swimmer_id,added_at,added_by,updated_at,updated_by) VALUES (?,6,'2026-01-01','test','2026-01-01','test')", (archive,))
+    fixture._configure_roster(season_id=29, course_type='short', swimmer_ids=(1,2,3,4,5,6,8))
+    return fixture, app, client, meet_id
+
+
+def test_meet_entry_snapshot_merges_exact_sources_and_preserves_the_editable_roster(meet_entry_snapshot):
+    _, _, client, meet_id = meet_entry_snapshot
+    response = client.get(f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet')
+    assert response.status_code == 200 and 'no-store' in response.headers['Cache-Control']
+    sheet = response.json['data']
+    assert [row['name'] for row in sheet['swimmers']] == [
+        'Blank Eight','Alice Example','Coach Only','Malformed Only','Relay Only','Ben Sample',
+    ]
+    flags = {row['swimmer_id']:(row['has_entries'],row['has_individual_result'],row['participated']) for row in sheet['swimmers']}
+    assert flags == {1:(1,1,True),2:(1,0,True),3:(0,1,True),4:(0,1,True),5:(1,0,True),8:(0,0,False)}
+    assert sheet['entries'] == [
+        {'swimmer_id':1,'event_key':'100 BK'}, {'swimmer_id':1,'event_key':'100 FR'},
+        {'swimmer_id':1,'event_key':'50 FR'}, {'swimmer_id':2,'event_key':'100 BK'},
+        {'swimmer_id':5,'event_key':'50 FR'},
+    ]
+    assert len(sheet['events']) == 18
+    assert 'birth_date' not in response.text and '.hy3' not in response.text
+
+
+def test_meet_entry_snapshot_reads_linked_history_once(meet_entry_snapshot):
+    from swimresults.meets.service import build_meet_entry_sheet
+    fixture, _, _, meet_id = meet_entry_snapshot
+    with connect_results_db(fixture.db_path, club_slug='fmc') as connection:
+        statements = []
+        connection.set_trace_callback(statements.append)
+        sheet = build_meet_entry_sheet(connection,meet_id)
+        connection.set_trace_callback(None)
+    assert len(sheet['swimmers']) == 6 and len(sheet['entries']) == 5
+    history = [sql for sql in statements if 'FROM results' in sql or 'JOIN results result' in sql]
+    assert len(history) == 1
+    assert all('entry.swimmer_id = s.swimmer_id' not in sql for sql in statements)
+
+
+def test_meet_entry_snapshot_handles_unlinked_meets_and_empty_authorized_rosters(meet_entry_snapshot):
+    from swimresults.meets.service import build_meet_entry_sheet
+    fixture, _, client, _ = meet_entry_snapshot
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        meet_id = create_planned_meet(connection,validate_meet_form(
+            {'name':'No results','start_date':'2026-03-18','course':'Y'},timestamp='2026-01-01',actor='test'))
+        statements = []
+        connection.set_trace_callback(statements.append)
+        empty = build_meet_entry_sheet(connection,meet_id,gender='M',age_groups=('18',))
+        connection.set_trace_callback(None)
+        assert empty['swimmers'] == empty['entries'] == []
+        assert not any('FROM results' in sql for sql in statements)
+    sheet = client.get(f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet').json['data']
+    assert len(sheet['swimmers']) == 6 and sheet['entries'] == []
+    assert all(not row['participated'] for row in sheet['swimmers'])
+
+
+def test_meet_entry_snapshot_matches_transfer_grants_by_the_local_source_contribution(populated):
+    from swimresults.athletes.transfers.service import transfer_athlete
+    from swimresults.meets.service import build_meet_entry_sheet
+    from tests.test_shared_athletes import prepare_destination
+    fixture, _, _ = populated
+    values = prepare_destination(fixture)
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        transferred = transfer_athlete(connection,values,actor='test')
+        install_club_namespace(connection,'rise',include_results_tables=True,include_hy3_tables=True)
+        result = connection.execute('SELECT meet_id,source_url FROM results LIMIT 1').fetchone()
+        meet_id = create_planned_meet(connection,validate_meet_form(
+            {'name':'Transferred history','start_date':'2026-09-10','course':'Y'},timestamp='2026-09-01',actor='test'))
+        link_imported_meet(connection,planned_meet_id=meet_id,imported_meet_id=result['meet_id'],
+                           source_file='https://example.com/api',linked_at='2026-09-01',actor='test')
+        unmatched = build_meet_entry_sheet(connection,meet_id)
+        assert unmatched['entries'] == [] and not unmatched['swimmers'][0]['participated']
+        link_imported_meet(connection,planned_meet_id=meet_id,imported_meet_id=result['meet_id'],
+                           source_file=result['source_url'],linked_at='2026-09-01',actor='test')
+        matched = build_meet_entry_sheet(connection,meet_id)
+        assert matched['entries'] == [
+            {'swimmer_id':transferred['swimmer_id'],'event_key':'100 BK'},
+            {'swimmer_id':transferred['swimmer_id'],'event_key':'100 FR'},
+        ]
+        assert matched['swimmers'][0]['has_individual_result'] == 1 and matched['swimmers'][0]['participated']
+        assert 'https://example.com/api' not in str(matched)
+
+
+def test_meet_entries_keep_relay_participation_without_creating_individual_entries(populated):
+    fixture, _, client = populated
+    with connect_results_db(fixture.db_path, club_slug='fmc') as connection:
+        connection.execute("""INSERT INTO swimmers(swimmer_id,name,gender,swimmer_age,roster_page,roster_url,swimmer_url,last_seen_at)
+            VALUES (3,'Relay Only','F',15,0,'','','2026-01-01')""")
+        connection.execute("""INSERT INTO results(swimmer_id,meet_id,season_id,swimmer_age,event_age,event_id,event_name,
+            event_course,event_distance,event_stroke,num_legs,round_name,time_text,time_seconds,source_url)
+            VALUES (3,10,29,15,'15-16','relay-only','100 Y Free Relay','Y',100,'1',4,'FIN','51.00',51,'relay.hy3')""")
+        meet_id = create_planned_meet(connection, validate_meet_form(
+            {'name':'Relay participation','start_date':'2026-03-18','course':'Y'}, timestamp='2026-01-01', actor='test'))
+        link_imported_meet(connection, planned_meet_id=meet_id, imported_meet_id=10,
+                           source_file='relay.hy3', linked_at='2026-01-01', actor='test')
+    fixture._configure_roster(season_id=29, course_type='short', swimmer_ids=(1,3))
+    response = client.get(f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet')
+    assert response.status_code == 200
+    sheet = response.json['data']
+    assert [(row['name'], row['has_entries'], row['has_individual_result'], row['participated']) for row in sheet['swimmers']] == [
+        ('Alice Example',0,0,False), ('Relay Only',0,1,True),
+    ]
+    assert sheet['entries'] == []
+
+
 def test_hy3_link_rename_reimport_and_exports_keep_one_coach_owned_title(populated):
     fixture, app, client = populated
     connection = connect_results_db(fixture.db_path, club_slug='fmc')

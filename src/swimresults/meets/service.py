@@ -4,8 +4,8 @@ from datetime import date
 import sqlite3
 from typing import Any, Mapping
 
-from swimresults.shared.time_utils import age_on_date, coach_age_band_for_age
-from swimresults.shared.season import meet_season_id_for_date
+from swimresults.shared.time_utils import age_on_date, age_matches_group, coach_age_band_for_age
+from swimresults.shared.season import meet_course_type_for_date, meet_season_id_for_date
 from swimresults.shared.name_utils import person_name_sort_key
 from swimresults.results.standards.service import individual_event_catalog
 
@@ -14,7 +14,7 @@ from swimresults.meets.repository import (
     list_planned_meets,
     list_meet_entry_swimmers,
     list_planned_meet_entries,
-    list_planned_meet_result_entries,
+    list_linked_meet_participation,
     replace_planned_meet_entries,
 )
 
@@ -97,15 +97,19 @@ def validate_meet_form(
 
 
 def build_meet_entry_sheet(
-    connection: sqlite3.Connection, planned_meet_id: int
+    connection: sqlite3.Connection, planned_meet_id: int, *,
+    gender: str = "", age_groups: tuple[str, ...] = (),
 ) -> dict[str, Any] | None:
     meet = fetch_planned_meet(connection, planned_meet_id)
     if meet is None:
         return None
     course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "")
     catalog = individual_event_catalog(course) if course else []
-    roster = list_meet_entry_swimmers(connection, planned_meet_id)
     meet_date = date.fromisoformat(str(meet["start_date"]))
+    roster = list_meet_entry_swimmers(
+        connection, season_id=meet["season_id"],
+        course_type=meet_course_type_for_date(meet_date), gender=gender,
+    )
     for swimmer in roster:
         age = age_on_date(swimmer.get("birth_date"), meet_date)
         if age is None:
@@ -115,9 +119,22 @@ def build_meet_entry_sheet(
             coach_age_band_for_age(int(age)) if age is not None else "Unknown age"
         )
         swimmer.pop("birth_date", None)
-        swimmer["participated"] = bool(
-            swimmer.get("has_entries") or swimmer.get("has_individual_result")
-        )
+        swimmer["planned_meet_id"] = planned_meet_id
+    if age_groups:
+        roster = [swimmer for swimmer in roster if any(
+            age_matches_group(swimmer["swimmer_age"], group) for group in age_groups
+        )]
+    swimmer_ids = tuple(int(swimmer["swimmer_id"]) for swimmer in roster)
+    coach_entries = list_planned_meet_entries(connection, planned_meet_id, swimmer_ids=swimmer_ids)
+    linked_results = list_linked_meet_participation(connection, planned_meet_id, swimmer_ids=swimmer_ids)
+    entered_ids = {int(row["swimmer_id"]) for row in coach_entries}
+    participated_ids = {int(row["swimmer_id"]) for row in linked_results}
+    for swimmer in roster:
+        swimmer_id = int(swimmer["swimmer_id"])
+        swimmer["has_entries"] = int(swimmer_id in entered_ids)
+        # The legacy field includes any linked result, even one without an editable event.
+        swimmer["has_individual_result"] = int(swimmer_id in participated_ids)
+        swimmer["participated"] = swimmer_id in entered_ids or swimmer_id in participated_ids
     roster.sort(key=lambda swimmer: person_name_sort_key(swimmer.get("name")))
     allowed_swimmer_ids = {int(swimmer["swimmer_id"]) for swimmer in roster}
     allowed_event_keys = {str(event["event_key"]) for event in catalog}
@@ -127,8 +144,8 @@ def build_meet_entry_sheet(
             {
                 (int(row["swimmer_id"]), str(row["event_key"]))
                 for row in (
-                    *list_planned_meet_entries(connection, planned_meet_id),
-                    *list_planned_meet_result_entries(connection, planned_meet_id),
+                    *coach_entries,
+                    *linked_results,
                 )
                 if str(row["event_key"]) in allowed_event_keys and int(row["swimmer_id"]) in allowed_swimmer_ids
             }
@@ -148,31 +165,17 @@ def build_meet_entry_sheet(
 
 def save_meet_entries(
     connection: sqlite3.Connection,
-    planned_meet_id: int,
+    sheet: Mapping[str, Any],
     entries: list[dict[str, Any]],
     *,
     updated_at: str,
     actor: str,
-    visible_swimmer_ids: set[int] | None = None,
 ) -> int:
-    meet = fetch_planned_meet(connection, planned_meet_id)
-    if meet is None:
-        raise ValueError("That planned meet could not be found.")
-    course = MEET_STANDARDS_COURSES.get(str(meet.get("course") or ""), "")
-    if not course:
+    planned_meet_id = int(sheet["meet"]["planned_meet_id"])
+    if not sheet["course"]:
         raise ValueError("Choose a course for this meet before editing entries.")
-    event_keys = {
-        str(row["event_key"]) for row in individual_event_catalog(course)
-    }
-    swimmer_ids = {
-        int(row["swimmer_id"])
-        for row in list_meet_entry_swimmers(connection, planned_meet_id)
-    }
-    allowed_swimmer_ids = (
-        swimmer_ids
-        if visible_swimmer_ids is None
-        else swimmer_ids & visible_swimmer_ids
-    )
+    event_keys = {str(row["event_key"]) for row in sheet["events"]}
+    allowed_swimmer_ids = {int(row["swimmer_id"]) for row in sheet["swimmers"]}
     validated: list[tuple[int, str]] = []
     for entry in entries:
         swimmer_id = entry.get("swimmer_id")

@@ -3,13 +3,11 @@ from __future__ import annotations
 import sqlite3
 import json
 from swimresults.platform.transactions import transaction
-from datetime import date
 from pathlib import Path
 from typing import Any
 from swimresults.shared.result_origin import official_result_sql
 
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
-from swimresults.shared.season import meet_course_type_for_date
 from swimresults.shared.public_ids import is_public_id
 
 
@@ -304,54 +302,20 @@ def orphan_result_preview(connection: sqlite3.Connection) -> list[dict[str, Any]
 
 
 def list_meet_entry_swimmers(
-    connection: sqlite3.Connection, planned_meet_id: int
+    connection: sqlite3.Connection, *, season_id: int | None, course_type: str,
+    gender: str = "",
 ) -> list[dict[str, Any]]:
-    meet = connection.execute(
-        "SELECT season_id, start_date FROM planned_meets WHERE planned_meet_id = ?",
-        (planned_meet_id,),
-    ).fetchone()
-    if meet is None:
-        return []
     active_sql, active_params = active_swimmer_filter_sql(
-        connection,
-        "s.swimmer_id",
-        season_id=int(meet["season_id"]) if meet["season_id"] is not None else None,
-        course_type=meet_course_type_for_date(
-            date.fromisoformat(str(meet["start_date"]))
-        ),
+        connection, "s.swimmer_id", season_id=season_id, course_type=course_type,
     )
+    gender_sql = " AND s.gender = ?" if gender else ""
     rows = connection.execute(
-        f"""
-        SELECT
-            ? AS planned_meet_id,
-            s.swimmer_id,
-            s.name,
-            s.gender,
-            s.swimmer_age,
-            p.birth_date,
-            EXISTS (
-                SELECT 1
-                FROM planned_meet_entries entry
-                WHERE entry.planned_meet_id = ?
-                  AND entry.swimmer_id = s.swimmer_id
-                  AND entry.entry_status = 'entered'
-            ) AS has_entries,
-            EXISTS (
-                SELECT 1
-                FROM planned_meet_result_links link
-                JOIN results result
-                  ON result.meet_id = link.imported_meet_id
-                 AND result.source_url = link.source_file
-                WHERE link.planned_meet_id = ?
-                  AND result.swimmer_id = s.swimmer_id
-            ) AS has_individual_result
+        f"""SELECT s.swimmer_id, s.name, s.gender, s.swimmer_age, p.birth_date
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        WHERE s.last_error IS NULL
-          AND {active_sql}
-        ORDER BY s.name COLLATE NOCASE
-        """,
-        (planned_meet_id, planned_meet_id, planned_meet_id, *active_params),
+        WHERE s.last_error IS NULL AND {active_sql} {gender_sql}
+        ORDER BY s.name COLLATE NOCASE""",
+        (*active_params, *((gender,) if gender else ())),
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -380,64 +344,48 @@ def link_imported_meet(
 
 
 def list_planned_meet_entries(
-    connection: sqlite3.Connection, planned_meet_id: int
+    connection: sqlite3.Connection, planned_meet_id: int, *, swimmer_ids: tuple[int, ...],
 ) -> list[dict[str, Any]]:
+    if not swimmer_ids:
+        return []
+    placeholders = ",".join("?" for _ in swimmer_ids)
     rows = connection.execute(
-        """
-        SELECT e.planned_meet_id, e.swimmer_id, e.event_key, e.entry_status, e.seed_time, e.notes, e.updated_at, e.updated_by
+        f"""SELECT e.planned_meet_id, e.swimmer_id, e.event_key, e.entry_status,
+            e.seed_time, e.notes, e.updated_at, e.updated_by
         FROM planned_meet_entries e
-        JOIN swimmers s ON s.swimmer_id = e.swimmer_id
         WHERE e.planned_meet_id = ? AND e.entry_status = 'entered'
-        ORDER BY e.swimmer_id, e.event_key
-        """,
-        (planned_meet_id,),
+          AND e.swimmer_id IN ({placeholders})
+        ORDER BY e.swimmer_id, e.event_key""",
+        (planned_meet_id, *swimmer_ids),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
-def list_planned_meet_result_entries(
-    connection: sqlite3.Connection, planned_meet_id: int
+def list_linked_meet_participation(
+    connection: sqlite3.Connection, planned_meet_id: int, *, swimmer_ids: tuple[int, ...],
 ) -> list[dict[str, Any]]:
-    meet = connection.execute(
-        "SELECT season_id, start_date FROM planned_meets WHERE planned_meet_id = ?",
-        (planned_meet_id,),
-    ).fetchone()
-    if meet is None:
+    if not swimmer_ids:
         return []
-    active_sql, active_params = active_swimmer_filter_sql(
-        connection,
-        "s.swimmer_id",
-        season_id=int(meet["season_id"]) if meet["season_id"] is not None else None,
-        course_type=meet_course_type_for_date(
-            date.fromisoformat(str(meet["start_date"]))
-        ),
-    )
+    placeholders = ",".join("?" for _ in swimmer_ids)
     rows = connection.execute(
-        f"""
-        SELECT DISTINCT
-            link.planned_meet_id,
-            result.swimmer_id,
-            CAST(result.event_distance AS TEXT) || ' ' || CASE result.event_stroke
-                WHEN '1' THEN 'FR'
-                WHEN '2' THEN 'BK'
-                WHEN '3' THEN 'BR'
-                WHEN '4' THEN 'FL'
-                WHEN '5' THEN 'IM'
-            END AS event_key,
-            'entered' AS entry_status
-        FROM planned_meet_result_links link
-        JOIN results result
-          ON result.meet_id = link.imported_meet_id
-         AND result.source_url = link.source_file
-        JOIN swimmers s ON s.swimmer_id = result.swimmer_id
-        WHERE link.planned_meet_id = ?
-          AND result.event_stroke IN ('1', '2', '3', '4', '5')
-          AND result.event_distance IS NOT NULL
-          AND s.last_error IS NULL
-          AND {active_sql}
-        ORDER BY result.swimmer_id, result.event_name
-        """,
-        (planned_meet_id, *active_params),
+        f"""WITH selected_results AS MATERIALIZED (
+            SELECT swimmer_id, event_distance, event_stroke, num_legs
+            FROM results
+            WHERE swimmer_id IN ({placeholders})
+              AND (meet_id, source_url) IN (
+                  SELECT imported_meet_id, source_file FROM planned_meet_result_links
+                  WHERE planned_meet_id = ?
+              )
+        )
+        SELECT DISTINCT swimmer_id,
+            CASE WHEN COALESCE(num_legs, 1) = 1 AND event_distance IS NOT NULL
+                THEN CAST(event_distance AS TEXT) || ' ' || CASE event_stroke
+                    WHEN '1' THEN 'FR' WHEN '2' THEN 'BK' WHEN '3' THEN 'BR'
+                    WHEN '4' THEN 'FL' WHEN '5' THEN 'IM' END
+            END AS event_key
+        FROM selected_results
+        ORDER BY swimmer_id, event_key""",
+        (*swimmer_ids, planned_meet_id),
     ).fetchall()
     return [dict(row) for row in rows]
 

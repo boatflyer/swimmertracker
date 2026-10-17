@@ -1787,6 +1787,41 @@ def test_filters_accessibility_and_mobile_results_reset_across_cached_views() ->
         browser.close()
 
 
+def test_linked_meet_entry_counts_and_marks_survive_dynamic_save_with_csp() -> None:
+    with browser_app(configure_current=True,include_linked_meet=True) as (base_url,_), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={'width':1440,'height':1000})
+        errors, entry_reads = [], []
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.on('request',lambda request:entry_reads.append(request.url) if '/entry-sheet' in request.url else None)
+        page.add_init_script("window.entryCsp=[]; window.entryDocument=crypto.randomUUID(); addEventListener('securitypolicyviolation',e=>entryCsp.push(e.violatedDirective));")
+        login(page,base_url)
+        page.goto(f'{base_url}/meets')
+        page.locator('#meet-season-filter').select_option('29:short')
+        page.locator('.meet-table a').filter(has_text='FMC Time Trial').first.click()
+        expect(page.get_by_role('heading',name='FMC Time Trial',exact=True)).to_be_visible()
+        document = page.evaluate('entryDocument')
+        entries_stat = page.locator('.meet-detail-stat-grid article').filter(has=page.locator('span',has_text=re.compile('^Entries$')))
+        expect(entries_stat.locator('strong')).to_have_text('3')
+        expect(entries_stat.locator('small')).to_have_text('2 swimmers')
+        page.get_by_role('link',name='Mark entries',exact=True).click()
+        expect(page.locator('.sheet-entry-row')).to_have_count(3)
+        expect(page.locator('[data-entry-swimmer-id="1"][data-entry-event="100 FR"]')).to_have_text('X')
+        expect(page.locator('[data-entry-swimmer-id="1"][data-entry-event="100 BK"]')).to_have_text('X')
+        expect(page.locator('[data-entry-swimmer-id="3"][data-entry-event="100 FR"]')).to_have_text('X')
+        page.locator('[data-entry-swimmer-id="7"][data-entry-event="50 FR"]').click()
+        page.get_by_role('button',name='Save and exit',exact=True).click()
+        expect(page.get_by_role('heading',name='FMC Time Trial',exact=True)).to_be_visible()
+        expect(entries_stat.locator('strong')).to_have_text('4')
+        expect(entries_stat.locator('small')).to_have_text('3 swimmers')
+        page.get_by_role('link',name='Mark entries',exact=True).click()
+        expect(page.locator('[data-entry-swimmer-id="7"][data-entry-event="50 FR"]')).to_have_text('X')
+        assert len(entry_reads)==2
+        assert page.evaluate('entryDocument')==document
+        assert errors==[] and page.evaluate('entryCsp')==[]
+        browser.close()
+
+
 def test_entry_changes_warn_before_cancel_and_return_to_meet_context() -> None:
     with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
         browser = launch_browser(playwright)

@@ -11,10 +11,52 @@ from werkzeug.security import generate_password_hash
 os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
 from tests._test_auth_helpers import insert_coach_account
+from tests.test_cleanup_workflows import populated
+from tests.test_linked_meets import meet_entry_snapshot
 from swimresults.runtime.factory import create_app
 
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
+
+
+def test_meet_entry_scope_uses_meet_date_and_scoped_saves_preserve_hidden_entries(meet_entry_snapshot):
+    from swimresults.imports.repository import upsert_identity_profile
+    from swimresults.platform.database import connect_results_db
+    from tests.test_submission_api import headers
+    fixture, _, client, meet_id = meet_entry_snapshot
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        upsert_identity_profile(connection,1,first_name='Alice',last_name='Example',preferred_name='',birth_date='2014-03-19',updated_at='2026-01-01')
+        connection.execute("UPDATE coach_accounts SET scope_gender='F',scope_age_group='11' WHERE club_slug='fmc'")
+    url = f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet'
+    sheet = client.get(url+'?gender=M&age_group=15-16').json['data']
+    assert sheet['filters'] == {'gender':'F','age_groups':['11']}
+    assert [(row['swimmer_id'],row['swimmer_age'],row['age_group']) for row in sheet['swimmers']] == [(1,11,'11')]
+    assert [row['event_key'] for row in sheet['entries']] == ['100 BK','100 FR','50 FR']
+    saved = client.post(f'/club/fmc/api/v1/meets/{meet_id}/entries',json={'entries':[],'gender':'M','age_groups':['15-16']},headers=headers(client))
+    assert saved.status_code == 200 and saved.json['data']['saved'] == 0
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        rows = connection.execute('SELECT swimmer_id,event_key FROM planned_meet_entries WHERE planned_meet_id=? ORDER BY swimmer_id,event_key',(meet_id,)).fetchall()
+        assert [tuple(row) for row in rows] == [(2,'100 BK'),(5,'50 FR'),(5,'999 ZZ'),(6,'50 FR'),(7,'50 FR')]
+    forbidden = client.post(f'/club/fmc/api/v1/meets/{meet_id}/entries',json={'entries':[{'swimmer_id':2,'event_key':'50 FR'}]},headers=headers(client))
+    assert forbidden.status_code == 400
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        connection.execute("UPDATE coach_accounts SET scope_gender='',scope_age_group='' WHERE club_slug='fmc'")
+    entries = client.get(url).json['data']['entries']
+    assert entries == [
+        {'swimmer_id':1,'event_key':'100 BK'}, {'swimmer_id':1,'event_key':'100 FR'},
+        {'swimmer_id':1,'event_key':'50 FR'}, {'swimmer_id':2,'event_key':'100 BK'},
+        {'swimmer_id':5,'event_key':'50 FR'},
+    ]
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        connection.execute("UPDATE coach_accounts SET scope_gender='F',scope_age_group='11' WHERE club_slug='fmc'")
+        connection.execute("UPDATE planned_meets SET start_date='2026-03-19' WHERE planned_meet_id=?",(meet_id,))
+    assert client.get(url).json['data']['swimmers'] == []
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        connection.execute("UPDATE coach_accounts SET scope_age_group='12' WHERE club_slug='fmc'")
+    assert [(row['swimmer_id'],row['swimmer_age']) for row in client.get(url).json['data']['swimmers']] == [(1,12)]
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        connection.execute("UPDATE planned_meets SET start_date='2026-03-20' WHERE planned_meet_id=?",(meet_id,))
+    assert [(row['swimmer_id'],row['swimmer_age']) for row in client.get(url).json['data']['swimmers']] == [(1,12)]
 
 
 class ApiContractTests(unittest.TestCase):
