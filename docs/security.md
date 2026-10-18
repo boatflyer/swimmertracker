@@ -263,3 +263,7 @@ New emails accept any domain. The requested address is immutable in a hashed, cl
 Server-managed bootstrap credentials remain an independent owner login. Stable bootstrap identity preserves its materialized account and never overwrites a personal password/email. Club codes/signup domains require manager permission, shared validation, CSRF, and stale-update checks; editing signup domains never revokes existing memberships or restricts personal email changes. Themes accept only canonical preset keys; no arbitrary CSS enters the shell.
 
 Public static assets bypass authenticated-session refresh and cookie renewal, including family previews. Build-versioned `/static/` responses are public/immutable; unversioned or stale-version URLs retain revalidation. Page/API authentication, credential revision checks and private data cache policies are unchanged. Page-specific scripts are loaded from same-origin static URLs before Alpine initialization, using the existing CSP.
+
+## API envelope trust and public-row limits
+
+Envelope trust is a private Python response attribute, never a client header. Recursive public serialization excludes private subtrees before counting the query row budget. Conditional references still resolve live account/family access and public data before returning 304; only public data determines the ETag, and request metadata is never reused.

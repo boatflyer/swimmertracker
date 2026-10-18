@@ -1,6 +1,7 @@
+from hashlib import sha256
 from uuid import uuid4
 
-from flask import g, jsonify, request
+from flask import current_app, g, jsonify, request
 
 from swimresults.shared.commands import CommandError
 from swimresults.shared.web_security import is_valid_csrf_request
@@ -10,10 +11,29 @@ def is_api_request():
     return "/api/v1/" in request.path or request.path.endswith("/api/v1")
 
 
+class _PreparedData:
+    def __init__(self, data):
+        self.encoded = current_app.json.dumps(data, sort_keys=True, separators=(",", ":"))
+        self.etag = sha256(self.encoded.encode("utf-8")).hexdigest()
+
+
+def encode_data(data):
+    return _PreparedData(data)
+
+
 def success(data, status=200, *, meta=None):
     response_meta = dict(meta or {})
     response_meta["request_id"] = g.api_request_id
-    return jsonify(data=data, error=None, meta=response_meta), status
+    if isinstance(data, _PreparedData):
+        response = current_app.response_class(
+            '{"data":' + data.encoded + ',"error":null,"meta":'
+            + current_app.json.dumps(response_meta) + '}\n',
+            mimetype="application/json",
+        )
+    else:
+        response = jsonify(data=data, error=None, meta=response_meta)
+    response._api_envelope = True
+    return response, status
 
 
 def json_command(*, csrf_enabled=True):
@@ -69,7 +89,9 @@ def register_api_http(app):
             and response.status_code < 400 else "private, no-store"
         )
         response.vary.add("Cookie")
-        if response.status_code < 400 and response.is_json:
+        if response.status_code == 304:
+            return response
+        if response.status_code < 400 and response.is_json and not getattr(response, "_api_envelope", False):
             payload = response.get_json()
             if not isinstance(payload, dict) or set(payload) != {
                 "data",

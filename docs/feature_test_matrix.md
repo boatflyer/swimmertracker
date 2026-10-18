@@ -174,3 +174,7 @@ Off-screen roster rendering: `test_roster_batches_cancel_on_search_and_keep_ever
 - `tests/test_browser_workflows.py::test_birthday_profile_refresh_and_individual_groups_stay_stable`: real-CSP direct/dynamic/foreground boundary refresh, failed-query retry, keyed numeric updates, cleanup, stable Individual Times groups and zero birthday requests/renders.
 
 See [the migration and performance audit](audits/seasonal-current-ages-2026-10-17.md) for the frozen dataset and measurement limits.
+
+### API response processing (#62)
+
+`tests/test_api_serialization.py` covers nested private redaction, tuple normalization, public-only row budgets at/below/above the limit, and registered response validation. `tests/test_api_contracts.py` covers zero response decode for trusted successes, unmarked/HEAD normalization, one standards data encoding, live request metadata, matching/stale/weak/multiple validators, 304 before body construction, gzip, changed standards, structured limits and live coach/family revocation. Existing UI compression/private-cache contracts remain covered by `tests/test_ui_audit.py`. See [the response-processing audit](audits/api-response-processing-2026-10-18.md) for alternating handler and separate uncached browser measurements.

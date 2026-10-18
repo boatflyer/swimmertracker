@@ -1,9 +1,7 @@
-import hashlib
-import json
-from flask import request
+from flask import current_app, request
 from werkzeug.datastructures import MultiDict
 
-from swimresults.api.http import success
+from swimresults.api.http import encode_data, success
 from swimresults.platform.request_db import get_results_db
 from swimresults.shared.commands import CommandError
 from swimresults.api.access import AccessContext
@@ -28,6 +26,13 @@ def register_query_routes(app):
         except ValueError as error:
             raise CommandError("invalid_query", str(error)) from error
         data = execute_query(get_results_db(), query_type, inputs.arguments(), access)
+        if query_type == "standards.list":
+            data = encode_data(data)
+            conditional = current_app.response_class(mimetype="application/json")
+            conditional.set_etag(data.etag)
+            conditional.make_conditional(request)
+            if conditional.status_code != 200:
+                return conditional
         response, _ = success(
             data,
             meta={
@@ -40,8 +45,8 @@ def register_query_routes(app):
             },
         )
         if query_type == "standards.list":
-            response.set_etag(hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest())
-            response.make_conditional(request)
+            response.set_etag(data.etag)
+            response.headers["Date"] = conditional.headers["Date"]
         return response, response.status_code
 
     for name, path in API_PATHS.items():

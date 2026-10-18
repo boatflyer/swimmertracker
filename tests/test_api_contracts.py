@@ -567,3 +567,148 @@ class ApiContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_known_api_success_skips_body_decode_and_unmarked_responses_normalize(populated):
+    from flask import jsonify
+    from unittest.mock import patch
+    from swimresults.api.http import success
+
+    fixture, _, _ = populated
+    app = create_app(fixture.db_path)
+    app.add_url_rule('/club/<club_slug>/api/v1/test-envelope', 'test_envelope',
+                     lambda: success({'items': [1, 2]}, 201, meta={'source': 'test'}))
+    app.add_url_rule('/club/<club_slug>/api/v1/test-unmarked', 'test_unmarked',
+                     lambda: (jsonify(items=[1, 2]), 202))
+    client = app.test_client()
+    fixture._coach_login(client)
+    with patch.object(app.response_class, 'get_json', autospec=True,
+                      side_effect=app.response_class.get_json) as decode:
+        response = client.get('/club/fmc/api/v1/test-envelope')
+        assert response.status_code == 201
+        assert decode.call_count == 0
+    assert response.json == {'data': {'items': [1, 2]}, 'error': None,
+                             'meta': {'source': 'test', 'request_id': response.headers['X-Request-ID']}}
+    with patch.object(app.response_class, 'get_json', autospec=True,
+                      side_effect=app.response_class.get_json) as decode:
+        response = client.get('/club/fmc/api/v1/test-unmarked')
+        assert decode.call_count == 1
+    assert response.status_code == 202
+    assert response.json == {'data': {'items': [1, 2]}, 'error': None,
+                             'meta': {'request_id': response.headers['X-Request-ID']}}
+    assert response.headers['Cache-Control'] == 'private, no-store'
+    assert 'Cookie' in response.vary
+    head = client.head('/club/fmc/api/v1/test-unmarked')
+    assert head.status_code == 202 and head.data == b''
+    assert head.headers['Content-Length'] == response.headers['Content-Length']
+
+
+def test_standards_encode_once_revalidate_before_success_and_keep_live_meta(populated):
+    import gzip
+    import json
+    from unittest.mock import patch
+    from swimresults.api import dispatcher
+    from swimresults.platform.database import connect_results_db
+
+    fixture, app, client = populated
+    path = '/club/fmc/api/v1/standards'
+    original_encode = app.json.dumps
+    with patch.object(app.json, 'dumps', wraps=original_encode) as encode:
+        plain = client.get(path)
+    assert plain.status_code == 200
+    fragment_calls = [call for call in encode.call_args_list
+                      if isinstance(call.args[0], dict) and 'standards' in call.args[0]]
+    envelope_calls = [call for call in encode.call_args_list
+                      if isinstance(call.args[0], dict) and 'data' in call.args[0]]
+    assert len(fragment_calls) == 1 and not envelope_calls
+    data = plain.json['data']
+    etag = plain.headers['ETag']
+    again = client.get(path)
+    assert again.json['data'] == data and again.headers['ETag'] == etag
+    assert again.json['meta']['request_id'] != plain.json['meta']['request_id']
+    for validator in (etag, 'W/' + etag, '"stale", W/' + etag, '*'):
+        with patch.object(dispatcher, 'success', wraps=dispatcher.success) as construct:
+            cached = client.get(path, headers={'If-None-Match': validator, 'Accept-Encoding': 'gzip'})
+        assert cached.status_code == 304 and cached.data == b''
+        assert construct.call_count == 0
+        assert cached.headers['ETag'] == etag
+        assert cached.headers['Cache-Control'] == 'private, no-cache'
+        assert {'Cookie', 'Accept-Encoding'} <= set(cached.vary)
+        assert cached.headers['X-Request-ID']
+        assert 'Content-Encoding' not in cached.headers
+    stale = client.get(path, headers={'If-None-Match': '"stale"'})
+    assert stale.status_code == 200 and stale.json['data'] == data
+    compressed = client.get(path, headers={'Accept-Encoding': 'gzip'})
+    assert compressed.headers['ETag'] == 'W/' + etag
+    assert json.loads(gzip.decompress(compressed.data))['data'] == data
+    head = client.head(path)
+    assert head.status_code == 200 and head.data == b''
+    assert head.headers['ETag'] == etag
+    assert head.headers['Content-Length'] == plain.headers['Content-Length']
+    assert client.head(path, headers={'If-None-Match': etag}).status_code == 304
+    with connect_results_db(fixture.db_path, club_slug='fmc') as c:
+        c.execute("UPDATE coach_accounts SET scope_gender='M' WHERE club_slug='fmc'")
+    scoped = client.get(path)
+    assert scoped.headers['ETag'] == etag and scoped.json['data'] == data
+    assert scoped.json['meta']['effective_scope']['gender'] == 'M'
+    with connect_results_db(fixture.db_path, club_slug='fmc') as c:
+        c.execute("UPDATE coach_accounts SET is_active=0 WHERE club_slug='fmc'")
+    revoked = client.get(path, headers={'If-None-Match': etag})
+    assert revoked.status_code == 401
+    assert revoked.json['data'] is None and revoked.json['error']['code'] == 'unauthenticated'
+    assert revoked.headers['Cache-Control'] == 'private, no-store'
+
+
+def test_standards_changed_public_data_invalidates_etag_and_limits_are_structured(populated, monkeypatch):
+    from dataclasses import replace
+    from swimresults.api.registry import QUERY_SPECS
+    from swimresults.platform.database import connect_results_db
+
+    fixture, _, client = populated
+    path = '/club/fmc/api/v1/standards'
+    first = client.get(path)
+    with connect_results_db(fixture.db_path, club_slug='fmc') as connection:
+        connection.execute("UPDATE main.time_standards SET seconds=seconds+0.01")
+    changed = client.get(path, headers={'If-None-Match': first.headers['ETag']})
+    assert changed.status_code == 200
+    assert changed.headers['ETag'] != first.headers['ETag']
+    assert changed.json['data'] != first.json['data']
+    monkeypatch.setitem(QUERY_SPECS, 'standards.list', replace(QUERY_SPECS['standards.list'], maximum_rows=0))
+    limited = client.get(path, headers={'If-None-Match': changed.headers['ETag']})
+    assert limited.status_code == 422
+    assert limited.json == {
+        'data': None, 'error': {'code': 'query_limit', 'message': 'This selection is too large. Choose a smaller roster or result filter.', 'details': {}},
+        'meta': {'request_id': limited.headers['X-Request-ID']},
+    }
+    assert limited.headers['Cache-Control'] == 'private, no-store'
+    assert 'ETag' not in limited.headers
+
+
+def test_standards_conditional_family_access_rechecks_live_link_and_tenant(populated):
+    import re
+    from datetime import UTC, datetime
+    from swimresults.platform.database import connect_results_db
+
+    fixture, app, coach = populated
+    csrf = fixture._csrf_token(coach, '/club/fmc/share-links')
+    created = coach.post('/club/fmc/share-links', data={
+        'csrf_token': csrf, 'label': 'Conditional reference', 'expires_option': 'never',
+        'share_scope': 'results_page', 'allowed_gender': 'F',
+    }, follow_redirects=True)
+    link = re.search(r'/club/fmc/share/access/[A-Za-z0-9_-]+', created.text).group(0)
+    parent = app.test_client()
+    assert parent.get(link).status_code == 302
+    path = '/club/fmc/api/v1/standards'
+    first = parent.get(path)
+    assert first.status_code == 200
+    assert first.json['meta']['effective_scope']['gender'] == 'F'
+    assert first.json['data'] == coach.get(path).json['data']
+    headers = {'If-None-Match': first.headers['ETag']}
+    assert parent.get(path, headers=headers).status_code == 304
+    assert parent.get('/club/rise/api/v1/standards', headers=headers).status_code == 401
+    with connect_results_db(fixture.db_path, club_slug='fmc') as connection:
+        connection.execute("UPDATE share_links SET revoked_at=? WHERE label='Conditional reference'", (datetime.now(UTC).isoformat(),))
+    revoked = parent.get(path, headers=headers)
+    assert revoked.status_code == 401 and revoked.json['data'] is None
+    assert revoked.headers['Cache-Control'] == 'private, no-store'
+    assert 'ETag' not in revoked.headers

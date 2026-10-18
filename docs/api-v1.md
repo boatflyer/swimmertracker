@@ -30,6 +30,10 @@ Failure: `{ "data": null, "error": { "code": "...", "message": "...", "details":
 
 The request ID also appears in `X-Request-ID`. Read projections additionally return `meta.effective_scope`. Responses are private/no-store except authenticated standards reference responses (private/no-cache with ETag revalidation). Authentication, malformed JSON, CSRF, route/method, size-limit, throttling and unexpected errors use the same V1 error envelope. Existing binary downloads remain outside this JSON response contract.
 
+The API success constructor marks valid envelopes with a private Python response attribute, so the response hook applies headers without decoding them again. Unmarked successes and errors still normalize through the hook. Public serialization removes restricted fields and enforces each query's row budget in one traversal; only public list/tuple entries count, including nested sequences. Commands use the same redaction without a query budget.
+
+Standards reads encode the sanitized, bounded data once with the configured JSON provider and deterministic keys. That fragment supplies both the content ETag and the 200 body; live request metadata is encoded separately. Authorization and data resolution precede conditional handling, and a matching validator returns 304 before success-body construction. No complete response, metadata, session or encoded-data cache crosses requests. Gzip retains a weak ETag and private revalidation; HEAD retains the corresponding headers without a body.
+
 All versioned mutations accept JSON except submission creation, which accepts multipart. Send `X-CSRF-Token` from the session's page meta token. Mutations also require `Idempotency-Key` (8–128 ASCII letters, numbers, dots, underscores or hyphens). Keys are scoped by club, principal and command; repeat input returns the recorded result, changed input returns 409. Authorization runs before replay. Records are retained without automatic expiry in this release.
 
 ## Meet commands

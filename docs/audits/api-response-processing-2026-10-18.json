@@ -1,0 +1,3740 @@
+{
+  "dataset": {
+    "clubs": 2,
+    "club_athletes": 451,
+    "result_facts": 9890,
+    "result_sources": 9202,
+    "rosters": 9,
+    "roster_members": 1193
+  },
+  "schema_ledger": 41,
+  "database_sha256": "aa4ad61a9a3826f56d10279596690f3227ce6ab9d60477cedfca774b665fe686",
+  "hash_seed": 0,
+  "handler_measurement": {
+    "method": "Two alternating before/after blocks; warm Flask test client and source cache, no network/browser. Timings exclude instrumentation; nested diagnostic stages overlap.",
+    "blocks": [
+      {
+        "condition": "before",
+        "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+        "requests": {
+          "standards_200": {
+            "median_ms": 59.59520401665941,
+            "range_ms": [
+              57.912857038900256,
+              108.35343995131552
+            ],
+            "samples_ms": [
+              58.747020084410906,
+              58.719659922644496,
+              57.9190970165655,
+              108.35343995131552,
+              83.05520797148347,
+              60.685188975185156,
+              57.912857038900256,
+              91.26300504431129,
+              60.44338794890791,
+              58.24521800968796
+            ],
+            "status": 200,
+            "uncompressed_bytes": 517345,
+            "public_sha256": "4e47c0ae01915accaf337bdbb20446a1cee6ddf9f42eadc795b7d55ba30970a7",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "row_count_nodes": 36482,
+              "success_body": 1,
+              "envelope_encode": 1,
+              "etag_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 7.924195961095393,
+              "public_walk": 11.431450955569744,
+              "public_projection": 11.441531009040773,
+              "success_body": 8.057276019826531,
+              "etag_encode": 7.786793983541429,
+              "response_decode": 5.570784909650683
+            }
+          },
+          "standards_304": {
+            "median_ms": 58.56339895399287,
+            "range_ms": [
+              57.28693399578333,
+              90.46764101367444
+            ],
+            "samples_ms": [
+              57.28693399578333,
+              57.74757592007518,
+              57.897816062904894,
+              58.36305790580809,
+              87.92398998048156,
+              59.46122400928289,
+              58.23569791391492,
+              59.47434401605278,
+              90.46764101367444,
+              58.763740002177656
+            ],
+            "status": 304,
+            "uncompressed_bytes": 0,
+            "public_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": null
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "row_count_nodes": 36482,
+              "success_body": 1,
+              "envelope_encode": 1,
+              "etag_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 8.012115955352783,
+              "public_walk": 11.912333080545068,
+              "public_projection": 11.92177296616137,
+              "success_body": 8.111556060612202,
+              "etag_encode": 7.892154972068965,
+              "response_decode": 5.778825958259404
+            }
+          },
+          "group": {
+            "median_ms": 53.46341751283035,
+            "range_ms": [
+              52.10607103072107,
+              88.48099200986326
+            ],
+            "samples_ms": [
+              85.2930179098621,
+              52.10607103072107,
+              52.48151300475001,
+              53.688558051362634,
+              88.48099200986326,
+              53.56387794017792,
+              53.25375602114946,
+              53.362957085482776,
+              85.43685893528163,
+              52.87603405304253
+            ],
+            "status": 200,
+            "uncompressed_bytes": 244666,
+            "public_sha256": "b68a3987bd4fde1e9dd9d88002815da34436a0a9cc0649541eefa64fe5e9e8da",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "row_count_nodes": 12332,
+              "success_body": 1,
+              "envelope_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 3.2351738773286343,
+              "public_walk": 3.651736071333289,
+              "public_projection": 3.660256043076515,
+              "success_body": 3.2841740176081657,
+              "response_decode": 2.3500900715589523
+            }
+          },
+          "small": {
+            "median_ms": 6.259067973587662,
+            "range_ms": [
+              6.09090703073889,
+              7.348792045377195
+            ],
+            "samples_ms": [
+              6.705870036967099,
+              6.543469033204019,
+              6.369748036377132,
+              6.275187944993377,
+              6.242948002181947,
+              6.2002680497244,
+              6.238588015548885,
+              7.348792045377195,
+              6.09090703073889,
+              6.099026999436319
+            ],
+            "status": 200,
+            "uncompressed_bytes": 391,
+            "public_sha256": "fbedfd6b157ff66e379bfd577d66594915e7d51441809aab30cae6ac00a75867",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "envelope_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 0.04780001472681761,
+              "response_decode": 0.0224399846047163
+            }
+          }
+        }
+      },
+      {
+        "condition": "after",
+        "source_sha256": "3e193487523f891a8ad9d8f3edd11453b4c54fa6cbb1641bfebcdd8af6fd9c83",
+        "requests": {
+          "standards_200": {
+            "median_ms": 35.87817895459011,
+            "range_ms": [
+              33.81198993884027,
+              72.62904208619148
+            ],
+            "samples_ms": [
+              36.238999920897186,
+              33.81198993884027,
+              35.32715595792979,
+              71.67687697801739,
+              36.67536296416074,
+              35.38371704053134,
+              35.51735798828304,
+              72.62904208619148,
+              37.59544703643769,
+              35.11703503318131
+            ],
+            "status": 200,
+            "uncompressed_bytes": 517355,
+            "public_sha256": "4e47c0ae01915accaf337bdbb20446a1cee6ddf9f42eadc795b7d55ba30970a7",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 5,
+              "public_projection": 1,
+              "public_walk": 1,
+              "standards_fragment_encode": 1,
+              "success_body": 1,
+              "meta_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 7.9717159969732165,
+              "public_walk": 11.839892016723752,
+              "public_projection": 11.851251940242946,
+              "success_body": 0.3409209894016385
+            }
+          },
+          "standards_304": {
+            "median_ms": 36.12384054576978,
+            "range_ms": [
+              34.23267195466906,
+              71.0081139113754
+            ],
+            "samples_ms": [
+              65.47837099060416,
+              35.069714998826385,
+              34.23267195466906,
+              35.98188003525138,
+              71.0081139113754,
+              35.72247794363648,
+              36.88240307383239,
+              35.60463699977845,
+              36.26580105628818,
+              65.53765095304698
+            ],
+            "status": 304,
+            "uncompressed_bytes": 0,
+            "public_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": null
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "standards_fragment_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 7.735554012469947,
+              "public_walk": 12.123854015953839,
+              "public_projection": 12.134974007494748
+            }
+          },
+          "group": {
+            "median_ms": 55.41316547896713,
+            "range_ms": [
+              47.569610993377864,
+              90.74280201457441
+            ],
+            "samples_ms": [
+              47.569610993377864,
+              78.99218995589763,
+              47.83133196178824,
+              47.8742920095101,
+              51.25682696234435,
+              90.74280201457441,
+              59.56950399558991,
+              66.72753498423845,
+              47.848292044363916,
+              81.64368197321892
+            ],
+            "status": 200,
+            "uncompressed_bytes": 244666,
+            "public_sha256": "b68a3987bd4fde1e9dd9d88002815da34436a0a9cc0649541eefa64fe5e9e8da",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "success_body": 1,
+              "envelope_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 3.1598538625985384,
+              "public_walk": 3.8883370580151677,
+              "public_projection": 3.89745703432709,
+              "success_body": 3.323775017634034
+            }
+          },
+          "small": {
+            "median_ms": 6.611449993215501,
+            "range_ms": [
+              6.3359480118379,
+              6.722348975017667
+            ],
+            "samples_ms": [
+              6.611190037801862,
+              6.454228074289858,
+              6.650189985521138,
+              6.619030027650297,
+              6.669268943369389,
+              6.722348975017667,
+              6.500188028439879,
+              6.471908069215715,
+              6.611709948629141,
+              6.3359480118379
+            ],
+            "status": 200,
+            "uncompressed_bytes": 391,
+            "public_sha256": "fbedfd6b157ff66e379bfd577d66594915e7d51441809aab30cae6ac00a75867",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "envelope_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 0.05083996802568436
+            }
+          }
+        }
+      },
+      {
+        "condition": "before",
+        "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+        "requests": {
+          "standards_200": {
+            "median_ms": 56.75621150294319,
+            "range_ms": [
+              56.3040089327842,
+              88.14207091927528
+            ],
+            "samples_ms": [
+              56.82893202174455,
+              56.38392991386354,
+              56.3040089327842,
+              87.1453860308975,
+              58.3882590290159,
+              56.342609925195575,
+              56.68349098414183,
+              88.14207091927528,
+              57.88313690572977,
+              56.499810074456036
+            ],
+            "status": 200,
+            "uncompressed_bytes": 517345,
+            "public_sha256": "4e47c0ae01915accaf337bdbb20446a1cee6ddf9f42eadc795b7d55ba30970a7",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "row_count_nodes": 36482,
+              "success_body": 1,
+              "envelope_encode": 1,
+              "etag_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 7.9556748969480395,
+              "public_walk": 11.363330995664,
+              "public_projection": 11.373331071808934,
+              "success_body": 8.06419609580189,
+              "etag_encode": 7.640833966434002,
+              "response_decode": 5.537383956834674
+            }
+          },
+          "standards_304": {
+            "median_ms": 58.77434049034491,
+            "range_ms": [
+              56.994733051396906,
+              86.75502508413047
+            ],
+            "samples_ms": [
+              58.85922093875706,
+              57.51805508043617,
+              56.994733051396906,
+              58.761900989338756,
+              84.33149300981313,
+              57.76757700368762,
+              58.94670099951327,
+              57.569014956243336,
+              86.75502508413047,
+              58.78677999135107
+            ],
+            "status": 304,
+            "uncompressed_bytes": 0,
+            "public_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": null
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "row_count_nodes": 36482,
+              "success_body": 1,
+              "envelope_encode": 1,
+              "etag_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 11.431531049311161,
+              "public_walk": 11.464611045084894,
+              "public_projection": 11.473370948806405,
+              "success_body": 11.524130939505994,
+              "etag_encode": 8.214076980948448,
+              "response_decode": 5.898665986023843
+            }
+          },
+          "group": {
+            "median_ms": 53.300596482586116,
+            "range_ms": [
+              50.82470504567027,
+              85.43753798585385
+            ],
+            "samples_ms": [
+              85.43753798585385,
+              52.9751549474895,
+              53.62603801768273,
+              54.52204099856317,
+              82.31876394711435,
+              51.36922805104405,
+              51.59954901318997,
+              50.82470504567027,
+              83.03648803848773,
+              52.65723296906799
+            ],
+            "status": 200,
+            "uncompressed_bytes": 244666,
+            "public_sha256": "b68a3987bd4fde1e9dd9d88002815da34436a0a9cc0649541eefa64fe5e9e8da",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "row_count_nodes": 12332,
+              "success_body": 1,
+              "envelope_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 3.2068139407783747,
+              "public_walk": 3.6391359753906727,
+              "public_projection": 3.647016012109816,
+              "success_body": 3.221413935534656,
+              "response_decode": 2.2558500058948994
+            }
+          },
+          "small": {
+            "median_ms": 5.967486998997629,
+            "range_ms": [
+              5.945667042396963,
+              6.47882791236043
+            ],
+            "samples_ms": [
+              6.47882791236043,
+              6.194907007738948,
+              6.089427042752504,
+              5.9676270466297865,
+              5.960505921393633,
+              5.967346951365471,
+              5.96254609990865,
+              5.948265898041427,
+              5.945667042396963,
+              6.042906083166599
+            ],
+            "status": 200,
+            "uncompressed_bytes": 391,
+            "public_sha256": "fbedfd6b157ff66e379bfd577d66594915e7d51441809aab30cae6ac00a75867",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "envelope_encode": 1,
+              "response_decode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 0.04627986345440149,
+              "response_decode": 0.022760010324418545
+            }
+          }
+        }
+      },
+      {
+        "condition": "after",
+        "source_sha256": "3e193487523f891a8ad9d8f3edd11453b4c54fa6cbb1641bfebcdd8af6fd9c83",
+        "requests": {
+          "standards_200": {
+            "median_ms": 35.38707649568096,
+            "range_ms": [
+              34.219831111840904,
+              71.24159601517022
+            ],
+            "samples_ms": [
+              35.330276004970074,
+              34.34067207854241,
+              34.219831111840904,
+              71.24159601517022,
+              35.06211505737156,
+              35.72215896565467,
+              34.95839505922049,
+              70.79075404908508,
+              35.48887697979808,
+              35.44387698639184
+            ],
+            "status": 200,
+            "uncompressed_bytes": 517355,
+            "public_sha256": "4e47c0ae01915accaf337bdbb20446a1cee6ddf9f42eadc795b7d55ba30970a7",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 5,
+              "public_projection": 1,
+              "public_walk": 1,
+              "standards_fragment_encode": 1,
+              "success_body": 1,
+              "meta_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 7.919676951132715,
+              "public_walk": 11.82733301538974,
+              "public_projection": 11.838413076475263,
+              "success_body": 0.21716102492064238
+            }
+          },
+          "standards_304": {
+            "median_ms": 35.81693896558136,
+            "range_ms": [
+              35.165156004950404,
+              65.81993098370731
+            ],
+            "samples_ms": [
+              62.39995697978884,
+              35.5607180390507,
+              35.34375596791506,
+              35.69823899306357,
+              65.81993098370731,
+              35.935638938099146,
+              35.165156004950404,
+              35.334995947778225,
+              36.825402989052236,
+              64.03120397590101
+            ],
+            "status": 304,
+            "uncompressed_bytes": 0,
+            "public_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+            "contract_headers": {
+              "Cache-Control": "private, no-cache",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": null
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "standards_fragment_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 7.953395019285381,
+              "public_walk": 12.095693964511156,
+              "public_projection": 12.106333975680172
+            }
+          },
+          "group": {
+            "median_ms": 47.597111435607076,
+            "range_ms": [
+              46.8264480587095,
+              79.15911101736128
+            ],
+            "samples_ms": [
+              46.854928019456565,
+              77.0966219715774,
+              47.48849093448371,
+              47.060047974810004,
+              49.05473790131509,
+              79.15911101736128,
+              46.93856800440699,
+              46.8264480587095,
+              47.705731936730444,
+              77.677943976596
+            ],
+            "status": 200,
+            "uncompressed_bytes": 244666,
+            "public_sha256": "b68a3987bd4fde1e9dd9d88002815da34436a0a9cc0649541eefa64fe5e9e8da",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie, Accept-Encoding",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "public_projection": 1,
+              "public_walk": 1,
+              "success_body": 1,
+              "envelope_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 3.1423750333487988,
+              "public_walk": 3.8403370417654514,
+              "public_projection": 3.84945806581527,
+              "success_body": 3.1860540620982647
+            }
+          },
+          "small": {
+            "median_ms": 5.928466038312763,
+            "range_ms": [
+              5.81502600107342,
+              6.60106900613755
+            ],
+            "samples_ms": [
+              6.303428090177476,
+              5.9960270300507545,
+              6.60106900613755,
+              5.8467460330575705,
+              5.9285060269758105,
+              5.81502600107342,
+              5.928426049649715,
+              5.855745985172689,
+              5.878026015125215,
+              5.932066007517278
+            ],
+            "status": 200,
+            "uncompressed_bytes": 391,
+            "public_sha256": "fbedfd6b157ff66e379bfd577d66594915e7d51441809aab30cae6ac00a75867",
+            "contract_headers": {
+              "Cache-Control": "private, no-store",
+              "Vary": "Cookie",
+              "Content-Type": "application/json"
+            },
+            "counts": {
+              "flask_encode": 4,
+              "envelope_encode": 1
+            },
+            "nested_stage_ms": {
+              "flask_encode": 0.047720037400722504
+            }
+          }
+        }
+      }
+    ],
+    "summary": {
+      "before": {
+        "standards_200": {
+          "median_ms": 58.31673851935193,
+          "range_ms": [
+            56.3040089327842,
+            108.35343995131552
+          ]
+        },
+        "standards_304": {
+          "median_ms": 58.762820495758206,
+          "range_ms": [
+            56.994733051396906,
+            90.46764101367444
+          ]
+        },
+        "group": {
+          "median_ms": 53.46341751283035,
+          "range_ms": [
+            50.82470504567027,
+            88.48099200986326
+          ]
+        },
+        "small": {
+          "median_ms": 6.146967003587633,
+          "range_ms": [
+            5.945667042396963,
+            7.348792045377195
+          ]
+        }
+      },
+      "after": {
+        "standards_200": {
+          "median_ms": 35.46637698309496,
+          "range_ms": [
+            33.81198993884027,
+            72.62904208619148
+          ]
+        },
+        "standards_304": {
+          "median_ms": 35.95875948667526,
+          "range_ms": [
+            34.23267195466906,
+            71.0081139113754
+          ]
+        },
+        "group": {
+          "median_ms": 48.4645149554126,
+          "range_ms": [
+            46.8264480587095,
+            90.74280201457441
+          ]
+        },
+        "small": {
+          "median_ms": 6.395088043063879,
+          "range_ms": [
+            5.81502600107342,
+            6.722348975017667
+          ]
+        }
+      }
+    }
+  },
+  "browser_measurement": {
+    "blocks": [
+      {
+        "condition": "before",
+        "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+        "results": 82,
+        "swimmers": 284,
+        "build": "1245c6905c772cba798d",
+        "benchmark_sha256": "97733e837ad62483833a65932656f9e3f2533f2a0399d7fd7e5ffdf58a79e31c",
+        "projection_sha256": "567e505ab2157abe48de2d364e822a4af73382f193f2ed64dbbdfb67d2a7c80f",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": {
+          "target": {
+            "settings": {
+              "width": 1440,
+              "height": 1000,
+              "latency_ms": 50,
+              "cpu_rate": 1
+            },
+            "rendered_sha256": "06d3bba3d98c5d1f991ba8a06956c8d4c55f79ca9acd7b3aaacc3f3078c27ec6",
+            "reload": {
+              "visits": [
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 409.59999990463257,
+                    "paint": 513.0999999046326,
+                    "roster": 576.1999999284744,
+                    "rosterFrames": 611
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 409.2999999523163,
+                      "duration": 86
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 153.29999995231628,
+                      "end": 371.09999990463257,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 153.5,
+                      "end": 338.7999999523163,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 513.0999999046326,
+                  "full_roster_dom_ms": 611
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 369.5,
+                    "paint": 502,
+                    "roster": 564.0999999046326,
+                    "rosterFrames": 596.1999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 368.1999999284744,
+                      "duration": 113
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 162.09999990463257,
+                      "end": 316.1999999284744,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 162.39999997615814,
+                      "end": 269.6999999284744,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 502,
+                  "full_roster_dom_ms": 596.1999999284744
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 380.39999997615814,
+                    "paint": 480.1999999284744,
+                    "roster": 537,
+                    "rosterFrames": 569.6999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 252.89999997615814,
+                      "duration": 59
+                    },
+                    {
+                      "start": 379.09999990463257,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 173.29999995231628,
+                      "end": 342.5,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 174.69999992847443,
+                      "end": 311.59999990463257,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 480.1999999284744,
+                  "full_roster_dom_ms": 569.6999999284744
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 379.10000002384186,
+                    "paint": 482.2000000476837,
+                    "roster": 542.8000000715256,
+                    "rosterFrames": 575.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 254,
+                      "duration": 53
+                    },
+                    {
+                      "start": 377.89999997615814,
+                      "duration": 80
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 167.89999997615814,
+                      "end": 326.2000000476837,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 169.10000002384186,
+                      "end": 268.5,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 482.2000000476837,
+                  "full_roster_dom_ms": 575.5
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 361.89999997615814,
+                    "paint": 469.8000000715256,
+                    "roster": 524.3000000715256,
+                    "rosterFrames": 557.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 360.7000000476837,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 163.70000004768372,
+                      "end": 322.10000002384186,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 164,
+                      "end": 288.7000000476837,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 469.8000000715256,
+                  "full_roster_dom_ms": 557.1000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 363.39999997615814,
+                    "paint": 476.7999999523163,
+                    "roster": 543.5,
+                    "rosterFrames": 576.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 362.2000000476837,
+                      "duration": 87
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 162.39999997615814,
+                      "end": 316.7000000476837,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 164.5,
+                      "end": 286.60000002384186,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 476.7999999523163,
+                  "full_roster_dom_ms": 576.2999999523163
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 351.7000000476837,
+                    "paint": 452.8000000715256,
+                    "roster": 519.3000000715256,
+                    "rosterFrames": 552.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 351.3000000715256,
+                      "duration": 88
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 164.39999997615814,
+                      "end": 307.89999997615814,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 169.89999997615814,
+                      "end": 269,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 452.8000000715256,
+                  "full_roster_dom_ms": 552.1000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 374.7000000476837,
+                    "paint": 490.60000002384186,
+                    "roster": 539.8000000715256,
+                    "rosterFrames": 572.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 373.3000000715256,
+                      "duration": 83
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 152.60000002384186,
+                      "end": 330.3000000715256,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 152.80000007152557,
+                      "end": 273.3000000715256,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 490.60000002384186,
+                  "full_roster_dom_ms": 572.5
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 403.5,
+                    "paint": 494.10000002384186,
+                    "roster": 552.7000000476837,
+                    "rosterFrames": 585.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 401.7000000476837,
+                      "duration": 80
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 165.20000004768372,
+                      "end": 359.7000000476837,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 165.60000002384186,
+                      "end": 289.39999997615814,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 494.10000002384186,
+                  "full_roster_dom_ms": 585.2999999523163
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 461.8000000715256,
+                    "paint": 605.8999999761581,
+                    "roster": 672.3000000715256,
+                    "rosterFrames": 705.2000000476837
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 304.5,
+                      "duration": 50
+                    },
+                    {
+                      "start": 459.89999997615814,
+                      "duration": 121
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 222.30000007152557,
+                      "end": 383.60000002384186,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 222.5,
+                      "end": 339.3000000715256,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 605.8999999761581,
+                  "full_roster_dom_ms": 705.2000000476837
+                }
+              ],
+              "median_ms": 486.4000000357628,
+              "range_ms": [
+                452.8000000715256,
+                605.8999999761581
+              ]
+            },
+            "selection": {
+              "visits": [
+                {
+                  "start": 901.8999999761581,
+                  "marks": {
+                    "roster": 910.6999999284744,
+                    "rosterFrames": 942.8999999761581,
+                    "results": 997.5999999046326,
+                    "paint": 1060.8999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 997.0999999046326,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 58,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 159.0,
+                  "full_roster_dom_ms": 41.0
+                },
+                {
+                  "start": 854.2999999523163,
+                  "marks": {
+                    "roster": 864.1999999284744,
+                    "rosterFrames": 896.1999999284744,
+                    "results": 941.8999999761581,
+                    "paint": 1012.8999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 941.3999999761581,
+                      "duration": 56
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57.10000002384186,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 158.60000002384186,
+                  "full_roster_dom_ms": 41.89999997615814
+                },
+                {
+                  "start": 827.5,
+                  "marks": {
+                    "roster": 837.5,
+                    "rosterFrames": 869.6999999284744,
+                    "results": 914,
+                    "paint": 986.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 913.5,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.5999999046325684,
+                      "end": 56.59999990463257,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 158.79999995231628,
+                  "full_roster_dom_ms": 42.199999928474426
+                },
+                {
+                  "start": 833.2000000476837,
+                  "marks": {
+                    "roster": 843.3999999761581,
+                    "rosterFrames": 875.3999999761581,
+                    "results": 955.7000000476837,
+                    "paint": 1025.3999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 955.3000000715256,
+                      "duration": 52
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6999999284744263,
+                      "end": 90.69999992847443,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 192.19999992847443,
+                  "full_roster_dom_ms": 42.199999928474426
+                },
+                {
+                  "start": 837,
+                  "marks": {
+                    "roster": 849.8000000715256,
+                    "rosterFrames": 875.1000000238419,
+                    "results": 928.5,
+                    "paint": 990.3999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 928,
+                      "duration": 53
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.8000000715255737,
+                      "end": 64.10000002384186,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 153.39999997615814,
+                  "full_roster_dom_ms": 38.10000002384186
+                },
+                {
+                  "start": 850.8999999761581,
+                  "marks": {
+                    "roster": 861.2000000476837,
+                    "rosterFrames": 892.8999999761581,
+                    "results": 933.8999999761581,
+                    "paint": 995.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 933.5,
+                      "duration": 51
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.8999999761581421,
+                      "end": 56.10000002384186,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 144.70000004768372,
+                  "full_roster_dom_ms": 42.0
+                },
+                {
+                  "start": 809.3999999761581,
+                  "marks": {
+                    "roster": 819.2000000476837,
+                    "rosterFrames": 852.2000000476837,
+                    "results": 896.7000000476837,
+                    "paint": 952.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 896.3000000715256,
+                      "duration": 51
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 55.90000009536743,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 143.10000002384186,
+                  "full_roster_dom_ms": 42.800000071525574
+                },
+                {
+                  "start": 830.5,
+                  "marks": {
+                    "roster": 840.3999999761581,
+                    "rosterFrames": 872.5,
+                    "results": 914.3999999761581,
+                    "paint": 973.8000000715256
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 913.8999999761581,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 56.39999997615814,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 143.30000007152557,
+                  "full_roster_dom_ms": 42.0
+                },
+                {
+                  "start": 859.6000000238419,
+                  "marks": {
+                    "roster": 870.2000000476837,
+                    "rosterFrames": 902.7000000476837,
+                    "results": 990.6000000238419,
+                    "paint": 1055.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 927.6000000238419,
+                      "duration": 62
+                    },
+                    {
+                      "start": 990.2000000476837,
+                      "duration": 60
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6999999284744263,
+                      "end": 62.699999928474426,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 195.5,
+                  "full_roster_dom_ms": 43.10000002384186
+                },
+                {
+                  "start": 979.7000000476837,
+                  "marks": {
+                    "roster": 989.3000000715256,
+                    "rosterFrames": 1021.8000000715256,
+                    "results": 1078.2000000476837,
+                    "paint": 1138.8999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 1077.7000000476837,
+                      "duration": 56
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 58.5,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 159.19999992847443,
+                  "full_roster_dom_ms": 42.10000002384186
+                }
+              ],
+              "median_ms": 158.69999998807907,
+              "range_ms": [
+                143.10000002384186,
+                195.5
+              ]
+            }
+          }
+        },
+        "database_sha256": "8648c9aca5286e66ac23d6b632bcd9b509b1606b8cb0df6f4d33241d7171642c",
+        "schema_ledger": 41,
+        "endpoints": {
+          "isolated": {
+            "roster": {
+              "samples_ms": [
+                102.61641500983387,
+                70.14399103354663,
+                67.71034002304077,
+                69.16434701997787,
+                67.56690004840493,
+                69.47218801360577,
+                69.90750902332366,
+                70.23667206522077,
+                68.51678399834782,
+                68.96938511636108
+              ],
+              "median_ms": 69.31826751679182,
+              "range_ms": [
+                67.56690004840493,
+                102.61641500983387
+              ],
+              "thread_cpu_median_ms": 68.25243999999998
+            },
+            "detail": {
+              "samples_ms": [
+                35.12639494147152,
+                35.993478959426284,
+                36.51052201166749,
+                35.24767700582743,
+                35.186636028811336,
+                36.404801066964865,
+                36.34620097000152,
+                35.46663699671626,
+                42.17066697310656,
+                35.186635912396014
+              ],
+              "median_ms": 35.73005797807127,
+              "range_ms": [
+                35.12639494147152,
+                42.17066697310656
+              ],
+              "thread_cpu_median_ms": 35.67113999999994
+            }
+          },
+          "concurrent": {
+            "roster": {
+              "samples_ms": [
+                127.17916409019381,
+                98.52115693502128,
+                95.47590301372111,
+                94.78658100124449,
+                97.56995306815952,
+                95.22122202906758,
+                101.38521005865186,
+                97.8576330235228,
+                94.7739799739793,
+                114.09410589840263
+              ],
+              "median_ms": 97.71379304584116,
+              "range_ms": [
+                94.7739799739793,
+                127.17916409019381
+              ],
+              "thread_cpu_median_ms": 91.26149999999997
+            },
+            "detail": {
+              "samples_ms": [
+                110.77813105657697,
+                61.93175399675965,
+                62.9624790744856,
+                62.587676919065416,
+                64.29932499304414,
+                64.38892497681081,
+                67.75153998751193,
+                66.64833496324718,
+                70.51007205154747,
+                99.56116194371134
+              ],
+              "median_ms": 65.518629970029,
+              "range_ms": [
+                61.93175399675965,
+                110.77813105657697
+              ],
+              "thread_cpu_median_ms": 59.21008
+            }
+          }
+        },
+        "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+        "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+        "server_threads": 8,
+        "timeline_enabled": false,
+        "browser": "145.0.7632.0"
+      },
+      {
+        "condition": "after",
+        "source_sha256": "3e193487523f891a8ad9d8f3edd11453b4c54fa6cbb1641bfebcdd8af6fd9c83",
+        "results": 82,
+        "swimmers": 284,
+        "build": "02192bdf7ece3825a5ef",
+        "benchmark_sha256": "97733e837ad62483833a65932656f9e3f2533f2a0399d7fd7e5ffdf58a79e31c",
+        "projection_sha256": "567e505ab2157abe48de2d364e822a4af73382f193f2ed64dbbdfb67d2a7c80f",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": {
+          "target": {
+            "settings": {
+              "width": 1440,
+              "height": 1000,
+              "latency_ms": 50,
+              "cpu_rate": 1
+            },
+            "rendered_sha256": "06d3bba3d98c5d1f991ba8a06956c8d4c55f79ca9acd7b3aaacc3f3078c27ec6",
+            "reload": {
+              "visits": [
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 381.7000000476837,
+                    "paint": 472.89999997615814,
+                    "roster": 539.2999999523163,
+                    "rosterFrames": 572.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 381.5,
+                      "duration": 79
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 170.10000002384186,
+                      "end": 337.10000002384186,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 170.39999997615814,
+                      "end": 277.89999997615814,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 472.89999997615814,
+                  "full_roster_dom_ms": 572.6000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 368.89999997615814,
+                    "paint": 467.60000002384186,
+                    "roster": 533.3999999761581,
+                    "rosterFrames": 566.1999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 367.5,
+                      "duration": 82
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 175.79999995231628,
+                      "end": 316.1999999284744,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 177.79999995231628,
+                      "end": 274.39999997615814,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 467.60000002384186,
+                  "full_roster_dom_ms": 566.1999999284744
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 370.5,
+                    "paint": 471,
+                    "roster": 541.6000000238419,
+                    "rosterFrames": 574.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 369.40000009536743,
+                      "duration": 82
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 170.30000007152557,
+                      "end": 336.3000000715256,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 170.60000002384186,
+                      "end": 303.90000009536743,
+                      "encoded_bytes": 5459
+                    }
+                  ],
+                  "full_result_ms": 471,
+                  "full_roster_dom_ms": 574.5
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 377.7000000476837,
+                    "paint": 484.5,
+                    "roster": 546,
+                    "rosterFrames": 578.7999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 247.10000002384186,
+                      "duration": 57
+                    },
+                    {
+                      "start": 376.2000000476837,
+                      "duration": 86
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 148.70000004768372,
+                      "end": 325.7000000476837,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 148.89999997615814,
+                      "end": 291.5,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 484.5,
+                  "full_roster_dom_ms": 578.7999999523163
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 367.39999997615814,
+                    "paint": 493.2000000476837,
+                    "roster": 548.7000000476837,
+                    "rosterFrames": 581.3999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 366.10000002384186,
+                      "duration": 101
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 151.79999995231628,
+                      "end": 325.7999999523163,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 152.10000002384186,
+                      "end": 286,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 493.2000000476837,
+                  "full_roster_dom_ms": 581.3999999761581
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 370.40000009536743,
+                    "paint": 481.2000000476837,
+                    "roster": 539.7000000476837,
+                    "rosterFrames": 572.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 369.10000002384186,
+                      "duration": 83
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 144.70000004768372,
+                      "end": 314.5,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 144.90000009536743,
+                      "end": 314.10000002384186,
+                      "encoded_bytes": 5459
+                    }
+                  ],
+                  "full_result_ms": 481.2000000476837,
+                  "full_roster_dom_ms": 572.5
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 443.7000000476837,
+                    "paint": 561,
+                    "roster": 634.3999999761581,
+                    "rosterFrames": 667.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 293.39999997615814,
+                      "duration": 61
+                    },
+                    {
+                      "start": 442.39999997615814,
+                      "duration": 100
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 152.10000002384186,
+                      "end": 400.8000000715256,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 152.30000007152557,
+                      "end": 349.3000000715256,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 561,
+                  "full_roster_dom_ms": 667.1000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 457.59999990463257,
+                    "paint": 585.1999999284744,
+                    "roster": 648.1999999284744,
+                    "rosterFrames": 681.0999999046326
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 170.29999995231628,
+                      "duration": 50
+                    },
+                    {
+                      "start": 273.59999990463257,
+                      "duration": 71
+                    },
+                    {
+                      "start": 456.39999997615814,
+                      "duration": 90
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 228.09999990463257,
+                      "end": 409.59999990463257,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 228.39999997615814,
+                      "end": 362.2999999523163,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 585.1999999284744,
+                  "full_roster_dom_ms": 681.0999999046326
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 432.7000000476837,
+                    "paint": 544.2000000476837,
+                    "roster": 611.2000000476837,
+                    "rosterFrames": 643.9000000953674
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 271.5,
+                      "duration": 79
+                    },
+                    {
+                      "start": 432.5,
+                      "duration": 82
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 172.80000007152557,
+                      "end": 391.2000000476837,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 173.70000004768372,
+                      "end": 329.5,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 544.2000000476837,
+                  "full_roster_dom_ms": 643.9000000953674
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 367.10000002384186,
+                    "paint": 486.2000000476837,
+                    "roster": 531,
+                    "rosterFrames": 564
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 364.5,
+                      "duration": 84
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 165.5,
+                      "end": 314,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 166,
+                      "end": 279,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 486.2000000476837,
+                  "full_roster_dom_ms": 564
+                }
+              ],
+              "median_ms": 485.35000002384186,
+              "range_ms": [
+                467.60000002384186,
+                585.1999999284744
+              ]
+            },
+            "selection": {
+              "visits": [
+                {
+                  "start": 864.5,
+                  "marks": {
+                    "roster": 873.8999999761581,
+                    "rosterFrames": 905.7999999523163,
+                    "results": 963.8999999761581,
+                    "paint": 1023.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 963.3999999761581,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57.799999952316284,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 159.0,
+                  "full_roster_dom_ms": 41.299999952316284
+                },
+                {
+                  "start": 823.8999999761581,
+                  "marks": {
+                    "roster": 834.6000000238419,
+                    "rosterFrames": 866.1000000238419,
+                    "results": 916.6999999284744,
+                    "paint": 982.7999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 916.2999999523163,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 56.200000047683716,
+                      "encoded_bytes": 5459
+                    }
+                  ],
+                  "full_result_ms": 158.89999997615814,
+                  "full_roster_dom_ms": 42.200000047683716
+                },
+                {
+                  "start": 831.9000000953674,
+                  "marks": {
+                    "roster": 841.9000000953674,
+                    "rosterFrames": 874.4000000953674,
+                    "results": 950.5,
+                    "paint": 1027.3000000715256
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 949.9000000953674,
+                      "duration": 70
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.5999999046325684,
+                      "end": 91.39999997615814,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 195.39999997615814,
+                  "full_roster_dom_ms": 42.5
+                },
+                {
+                  "start": 837.3999999761581,
+                  "marks": {
+                    "roster": 849.2999999523163,
+                    "rosterFrames": 878.7000000476837,
+                    "results": 927.8999999761581,
+                    "paint": 995.3999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 927.5,
+                      "duration": 53
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 58.10000002384186,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 158.0,
+                  "full_roster_dom_ms": 41.300000071525574
+                },
+                {
+                  "start": 839.5,
+                  "marks": {
+                    "roster": 849.1000000238419,
+                    "rosterFrames": 881.2999999523163,
+                    "results": 928.2000000476837,
+                    "paint": 998
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 927.7999999523163,
+                      "duration": 59
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.8999999761581421,
+                      "end": 61.89999997615814,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 158.5,
+                  "full_roster_dom_ms": 41.799999952316284
+                },
+                {
+                  "start": 846.5,
+                  "marks": {
+                    "roster": 858.8000000715256,
+                    "rosterFrames": 889.2000000476837,
+                    "results": 931.1000000238419,
+                    "paint": 1005.9000000953674
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 930.6000000238419,
+                      "duration": 56
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57.10000002384186,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 159.40000009536743,
+                  "full_roster_dom_ms": 42.700000047683716
+                },
+                {
+                  "start": 995.5,
+                  "marks": {
+                    "roster": 1004.5,
+                    "rosterFrames": 1033.7000000476837,
+                    "results": 1086.3999999761581,
+                    "paint": 1154.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 1086,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 159.10000002384186,
+                  "full_roster_dom_ms": 38.200000047683716
+                },
+                {
+                  "start": 974.0999999046326,
+                  "marks": {
+                    "roster": 993.2999999523163,
+                    "rosterFrames": 1021.1999999284744,
+                    "results": 1095.8999999761581,
+                    "paint": 1164.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 1095.5999999046326,
+                      "duration": 61
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 82.5,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 190.20000004768372,
+                  "full_roster_dom_ms": 47.10000002384186
+                },
+                {
+                  "start": 924.7000000476837,
+                  "marks": {
+                    "roster": 938.2000000476837,
+                    "rosterFrames": 960.6000000238419,
+                    "results": 1018.3000000715256,
+                    "paint": 1077.4000000953674
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 1017.8000000715256,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 59.700000047683716,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 152.70000004768372,
+                  "full_roster_dom_ms": 35.89999997615814
+                },
+                {
+                  "start": 821.5,
+                  "marks": {
+                    "roster": 864.3000000715256,
+                    "rosterFrames": 899.9000000953674,
+                    "results": 985.2000000476837,
+                    "paint": 1081.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 984.8000000715256,
+                      "duration": 85
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 110.90000009536743,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 260.10000002384186,
+                  "full_roster_dom_ms": 78.40000009536743
+                }
+              ],
+              "median_ms": 159.05000001192093,
+              "range_ms": [
+                152.70000004768372,
+                260.10000002384186
+              ]
+            }
+          }
+        },
+        "database_sha256": "8648c9aca5286e66ac23d6b632bcd9b509b1606b8cb0df6f4d33241d7171642c",
+        "schema_ledger": 41,
+        "endpoints": {
+          "isolated": {
+            "roster": {
+              "samples_ms": [
+                66.37257407419384,
+                66.77625596057624,
+                68.22350202128291,
+                77.49794295523316,
+                69.09014692064375,
+                65.6630510929972,
+                68.21454304736108,
+                66.6086949640885,
+                65.28852903284132,
+                66.8441359885037
+              ],
+              "median_ms": 66.81019597453997,
+              "range_ms": [
+                65.28852903284132,
+                77.49794295523316
+              ],
+              "thread_cpu_median_ms": 65.49218000000002
+            },
+            "detail": {
+              "samples_ms": [
+                74.35377000365406,
+                34.49115192051977,
+                34.3277920037508,
+                39.678415982052684,
+                33.174787065945566,
+                34.66263401787728,
+                33.86115003377199,
+                34.07607099507004,
+                34.551113029010594,
+                34.93531502317637
+              ],
+              "median_ms": 34.52113247476518,
+              "range_ms": [
+                33.174787065945566,
+                74.35377000365406
+              ],
+              "thread_cpu_median_ms": 34.41793999999998
+            }
+          },
+          "concurrent": {
+            "roster": {
+              "samples_ms": [
+                95.1688620261848,
+                93.92817609477788,
+                93.19717308972031,
+                102.54533495754004,
+                96.83594899252057,
+                95.99274606443942,
+                93.71541591826826,
+                92.87693200167269,
+                97.05447091255337,
+                94.64769996702671
+              ],
+              "median_ms": 94.90828099660575,
+              "range_ms": [
+                92.87693200167269,
+                102.54533495754004
+              ],
+              "thread_cpu_median_ms": 87.79372
+            },
+            "detail": {
+              "samples_ms": [
+                66.53133500367403,
+                65.66705100703984,
+                59.96006599161774,
+                68.50206304807216,
+                54.403000976890326,
+                62.82355904113501,
+                60.06034603342414,
+                64.2787649994716,
+                67.95050203800201,
+                60.988750075921416
+              ],
+              "median_ms": 63.55116202030331,
+              "range_ms": [
+                54.403000976890326,
+                68.50206304807216
+              ],
+              "thread_cpu_median_ms": 56.22017999999998
+            }
+          }
+        },
+        "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+        "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+        "server_threads": 8,
+        "timeline_enabled": false,
+        "browser": "145.0.7632.0"
+      },
+      {
+        "condition": "before",
+        "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+        "results": 82,
+        "swimmers": 284,
+        "build": "1245c6905c772cba798d",
+        "benchmark_sha256": "97733e837ad62483833a65932656f9e3f2533f2a0399d7fd7e5ffdf58a79e31c",
+        "projection_sha256": "567e505ab2157abe48de2d364e822a4af73382f193f2ed64dbbdfb67d2a7c80f",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": {
+          "target": {
+            "settings": {
+              "width": 1440,
+              "height": 1000,
+              "latency_ms": 50,
+              "cpu_rate": 1
+            },
+            "rendered_sha256": "06d3bba3d98c5d1f991ba8a06956c8d4c55f79ca9acd7b3aaacc3f3078c27ec6",
+            "reload": {
+              "visits": [
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 361.3000000715256,
+                    "paint": 465,
+                    "roster": 527.8999999761581,
+                    "rosterFrames": 561.2000000476837
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 361,
+                      "duration": 86
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 165.30000007152557,
+                      "end": 307.2000000476837,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 165.5,
+                      "end": 275.39999997615814,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 465,
+                  "full_roster_dom_ms": 561.2000000476837
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 365,
+                    "paint": 443.7999999523163,
+                    "roster": 510.2000000476837,
+                    "rosterFrames": 543.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 363.7999999523163,
+                      "duration": 68
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 166.39999997615814,
+                      "end": 317.7000000476837,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 166.70000004768372,
+                      "end": 279.7999999523163,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 443.7999999523163,
+                  "full_roster_dom_ms": 543.1000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 358.89999997615814,
+                    "paint": 467,
+                    "roster": 522.1000000238419,
+                    "rosterFrames": 554.8999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 357.60000002384186,
+                      "duration": 80
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 167.39999997615814,
+                      "end": 316.60000002384186,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 167.89999997615814,
+                      "end": 272,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 467,
+                  "full_roster_dom_ms": 554.8999999761581
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 427,
+                    "paint": 528.1000000238419,
+                    "roster": 586,
+                    "rosterFrames": 618.8999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 425.8000000715256,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 167.80000007152557,
+                      "end": 383.5,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 169,
+                      "end": 300.5,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 528.1000000238419,
+                  "full_roster_dom_ms": 618.8999999761581
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 368.59999990463257,
+                    "paint": 469.89999997615814,
+                    "roster": 541.7999999523163,
+                    "rosterFrames": 574.1999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 367.1999999284744,
+                      "duration": 80
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 164.09999990463257,
+                      "end": 316.6999999284744,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 166.5,
+                      "end": 279.2999999523163,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 469.89999997615814,
+                  "full_roster_dom_ms": 574.1999999284744
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 373.8000000715256,
+                    "paint": 477.2000000476837,
+                    "roster": 543.7000000476837,
+                    "rosterFrames": 576.4000000953674
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 372.7000000476837,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 169,
+                      "end": 334.40000009536743,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 170,
+                      "end": 276.7000000476837,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 477.2000000476837,
+                  "full_roster_dom_ms": 576.4000000953674
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 361.10000002384186,
+                    "paint": 458.39999997615814,
+                    "roster": 523.8999999761581,
+                    "rosterFrames": 556.8000000715256
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 247.39999997615814,
+                      "duration": 54
+                    },
+                    {
+                      "start": 359.7000000476837,
+                      "duration": 85
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 165.30000007152557,
+                      "end": 300,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 165.5,
+                      "end": 299.10000002384186,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 458.39999997615814,
+                  "full_roster_dom_ms": 556.8000000715256
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 353.60000002384186,
+                    "paint": 464.2000000476837,
+                    "roster": 531.8000000715256,
+                    "rosterFrames": 564.8000000715256
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 350.60000002384186,
+                      "duration": 83
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 162.39999997615814,
+                      "end": 296.5,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 164.60000002384186,
+                      "end": 262.2000000476837,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 464.2000000476837,
+                  "full_roster_dom_ms": 564.8000000715256
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 378.90000009536743,
+                    "paint": 478.7000000476837,
+                    "roster": 540.9000000953674,
+                    "rosterFrames": 573.8000000715256
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 378.7000000476837,
+                      "duration": 85
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 147.20000004768372,
+                      "end": 338,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 148,
+                      "end": 278.5,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 478.7000000476837,
+                  "full_roster_dom_ms": 573.8000000715256
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 361.2999999523163,
+                    "paint": 479.1999999284744,
+                    "roster": 541.3999999761581,
+                    "rosterFrames": 574.1999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 360.89999997615814,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 166.19999992847443,
+                      "end": 316.2999999523163,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 166.5,
+                      "end": 295.10000002384186,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 479.1999999284744,
+                  "full_roster_dom_ms": 574.1999999284744
+                }
+              ],
+              "median_ms": 468.44999998807907,
+              "range_ms": [
+                443.7999999523163,
+                528.1000000238419
+              ]
+            },
+            "selection": {
+              "visits": [
+                {
+                  "start": 853.2000000476837,
+                  "marks": {
+                    "roster": 861.8000000715256,
+                    "rosterFrames": 895.3999999761581,
+                    "results": 943.1000000238419,
+                    "paint": 1020.2000000476837
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 942.6000000238419,
+                      "duration": 56
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 58.60000002384186,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 167.0,
+                  "full_roster_dom_ms": 42.199999928474426
+                },
+                {
+                  "start": 800.7000000476837,
+                  "marks": {
+                    "roster": 810.2000000476837,
+                    "rosterFrames": 843.1000000238419,
+                    "results": 889.1000000238419,
+                    "paint": 944.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [],
+                  "requests": [
+                    {
+                      "start": 0.5999999046325684,
+                      "end": 57.799999952316284,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 143.59999990463257,
+                  "full_roster_dom_ms": 42.39999997615814
+                },
+                {
+                  "start": 814.8000000715256,
+                  "marks": {
+                    "roster": 824.3000000715256,
+                    "rosterFrames": 857.1000000238419,
+                    "results": 910.1000000238419,
+                    "paint": 971.3999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 909.7000000476837,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.5999999046325684,
+                      "end": 65.19999992847443,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 156.59999990463257,
+                  "full_roster_dom_ms": 42.299999952316284
+                },
+                {
+                  "start": 893,
+                  "marks": {
+                    "roster": 903.3999999761581,
+                    "rosterFrames": 935.3999999761581,
+                    "results": 983.5,
+                    "paint": 1052.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 983.1000000238419,
+                      "duration": 53
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.5,
+                      "end": 60.200000047683716,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 159.10000002384186,
+                  "full_roster_dom_ms": 42.39999997615814
+                },
+                {
+                  "start": 815,
+                  "marks": {
+                    "roster": 824.5,
+                    "rosterFrames": 857.3999999761581,
+                    "results": 902.7999999523163,
+                    "paint": 974.0999999046326
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 902.5,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6999999284744263,
+                      "end": 58.09999990463257,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 159.09999990463257,
+                  "full_roster_dom_ms": 42.39999997615814
+                },
+                {
+                  "start": 817,
+                  "marks": {
+                    "roster": 827.6000000238419,
+                    "rosterFrames": 860.3000000715256,
+                    "results": 903.4000000953674,
+                    "paint": 960.9000000953674
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 903,
+                      "duration": 52
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 58.200000047683716,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 143.90000009536743,
+                  "full_roster_dom_ms": 43.300000071525574
+                },
+                {
+                  "start": 847.5,
+                  "marks": {
+                    "roster": 857.1000000238419,
+                    "rosterFrames": 889.8999999761581,
+                    "results": 962.3000000715256,
+                    "paint": 1040
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 959.3000000715256,
+                      "duration": 63
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 58.5,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 192.5,
+                  "full_roster_dom_ms": 42.39999997615814
+                },
+                {
+                  "start": 822,
+                  "marks": {
+                    "roster": 833,
+                    "rosterFrames": 864.8000000715256,
+                    "results": 951,
+                    "paint": 1016.2000000476837
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 950.7000000476837,
+                      "duration": 56
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 102.5,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 194.20000004768372,
+                  "full_roster_dom_ms": 42.800000071525574
+                },
+                {
+                  "start": 830.5,
+                  "marks": {
+                    "roster": 841,
+                    "rosterFrames": 873.8000000715256,
+                    "results": 916.6000000238419,
+                    "paint": 974.4000000953674
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 916.2000000476837,
+                      "duration": 53
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 56.5,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 143.90000009536743,
+                  "full_roster_dom_ms": 43.300000071525574
+                },
+                {
+                  "start": 814.7999999523163,
+                  "marks": {
+                    "roster": 825.8999999761581,
+                    "rosterFrames": 857.3999999761581,
+                    "results": 897.7999999523163,
+                    "paint": 959.8999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 897.5,
+                      "duration": 51
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 145.10000002384186,
+                  "full_roster_dom_ms": 42.60000002384186
+                }
+              ],
+              "median_ms": 157.84999990463257,
+              "range_ms": [
+                143.59999990463257,
+                194.20000004768372
+              ]
+            }
+          }
+        },
+        "database_sha256": "8648c9aca5286e66ac23d6b632bcd9b509b1606b8cb0df6f4d33241d7171642c",
+        "schema_ledger": 41,
+        "endpoints": {
+          "isolated": {
+            "roster": {
+              "samples_ms": [
+                98.30491605680436,
+                71.7980790650472,
+                69.02430602349341,
+                69.09174600150436,
+                77.7145839529112,
+                70.06319100037217,
+                70.79067395534366,
+                70.51831192802638,
+                71.68111798819155,
+                74.35309002175927
+              ],
+              "median_ms": 71.2358959717676,
+              "range_ms": [
+                69.02430602349341,
+                98.30491605680436
+              ],
+              "thread_cpu_median_ms": 69.7875200000001
+            },
+            "detail": {
+              "samples_ms": [
+                35.173955955542624,
+                37.00784395914525,
+                41.375863016583025,
+                36.23551991768181,
+                35.799478995613754,
+                39.414054015651345,
+                42.62146900873631,
+                39.40313507337123,
+                37.255085073411465,
+                37.89912804495543
+              ],
+              "median_ms": 37.57710655918345,
+              "range_ms": [
+                35.173955955542624,
+                42.62146900873631
+              ],
+              "thread_cpu_median_ms": 36.884159999999945
+            }
+          },
+          "concurrent": {
+            "roster": {
+              "samples_ms": [
+                101.20184801053256,
+                96.71386901754886,
+                96.0565849673003,
+                99.44620006717741,
+                99.01515895035118,
+                108.26075996737927,
+                96.71502804849297,
+                98.63331692758948,
+                94.32101796846837,
+                118.30792494583875
+              ],
+              "median_ms": 98.82423793897033,
+              "range_ms": [
+                94.32101796846837,
+                118.30792494583875
+              ],
+              "thread_cpu_median_ms": 89.47675999999997
+            },
+            "detail": {
+              "samples_ms": [
+                71.61719794385135,
+                64.56616602372378,
+                66.61829503718764,
+                59.998385957442224,
+                61.71079399064183,
+                74.32264904491603,
+                64.58296603523195,
+                66.74145604483783,
+                63.435680931434035,
+                104.66714401263744
+              ],
+              "median_ms": 65.60063053620979,
+              "range_ms": [
+                59.998385957442224,
+                104.66714401263744
+              ],
+              "thread_cpu_median_ms": 56.32667999999999
+            }
+          }
+        },
+        "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+        "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+        "server_threads": 8,
+        "timeline_enabled": false,
+        "browser": "145.0.7632.0"
+      },
+      {
+        "condition": "after",
+        "source_sha256": "3e193487523f891a8ad9d8f3edd11453b4c54fa6cbb1641bfebcdd8af6fd9c83",
+        "results": 82,
+        "swimmers": 284,
+        "build": "02192bdf7ece3825a5ef",
+        "benchmark_sha256": "97733e837ad62483833a65932656f9e3f2533f2a0399d7fd7e5ffdf58a79e31c",
+        "projection_sha256": "567e505ab2157abe48de2d364e822a4af73382f193f2ed64dbbdfb67d2a7c80f",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": {
+          "target": {
+            "settings": {
+              "width": 1440,
+              "height": 1000,
+              "latency_ms": 50,
+              "cpu_rate": 1
+            },
+            "rendered_sha256": "06d3bba3d98c5d1f991ba8a06956c8d4c55f79ca9acd7b3aaacc3f3078c27ec6",
+            "reload": {
+              "visits": [
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 393.39999997615814,
+                    "paint": 486.2000000476837,
+                    "roster": 543.3000000715256,
+                    "rosterFrames": 576.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 252.39999997615814,
+                      "duration": 68
+                    },
+                    {
+                      "start": 393.10000002384186,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 165.20000004768372,
+                      "end": 351.7000000476837,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 166,
+                      "end": 328.3000000715256,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 486.2000000476837,
+                  "full_roster_dom_ms": 576.6000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 358.2999999523163,
+                    "paint": 437.89999997615814,
+                    "roster": 499.39999997615814,
+                    "rosterFrames": 532
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 357.2000000476837,
+                      "duration": 69
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 168.5,
+                      "end": 320.39999997615814,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 169.29999995231628,
+                      "end": 275.2999999523163,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 437.89999997615814,
+                  "full_roster_dom_ms": 532
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 375.89999997615814,
+                    "paint": 475.39999997615814,
+                    "roster": 536.8999999761581,
+                    "rosterFrames": 569.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 374.7000000476837,
+                      "duration": 81
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 159.89999997615814,
+                      "end": 336.60000002384186,
+                      "encoded_bytes": 9464
+                    },
+                    {
+                      "start": 161,
+                      "end": 286.39999997615814,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 475.39999997615814,
+                  "full_roster_dom_ms": 569.6000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 374.09999990463257,
+                    "paint": 499.1999999284744,
+                    "roster": 570.1999999284744,
+                    "rosterFrames": 603.0999999046326
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 373,
+                      "duration": 88
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 169.79999995231628,
+                      "end": 324.2999999523163,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 170.09999990463257,
+                      "end": 286.6999999284744,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 499.1999999284744,
+                  "full_roster_dom_ms": 603.0999999046326
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 368,
+                    "paint": 473.5,
+                    "roster": 540.2000000476837,
+                    "rosterFrames": 573
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 366.8000000715256,
+                      "duration": 82
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 168.30000007152557,
+                      "end": 327.3000000715256,
+                      "encoded_bytes": 9463
+                    },
+                    {
+                      "start": 168.39999997615814,
+                      "end": 274.39999997615814,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 473.5,
+                  "full_roster_dom_ms": 573
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 372.2999999523163,
+                    "paint": 482.2999999523163,
+                    "roster": 553.7999999523163,
+                    "rosterFrames": 586.6999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 370.59999990463257,
+                      "duration": 85
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 165.59999990463257,
+                      "end": 321.2999999523163,
+                      "encoded_bytes": 9466
+                    },
+                    {
+                      "start": 165.89999997615814,
+                      "end": 299.09999990463257,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 482.2999999523163,
+                  "full_roster_dom_ms": 586.6999999284744
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 364.59999990463257,
+                    "paint": 459.2999999523163,
+                    "roster": 520,
+                    "rosterFrames": 552.7999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 363.39999997615814,
+                      "duration": 83
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 148,
+                      "end": 323.59999990463257,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 150.5,
+                      "end": 284.59999990463257,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 459.2999999523163,
+                  "full_roster_dom_ms": 552.7999999523163
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 406.10000002384186,
+                    "paint": 519.1000000238419,
+                    "roster": 569,
+                    "rosterFrames": 601.1000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 264.89999997615814,
+                      "duration": 56
+                    },
+                    {
+                      "start": 404.6999999284744,
+                      "duration": 82
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 176.69999992847443,
+                      "end": 362.89999997615814,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 177.10000002384186,
+                      "end": 356.1999999284744,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 519.1000000238419,
+                  "full_roster_dom_ms": 601.1000000238419
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 358.60000002384186,
+                    "paint": 455.2000000476837,
+                    "roster": 522.1000000238419,
+                    "rosterFrames": 555
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 357.3000000715256,
+                      "duration": 80
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 168.30000007152557,
+                      "end": 315,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 168.5,
+                      "end": 288.2000000476837,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 455.2000000476837,
+                  "full_roster_dom_ms": 555
+                },
+                {
+                  "start": 0,
+                  "marks": {
+                    "results": 384.7000000476837,
+                    "paint": 478.10000002384186,
+                    "roster": 539.7999999523163,
+                    "rosterFrames": 572.3999999761581
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 383.2999999523163,
+                      "duration": 84
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 166.5,
+                      "end": 336,
+                      "encoded_bytes": 9465
+                    },
+                    {
+                      "start": 167,
+                      "end": 301.7999999523163,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 478.10000002384186,
+                  "full_roster_dom_ms": 572.3999999761581
+                }
+              ],
+              "median_ms": 476.75,
+              "range_ms": [
+                437.89999997615814,
+                519.1000000238419
+              ]
+            },
+            "selection": {
+              "visits": [
+                {
+                  "start": 851.3999999761581,
+                  "marks": {
+                    "roster": 864,
+                    "rosterFrames": 893.1000000238419,
+                    "results": 953.3000000715256,
+                    "paint": 1036.5
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 952.8000000715256,
+                      "duration": 70
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.5,
+                      "end": 58.800000071525574,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 185.10000002384186,
+                  "full_roster_dom_ms": 41.700000047683716
+                },
+                {
+                  "start": 772.7000000476837,
+                  "marks": {
+                    "roster": 782.8999999761581,
+                    "rosterFrames": 815.2999999523163,
+                    "results": 857.3999999761581,
+                    "paint": 919.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [],
+                  "requests": [
+                    {
+                      "start": 0.8999999761581421,
+                      "end": 56.699999928474426,
+                      "encoded_bytes": 5463
+                    }
+                  ],
+                  "full_result_ms": 146.59999990463257,
+                  "full_roster_dom_ms": 42.59999990463257
+                },
+                {
+                  "start": 827.2999999523163,
+                  "marks": {
+                    "roster": 836.7000000476837,
+                    "rosterFrames": 869.7000000476837,
+                    "results": 946.7000000476837,
+                    "paint": 1023
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 946.2999999523163,
+                      "duration": 63
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.7000000476837158,
+                      "end": 93.30000007152557,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 195.70000004768372,
+                  "full_roster_dom_ms": 42.40000009536743
+                },
+                {
+                  "start": 877.6999999284744,
+                  "marks": {
+                    "roster": 887.2999999523163,
+                    "rosterFrames": 919.6999999284744,
+                    "results": 964.2999999523163,
+                    "paint": 1036.2999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 963.7999999523163,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57.89999997615814,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 158.60000002384186,
+                  "full_roster_dom_ms": 42.0
+                },
+                {
+                  "start": 830.6000000238419,
+                  "marks": {
+                    "roster": 840.3999999761581,
+                    "rosterFrames": 873,
+                    "results": 915.6000000238419,
+                    "paint": 974.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 915.1000000238419,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 56.700000047683716,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 144.0,
+                  "full_roster_dom_ms": 42.39999997615814
+                },
+                {
+                  "start": 827.6999999284744,
+                  "marks": {
+                    "roster": 839.5999999046326,
+                    "rosterFrames": 870.0999999046326,
+                    "results": 914.0999999046326,
+                    "paint": 986.6999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 913.6999999284744,
+                      "duration": 55
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 57.300000071525574,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 159.0,
+                  "full_roster_dom_ms": 42.39999997615814
+                },
+                {
+                  "start": 810.1999999284744,
+                  "marks": {
+                    "roster": 820.6999999284744,
+                    "rosterFrames": 852.7999999523163,
+                    "results": 897.5,
+                    "paint": 956.7999999523163
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 897.0999999046326,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 56.39999997615814,
+                      "encoded_bytes": 5462
+                    }
+                  ],
+                  "full_result_ms": 146.60000002384186,
+                  "full_roster_dom_ms": 42.60000002384186
+                },
+                {
+                  "start": 859.7999999523163,
+                  "marks": {
+                    "roster": 868.5,
+                    "rosterFrames": 901,
+                    "results": 946.6000000238419,
+                    "paint": 1017.6999999284744
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 946.1000000238419,
+                      "duration": 56
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6000000238418579,
+                      "end": 58.60000002384186,
+                      "encoded_bytes": 5460
+                    }
+                  ],
+                  "full_result_ms": 157.89999997615814,
+                  "full_roster_dom_ms": 41.200000047683716
+                },
+                {
+                  "start": 812.3000000715256,
+                  "marks": {
+                    "roster": 822.3000000715256,
+                    "rosterFrames": 855,
+                    "results": 902.5,
+                    "paint": 971.7000000476837
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 902.1000000238419,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6999999284744263,
+                      "end": 58.799999952316284,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 159.39999997615814,
+                  "full_roster_dom_ms": 42.699999928474426
+                },
+                {
+                  "start": 847.6000000238419,
+                  "marks": {
+                    "roster": 856.7999999523163,
+                    "rosterFrames": 889,
+                    "results": 932.7999999523163,
+                    "paint": 991.6000000238419
+                  },
+                  "csp": [],
+                  "longTasks": [
+                    {
+                      "start": 932.3999999761581,
+                      "duration": 54
+                    }
+                  ],
+                  "requests": [
+                    {
+                      "start": 0.6999999284744263,
+                      "end": 56.299999952316284,
+                      "encoded_bytes": 5461
+                    }
+                  ],
+                  "full_result_ms": 144.0,
+                  "full_roster_dom_ms": 41.39999997615814
+                }
+              ],
+              "median_ms": 158.25,
+              "range_ms": [
+                144.0,
+                195.70000004768372
+              ]
+            }
+          }
+        },
+        "database_sha256": "8648c9aca5286e66ac23d6b632bcd9b509b1606b8cb0df6f4d33241d7171642c",
+        "schema_ledger": 41,
+        "endpoints": {
+          "isolated": {
+            "roster": {
+              "samples_ms": [
+                64.66932699549943,
+                69.84202994499356,
+                70.69571292959154,
+                64.5999260013923,
+                71.14247500430793,
+                65.23520906921476,
+                72.80772307422012,
+                82.17368402983993,
+                71.3571960804984,
+                66.38953497167677
+              ],
+              "median_ms": 70.26887143729255,
+              "range_ms": [
+                64.5999260013923,
+                82.17368402983993
+              ],
+              "thread_cpu_median_ms": 65.99795999999992
+            },
+            "detail": {
+              "samples_ms": [
+                67.24877806846052,
+                33.84914994239807,
+                34.10123102366924,
+                34.04611104633659,
+                33.91054994426668,
+                33.36550702806562,
+                34.63435301091522,
+                36.57876199577004,
+                34.188230987638235,
+                33.715349971316755
+              ],
+              "median_ms": 34.07367103500292,
+              "range_ms": [
+                33.36550702806562,
+                67.24877806846052
+              ],
+              "thread_cpu_median_ms": 34.02380000000005
+            }
+          },
+          "concurrent": {
+            "roster": {
+              "samples_ms": [
+                101.6883309930563,
+                97.69419301301241,
+                93.22833293117583,
+                93.97669695317745,
+                91.5448049781844,
+                93.69829599745572,
+                89.21695500612259,
+                94.22857698518783,
+                95.7824249053374,
+                90.28372005559504
+              ],
+              "median_ms": 93.83749647531658,
+              "range_ms": [
+                89.21695500612259,
+                101.6883309930563
+              ],
+              "thread_cpu_median_ms": 87.10604000000001
+            },
+            "detail": {
+              "samples_ms": [
+                63.93512396607548,
+                56.933692074380815,
+                60.53350807633251,
+                43.74227405060083,
+                59.31786308065057,
+                61.14263110794127,
+                59.820665046572685,
+                66.21461396571249,
+                61.93271407391876,
+                67.48093897476792
+              ],
+              "median_ms": 60.83806959213689,
+              "range_ms": [
+                43.74227405060083,
+                67.48093897476792
+              ],
+              "thread_cpu_median_ms": 55.765639999999976
+            }
+          }
+        },
+        "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+        "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+        "server_threads": 8,
+        "timeline_enabled": false,
+        "browser": "145.0.7632.0"
+      }
+    ],
+    "summary": {
+      "before": {
+        "result_dom": {
+          "median_ms": 369.0499999523163,
+          "range_ms": [
+            351.7000000476837,
+            461.8000000715256
+          ]
+        },
+        "result_paint": {
+          "median_ms": 477.9500000476837,
+          "range_ms": [
+            443.7999999523163,
+            605.8999999761581
+          ]
+        },
+        "roster_dom": {
+          "median_ms": 541.1500000357628,
+          "range_ms": [
+            510.2000000476837,
+            672.3000000715256
+          ]
+        },
+        "roster_frames": {
+          "median_ms": 574.0,
+          "range_ms": [
+            543.1000000238419,
+            705.2000000476837
+          ]
+        },
+        "selection_paint": {
+          "median_ms": 158.69999998807907,
+          "range_ms": [
+            143.10000002384186,
+            195.5
+          ]
+        }
+      },
+      "after": {
+        "result_dom": {
+          "median_ms": 373.1999999284744,
+          "range_ms": [
+            358.2999999523163,
+            457.59999990463257
+          ]
+        },
+        "result_paint": {
+          "median_ms": 481.75,
+          "range_ms": [
+            437.89999997615814,
+            585.1999999284744
+          ]
+        },
+        "roster_dom": {
+          "median_ms": 540.9000000357628,
+          "range_ms": [
+            499.39999997615814,
+            648.1999999284744
+          ]
+        },
+        "roster_frames": {
+          "median_ms": 573.75,
+          "range_ms": [
+            532,
+            681.0999999046326
+          ]
+        },
+        "selection_paint": {
+          "median_ms": 158.94999998807907,
+          "range_ms": [
+            144.0,
+            260.10000002384186
+          ]
+        }
+      }
+    }
+  },
+  "residual_profile": {
+    "source_sha256": "3e193487523f891a8ad9d8f3edd11453b4c54fa6cbb1641bfebcdd8af6fd9c83",
+    "requests": {
+      "standards_200": {
+        "median_ms": 37.67616697587073,
+        "range_ms": [
+          37.19488496426493,
+          80.64515702426434
+        ],
+        "samples_ms": [
+          37.62648603878915,
+          39.66957610100508,
+          37.19488496426493,
+          80.64515702426434,
+          37.67616697587073
+        ],
+        "status": 200,
+        "uncompressed_bytes": 517355,
+        "public_sha256": "4e47c0ae01915accaf337bdbb20446a1cee6ddf9f42eadc795b7d55ba30970a7",
+        "contract_headers": {
+          "Cache-Control": "private, no-cache",
+          "Vary": "Cookie, Accept-Encoding",
+          "Content-Type": "application/json"
+        },
+        "counts": {
+          "flask_encode": 5,
+          "standards_source_projection": 1,
+          "public_projection": 1,
+          "public_walk": 1,
+          "standards_fragment_encode": 1,
+          "success_body": 1,
+          "meta_encode": 1
+        },
+        "nested_stage_ms": {
+          "flask_encode": 7.945716031827033,
+          "standards_source_projection": 6.702309008687735,
+          "public_walk": 12.21581397112459,
+          "public_projection": 12.227214989252388,
+          "success_body": 0.17512100748717785
+        }
+      },
+      "standards_304": {
+        "median_ms": 39.90677697584033,
+        "range_ms": [
+          37.01252397149801,
+          73.3914450975135
+        ],
+        "samples_ms": [
+          73.3914450975135,
+          40.60158005449921,
+          39.90677697584033,
+          37.01252397149801,
+          39.000532939098775
+        ],
+        "status": 304,
+        "uncompressed_bytes": 0,
+        "public_sha256": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+        "contract_headers": {
+          "Cache-Control": "private, no-cache",
+          "Vary": "Cookie, Accept-Encoding",
+          "Content-Type": null
+        },
+        "counts": {
+          "flask_encode": 4,
+          "standards_source_projection": 1,
+          "public_projection": 1,
+          "public_walk": 1,
+          "standards_fragment_encode": 1
+        },
+        "nested_stage_ms": {
+          "flask_encode": 7.871035020798445,
+          "standards_source_projection": 46.31252493709326,
+          "public_walk": 13.123337994329631,
+          "public_projection": 13.136977911926806
+        }
+      },
+      "group": {
+        "median_ms": 49.01493701618165,
+        "range_ms": [
+          48.41889499220997,
+          91.04328393004835
+        ],
+        "samples_ms": [
+          48.41889499220997,
+          48.59321494586766,
+          91.04328393004835,
+          49.01493701618165,
+          50.042781978845596
+        ],
+        "status": 200,
+        "uncompressed_bytes": 244666,
+        "public_sha256": "b68a3987bd4fde1e9dd9d88002815da34436a0a9cc0649541eefa64fe5e9e8da",
+        "contract_headers": {
+          "Cache-Control": "private, no-store",
+          "Vary": "Cookie, Accept-Encoding",
+          "Content-Type": "application/json"
+        },
+        "counts": {
+          "flask_encode": 4,
+          "public_projection": 1,
+          "public_walk": 1,
+          "success_body": 1,
+          "envelope_encode": 1
+        },
+        "nested_stage_ms": {
+          "flask_encode": 3.4124950179830194,
+          "public_walk": 4.0246580028906465,
+          "public_projection": 4.0359379490837455,
+          "success_body": 3.573214984498918
+        }
+      },
+      "small": {
+        "median_ms": 6.2722680158913136,
+        "range_ms": [
+          6.165468017570674,
+          6.574668921530247
+        ],
+        "samples_ms": [
+          6.574668921530247,
+          6.245828000828624,
+          6.2722680158913136,
+          6.294347927905619,
+          6.165468017570674
+        ],
+        "status": 200,
+        "uncompressed_bytes": 391,
+        "public_sha256": "fbedfd6b157ff66e379bfd577d66594915e7d51441809aab30cae6ac00a75867",
+        "contract_headers": {
+          "Cache-Control": "private, no-store",
+          "Vary": "Cookie",
+          "Content-Type": "application/json"
+        },
+        "counts": {
+          "flask_encode": 4,
+          "envelope_encode": 1
+        },
+        "nested_stage_ms": {
+          "flask_encode": 0.04780001472681761
+        }
+      }
+    }
+  }
+}

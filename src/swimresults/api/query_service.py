@@ -23,14 +23,6 @@ HANDLERS = {
 }
 
 
-def _row_count(value):
-    if isinstance(value, list):
-        return len(value) + sum(_row_count(v) for v in value)
-    if isinstance(value, dict):
-        return sum(_row_count(v) for v in value.values())
-    return 0
-
-
 def authorize_query(name, access):
     spec = QUERY_SPECS[name]
     if spec.capability not in access.capabilities or (
@@ -52,11 +44,4 @@ def execute_query(connection, name, arguments, access):
     if access.age_group and "age_group" in spec.inputs:
         arguments.setlist("age_group", [access.age_group])
     data = HANDLERS[name](connection, arguments, access)
-    data = serialize_query_result(name, data)
-    if _row_count(data) > spec.maximum_rows:
-        raise CommandError(
-            "query_limit",
-            "This selection is too large. Choose a smaller roster or result filter.",
-            422,
-        )
-    return data
+    return serialize_query_result(name, data)
