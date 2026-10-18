@@ -4,6 +4,7 @@ import sqlite3
 from dataclasses import asdict, dataclass
 
 from swimresults.athletes.rosters.file import RosterMember
+from swimresults.athletes.profiles.ages.repository import save_imported_age
 from swimresults.imports.repository import upsert_identity_profile
 from swimresults.imports.service import normalized_name
 from swimresults.athletes.rosters.repository import (
@@ -100,7 +101,6 @@ def import_roster_profiles(
                 UPDATE swimmers
                 SET name = ?,
                     gender = ?,
-                    swimmer_age = COALESCE(?, swimmer_age),
                     last_seen_at = ?,
                     last_synced_at = ?,
                     last_error = NULL
@@ -109,12 +109,12 @@ def import_roster_profiles(
                 (
                     member.full_name,
                     member.gender,
-                    member.age,
                     imported_at,
                     imported_at,
                     existing_id,
                 ),
             )
+            save_imported_age(connection, existing_id, member.age)
             upsert_identity_profile(
                 connection,
                 existing_id,
@@ -197,17 +197,17 @@ def import_roster_profiles(
                     """
                     UPDATE swimmers
                     SET usaswimming_id = ?,
-                        swimmer_age = COALESCE(?, swimmer_age),
                         last_seen_at = ?,
                         last_synced_at = ?,
                         last_error = NULL
                     WHERE swimmer_id = ?
                     """,
-                    (usaswimming_id, member.age, imported_at, imported_at, swimmer_id),
+                    (usaswimming_id, imported_at, imported_at, swimmer_id),
                 )
                 updated += 1
             else:
                 existing += 1
+            save_imported_age(connection, swimmer_id, member.age)
             upsert_identity_profile(
                 connection,
                 swimmer_id,

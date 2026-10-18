@@ -621,7 +621,7 @@ window.SwimLib = {
       return { label: null, cssClass: "standard-none" };
     }
 
-    const candidates = this.standardCandidates(ageGroup, gender, event, course, result?.group_age ?? result?.current_swimmer_age ?? result?.swimmer_age);
+    const candidates = this.standardCandidates(ageGroup, gender, event, course, result?.competition_age ?? result?.group_age ?? result?.current_swimmer_age ?? result?.swimmer_age);
     return this.achievementPresentation(candidates, time);
   },
 };

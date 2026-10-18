@@ -602,7 +602,7 @@ def upsert_swimmer_profile(
             UPDATE swimmers
             SET name = ?,
                 gender = ?,
-                swimmer_age = COALESCE(?, swimmer_age),
+                imported_age = COALESCE(?, imported_age),
                 last_seen_at = ?,
                 last_synced_at = ?,
                 last_error = NULL
@@ -611,7 +611,7 @@ def upsert_swimmer_profile(
             (
                 display_name,
                 swimmer.gender,
-                swimmer.age,
+                swimmer.age if swimmer.age is not None and swimmer.age >= 0 else None,
                 imported_at,
                 imported_at,
                 swimmer_id,

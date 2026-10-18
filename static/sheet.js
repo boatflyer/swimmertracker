@@ -1480,7 +1480,7 @@ SwimLib.registerComponents(() => {
       // Sort slowest standard first so `find` returns the closest unmet
       // tier (e.g. swimmer with AAA gets AAAA as "next up", swimmer below
       // B gets B — not always AAAA).
-      const candidates = SwimLib.standardCandidates(athlete.age_group, genderLabel, event, this.course, athlete.group_age ?? athlete.current_swimmer_age ?? athlete.swimmer_age)
+      const candidates = SwimLib.standardCandidates(athlete.age_group, genderLabel, event, this.course, athlete.competition_age ?? athlete.group_age ?? athlete.current_swimmer_age ?? athlete.swimmer_age)
         .map((row) => ({ label: row.label, seconds: Number(row.seconds) }))
         .filter((row) => !Number.isNaN(row.seconds))
         .sort((left, right) => right.seconds - left.seconds);
@@ -1499,7 +1499,7 @@ SwimLib.registerComponents(() => {
       if (!genderLabel) {
         return "";
       }
-      const candidates = SwimLib.standardCandidates(athlete.age_group, genderLabel, event, this.course, athlete.group_age ?? athlete.current_swimmer_age ?? athlete.swimmer_age);
+      const candidates = SwimLib.standardCandidates(athlete.age_group, genderLabel, event, this.course, athlete.competition_age ?? athlete.group_age ?? athlete.current_swimmer_age ?? athlete.swimmer_age);
       const current = candidates.find((row) => row.label === currentLabel);
       const cutoffSeconds = Number(current?.seconds);
       if (Number.isNaN(cutoffSeconds)) {

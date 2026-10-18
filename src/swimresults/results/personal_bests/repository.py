@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.shared.season_age_scope import assignment_sql
 
 import sqlite3
 from typing import Any
@@ -14,8 +15,9 @@ def fetch_swimmer_for_manual_best(
     course_type: str,
 ) -> dict[str, Any] | None:
     row = connection.execute(
-        """
-        SELECT s.swimmer_id, s.name, s.gender, s.swimmer_age, p.birth_date
+        f"""
+        SELECT s.swimmer_id, s.name, s.gender, s.swimmer_age, p.birth_date,
+               {assignment_sql("s.swimmer_id", season_id, course_type)} AS _season_assignment
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         JOIN team_roster_members member ON member.swimmer_id = s.swimmer_id

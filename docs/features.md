@@ -167,7 +167,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   1. Roster season selects exact `team_roster_members` membership for that season and course.
   2. Search matches swimmer name or USA Swimming ID.
   3. Age controls always display the full canonical list for unscoped coaches; scoped sessions receive only permitted data.
-  4. Historical rosters use saved eligibility age and remain read-only.
+  4. Historical rosters use saved seasonal group assignments and remain read-only; recorded eligibility age remains separate evidence.
   5. Current roster rows expose edit and removal actions to users with write access.
   6. Stored future course-season pairs remain hidden until their canonical availability date.
 - **Observable result:** The continuously scrolling table contains only swimmers matching every active filter and permitted scope.
@@ -219,7 +219,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Bulk removal is all-or-nothing; an out-of-scope or missing member prevents a partial change.
   4. Removed swimmers remain eligible for re-addition without owner archive restoration.
 - **Observable result:** Removed swimmers disappear from current-roster views and remain available in historical results and other rosters.
-- **Authorization and atomicity:** Single and bulk commands validate the same current-membership and championship gender/age scope inside one writer transaction. A malformed, missing or forbidden member rejects the whole batch; CSRF and feature capability are checked separately.
+- **Authorization and atomicity:** Single and bulk commands validate the same current-membership and saved seasonal gender/group scope inside one writer transaction. A malformed, missing or forbidden member rejects the whole batch; CSRF and feature capability are checked separately.
 - **State change:** Current `team_roster_members` rows and audit record only.
 - **Key files:** `src/swimresults/athletes/profiles/web.py`, `src/swimresults/athletes/profiles/service.py`, `src/swimresults/athletes/rosters/service.py`, `src/swimresults/athletes/rosters/repository.py`, `templates/roster.html`, `static/roster.js`, `tests/test_seasonal_roster.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
 
@@ -417,7 +417,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
 - **Logic:**
   1. Roster and result filters are applied by the backend to the selected tenant.
   2. The selected course-season must have reached its canonical availability date; future pairs are rejected even if stale data exists.
-  3. The selected age group is evaluated against the swimmer's current roster/championship age context, including swimmers who aged up after an earlier meet.
+  3. The selected age group uses the swimmer's saved assignment for the explicit CourseSeason, independently of birthday age and recorded swim ages.
   4. A result meet is included if and only if at least one swimmer in the selected gender/age roster group has a result at that meet.
   5. Once a meet is included, every swimmer in the selected group receives that meet row; swimmers who did not attend have `participated: false` and blank cells.
   6. Meet event-age eligibility does not add a meet where nobody in the selected group swam and does not remove a meet where a selected-group swimmer swam.
@@ -496,7 +496,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   3. Medley search retains at most the best four candidates per stroke, so at most 256 assignments are evaluated.
   4. A swimmer cannot occupy multiple legs in one lineup.
   5. Browser edits are what-if state and do not overwrite meet entries or result times. Estimated flying-start splits subtract 0.5 seconds after the lead-off; the page discloses this assumption.
-  6. Candidate history is bounded before ranking by the exact authorized roster, championship age, actual pool course, leg distance and eligible positive individual strokes. The latest applicable manual effective season wins over older manual entries; future manual seasons are excluded. An equal-or-faster eligible official individual swim on the same actual course supersedes it. Winner-only title resolution retains the exact linked source contribution and does not discard a swim without meet metadata.
+  6. Candidate history is bounded before ranking by the exact authorized roster, saved seasonal groups, actual pool course, leg distance and eligible positive individual strokes. The latest applicable manual effective season wins over older manual entries; future manual seasons are excluded. An equal-or-faster eligible official individual swim on the same actual course supersedes it. Winner-only title resolution retains the exact linked source contribution and does not discard a swim without meet metadata.
 - **Observable result:** User sees the fastest valid suggestion and valid alternates; editor changes recalculate the displayed lineup.
 - **State change:** Browser editor state only.
 - **Key files:** `src/swimresults/results/relays/web.py`, `src/swimresults/results/relays/service.py`, `src/swimresults/results/relays/models.py`, `templates/relays.html`, `static/relays.js`, `tests/test_relays_service.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
@@ -762,3 +762,9 @@ Quick Share blocks multiple age groups and incomplete group scope; wider access 
 - **Logic:** Self-account ID comes from the refreshed session. Settings apply to this club membership. Email allows any domain and requires an email-bound 24-hour confirmation link; resend/cancel/failure/password change invalidate older links. Confirmation changes only the email and verified timestamp, retaining identity/role/scopes. Password/email changes advance credential revision, invalidate outstanding reset/change tokens, and revoke other sessions. A successful password change retains the current session. Bootstrap login preserves its materialized account ID and never overwrites personal credentials.
 - **Observable result:** Shared searchable settings layout; name in navigation; pending email cancellation; explicit confirmation; no document reload after normal saves.
 - **Key files:** `access/profile/`, `shared/account_settings.py`, account templates, `session_security.py`, auth repositories/adapters, `static/manage.js`, integration/browser tests.
+
+### Current age and seasonal groups
+
+Current numeric age advances at midnight in fixed UTC−05:00, with startup catch-up for missed days. A Roster profile shows this value and refreshes while visible without replaying swim history. Imported fallback ages are identified when DOB is unavailable.
+
+Seasonal group labels, filters and coach scope use saved championship-based assignments for the selected seasonal roster, including multiple groups when cutoffs differ. Birthdays, imports and rejoining the same season preserve them. Individual Times always shows these group labels in cards and detail headers and performs no birthday-only reads or renders. Unknown assignments remain visible in unrestricted rosters and fail closed under group restrictions. Meet-date eligibility, exact-age competition export tabs and recorded swim ages retain their own meanings.

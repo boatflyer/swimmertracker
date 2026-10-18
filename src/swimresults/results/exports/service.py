@@ -1,6 +1,11 @@
 from __future__ import annotations
+from swimresults.shared.ages import SeasonAgeAssignment
+from swimresults.shared.championship_calendar import AgeContextResolver
+from swimresults.shared.season_age_scope import assignment_allows
 
 import csv
+from dataclasses import dataclass, replace, field
+from collections.abc import Mapping
 
 import re
 
@@ -16,29 +21,32 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from openpyxl.utils import get_column_letter
 
-from swimresults.shared.championship_calendar import (
-    age_for_context,
-    contexts_for_age_groups,
-    group_metadata,
-)
+from swimresults.shared.championship_calendar import contexts_for_age_groups
 
 from swimresults.shared.constants import (
     AGE_GROUPS,
-    SPREADSHEET_COURSE_LABELS,
+    NATIONAL_AGE_GROUPS,
 )
 
 
 from swimresults.shared.time_utils import (
     age_group_for_age,
+    age_matches_group,
     coach_age_band_for_age,
+    standards_age_group_for_coach_band,
     season_label,
 )
-from swimresults.shared.season import is_course_season_available
 from swimresults.shared.standard_tables import AchievementAppearance
 
-from swimresults.results.groups.service import build_spreadsheet_payload
+from swimresults.results.groups.service import (
+    GroupTimesSelection,
+    normalize_group_times_selection,
+    load_group_times_data,
+    project_group_times_payload,
+)
 
 from swimresults.results.standards.service import (
+    spreadsheet_columns,
     spreadsheet_cut_rows,
     custom_standard_rows,
 )
@@ -66,7 +74,9 @@ def _sheet_title(gender: str, swimmer_age: int) -> str:
 
 
 def _athlete_age(athlete: dict[str, object]) -> int | None:
-    value = athlete.get("group_age")
+    value = athlete.get("competition_age")
+    if value is None:
+        value = athlete.get("group_age")
     if value is None:
         value = athlete.get("current_swimmer_age")
     if value is None:
@@ -103,80 +113,166 @@ def _export_cut_rows(
     ]
 
 
+@dataclass(frozen=True)
+class ExportTab:
+    gender: str
+    swimmer_age: int
+    age_groups: tuple[str, ...]
+    standards_age_group: str
+    selection_age_groups: tuple[str, ...]
+    swimmer_ids: tuple[int, ...]
+
+
+@dataclass(frozen=True)
+class ExportSelection:
+    group: GroupTimesSelection
+    requested_groups: tuple[tuple[str, str], ...] | None
+    allowed_gender: str
+    allowed_age_group: str
+    tabs: tuple[ExportTab, ...]
+    projections: tuple[GroupTimesSelection, ...]
+    age_resolver: AgeContextResolver = field(default_factory=AgeContextResolver, compare=False)
+
+
+def normalize_export_selection(
+    connection: sqlite3.Connection,
+    *,
+    season_id: str,
+    course: str,
+    gender: str = "",
+    age_groups: tuple[str, ...] = (),
+    requested_groups: tuple[str, ...] | None = None,
+    coach_scope: Mapping[str, object] | None = None,
+    format_name: str = "xlsx",
+) -> ExportSelection:
+    if format_name not in {"xlsx", "csv"}:
+        raise ValueError("Unsupported export format.")
+    scope = coach_scope or {}
+    allowed_gender = str(scope.get("allowed_gender") or "")
+    allowed_age_group = str(scope.get("allowed_age_group") or "")
+    effective_gender = allowed_gender or gender
+    effective_ages = (allowed_age_group,) if allowed_age_group else age_groups
+    available_groups = {*AGE_GROUPS, *NATIONAL_AGE_GROUPS}
+    if any(group not in available_groups for group in effective_ages):
+        raise ValueError("Choose valid age groups.")
+    base = normalize_group_times_selection(
+        connection, season_id=season_id, gender=effective_gender, course=course,
+    )
+    if base.season_id is None:
+        raise ValueError("Choose a valid season.")
+    pairs = None
+    if requested_groups is not None:
+        pairs = tuple(dict.fromkeys(
+            (row_gender, age_group)
+            for raw in requested_groups
+            for row_gender, separator, age_group in (raw.partition("|"),)
+            if separator and row_gender in {"M", "F"} and age_group in available_groups
+            and (not allowed_gender or row_gender == allowed_gender)
+        ))
+        if not pairs:
+            raise ValueError("Choose valid authorized export groups.")
+    roster = tuple(fetch_export_tab_specs(
+        connection, season_id=base.season_id, course_type=base.roster_course_type,
+    ))
+    roster = tuple(row for row in roster
+        if (not allowed_gender or row['gender'] == allowed_gender)
+        and (not allowed_age_group or assignment_allows(row.get('_season_assignment'), (allowed_age_group,))))
+    resolver = AgeContextResolver()
+    contexts = contexts_for_age_groups(AGE_GROUPS, course=base.course_code, cycle_year=1996 + base.season_id + 1)
+    tabs = {}
+    for row in roster:
+        if not row.get("_season_assignment"):
+            continue
+        assignment = SeasonAgeAssignment.from_json(row["_season_assignment"])
+        if allowed_age_group and not assignment_allows(row["_season_assignment"], (allowed_age_group,)):
+            continue
+        resolved = resolver.resolve(row.get("_birth_date"), row.get("current_swimmer_age"), contexts)
+        context_ages = {context.age_group: age for context, age, *_ in resolved.evaluations}
+        for member in assignment.memberships:
+            age_group, age = member.age_group, context_ages[member.age_group]
+            row_gender = str(row["gender"])
+            if age is None or age < 1:
+                continue
+            if allowed_gender and row_gender != allowed_gender:
+                continue
+            if pairs is not None and not any(
+                row_gender == selected_gender and age_matches_group(member.age, selected_age)
+                for selected_gender, selected_age in pairs
+            ):
+                continue
+            standards_group = age_group_for_age(age)
+            if standards_group is not None:
+                key = (row_gender, age)
+                previous = tabs.get(key)
+                selection_group = standards_age_group_for_coach_band(age_group) or age_group
+                tabs[key] = ExportTab(row_gender, age,
+                    tuple(dict.fromkeys((*(previous.age_groups if previous else ()), age_group))),
+                    standards_group,
+                    tuple(dict.fromkeys((*(previous.selection_age_groups if previous else ()), selection_group))),
+                    tuple(dict.fromkeys((*(previous.swimmer_ids if previous else ()), int(row['swimmer_id'])))))
+    selected_tabs = tuple(sorted(tabs.values(), key=lambda tab: (tab.swimmer_age, 0 if tab.gender == "M" else 1)))
+    if not selected_tabs:
+        raise ValueError("No results are available for the selected groups in this season.")
+    projection_keys = tuple(dict.fromkeys((tab.gender, group) for tab in selected_tabs for group in tab.selection_age_groups))
+    projections = tuple(normalize_group_times_selection(
+        connection, season_id=str(base.season_id), course=base.course_code,
+        gender=row_gender, age_group=age_group, roster_rows=roster,
+    ) for row_gender, age_group in projection_keys)
+    projections = tuple(replace(projection,
+        columns=tuple(dict.fromkeys(event for tab in selected_tabs
+            if tab.gender == projection.gender and projection.age_groups[0] in tab.selection_age_groups
+            for event in spreadsheet_columns(tab.standards_age_group, tab.gender, course=base.course_label))),
+        standards_age_groups=tuple(dict.fromkeys(tab.standards_age_group for tab in selected_tabs
+            if tab.gender == projection.gender and projection.age_groups[0] in tab.selection_age_groups)))
+        for projection in projections)
+    swimmer_ids = set(swimmer_id for selection in projections for swimmer_id in selection.swimmer_ids)
+    union_roster = tuple(row for row in roster if row["swimmer_id"] in swimmer_ids)
+    union = replace(
+        base, swimmer_ids=tuple(int(row["swimmer_id"]) for row in union_roster),
+        roster_rows=union_roster,
+        gender=projection_keys[0][0] if len({key[0] for key in projection_keys}) == 1 else "",
+        age_groups=tuple(dict.fromkeys(group for selection in projections for group in selection.age_groups)),
+        age_contexts=tuple(dict.fromkeys(context for selection in projections for context in selection.age_contexts)),
+        standards_age_groups=tuple(dict.fromkeys(group for selection in projections for group in selection.standards_age_groups)),
+        columns=tuple(dict.fromkeys(column for selection in projections for column in selection.columns)),
+    )
+    return ExportSelection(union, pairs, allowed_gender, allowed_age_group, selected_tabs, projections, resolver)
+
+
 def build_export_sheets(
     connection: sqlite3.Connection,
     *,
-    season_id: int,
-    course_code: str,
+    season_id: int | None = None,
+    course_code: str = "",
+    selection: ExportSelection | None = None,
 ) -> list[ExportSheet]:
-    if course_code not in SPREADSHEET_COURSE_LABELS:
-        raise ValueError("Unsupported course.")
-    if not is_course_season_available(season_id, course_code):
-        raise ValueError("That course season is not available yet.")
-    course = SPREADSHEET_COURSE_LABELS[course_code]
-    roster_course_type = "long" if course_code == "L" else "short"
-    previous_season_id = season_id - 1
-    payload_cache: dict[tuple[str, str], dict[str, object]] = {}
-    sheets: list[ExportSheet] = []
-
-    cycle_year = 1996 + int(season_id) + 1
-    contexts = contexts_for_age_groups(
-        AGE_GROUPS, course=course_code, cycle_year=cycle_year
-    )
-    tab_specs: dict[tuple[str, int], dict[str, object]] = {}
-    for spec in fetch_export_tab_specs(
-        connection,
-        season_id=season_id,
-        course_type=roster_course_type,
-    ):
-        metadata = group_metadata(
-            spec.get("_birth_date"), spec.get("swimmer_age"), contexts
+    if selection is None:
+        selection = normalize_export_selection(
+            connection, season_id=str(season_id) if season_id is not None else "", course=course_code,
         )
-        for group in metadata["current_groups"]:
-            context = next((item for item in contexts if item.age_group == group), None)
-            if context is None:
-                continue
-            swimmer_age = age_for_context(
-                spec.get("_birth_date"), spec.get("swimmer_age"), context
-            )[0]
-            if swimmer_age is None or swimmer_age < 1:
-                continue
-            tab_specs.setdefault(
-                (str(spec["gender"]), int(swimmer_age)),
-                {
-                    "gender": str(spec["gender"]),
-                    "swimmer_age": int(swimmer_age),
-                    "age_group": str(group),
-                },
-            )
-
-    for spec in sorted(
-        tab_specs.values(),
-        key=lambda item: (int(item["swimmer_age"]), 0 if item["gender"] == "M" else 1),
-    ):
-        gender = str(spec["gender"])
-        swimmer_age = int(spec["swimmer_age"])
-        age_group = str(spec["age_group"])
-        standards_age_group = age_group_for_age(swimmer_age)
-        if standards_age_group is None:
-            continue
-        cache_key = (gender, standards_age_group)
-        if cache_key not in payload_cache:
-            payload_cache[cache_key] = build_spreadsheet_payload(
-                connection,
-                season_id=str(season_id),
-                gender=gender,
-                age_group=standards_age_group,
-                course=course_code,
-            )
-        payload = payload_cache[cache_key]
-        columns = list(payload.get("columns") or [])
+    group = selection.group
+    season_id = group.season_id
+    course_code, course = group.course_code, group.course_label
+    previous_season_id = season_id - 1
+    data = replace(load_group_times_data(connection, group), age_resolver=selection.age_resolver)
+    payloads = {
+        (projection.gender, projection.age_groups[0]): project_group_times_payload(data, projection)
+        for projection in selection.projections
+    }
+    sheets: list[ExportSheet] = []
+    for tab in selection.tabs:
+        gender, swimmer_age = tab.gender, tab.swimmer_age
+        standards_age_group = tab.standards_age_group
+        tab_payloads = [payloads[(gender, group)] for group in tab.selection_age_groups]
+        payload = tab_payloads[0]
+        columns = list(dict.fromkeys(column for source in tab_payloads for column in source.get("columns") or []))
         athletes = _people_by_last_name(
-            [
-                athlete
-                for athlete in list(payload.get("athletes") or [])
-                if _athlete_age(athlete) == swimmer_age
-            ]
+            list({
+                athlete["swimmer_id"]: athlete
+                for source in tab_payloads
+                for athlete in source.get("athletes") or []
+                if athlete['swimmer_id'] in tab.swimmer_ids and _athlete_age(athlete) == swimmer_age
+            }.values())
         )
         if not columns or not athletes:
             continue
@@ -203,7 +299,7 @@ def build_export_sheets(
                 "gender": gender,
                 "swimmer_age": swimmer_age,
                 "age_group": standards_age_group,
-                "current_groups": [age_group],
+                "current_groups": list(tab.age_groups),
                 "columns": columns,
                 "standard_rows": [
                     row
@@ -219,6 +315,8 @@ def build_export_sheets(
                 "athletes": export_athletes,
             }
         )
+    if not sheets:
+        raise ValueError("No results are available for the selected groups in this season.")
     return sheets
 
 

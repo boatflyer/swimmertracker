@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.shared.season_age_scope import assignment_sql
 
 import sqlite3
 from datetime import date
@@ -97,7 +98,8 @@ def list_season_members(
             m.added_by AS roster_added_by,
             m.updated_at AS roster_updated_at,
             m.updated_by AS roster_updated_by,
-            m.eligibility_age
+            m.eligibility_age,
+            {assignment_sql("s.swimmer_id", season_id, course_type)} AS _season_assignment
         FROM team_rosters roster
         JOIN team_roster_members m ON m.team_roster_id = roster.team_roster_id
         JOIN swimmers s ON s.swimmer_id = m.swimmer_id

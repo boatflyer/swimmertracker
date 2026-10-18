@@ -11,6 +11,11 @@ SwimLib.registerComponents(() => {
     selectedSwimmer: null,
     sortKey: "name",
     sortDirection: "asc",
+    ageDisplayDay: "",
+    ageTimer: null,
+    ageController: null,
+    ageVisibilityListener: null,
+
 
     init() {
       const node = document.getElementById("roster-page-data");
@@ -224,13 +229,91 @@ SwimLib.registerComponents(() => {
     },
 
     openProfile(swimmer) {
+      this.stopAgeRefresh();
       this.selectedSwimmer = swimmer;
-      this.$nextTick(() => this.$refs.profileDialog?.showModal());
+      this.ageDisplayDay = swimmer.age_day || "";
+      this.ageVisibilityListener = () => {
+        clearTimeout(this.ageTimer);
+        if (document.hidden) this.ageController?.abort();
+        else {
+          this.ageController?.abort();
+          this.ageController = null;
+          this.refreshCurrentAges();
+        }
+      };
+      document.addEventListener("visibilitychange", this.ageVisibilityListener);
+      this.$nextTick(() => {
+        this.$refs.profileDialog?.showModal();
+        this.refreshCurrentAges();
+      });
     },
 
     profileClosed() {
-      if (!this.selectedSwimmer) return;
+      this.stopAgeRefresh();
       this.selectedSwimmer = null;
+    },
+
+    stopAgeRefresh() {
+      clearTimeout(this.ageTimer);
+      this.ageTimer = null;
+      this.ageController?.abort();
+      this.ageController = null;
+      if (this.ageVisibilityListener) document.removeEventListener("visibilitychange", this.ageVisibilityListener);
+      this.ageVisibilityListener = null;
+    },
+
+    destroy() {
+      this.stopAgeRefresh();
+    },
+
+    scheduleAgeRefresh(delay = null) {
+      clearTimeout(this.ageTimer);
+      if (!this.$refs.profileDialog?.open || document.hidden) return;
+      const day = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+      const boundary = Date.parse(`${day}T05:00:00Z`) + 86400000;
+      this.ageTimer = setTimeout(() => this.refreshCurrentAges(), delay ?? Math.max(1, boundary - Date.now()));
+    },
+
+    async refreshCurrentAges() {
+      if (!this.$refs.profileDialog?.open || document.hidden || this.ageController) return;
+      const day = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+      const due = this.selectedSwimmer?.next_age_refresh_on;
+      if (this.ageDisplayDay === day && (!due || due > day || this.selectedSwimmer?.age_fresh)) {
+        this.scheduleAgeRefresh();
+        return;
+      }
+      const controller = new AbortController();
+      this.ageController = controller;
+      try {
+        const rosterUrl = new URL(this.$root.dataset.rosterUrl, window.location.origin);
+        const url = new URL(SwimLib.clubUrl("/api/v1/athletes/ages"), window.location.origin);
+        url.searchParams.set("roster_key", rosterUrl.searchParams.get("roster_key") || "");
+        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Age refresh failed");
+        const envelope = await response.json();
+        if (controller.signal.aborted || this.ageController !== controller) return;
+        const data = envelope.data;
+        const ages = new Map(data.swimmers.map((row) => [Number(row.swimmer_id), row]));
+        for (const swimmer of this.swimmers) {
+          const row = ages.get(Number(swimmer.swimmer_id));
+          if (row) {
+            for (const key of ["swimmer_age", "age_source", "age_calculated_on", "age_fresh"]) {
+              if (swimmer[key] !== row[key]) swimmer[key] = row[key];
+            }
+          }
+        }
+        this.swimmers = this.swimmers.filter((swimmer) => ages.has(Number(swimmer.swimmer_id)));
+        if (!ages.has(Number(this.selectedSwimmer?.swimmer_id))) {
+          this.$refs.profileDialog?.close();
+          return;
+        }
+        if (data.age_fresh) this.ageDisplayDay = data.age_day;
+        this.scheduleAgeRefresh(data.age_fresh ? null : 15000);
+      } catch (error) {
+        if (error.name !== "AbortError") this.scheduleAgeRefresh(15000);
+      } finally {
+        if (this.ageController === controller) this.ageController = null;
+      }
     },
 
     openActions(swimmer) {

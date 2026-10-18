@@ -9,12 +9,13 @@ from swimresults.shared.commands import CommandError
 from swimresults.api.access import AccessContext
 from swimresults.api.registry import QUERY_SPECS, API_PATHS
 from swimresults.api.schemas import QueryInput
-from swimresults.api.query_service import execute_query
+from swimresults.api.query_service import authorize_query, execute_query
 
 
 def register_query_routes(app):
     def query(query_type, **path_values):
         access = AccessContext.from_request()
+        authorize_query(query_type, access)
         arguments = MultiDict(request.args)
         for name, value in path_values.items():
             if name in arguments:

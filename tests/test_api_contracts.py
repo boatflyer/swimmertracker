@@ -19,7 +19,7 @@ _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
 
-def test_meet_entry_scope_uses_meet_date_and_scoped_saves_preserve_hidden_entries(meet_entry_snapshot):
+def test_meet_entry_scope_uses_saved_group_and_keeps_meet_date_age_and_hidden_entries(meet_entry_snapshot):
     from swimresults.imports.repository import upsert_identity_profile
     from swimresults.platform.database import connect_results_db
     from tests.test_submission_api import headers
@@ -27,6 +27,7 @@ def test_meet_entry_scope_uses_meet_date_and_scoped_saves_preserve_hidden_entrie
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         upsert_identity_profile(connection,1,first_name='Alice',last_name='Example',preferred_name='',birth_date='2014-03-19',updated_at='2026-01-01')
         connection.execute("UPDATE coach_accounts SET scope_gender='F',scope_age_group='11' WHERE club_slug='fmc'")
+    fixture._configure_roster(season_id=29, course_type='short', swimmer_ids=(1,2,3,4,5,6,8))
     url = f'/club/fmc/api/v1/meets/{meet_id}/entry-sheet'
     sheet = client.get(url+'?gender=M&age_group=15-16').json['data']
     assert sheet['filters'] == {'gender':'F','age_groups':['11']}
@@ -50,13 +51,13 @@ def test_meet_entry_scope_uses_meet_date_and_scoped_saves_preserve_hidden_entrie
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         connection.execute("UPDATE coach_accounts SET scope_gender='F',scope_age_group='11' WHERE club_slug='fmc'")
         connection.execute("UPDATE planned_meets SET start_date='2026-03-19' WHERE planned_meet_id=?",(meet_id,))
-    assert client.get(url).json['data']['swimmers'] == []
+    assert [(row['swimmer_id'],row['swimmer_age']) for row in client.get(url).json['data']['swimmers']] == [(1,12)]
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         connection.execute("UPDATE coach_accounts SET scope_age_group='12' WHERE club_slug='fmc'")
-    assert [(row['swimmer_id'],row['swimmer_age']) for row in client.get(url).json['data']['swimmers']] == [(1,12)]
+    assert client.get(url).json['data']['swimmers'] == []
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         connection.execute("UPDATE planned_meets SET start_date='2026-03-20' WHERE planned_meet_id=?",(meet_id,))
-    assert [(row['swimmer_id'],row['swimmer_age']) for row in client.get(url).json['data']['swimmers']] == [(1,12)]
+    assert client.get(url).json['data']['swimmers'] == []
 
 
 class ApiContractTests(unittest.TestCase):
@@ -182,6 +183,8 @@ class ApiContractTests(unittest.TestCase):
                 "courses",
                 "status",
                 "age_group",
+                "eligibility_age", "current_groups", "group_age", "group_basis_date",
+                "group_basis_kind", "group_basis_source",
             },
         )
         self.assertIsInstance(swimmer["swimmer_id"], int)
@@ -225,6 +228,8 @@ class ApiContractTests(unittest.TestCase):
                 "meet_count",
                 "status",
                 "age_group",
+                "eligibility_age", "current_groups", "group_age", "group_basis_date",
+                "group_basis_kind", "group_basis_source",
             },
         )
         self.assertIsInstance(payload["results"], list)
@@ -237,6 +242,7 @@ class ApiContractTests(unittest.TestCase):
                 "season_id",
                 "swimmer_age",
                 "current_swimmer_age",
+                "competition_age",
                 "history_age_group",
                 "event_age",
                 "event_id",
@@ -300,7 +306,7 @@ class ApiContractTests(unittest.TestCase):
         )
         self.assertEqual(
             set(payload["swimmer"].keys()),
-            {"swimmer_id", "name", "gender", "swimmer_age", "age_group"},
+            {"swimmer_id", "name", "gender", "swimmer_age", "age_group", "current_groups"},
         )
         self.assertEqual(
             set(payload["selection"].keys()),
@@ -423,6 +429,7 @@ class ApiContractTests(unittest.TestCase):
                 "age_group",
                 "current_groups",
                 "group_age",
+                "competition_age",
                 "group_basis_date",
                 "group_basis_kind",
                 "group_basis_source",

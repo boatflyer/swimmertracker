@@ -1,4 +1,6 @@
 from __future__ import annotations
+from swimresults.shared.ages import assignment_metadata
+from swimresults.shared.championship_calendar import AgeContextResolver
 
 import logging
 
@@ -8,12 +10,7 @@ from datetime import date
 from typing import Any, Callable
 
 
-from swimresults.shared.championship_calendar import (
-    AgeGroupContext,
-    contexts_for_age_groups,
-    group_metadata,
-    standards_age_for_contexts,
-)
+from swimresults.shared.championship_calendar import AgeGroupContext, contexts_for_age_groups
 
 from swimresults.shared.constants import AGE_GROUPS
 
@@ -32,7 +29,6 @@ from swimresults.shared.time_utils import (
 )
 
 
-from swimresults.athletes.rosters.service import current_course_type, current_season_id
 
 from swimresults.results.standards.service import (
     classify_illinois_qualifiers,
@@ -95,35 +91,19 @@ def fetch_swimmer_summaries(
     selected_age_groups = tuple(
         dict.fromkeys(age_groups or ((age_group,) if age_group else ()))
     )
-    selected_contexts = age_contexts or contexts_for_age_groups(selected_age_groups)
-    display_contexts = selected_contexts or contexts_for_age_groups(AGE_GROUPS)
     selected_season_id, selected_course_type = _selected_roster_scope(season_key)
     rows = fetch_swimmer_summary_rows(
         connection,
         search=search,
         gender=gender,
-        age_contexts=selected_contexts,
+        age_groups=selected_age_groups or tuple(context.age_group for context in age_contexts),
         season_id=selected_season_id,
         course_type=selected_course_type,
         meet_ids=meet_ids,
     )
-    historical = (
-        selected_season_id is not None
-        and selected_course_type is not None
-        and (selected_season_id, selected_course_type)
-        != (current_season_id(), current_course_type())
-    )
     summaries: list[dict[str, Any]] = []
     for summary in rows:
-        eligibility_age = summary.pop("_eligibility_age", None)
-        historical_age = (
-            int(eligibility_age) if historical and eligibility_age is not None else None
-        )
-        if historical_age is not None:
-            if historical_age < 0:
-                continue
-            summary["swimmer_age"] = historical_age
-            summary["_birth_date"] = None
+        summary["eligibility_age"] = summary.pop("_eligibility_age", None)
         summary["courses"] = sorted(
             filter(None, (summary.get("courses") or "").split(","))
         )
@@ -132,21 +112,10 @@ def fetch_swimmer_summaries(
         )
         if summary["status"] == "error":
             continue
-        metadata = group_metadata(
-            summary.get("_birth_date"), summary.get("swimmer_age"), display_contexts
-        )
-        current_groups = list(metadata["current_groups"])
-        if selected_age_groups and not set(selected_age_groups).intersection(
-            current_groups
-        ):
-            continue
-        summary["age_group"] = (
-            current_groups[0]
-            if current_groups
-            else age_group_for_age_fn(summary.get("swimmer_age"))
-        )
-        if selected_age_groups:
-            summary.update(metadata)
+        metadata = assignment_metadata(summary.pop("_season_assignment", None))
+        current_groups = metadata["current_groups"]
+        summary["age_group"] = ", ".join(current_groups) or "Unknown age group"
+        summary.update(metadata)
         summary.pop("_birth_date", None)
         summaries.append(summary)
     summaries.sort(key=lambda summary: person_name_sort_key(summary.get("name")))
@@ -199,19 +168,8 @@ def fetch_swimmer_detail(
     if swimmer is None:
         logger.info("swimmer detail not found swimmer_id=%s", swimmer_id)
         return None
-    eligibility_age = swimmer.pop("_eligibility_age", None)
-    if (
-        roster_season_id is not None
-        and roster_course_type is not None
-        and (roster_season_id, roster_course_type)
-        != (current_season_id(), current_course_type())
-        and eligibility_age is not None
-    ):
-        historical_age = int(eligibility_age)
-        if historical_age < 0:
-            return None
-        swimmer["swimmer_age"] = historical_age
-        swimmer["_birth_date"] = None
+    swimmer["eligibility_age"] = swimmer.pop("_eligibility_age", None)
+    saved_metadata = assignment_metadata(swimmer.pop("_season_assignment", None))
     swimmer["status"] = compute_status_fn(
         result_count=swimmer["result_count"], last_error=swimmer["last_error"]
     )
@@ -247,19 +205,13 @@ def fetch_swimmer_detail(
         course_type=selected_course_type,
     )
 
-    metadata = group_metadata(
-        swimmer.get("_birth_date"), swimmer.get("swimmer_age"), selected_contexts
-    )
-    current_groups = list(metadata["current_groups"])
-    selected_age = standards_age_for_contexts(
-        swimmer.get("_birth_date"),
-        swimmer.get("swimmer_age"),
-        selected_contexts,
-    )
-    swimmer["age_group"] = (
-        current_groups[0] if current_groups else age_group_for_age_fn(selected_age)
-    )
+    resolver = AgeContextResolver()
+    resolved = resolver.resolve(swimmer.get("_birth_date"), swimmer.get("swimmer_age"), selected_contexts)
+    metadata = resolved.metadata()
+    selected_age = resolved.standards_age
+    swimmer["age_group"] = ", ".join(saved_metadata["current_groups"]) or "Unknown age group"
     swimmer["standards_age"] = selected_age
+    current_eligibility = {swimmer.get("_birth_date"): (selected_age, metadata)}
     for result in results:
         from swimresults.shared.time_utils import age_group_for_age
 
@@ -275,24 +227,18 @@ def fetch_swimmer_detail(
             if swim_year
             else selected_contexts
         )
+        birth_date = result.get("_birth_date") or swimmer.get("_birth_date")
         result["history_age_group"] = age_group_for_age(
-            standards_age_for_contexts(
-                result.get("_birth_date") or swimmer.get("_birth_date"),
-                result.get("swimmer_age"),
-                historical_contexts,
+            resolver.resolve(birth_date, result.get("swimmer_age"), historical_contexts).standards_age
+        )
+        if birth_date not in current_eligibility:
+            current_eligibility[birth_date] = (
+                resolver.resolve(birth_date, swimmer.get("swimmer_age"), selected_contexts).standards_age,
+                resolver.resolve(birth_date, swimmer.get("swimmer_age"), selected_contexts).metadata(),
             )
-        )
-        result_metadata = group_metadata(
-            result.get("_birth_date") or swimmer.get("_birth_date"),
-            swimmer.get("swimmer_age"),
-            selected_contexts,
-        )
-        result_age = standards_age_for_contexts(
-            result.get("_birth_date") or swimmer.get("_birth_date"),
-            swimmer.get("swimmer_age"),
-            selected_contexts,
-        )
-        result["current_swimmer_age"] = result_age
+        result_age, result_metadata = current_eligibility[birth_date]
+        result["competition_age"] = result_age
+        result["current_swimmer_age"] = swimmer.get("swimmer_age")
         result.update(classify_standard_fn(result, swimmer["gender"]))
         result.update(classify_illinois_qualifiers_fn(result, swimmer["gender"]))
         result.pop("source_meet_name", None)
@@ -301,8 +247,7 @@ def fetch_swimmer_detail(
         result.pop("_birth_date", None)
         result.pop("personal_best_seconds", None)
 
-    if age_contexts:
-        swimmer.update(metadata)
+    swimmer.update(saved_metadata)
     swimmer.pop("_birth_date", None)
 
     return {

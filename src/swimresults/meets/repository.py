@@ -303,19 +303,24 @@ def orphan_result_preview(connection: sqlite3.Connection) -> list[dict[str, Any]
 
 def list_meet_entry_swimmers(
     connection: sqlite3.Connection, *, season_id: int | None, course_type: str,
-    gender: str = "",
+    gender: str = "", allowed_age_group: str = "",
 ) -> list[dict[str, Any]]:
+    from swimresults.shared.season_age_scope import assignment_filter_sql
+
     active_sql, active_params = active_swimmer_filter_sql(
         connection, "s.swimmer_id", season_id=season_id, course_type=course_type,
     )
     gender_sql = " AND s.gender = ?" if gender else ""
+    scope_sql, scope_params = ("1=1", [])
+    if allowed_age_group:
+        scope_sql, scope_params = assignment_filter_sql("s.swimmer_id", season_id, course_type, (allowed_age_group,))
     rows = connection.execute(
         f"""SELECT s.swimmer_id, s.name, s.gender, s.swimmer_age, p.birth_date
         FROM swimmers s
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-        WHERE s.last_error IS NULL AND {active_sql} {gender_sql}
+        WHERE s.last_error IS NULL AND {active_sql} {gender_sql} AND {scope_sql}
         ORDER BY s.name COLLATE NOCASE""",
-        (*active_params, *((gender,) if gender else ())),
+        (*active_params, *((gender,) if gender else ()), *scope_params),
     ).fetchall()
     return [dict(row) for row in rows]
 

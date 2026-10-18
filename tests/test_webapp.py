@@ -1,3 +1,5 @@
+from swimresults.shared.ages import age_day
+from swimresults.shared.time_utils import age_on_date
 from tests._submission_helpers import reprocess_submission
 from tests._submission_helpers import save_meet_form
 from tests._submission_helpers import confirm_review, upload_review
@@ -297,6 +299,7 @@ class WebAppTests(unittest.TestCase):
         selected_season_id = int(season_id if season_id is not None else defaults["season_id"])
         selected_course_type = str(course_type or defaults["course_type"])
         connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
         connection.execute(
             """
             INSERT OR IGNORE INTO team_rosters (
@@ -333,6 +336,11 @@ class WebAppTests(unittest.TestCase):
                 """,
                 (roster_id, swimmer_id, eligibility_age),
             )
+        from swimresults.athletes.profiles.ages.service import recalculate_season_assignment
+        for swimmer_id in swimmer_ids:
+            evidence = connection.execute("SELECT swimmer_age FROM swimmers WHERE swimmer_id=?", (swimmer_id,)).fetchone()
+            recalculate_season_assignment(connection, roster_id, swimmer_id, actor="test fixture",
+                                          reason="Establish the fixture's explicit seasonal assignment", legacy_age=evidence[0])
         connection.commit()
         connection.close()
 
@@ -3526,7 +3534,7 @@ class WebAppTests(unittest.TestCase):
                     (account_id,),
                 )
                 connection.execute(
-                    "INSERT INTO main.club_athletes SELECT (SELECT club_id FROM clubs WHERE slug='delete_me'), "
+                    "INSERT INTO main.club_athletes(club_id,swimmer_id,name,gender,hometown,swimmer_age,roster_page,roster_url,swimmer_url,last_seen_at,last_synced_at,last_error,usaswimming_id,athlete_id) SELECT (SELECT club_id FROM clubs WHERE slug='delete_me'), "
                     "swimmer_id,name,gender,hometown,swimmer_age,roster_page,roster_url,swimmer_url,last_seen_at,last_synced_at,last_error,usaswimming_id,athlete_id "
                     "FROM main.club_athletes WHERE club_id=(SELECT club_id FROM clubs WHERE slug='fmc') AND swimmer_id=1"
                 )
@@ -3892,7 +3900,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(dict(new_swimmer), {
             "name": "New Swimmer",
             "gender": "M",
-            "swimmer_age": 12,
+            "swimmer_age": age_on_date("2013-08-06", age_day()),
             "usaswimming_id": "NEW1234567890",
         })
         self.assertIsNone(coach_row)
@@ -4403,7 +4411,7 @@ class WebAppTests(unittest.TestCase):
         current_response = client.get("/club/fmc/roster")
         self.assertEqual(current_response.status_code, 200)
         self.assertNotIn(b"Aged Out Swimmer", current_response.data)
-        self.assertNotIn(b"Unknown Age Swimmer", current_response.data)
+        self.assertIn(b"Unknown Age Swimmer", current_response.data)
         self.assertIn(b"2025-2026 Short Course", current_response.data)
         current_soup = BeautifulSoup(current_response.data, "html.parser")
         season_selector = current_soup.select_one('select[name="roster_key"]')

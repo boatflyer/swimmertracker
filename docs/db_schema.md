@@ -1,6 +1,6 @@
 # Database schema
 
-Current head: **1.15.1** (compatibility ledger **39**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
+Current head: **1.17.0** (compatibility ledger **41**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
 
@@ -78,6 +78,8 @@ Migration files use `MAJOR.MINOR.PATCH+NNN_description.sql`.
 | **1.14.0** | 37 | Add club-owned branding/logo settings and hashed, cancellable coach invitations. |
 | **1.15.0** | 38 | Add preset themes and personal account profile/security settings. |
 | **1.15.1** | 39 | Resolve linked meet display names and correct the verified FMC Red White Blue title. |
+| **1.16.0** | 40 | Add transactional standards epoch and cross-worker cache invalidation. |
+| **1.17.0** | 41 | Persist current-age freshness and retained seasonal assignments; schedule indexed birthday refresh. |
 
 Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the `1.7.0+029` ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at `1.6.0+028` with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
 
@@ -115,3 +117,13 @@ Invitations store an opaque ID, immutable recipient email, globally unique SHA-2
 Migration `1.15.0+038` renames branding's accent column to `theme_key`, maps existing palette choices to named color families, and preserves short name/logo/revision and every existing account field. Canonical choices live in `shared/branding.py`. Account rows add optional `display_name`, monotonic `auth_revision` (initially zero), and nullable stable `bootstrap_email`, unique per club when present. Bootstrap identity keeps owner materialization stable after an editable email changes.
 
 The global control-plane `account_email_changes` table stores only a SHA-256 bearer hash, account foreign key (delete cascade), new email, credential revision, and UTC creation/expiry/consumption timestamps. Account membership supplies club binding. A pending link is valid only before its 24-hour expiry, while unconsumed and matching the account's current credential revision and live eligibility. Confirmation checks email uniqueness and updates the same account atomically. No account role, scope, ID or result relationship changes.
+
+## Current ages and seasonal assignments (1.17.0, ledger 41)
+
+`club_athletes.swimmer_age` is the current numeric projection. `imported_age` retains the separate fallback evidence even while DOB controls current age, and `age_revision` distinguishes projection writes from imported age writes. `age_source` is `dob`, `imported_age`, or `unknown`; `age_calculated_on` and `next_age_refresh_on` are ISO local dates for fixed UTC−05:00. Unknown/imported fallback values have no birthday schedule. `club_athlete_age_due(club_id,next_age_refresh_on,swimmer_id)` bounds the daily batch. Profile DOB writes and swimmer age imports use the same projection helper through physical storage triggers; a stale import cannot replace a valid DOB-derived age.
+
+`roster_age_assignments`, exposed as scoped `season_age_assignments`, has one row keyed by `(club_id,team_roster_id,swimmer_id)`, independent of the removable roster-member row. Its JSON stores explicit season ID/course, championship end-year/cycle, rule version, evidence kind, and all matching group memberships with age and cutoff kind/date/source. Foreign keys retain club identity ownership; deleting a membership or archiving does not delete an assignment. Archive itself creates no assignment. Re-add/restore preserves it. The explicit correction service records before/after assignments and a required actor/reason in `audit_logs` in the same transaction.
+
+`club_age_refresh_state`, exposed as `age_refresh_state`, stores one durable completion date per club. The managed birthday worker catches up before READY, acquires `BEGIN IMMEDIATE`, rechecks the marker, recomputes only due rows, and commits projections and marker together. Requests remain read-only. Existing `roster_members.eligibility_age` and every historical result age remain unchanged.
+
+The offline migration backfills each saved seasonal roster using the same explicit `CourseSeason` resolver as new membership writes. Verified DOB or saved eligibility evidence determines groups; missing/invalid evidence remains unknown. New clubs receive an initial incomplete marker and use the same physical write triggers. See [the age audit](audits/seasonal-current-ages-2026-10-17.md) for private-backup integrity evidence.

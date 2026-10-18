@@ -1,0 +1,1061 @@
+{
+  "handlers_before": {
+    "runs": 20,
+    "source_sha256": "945bc804f4bae82f70efc6ef28ba3317572cce1d6811f3b26062cb1e606741eb",
+    "handlers": {
+      "roster": {
+        "median_ms": 64.2146235331893,
+        "min_ms": 63.38936008978635,
+        "max_ms": 70.2473500277847,
+        "authorized_rows": 284,
+        "facts_sha256": "5d48c9d11bf052df7fa4e66f3b0b2cfc25bc431a2f751d43fd584adfb8f126bb",
+        "complete_payload_sha256": "894248214442569f40558829fcee4458bd3095c58e8dcd009ee40a3994325e30"
+      },
+      "detail": {
+        "median_ms": 36.72668198123574,
+        "min_ms": 35.09047394618392,
+        "max_ms": 77.16461992822587,
+        "authorized_rows": 82,
+        "facts_sha256": "c9bd36a4607bd9693a34f054030d77c3e93b0ea09227f644c6dffc72176a746e",
+        "complete_payload_sha256": "ed38b2a26bdedefbe81fe38e9223ed3f9de37a5d11869a6c6f56eceb49e00c9f"
+      },
+      "group": {
+        "median_ms": 52.03786998754367,
+        "min_ms": 50.210902001708746,
+        "max_ms": 83.94713001325727,
+        "authorized_rows": 24,
+        "facts_sha256": "c9c99faee349cf65924759c1425a1d1820cf6f1fa48d0b2506e1348ecdd7a122",
+        "complete_payload_sha256": "817ee05d4ff9abca43cc4495808447f4424fae33e57f63b7421bebae5792645c"
+      }
+    }
+  },
+  "handlers_after": {
+    "runs": 20,
+    "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+    "handlers": {
+      "roster": {
+        "median_ms": 66.0468129790388,
+        "min_ms": 65.17688895110041,
+        "max_ms": 79.75743303541094,
+        "authorized_rows": 284,
+        "facts_sha256": "5d48c9d11bf052df7fa4e66f3b0b2cfc25bc431a2f751d43fd584adfb8f126bb",
+        "complete_payload_sha256": "c834798af428eb4fa588ee1b0cd042261b24fb315cff634a624be10616bb4f2f"
+      },
+      "detail": {
+        "median_ms": 36.16922005312517,
+        "min_ms": 35.29171599075198,
+        "max_ms": 63.08963999617845,
+        "authorized_rows": 82,
+        "facts_sha256": "c9bd36a4607bd9693a34f054030d77c3e93b0ea09227f644c6dffc72176a746e",
+        "complete_payload_sha256": "6c3d58b744b056d3090ec31783e046c3979a570c7ab54f392c001048211a9f3e"
+      },
+      "group": {
+        "median_ms": 54.765063046943396,
+        "min_ms": 52.540353033691645,
+        "max_ms": 96.79182898253202,
+        "authorized_rows": 24,
+        "facts_sha256": "c9c99faee349cf65924759c1425a1d1820cf6f1fa48d0b2506e1348ecdd7a122",
+        "complete_payload_sha256": "5b9436b8338959836d79254ca3da58c32e56768af416a31c229fb330ada2e87b"
+      }
+    }
+  },
+  "browser_before": {
+    "source_sha256": "945bc804f4bae82f70efc6ef28ba3317572cce1d6811f3b26062cb1e606741eb",
+    "results": 82,
+    "swimmers": 284,
+    "build": "5fb6f6090c23588256e7",
+    "benchmark_sha256": "97733e837ad62483833a65932656f9e3f2533f2a0399d7fd7e5ffdf58a79e31c",
+    "projection_sha256": "9f6ed3c058b8d4491462af303197f28d65384ddc18c392e7ef32dbe51f7d9d6c",
+    "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+    "python": "3.12.13",
+    "runs": {
+      "target": {
+        "settings": {
+          "width": 1440,
+          "height": 1000,
+          "latency_ms": 50,
+          "cpu_rate": 1
+        },
+        "rendered_sha256": "06d3bba3d98c5d1f991ba8a06956c8d4c55f79ca9acd7b3aaacc3f3078c27ec6",
+        "reload": {
+          "visits": [
+            {
+              "start": 0,
+              "marks": {
+                "results": 406.39999997615814,
+                "paint": 493.60000002384186,
+                "roster": 543.6999999284744,
+                "rosterFrames": 577.1000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 406.10000002384186,
+                  "duration": 68
+                }
+              ],
+              "requests": [
+                {
+                  "start": 176.60000002384186,
+                  "end": 309.89999997615814,
+                  "encoded_bytes": 7667
+                },
+                {
+                  "start": 176.79999995231628,
+                  "end": 310.39999997615814,
+                  "encoded_bytes": 5298
+                }
+              ],
+              "full_result_ms": 493.60000002384186,
+              "full_roster_dom_ms": 577.1000000238419
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 409.59999990463257,
+                "paint": 511.6999999284744,
+                "roster": 574.6999999284744,
+                "rosterFrames": 607.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 408.5,
+                  "duration": 84
+                }
+              ],
+              "requests": [
+                {
+                  "start": 168.19999992847443,
+                  "end": 359.09999990463257,
+                  "encoded_bytes": 7667
+                },
+                {
+                  "start": 169.29999995231628,
+                  "end": 351.7999999523163,
+                  "encoded_bytes": 5300
+                }
+              ],
+              "full_result_ms": 511.6999999284744,
+              "full_roster_dom_ms": 607.5
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 371.39999997615814,
+                "paint": 481.60000002384186,
+                "roster": 542.5,
+                "rosterFrames": 575.8999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 370.3000000715256,
+                  "duration": 85
+                }
+              ],
+              "requests": [
+                {
+                  "start": 181.70000004768372,
+                  "end": 335.3000000715256,
+                  "encoded_bytes": 7666
+                },
+                {
+                  "start": 181.89999997615814,
+                  "end": 301.3000000715256,
+                  "encoded_bytes": 5302
+                }
+              ],
+              "full_result_ms": 481.60000002384186,
+              "full_roster_dom_ms": 575.8999999761581
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 372.40000009536743,
+                "paint": 465.8000000715256,
+                "roster": 525.8000000715256,
+                "rosterFrames": 558.7000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 371.3000000715256,
+                  "duration": 83
+                }
+              ],
+              "requests": [
+                {
+                  "start": 164.70000004768372,
+                  "end": 317.8000000715256,
+                  "encoded_bytes": 7665
+                },
+                {
+                  "start": 165.5,
+                  "end": 268.5,
+                  "encoded_bytes": 5299
+                }
+              ],
+              "full_result_ms": 465.8000000715256,
+              "full_roster_dom_ms": 558.7000000476837
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 379.40000009536743,
+                "paint": 492,
+                "roster": 554.8000000715256,
+                "rosterFrames": 587.7000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 378.10000002384186,
+                  "duration": 82
+                }
+              ],
+              "requests": [
+                {
+                  "start": 167.60000002384186,
+                  "end": 340.2000000476837,
+                  "encoded_bytes": 7666
+                },
+                {
+                  "start": 167.80000007152557,
+                  "end": 285.8000000715256,
+                  "encoded_bytes": 5301
+                }
+              ],
+              "full_result_ms": 492,
+              "full_roster_dom_ms": 587.7000000476837
+            }
+          ],
+          "median_ms": 492,
+          "range_ms": [
+            465.8000000715256,
+            511.6999999284744
+          ]
+        },
+        "selection": {
+          "visits": [
+            {
+              "start": 852.6999999284744,
+              "marks": {
+                "roster": 862.7999999523163,
+                "rosterFrames": 893.6000000238419,
+                "results": 950.5,
+                "paint": 1026.8999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 950,
+                  "duration": 58
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.7000000476837158,
+                  "end": 63.5,
+                  "encoded_bytes": 5298
+                }
+              ],
+              "full_result_ms": 174.20000004768372,
+              "full_roster_dom_ms": 40.90000009536743
+            },
+            {
+              "start": 865.6999999284744,
+              "marks": {
+                "roster": 877.6999999284744,
+                "rosterFrames": 907.5,
+                "results": 956.6999999284744,
+                "paint": 1024.0999999046326
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 956.2999999523163,
+                  "duration": 54
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.7000000476837158,
+                  "end": 59.700000047683716,
+                  "encoded_bytes": 5299
+                }
+              ],
+              "full_result_ms": 158.39999997615814,
+              "full_roster_dom_ms": 41.800000071525574
+            },
+            {
+              "start": 833,
+              "marks": {
+                "roster": 843.6000000238419,
+                "rosterFrames": 875.3000000715256,
+                "results": 919.6000000238419,
+                "paint": 975.6000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 919.2000000476837,
+                  "duration": 51
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.6000000238418579,
+                  "end": 56.60000002384186,
+                  "encoded_bytes": 5299
+                }
+              ],
+              "full_result_ms": 142.60000002384186,
+              "full_roster_dom_ms": 42.300000071525574
+            },
+            {
+              "start": 816.6000000238419,
+              "marks": {
+                "roster": 828.5,
+                "rosterFrames": 859.4000000953674,
+                "results": 904.6000000238419,
+                "paint": 962.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 904.1000000238419,
+                  "duration": 53
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.5,
+                  "end": 57.5,
+                  "encoded_bytes": 5299
+                }
+              ],
+              "full_result_ms": 145.89999997615814,
+              "full_roster_dom_ms": 42.800000071525574
+            },
+            {
+              "start": 863.9000000953674,
+              "marks": {
+                "roster": 873.9000000953674,
+                "rosterFrames": 904.3000000715256,
+                "results": 971.4000000953674,
+                "paint": 1037.9000000953674
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 971,
+                  "duration": 59
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.8999999761581421,
+                  "end": 65.59999990463257,
+                  "encoded_bytes": 5301
+                }
+              ],
+              "full_result_ms": 174.0,
+              "full_roster_dom_ms": 40.39999997615814
+            }
+          ],
+          "median_ms": 158.39999997615814,
+          "range_ms": [
+            142.60000002384186,
+            174.20000004768372
+          ]
+        }
+      }
+    },
+    "database_sha256": "94b32d17e2387090da759d6b3ba6970efd8ce9c69809fc17b5c96ab8ce90310b",
+    "schema_ledger": 40,
+    "endpoints": {
+      "isolated": {
+        "roster": {
+          "samples_ms": [
+            67.75925890542567,
+            68.26726102735847,
+            69.00646502617747,
+            68.99002403952181,
+            75.35941200330853
+          ],
+          "median_ms": 68.99002403952181,
+          "range_ms": [
+            67.75925890542567,
+            75.35941200330853
+          ],
+          "thread_cpu_median_ms": 65.96796000000005
+        },
+        "detail": {
+          "samples_ms": [
+            37.117163999937475,
+            44.73567695822567,
+            37.5101650133729,
+            39.99741596635431,
+            35.05319508258253
+          ],
+          "median_ms": 37.5101650133729,
+          "range_ms": [
+            35.05319508258253,
+            44.73567695822567
+          ],
+          "thread_cpu_median_ms": 35.790999999999904
+        }
+      },
+      "concurrent": {
+        "roster": {
+          "samples_ms": [
+            170.5935529898852,
+            122.85582290496677,
+            130.42053498793393,
+            91.5224440395832,
+            92.88825001567602
+          ],
+          "median_ms": 122.85582290496677,
+          "range_ms": [
+            91.5224440395832,
+            170.5935529898852
+          ],
+          "thread_cpu_median_ms": 71.36167999999999
+        },
+        "detail": {
+          "samples_ms": [
+            177.1755019435659,
+            91.14984201733023,
+            74.58992896135896,
+            70.78419195022434,
+            71.38475496321917
+          ],
+          "median_ms": 74.58992896135896,
+          "range_ms": [
+            70.78419195022434,
+            177.1755019435659
+          ],
+          "thread_cpu_median_ms": 53.30935999999997
+        }
+      }
+    },
+    "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+    "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+    "server_threads": 8,
+    "timeline_enabled": false,
+    "browser": "145.0.7632.0"
+  },
+  "browser_after": {
+    "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+    "results": 82,
+    "swimmers": 284,
+    "build": "1245c6905c772cba798d",
+    "benchmark_sha256": "97733e837ad62483833a65932656f9e3f2533f2a0399d7fd7e5ffdf58a79e31c",
+    "projection_sha256": "4d50a0b5fcf5f3481bf8fcdca0cea992b2d875bdd08b1f146084ae0fb754001a",
+    "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+    "python": "3.12.13",
+    "runs": {
+      "target": {
+        "settings": {
+          "width": 1440,
+          "height": 1000,
+          "latency_ms": 50,
+          "cpu_rate": 1
+        },
+        "rendered_sha256": "06d3bba3d98c5d1f991ba8a06956c8d4c55f79ca9acd7b3aaacc3f3078c27ec6",
+        "reload": {
+          "visits": [
+            {
+              "start": 0,
+              "marks": {
+                "results": 423.39999997615814,
+                "paint": 527.3999999761581,
+                "roster": 593.2999999523163,
+                "rosterFrames": 626.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 277.2000000476837,
+                  "duration": 54
+                },
+                {
+                  "start": 423,
+                  "duration": 86
+                }
+              ],
+              "requests": [
+                {
+                  "start": 174.70000004768372,
+                  "end": 374.89999997615814,
+                  "encoded_bytes": 9468
+                },
+                {
+                  "start": 175,
+                  "end": 325.7000000476837,
+                  "encoded_bytes": 5461
+                }
+              ],
+              "full_result_ms": 527.3999999761581,
+              "full_roster_dom_ms": 626.5
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 485.2999999523163,
+                "paint": 574.1000000238419,
+                "roster": 639.2999999523163,
+                "rosterFrames": 672.1999999284744
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 292.60000002384186,
+                  "duration": 78
+                },
+                {
+                  "start": 484.1999999284744,
+                  "duration": 73
+                }
+              ],
+              "requests": [
+                {
+                  "start": 200.29999995231628,
+                  "end": 442.6999999284744,
+                  "encoded_bytes": 9469
+                },
+                {
+                  "start": 201.39999997615814,
+                  "end": 339.7999999523163,
+                  "encoded_bytes": 5459
+                }
+              ],
+              "full_result_ms": 574.1000000238419,
+              "full_roster_dom_ms": 672.1999999284744
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 437.7999999523163,
+                "paint": 539,
+                "roster": 603.6000000238419,
+                "rosterFrames": 636.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 293.1999999284744,
+                  "duration": 80
+                },
+                {
+                  "start": 436.60000002384186,
+                  "duration": 81
+                }
+              ],
+              "requests": [
+                {
+                  "start": 190.19999992847443,
+                  "end": 363.39999997615814,
+                  "encoded_bytes": 9467
+                },
+                {
+                  "start": 190.39999997615814,
+                  "end": 339.1999999284744,
+                  "encoded_bytes": 5461
+                }
+              ],
+              "full_result_ms": 539,
+              "full_roster_dom_ms": 636.3999999761581
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 540.5,
+                "paint": 666.8999999761581,
+                "roster": 725.2000000476837,
+                "rosterFrames": 758.2999999523163
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 324.7999999523163,
+                  "duration": 86
+                },
+                {
+                  "start": 538.7999999523163,
+                  "duration": 107
+                }
+              ],
+              "requests": [
+                {
+                  "start": 186,
+                  "end": 494.60000002384186,
+                  "encoded_bytes": 9467
+                },
+                {
+                  "start": 186.29999995231628,
+                  "end": 452.2000000476837,
+                  "encoded_bytes": 5460
+                }
+              ],
+              "full_result_ms": 666.8999999761581,
+              "full_roster_dom_ms": 758.2999999523163
+            },
+            {
+              "start": 0,
+              "marks": {
+                "results": 390.90000009536743,
+                "paint": 500.2000000476837,
+                "roster": 568.7000000476837,
+                "rosterFrames": 601.7000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 268.60000002384186,
+                  "duration": 51
+                },
+                {
+                  "start": 389.5,
+                  "duration": 83
+                }
+              ],
+              "requests": [
+                {
+                  "start": 152.30000007152557,
+                  "end": 339,
+                  "encoded_bytes": 9466
+                },
+                {
+                  "start": 154.10000002384186,
+                  "end": 308.5,
+                  "encoded_bytes": 5462
+                }
+              ],
+              "full_result_ms": 500.2000000476837,
+              "full_roster_dom_ms": 601.7000000476837
+            }
+          ],
+          "median_ms": 539,
+          "range_ms": [
+            500.2000000476837,
+            666.8999999761581
+          ]
+        },
+        "selection": {
+          "visits": [
+            {
+              "start": 970.7999999523163,
+              "marks": {
+                "roster": 985.8999999761581,
+                "rosterFrames": 1009.7999999523163,
+                "results": 1072.8999999761581,
+                "paint": 1145.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 1072.3999999761581,
+                  "duration": 58
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.6000000238418579,
+                  "end": 61.300000071525574,
+                  "encoded_bytes": 5462
+                }
+              ],
+              "full_result_ms": 174.60000002384186,
+              "full_roster_dom_ms": 39.0
+            },
+            {
+              "start": 946.5,
+              "marks": {
+                "roster": 957.1000000238419,
+                "rosterFrames": 988.8999999761581,
+                "results": 1079.3999999761581,
+                "paint": 1141.2999999523163
+              },
+              "csp": [],
+              "longTasks": [],
+              "requests": [
+                {
+                  "start": 0.5,
+                  "end": 99.10000002384186,
+                  "encoded_bytes": 5462
+                }
+              ],
+              "full_result_ms": 194.79999995231628,
+              "full_roster_dom_ms": 42.39999997615814
+            },
+            {
+              "start": 913.6000000238419,
+              "marks": {
+                "roster": 921.2999999523163,
+                "rosterFrames": 953,
+                "results": 1001.3999999761581,
+                "paint": 1087.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 1000.8999999761581,
+                  "duration": 60
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.7999999523162842,
+                  "end": 56.199999928474426,
+                  "encoded_bytes": 5461
+                }
+              ],
+              "full_result_ms": 173.89999997615814,
+              "full_roster_dom_ms": 39.39999997615814
+            },
+            {
+              "start": 1015.7999999523163,
+              "marks": {
+                "roster": 1026,
+                "rosterFrames": 1058.2000000476837,
+                "results": 1110.1000000238419,
+                "paint": 1176.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 1109.7000000476837,
+                  "duration": 56
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.5,
+                  "end": 61.200000047683716,
+                  "encoded_bytes": 5463
+                }
+              ],
+              "full_result_ms": 160.60000002384186,
+              "full_roster_dom_ms": 42.40000009536743
+            },
+            {
+              "start": 859.5,
+              "marks": {
+                "roster": 870.8000000715256,
+                "rosterFrames": 901.7000000476837,
+                "results": 944.6000000238419,
+                "paint": 1018.3000000715256
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 944,
+                  "duration": 57
+                }
+              ],
+              "requests": [
+                {
+                  "start": 0.7000000476837158,
+                  "end": 54.60000002384186,
+                  "encoded_bytes": 5462
+                }
+              ],
+              "full_result_ms": 158.80000007152557,
+              "full_roster_dom_ms": 42.200000047683716
+            }
+          ],
+          "median_ms": 173.89999997615814,
+          "range_ms": [
+            158.80000007152557,
+            194.79999995231628
+          ]
+        }
+      }
+    },
+    "database_sha256": "be55b397fde63770a38822cda902b4de1aa77e2701b27396188ca6ac4152eec8",
+    "schema_ledger": 41,
+    "endpoints": {
+      "isolated": {
+        "roster": {
+          "samples_ms": [
+            104.36726303305477,
+            122.63902393169701,
+            69.81526908930391,
+            67.68042000476271,
+            67.76541995350271
+          ],
+          "median_ms": 69.81526908930391,
+          "range_ms": [
+            67.68042000476271,
+            122.63902393169701
+          ],
+          "thread_cpu_median_ms": 67.61644000000011
+        },
+        "detail": {
+          "samples_ms": [
+            35.46887694392353,
+            36.82040306739509,
+            55.91492704115808,
+            35.48275807406753,
+            35.94695893116295
+          ],
+          "median_ms": 35.94695893116295,
+          "range_ms": [
+            35.46887694392353,
+            55.91492704115808
+          ],
+          "thread_cpu_median_ms": 35.6472000000001
+        }
+      },
+      "concurrent": {
+        "roster": {
+          "samples_ms": [
+            122.10322089958936,
+            107.67127806320786,
+            98.83319807704538,
+            93.92681694589555,
+            91.52244601864368
+          ],
+          "median_ms": 98.83319807704538,
+          "range_ms": [
+            91.52244601864368,
+            122.10322089958936
+          ],
+          "thread_cpu_median_ms": 87.86247999999999
+        },
+        "detail": {
+          "samples_ms": [
+            60.078906011767685,
+            75.8168960455805,
+            64.34708600863814,
+            60.29670697171241,
+            62.76779901236296
+          ],
+          "median_ms": 62.76779901236296,
+          "range_ms": [
+            60.078906011767685,
+            75.8168960455805
+          ],
+          "thread_cpu_median_ms": 53.64792
+        }
+      }
+    },
+    "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+    "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+    "server_threads": 8,
+    "timeline_enabled": false,
+    "browser": "145.0.7632.0"
+  },
+  "daily_batch": {
+    "runs": 20,
+    "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+    "daily_batch": {
+      "club_athletes": 451,
+      "due_rows": 6,
+      "median_ms": 2.111549489200115,
+      "min_ms": 2.063969033770263,
+      "max_ms": 2.7311319718137383
+    }
+  },
+  "migration": {
+    "runs": 20,
+    "source_sha256": "06c3e5429c7d4b38153a2dd1a47d288a869258540714f2d5d772a30367fa55ee",
+    "migration": {
+      "untouched_tables": {
+        "coach_accounts": {
+          "rows": 2,
+          "sha256": "c5c3e8575fc435abfbb937f26bc1e6db6c49ee50c413b3343fc0ef8472ab6293"
+        },
+        "coach_email_verifications": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "clubs": {
+          "rows": 2,
+          "sha256": "4f4f1a0ae68130d2b7b898dda92d4761a199756a103a05a5754ee74f2abeb3c9"
+        },
+        "audit_logs": {
+          "rows": 164,
+          "sha256": "1bdf67b2aeda8b9aecbee62184473e474567cf55766364acbd7ff7ec1d48a2f8"
+        },
+        "coach_password_resets": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "roster_data_migration_markers": {
+          "rows": 5,
+          "sha256": "ab981221408420d9960e4a2f7d081b1d9af360d41569cb889d9eef6801dbe684"
+        },
+        "import_jobs": {
+          "rows": 25,
+          "sha256": "aa2c61697882e6225c7ec35f89f513fa209675139a7cf2c6f60ceb1036cb5c9a"
+        },
+        "athletes": {
+          "rows": 451,
+          "sha256": "5260cf50c3d0f9924445e61e2554958b7e22938847ba244425945d4ef4b7da0a"
+        },
+        "athlete_identifiers": {
+          "rows": 451,
+          "sha256": "8d927c1c6e3cabdf5f005c538999de75e493023a6e3c3b2a6b8a38461ac42f53"
+        },
+        "canonical_meets": {
+          "rows": 24,
+          "sha256": "1ae712dcb88e3e57ad98bf2e0aca7815baff9b9591e62e3c14f689c203dacf5f"
+        },
+        "meet_keys": {
+          "rows": 26,
+          "sha256": "bced3fbbf207ca427d85b6f80373fc1699590269e8556266221feb247d703946"
+        },
+        "migration_inventory": {
+          "rows": 40,
+          "sha256": "e013798800cf73da6489c5680fdd4c4ef857c30e169352d570bb0d08a203ed8c"
+        },
+        "legacy_archive": {
+          "rows": 3651,
+          "sha256": "8645bde323f0ad38418dc13d2177b7f5b2968c05316927d141e2f65c8657d5d6"
+        },
+        "identity_conflicts": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "athlete_transfers": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "membership_periods": {
+          "rows": 451,
+          "sha256": "60a4cd1e91ab7f9660665cf5ad793ca836bb199c4bff62a16afe5f4dd0afa636"
+        },
+        "meet_participants": {
+          "rows": 1500,
+          "sha256": "b3e72b40877a3a05f6c01a75930ce39b6f79c75220b87c266e49cca05fe2963f"
+        },
+        "athlete_profiles": {
+          "rows": 451,
+          "sha256": "19e655bcb34149004f59547dfe6775cf53456f79327add197bc9d63ffbe9045a"
+        },
+        "identity_decisions": {
+          "rows": 600,
+          "sha256": "8b45e4dea208be6b7c43e61b46f48facad08b97dc7f79b01f8b0632b4bd022f1"
+        },
+        "imports": {
+          "rows": 73,
+          "sha256": "2102c7f183a08b2a3b9722ed6530b128f42113605593d00fa13fbcf22d9afaa5"
+        },
+        "source_evidence": {
+          "rows": 9542,
+          "sha256": "c2e5bfa6b7c77a26153274a752e95dfa33eaf9bc70312684897406c337946135"
+        },
+        "club_meets": {
+          "rows": 27,
+          "sha256": "bb1e3385b23f27d128928b47d09699ccd47fc354f3f097e4340c863afc86cbd3"
+        },
+        "meet_entries": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "meet_source_links": {
+          "rows": 27,
+          "sha256": "1424e6efee7d59cbc923f1dd982524897e4c313f019da616951f9a8e27a7df68"
+        },
+        "event_eligibility": {
+          "rows": 134,
+          "sha256": "cb2ea81252afe2676b00d24f47e06afc2163f4f56d6f6fc3de427444ca049804"
+        },
+        "rosters": {
+          "rows": 9,
+          "sha256": "a3276d03bedca9e49b35bdeea090153fdd9bc4882cd7b73a3da4da52f464bd5d"
+        },
+        "roster_members": {
+          "rows": 1193,
+          "sha256": "990505649f532501682c361f9d08a2bbf2a725756ed19ae967042d2f52568639"
+        },
+        "import_source_summaries": {
+          "rows": 35,
+          "sha256": "e762862ea7b35ca5d77e8efafd43583c7cf1b635f882c81ff2658f09cf3126fd"
+        },
+        "club_import_identities": {
+          "rows": 3915,
+          "sha256": "2610638b59f639cac6c3d0b5f30131db4a8772695befec0983f6649ea9386e81"
+        },
+        "import_identity_evidence": {
+          "rows": 10784,
+          "sha256": "369c40943589debb4cb8ffc0f0219ab2eab4d2610a34b43c15241e871ced1017"
+        },
+        "time_standards": {
+          "rows": 5012,
+          "sha256": "f036fb4aac321c2cc1c1b72bf416850d8e100a643d457f1a0fc01d05b0fbff03"
+        },
+        "api_commands": {
+          "rows": 119,
+          "sha256": "818049ec0d148f3b43f82477642ceb26c87ff925d68c31cd55339e50f3d3ed11"
+        },
+        "import_attempts": {
+          "rows": 139,
+          "sha256": "74e9116651edb1c698c89bf66fd4e5f397055c77605c957e92fddc0822c21b3b"
+        },
+        "import_worker_status": {
+          "rows": 1,
+          "sha256": "08ede6a87e6414828d7c70eebda32c4eb37dfe9eae71b4a6a39ad1f6e87347e9"
+        },
+        "family_links": {
+          "rows": 29,
+          "sha256": "29e0647eb532d4a5bdec384dca04adb7bbb81516879faf882f8cb9fb3c69c42f"
+        },
+        "result_facts": {
+          "rows": 9890,
+          "sha256": "fd7613b0673997eb25931fa22333d174e9b625c116f60df2af4f39bcc0d2304d"
+        },
+        "result_sources": {
+          "rows": 9202,
+          "sha256": "5fb964292cd9811ac429a318efbbd7a068570e2ab38393a010a1f2e50c52b907"
+        },
+        "result_grants": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "club_standard_sets": {
+          "rows": 2,
+          "sha256": "ae8bd762dc597f129714a85ac96d6db1776ad1c2cb9f92d0999ee33d0b17551d"
+        },
+        "club_standard_tables": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "club_branding": {
+          "rows": 1,
+          "sha256": "d142ac6cade82d5d8690236c9367f5d74bd05e0a9284312f784bc16ae096cc52"
+        },
+        "club_invitations": {
+          "rows": 1,
+          "sha256": "a25b24be048a615a62d55415a654dbe9a9bade5b7ada8f9c32ed8982dc8c8c5c"
+        },
+        "account_email_changes": {
+          "rows": 0,
+          "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "standards_state": {
+          "rows": 1,
+          "sha256": "3f1992620405f2dd8625147b04e704d1adda215f74356eb519847c4ffa948690"
+        }
+      },
+      "athlete_identity_fields": {
+        "rows": 451,
+        "sha256": "2b51d9fc0f3044793294d9f31ff09a6060d0e0b2733513306b5c1d0a5fe2ff45"
+      },
+      "checked_assignments": 1193,
+      "new_assignment_rows": 1193,
+      "new_daily_markers": 2,
+      "foreign_key_errors": 0
+    }
+  },
+  "due_query_plan": [
+    "SEARCH s USING INDEX club_athlete_age_due (club_id=? AND next_age_refresh_on<?)",
+    "SEARCH p USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN"
+  ],
+  "authorized_facts_equal": true,
+  "browser_visible_render_equal": true,
+  "migration_041_sha256": "ff4d2b37498e07b33164ef5c0a04c29bcf64577cf00f5a4873e03d0215a6e59c"
+}

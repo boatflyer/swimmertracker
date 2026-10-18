@@ -24,6 +24,7 @@ def test_relay_api_uses_live_scope_championship_age_and_exact_current_roster(pop
         for swimmer_id,birth in ((1,birthday),(2,birthday+timedelta(days=1))):
             upsert_identity_profile(connection,swimmer_id,first_name='Scope',last_name=str(swimmer_id),preferred_name='',birth_date=birth.isoformat(),updated_at='now')
         connection.execute("UPDATE coach_accounts SET scope_gender='F',scope_age_group='15-16' WHERE club_slug='fmc'")
+    fixture._configure_roster(swimmer_ids=(1,2))
     url='/club/fmc/api/v1/reports/relays?course=Y&gender=M&age_group=11-12&relay_type=400_free'
     response=client.get(url)
     assert response.status_code==200 and 'no-store' in response.headers['Cache-Control']

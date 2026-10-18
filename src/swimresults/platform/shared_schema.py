@@ -3,13 +3,16 @@ import re
 from datetime import UTC, datetime
 
 from swimresults.platform.table_specs import (
+    STANDARDS_STATE,
+    _AGE_TABLES,
     _RESULTS_TABLES,
     _ROSTER_TABLES,
     _HY3_TABLES,
 )
 from swimresults.platform.transactions import transaction
 
-SPECS = (*_RESULTS_TABLES, *_ROSTER_TABLES, *_HY3_TABLES)
+GLOBAL_SPECS = (STANDARDS_STATE,)
+SPECS = (*_RESULTS_TABLES, *_ROSTER_TABLES, *_HY3_TABLES, *_AGE_TABLES)
 STORAGE = {
     "branding_settings": "club_branding",
     "coach_invitations": "club_invitations",
@@ -27,6 +30,8 @@ STORAGE = {
     "planned_meet_result_links": "meet_source_links",
     "imported_meet_event_eligibility": "event_eligibility",
     "share_links": "family_links",
+    "season_age_assignments": "roster_age_assignments",
+    "age_refresh_state": "club_age_refresh_state",
     "team_rosters": "rosters",
     "team_roster_members": "roster_members",
     "source_summaries": "import_source_summaries",
@@ -52,6 +57,9 @@ def _table_sql(spec):
     sql = sql.replace("theme_key TEXT NOT NULL DEFAULT 'warm'", "accent_color TEXT")
     sql = sql.replace("            replaces_standard_set_id TEXT,\n", "")
     sql = sql.replace("                public_id TEXT NOT NULL DEFAULT '',\n", "")
+    if spec.base_name == "swimmers":
+        sql = "\n".join(line for line in sql.split("\n") if not any(
+            column in line for column in ("age_source", "age_calculated_on", "next_age_refresh_on", "imported_age", "age_revision")))
     sql = (
         sql.replace(
             "(\n", "(\n club_id INTEGER NOT NULL REFERENCES clubs(club_id),\n", 1
@@ -86,6 +94,10 @@ def _table_sql(spec):
         ],
         "planned_meet_result_links": [
             ("planned_meet_id", "club_meets", "planned_meet_id", "CASCADE")
+        ],
+        "season_age_assignments": [
+            ("team_roster_id", "rosters", "team_roster_id", "CASCADE"),
+            ("swimmer_id", "club_athletes", "swimmer_id", "RESTRICT"),
         ],
         "team_roster_members": [
             ("team_roster_id", "rosters", "team_roster_id", "CASCADE"),
@@ -397,10 +409,11 @@ def _copy_athletes(connection, club_id, namespace, spec, table):
                 "INSERT OR IGNORE INTO athlete_identifiers VALUES (?,'usa_swimming',?)",
                 (athlete_id, identifier),
             )
-        columns = ("club_id", "athlete_id", *spec.columns)
+        source_columns = tuple(c for c in spec.columns if c in row.keys())
+        columns = ("club_id", "athlete_id", *source_columns)
         connection.execute(
             f"INSERT INTO club_athletes ({','.join(map(quote, columns))}) VALUES ({','.join('?' for _ in columns)})",
-            (club_id, athlete_id, *(row[c] for c in spec.columns)),
+            (club_id, athlete_id, *(row[c] for c in source_columns)),
         )
         connection.execute(
             "INSERT INTO membership_periods(athlete_id,club_id,started_on) VALUES (?,?,?)",

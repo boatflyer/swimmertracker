@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.shared.ages import assignment_metadata, CurrentAge, age_day
 
 
 import sqlite3
@@ -8,12 +9,7 @@ from typing import Any
 
 from uuid import uuid4
 
-from swimresults.shared.championship_calendar import (
-    contexts_for_age_groups,
-    group_metadata,
-)
 
-from swimresults.shared.constants import AGE_GROUPS
 
 from swimresults.shared.name_utils import person_name_sort_key
 
@@ -23,7 +19,6 @@ from swimresults.shared.season import (
     roster_season_label,
 )
 
-from swimresults.shared.time_utils import age_on_date, coach_age_band_for_age
 
 from swimresults.athletes.rosters.repository import (
     fetch_season_roster,
@@ -72,48 +67,11 @@ def roster_swimmers(
         course_type=selected_course_type,
         include_archived=not is_current,
     )
-    display_contexts = contexts_for_age_groups(AGE_GROUPS)
     prepared: list[dict[str, Any]] = []
     for row in rows:
-        imported_age = row.get("swimmer_age")
-        calculated_age = age_on_date(row.get("birth_date"))
-        eligibility_age = (
-            row.get("roster_swimmer_age") if not is_current else calculated_age
-        )
-        if eligibility_age is None:
-            eligibility_age = (
-                calculated_age if calculated_age is not None else imported_age
-            )
-        if eligibility_age is None or int(eligibility_age) < 0:
-            continue
-        if is_current:
-            if calculated_age is not None:
-                row["swimmer_age"] = calculated_age
-            metadata = group_metadata(
-                row.get("birth_date"), imported_age, display_contexts
-            )
-            row.update(metadata)
-            row["age_group"] = (
-                metadata["current_groups"][0]
-                if metadata["current_groups"]
-                else coach_age_band_for_age(row.get("swimmer_age")) or "Unknown age"
-            )
-        else:
-            historical_age = int(eligibility_age)
-            historical_group = coach_age_band_for_age(historical_age) or "Unknown age"
-            row["swimmer_age"] = historical_age
-            row.update(
-                {
-                    "current_groups": []
-                    if historical_group == "Unknown age"
-                    else [historical_group],
-                    "group_age": historical_age,
-                    "group_basis_date": None,
-                    "group_basis_kind": "roster_eligibility_age",
-                    "group_basis_source": None,
-                }
-            )
-            row["age_group"] = historical_group
+        row.update(assignment_metadata(row.pop("_season_assignment", None)))
+        row["age_group"] = ", ".join(row["current_groups"]) or "Unknown age group"
+        row["age_day"] = age_day().isoformat()
         source_url = str(row.get("swimmer_url") or "")
         if source_url.startswith("manual://"):
             row["source"] = "Manual"
@@ -172,7 +130,7 @@ def _validated_roster_form(form: Any) -> dict[str, Any]:
     swimmer_age = None
     if not birth_date:
         raise ValueError("Date of birth is required.")
-    swimmer_age = age_on_date(birth_date)
+    swimmer_age = CurrentAge.calculate(birth_date, None, age_day()).age
     if swimmer_age is None or swimmer_age < 0:
         raise ValueError("Choose a valid birth date.")
     if not usaswimming_id:
@@ -261,6 +219,7 @@ def update_roster_swimmer(
 ) -> bool:
     values = _validated_roster_form(form)
     _ensure_unique_identity(connection, values, exclude_swimmer_id=swimmer_id)
+    values.pop("swimmer_age")
     return update_roster_swimmer_row(
         connection, swimmer_id, **values, timestamp=timestamp
     )

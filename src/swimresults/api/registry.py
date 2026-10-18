@@ -39,6 +39,7 @@ def spec(name, capability, family, inputs="", required="", **kwargs):
 QUERY_SPECS = {
     item.name: item
     for item in (
+        spec("roster.ages", "results.read", frozenset(), "roster_key", "roster_key"),
         spec("dashboard.summary", "dashboard.read", frozenset()),
         spec(
             "swimmer.list",
@@ -89,6 +90,7 @@ QUERY_SPECS = {
 
 
 ROW_SCOPES = {
+    "roster.ages": "Selected club seasonal roster and live coach gender/group scope; no family access",
     "dashboard.summary": "Current club; refreshed coach permissions",
     "swimmer.list": "Selected club roster intersected with effective gender/age scope",
     "swimmer.detail": "Same membership and scope as list; invisible ID returns 404",
@@ -101,6 +103,7 @@ ROW_SCOPES = {
 }
 
 RESPONSE_FIELDS = {
+    "roster.ages": {"swimmers", "age_day", "age_fresh"},
     "dashboard.summary": {"counts"},
     "swimmer.list": {"swimmers"},
     "swimmer.detail": {"swimmer", "results"},
@@ -113,6 +116,7 @@ RESPONSE_FIELDS = {
 }
 
 API_PATHS = {
+    "roster.ages": "/api/v1/athletes/ages",
     "dashboard.summary": "/api/v1/reports/dashboard",
     "swimmer.list": "/api/v1/athletes",
     "swimmer.detail": "/api/v1/athletes/<int:swimmer_id>",

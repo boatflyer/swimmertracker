@@ -283,6 +283,7 @@ def provision_club_namespace(
         install_club_namespace(
             connection, namespace, include_results_tables=True, include_hy3_tables=True
         )
+        connection.execute("""INSERT OR IGNORE INTO age_refresh_state(singleton,completed_on) VALUES (1,'0001-01-01')""")
         connection.execute("""INSERT INTO team_rosters(name,roster_kind,season_id,course_type,owner_only,created_at,created_by,updated_at,updated_by)
             SELECT 'Archive','archive',NULL,NULL,1,strftime('%Y-%m-%dT%H:%M:%fZ','now'),'system',strftime('%Y-%m-%dT%H:%M:%fZ','now'),'system'
             WHERE NOT EXISTS(SELECT 1 FROM team_rosters WHERE roster_kind='archive')""")

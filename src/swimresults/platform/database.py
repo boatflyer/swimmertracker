@@ -8,6 +8,8 @@ from swimresults.platform.schema import assert_schema_current
 
 
 def configure_sqlite_runtime(connection: sqlite3.Connection) -> None:
+    from swimresults.platform.age_functions import install_age_functions
+    install_age_functions(connection)
     journal_mode = connection.execute("PRAGMA journal_mode=WAL").fetchone()[0]
     if journal_mode == "wal":
         connection.execute("PRAGMA synchronous=NORMAL")

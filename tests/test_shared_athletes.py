@@ -29,11 +29,18 @@ def test_transfer_keeps_single_identity_and_explicit_result_grants(populated,pol
     connection=connect_results_db(fixture.db_path,club_slug='fmc')
     before={t:connection.execute(f'SELECT count(*) FROM main.{t}').fetchone()[0] for t in ('athletes','result_facts')}
     origin=connection.execute('SELECT count(*) FROM results WHERE swimmer_id=1').fetchone()[0]
+    saved_origin = [tuple(row) for row in connection.execute('SELECT * FROM season_age_assignments WHERE swimmer_id=1 ORDER BY team_roster_id')]
     result=transfer_athlete(connection,values,actor='system-owner')
+    assert [tuple(row) for row in connection.execute('SELECT * FROM season_age_assignments WHERE swimmer_id=1 ORDER BY team_roster_id')] == saved_origin
     assert {t:connection.execute(f'SELECT count(*) FROM main.{t}').fetchone()[0] for t in before}==before
     assert connection.execute('SELECT count(*) FROM results WHERE swimmer_id=1').fetchone()[0]==origin
     install_club_namespace(connection,'rise',include_results_tables=True,include_hy3_tables=True)
     assert connection.execute('SELECT count(*) FROM swimmers').fetchone()[0]==1
+    from swimresults.shared.ages import SeasonAgeAssignment
+    from swimresults.shared.season import CourseSeason
+    evidence = connection.execute('SELECT p.birth_date,s.imported_age FROM swimmers s LEFT JOIN swimmer_identity_profiles p USING(swimmer_id)').fetchone()
+    assignment = connection.execute('SELECT assignment_json FROM season_age_assignments WHERE team_roster_id=? AND swimmer_id=?',(values['roster_id'],result['swimmer_id'])).fetchone()[0]
+    assert SeasonAgeAssignment.from_json(assignment) == SeasonAgeAssignment.resolve(CourseSeason(30,'short'),evidence[0],evidence[1])
     assert connection.execute('SELECT count(*) FROM results').fetchone()[0]==(origin if policy=='existing' else 0)
     if policy=='existing':
         assert all(r[0].startswith('transfer://') for r in connection.execute('SELECT source_url FROM results'))
@@ -129,3 +136,18 @@ def test_unlinked_source_review_is_on_admin_console(populated):
     assert b'Unlinked Results' not in client.get('/club/fmc/').data
     assert b'Review unlinked result sources' not in client.get('/club/fmc/meets').data
     assert client.get('/club/fmc/meets/orphan-results').status_code==200
+
+
+def test_transfer_does_not_turn_dob_projection_into_imported_evidence(populated):
+    from swimresults.imports.repository import upsert_identity_profile
+    fixture, _, _ = populated
+    values = prepare_destination(fixture)
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        upsert_identity_profile(connection,1,first_name='Alice',last_name='Example',preferred_name='',birth_date='2010-01-17',updated_at='2026-10-17')
+        connection.execute('UPDATE swimmers SET imported_age=NULL WHERE swimmer_id=1')
+        current = tuple(connection.execute('SELECT swimmer_age,imported_age,age_source FROM swimmers WHERE swimmer_id=1').fetchone())
+        assert current[1:] == (None,'dob')
+        connection.commit()
+        transferred = transfer_athlete(connection,values,actor='system-owner')
+        install_club_namespace(connection,'rise',include_results_tables=True,include_hy3_tables=True)
+        assert tuple(connection.execute('SELECT swimmer_age,imported_age,age_source FROM swimmers WHERE swimmer_id=?',(transferred['swimmer_id'],)).fetchone()) == current

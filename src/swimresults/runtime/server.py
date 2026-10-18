@@ -17,6 +17,7 @@ from flask import Flask
 
 from swimresults.shared.web_security import trust_proxy_headers_enabled
 from swimresults.imports.runtime import import_processing
+from swimresults.athletes.profiles.ages.runtime import birthday_processing
 from swimresults.runtime.factory import (
     DEFAULT_DB_PATH,
     DEFAULT_STANDARDS_DB_PATH,
@@ -144,7 +145,8 @@ def main() -> int:
             if os.environ.get("WERKZEUG_RUN_MAIN") == "true"
             else nullcontext()
         )
-        with processing:
+        birthdays = birthday_processing(args.db, app=app) if os.environ.get("WERKZEUG_RUN_MAIN") == "true" else nullcontext()
+        with birthdays, processing:
             app.run(host=args.host, port=args.port, debug=True)
         return 0
 
@@ -173,7 +175,7 @@ def main() -> int:
         args.threads,
     )
     try:
-        with import_processing(args.db):
+        with birthday_processing(args.db, app=app), import_processing(args.db):
             _send_sd_notify("READY=1")
             _start_watchdog_heartbeat(args.host, args.port, app.logger)
             server.run()

@@ -186,6 +186,7 @@
       <div class="panel-head"><div><span class="dashboard-kicker">Swimmer profile</span><h2 x-text="selectedSwimmer?.name"></h2></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <dl class="profile-details">
         <div><dt>Gender and age group</dt><dd x-text="selectedSwimmer ? meta(selectedSwimmer) : ''"></dd></div>
+        <div><dt>Current age</dt><dd x-text="selectedSwimmer?.swimmer_age ?? 'Unknown'"></dd></div>
         <div><dt>Identity status</dt><dd x-text="selectedSwimmer?.identity_status || '—'"></dd></div>
         <div><dt>USA Swimming ID</dt><dd x-text="selectedSwimmer?.usaswimming_id || 'Not added'"></dd></div>
       </dl>

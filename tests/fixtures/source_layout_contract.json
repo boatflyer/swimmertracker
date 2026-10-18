@@ -245,6 +245,18 @@
       }
     ],
     [
+      "/club/<club_slug>/api/v1/athletes/ages",
+      "query",
+      [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      {
+        "query_type": "roster.ages"
+      }
+    ],
+    [
       "/club/<club_slug>/api/v1/meet-results/runs/<int:import_run_id>",
       "query",
       [
@@ -1242,6 +1254,20 @@
       "maximum_rows": 50000,
       "sensitivity": "club-private",
       "cache_policy": "private, no-store"
+    },
+    "roster.ages": {
+      "cache_policy": "private, no-store",
+      "capability": "results.read",
+      "family_scopes": [],
+      "inputs": [
+        "roster_key"
+      ],
+      "maximum_rows": 50000,
+      "name": "roster.ages",
+      "required": [
+        "roster_key"
+      ],
+      "sensitivity": "club-private"
     }
   },
   "paths": {
@@ -1253,6 +1279,7 @@
     "meet.entry-sheet": "/api/v1/meets/<int:planned_meet_id>/entry-sheet",
     "relay.recommendations": "/api/v1/reports/relays",
     "standards.list": "/api/v1/standards",
-    "import.status": "/api/v1/meet-results/runs/<int:import_run_id>"
+    "import.status": "/api/v1/meet-results/runs/<int:import_run_id>",
+    "roster.ages": "/api/v1/athletes/ages"
   }
 }

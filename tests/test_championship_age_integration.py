@@ -101,6 +101,17 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
                 ],
                 synced_at="2026-04-01T00:00:00+00:00",
             )
+        from swimresults.athletes.rosters.repository import create_or_update_season_roster, upsert_roster_member
+        from swimresults.shared.season import current_course_season
+        from datetime import date
+        current = current_course_season(date.today())
+        connection.row_factory = sqlite3.Row
+        roster_id = create_or_update_season_roster(connection, season_id=current.season_id,
+            course_type=current.course_type, timestamp="2026-10-17", actor="test")
+        for swimmer_id, fallback in ((1, 10), (2, 15), (3, 15)):
+            upsert_roster_member(connection, team_roster_id=roster_id, swimmer_id=swimmer_id,
+                eligibility_age=fallback, timestamp="2026-10-17", actor="test")
+        connection.commit()
         connection.close()
 
         self.app = create_app(self.db_path)

@@ -411,68 +411,53 @@ def age_for_context(
     return fallback, "imported_age", None, None
 
 
-def standards_age_for_contexts(
-    birth_date: str | None,
-    imported_age: int | None,
-    contexts: Iterable[AgeGroupContext],
-) -> int | None:
-    contexts = tuple(contexts)
-    matching_ages: list[int] = []
-    for context in contexts:
-        age = age_for_context(birth_date, imported_age, context)[0]
-        if age is not None and age_matches_group(age, context.age_group):
-            matching_ages.append(age)
-    if matching_ages:
-        return max(matching_ages)
-    if len(contexts) == 1:
-        return age_for_context(birth_date, imported_age, contexts[0])[0]
-    try:
-        return int(imported_age) if imported_age is not None else None
-    except (TypeError, ValueError):
-        return None
+@dataclass(frozen=True, slots=True)
+class ResolvedAgeContext:
+    evaluations: tuple[tuple[AgeGroupContext, int | None, str, str | None, str | None], ...]
+    standards_age: int | None
+
+    def metadata(self) -> dict[str, object]:
+        memberships = {}
+        for row in self.evaluations:
+            if age_matches_group(row[1], row[0].age_group):
+                memberships.setdefault(row[0].age_group, row)
+        selected = next(iter(memberships.values())) if len(memberships) == 1 else None
+        if selected is None and len(self.evaluations) == 1:
+            selected = self.evaluations[0]
+        return {
+            "current_groups": list(memberships),
+            "group_age": selected[1] if selected else None,
+            "group_basis_date": selected[3] if selected else None,
+            "group_basis_kind": selected[2] if selected else None,
+            "group_basis_source": selected[4] if selected else None,
+        }
 
 
-def group_metadata(
-    birth_date: str | None,
-    imported_age: int | None,
-    contexts: Iterable[AgeGroupContext],
-) -> dict[str, object]:
-    contexts = tuple(contexts)
-    memberships: list[
-        tuple[AgeGroupContext, int | None, str, str | None, str | None]
-    ] = []
-    for context in contexts:
-        age, basis_kind, basis_date, basis_source = age_for_context(
-            birth_date, imported_age, context
-        )
-        if age_matches_group(age, context.age_group):
-            memberships.append((context, age, basis_kind, basis_date, basis_source))
+class AgeContextResolver:
+    def __init__(self) -> None:
+        self._resolved = {}
 
-    current_groups: list[str] = []
-    unique_memberships: list[
-        tuple[AgeGroupContext, int | None, str, str | None, str | None]
-    ] = []
-    seen_groups: set[str] = set()
-    for membership in memberships:
-        group = membership[0].age_group
-        if group in seen_groups:
-            continue
-        seen_groups.add(group)
-        current_groups.append(group)
-        unique_memberships.append(membership)
-    memberships = unique_memberships
-    selected = memberships[0] if len(memberships) == 1 else None
-    if selected is None and len(contexts) == 1:
-        context = next(iter(contexts), None)
-        if context is not None:
-            age, basis_kind, basis_date, basis_source = age_for_context(
-                birth_date, imported_age, context
-            )
-            selected = (context, age, basis_kind, basis_date, basis_source)
-    return {
-        "current_groups": current_groups,
-        "group_age": selected[1] if selected is not None else None,
-        "group_basis_date": selected[3] if selected is not None else None,
-        "group_basis_kind": selected[2] if selected is not None else None,
-        "group_basis_source": selected[4] if selected is not None else None,
-    }
+    def resolve(self, birth_date: str | None, imported_age: int | None,
+                contexts: Iterable[AgeGroupContext]) -> ResolvedAgeContext:
+        contexts = tuple(contexts)
+        key = (birth_date, imported_age, contexts)
+        if key not in self._resolved:
+            evaluations = tuple((context, *age_for_context(birth_date, imported_age, context)) for context in contexts)
+            matching = [row[1] for row in evaluations if row[1] is not None and age_matches_group(row[1], row[0].age_group)]
+            try:
+                fallback = int(imported_age) if imported_age is not None else None
+            except (TypeError, ValueError):
+                fallback = None
+            age = max(matching) if matching else evaluations[0][1] if len(evaluations) == 1 else fallback
+            self._resolved[key] = ResolvedAgeContext(evaluations, age)
+        return self._resolved[key]
+
+
+def standards_age_for_contexts(birth_date: str | None, imported_age: int | None,
+                              contexts: Iterable[AgeGroupContext]) -> int | None:
+    return AgeContextResolver().resolve(birth_date, imported_age, contexts).standards_age
+
+
+def group_metadata(birth_date: str | None, imported_age: int | None,
+                   contexts: Iterable[AgeGroupContext]) -> dict[str, object]:
+    return AgeContextResolver().resolve(birth_date, imported_age, contexts).metadata()

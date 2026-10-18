@@ -16,6 +16,17 @@ class TableSpec:
     insert_expressions: tuple[str, ...] | None = None
 
 
+STANDARDS_STATE = TableSpec(
+    base_name="standards_state",
+    columns=("singleton", "database_uuid", "epoch"),
+    create_sql="""CREATE TABLE {table} (
+        singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+        database_uuid TEXT NOT NULL,
+        epoch INTEGER NOT NULL DEFAULT 0 CHECK(epoch>=0))""",
+    pk_columns=("singleton",),
+)
+
+
 _RESULTS_TABLES: tuple[TableSpec, ...] = (
     TableSpec(
         base_name="branding_settings",
@@ -77,6 +88,11 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             "gender",
             "hometown",
             "swimmer_age",
+            "age_source",
+            "imported_age",
+            "age_revision",
+            "age_calculated_on",
+            "next_age_refresh_on",
             "roster_page",
             "roster_url",
             "swimmer_url",
@@ -93,6 +109,11 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
                 gender TEXT NOT NULL,
                 hometown TEXT,
                 swimmer_age INTEGER,
+                imported_age INTEGER CHECK(imported_age IS NULL OR imported_age>=0),
+                age_revision INTEGER NOT NULL DEFAULT 0 CHECK(age_revision>=0),
+                age_source TEXT NOT NULL DEFAULT 'unknown' CHECK(age_source IN ('dob','imported_age','unknown')),
+                age_calculated_on TEXT,
+                next_age_refresh_on TEXT,
                 roster_page INTEGER NOT NULL,
                 roster_url TEXT NOT NULL,
                 swimmer_url TEXT NOT NULL,
@@ -759,5 +780,27 @@ _HY3_TABLES: tuple[TableSpec, ...] = (
             """
         ),
         pk_columns=("source_file", "line_number"),
+    ),
+)
+
+
+_AGE_TABLES = (
+    TableSpec(
+        base_name="season_age_assignments",
+        columns=("team_roster_id", "swimmer_id", "assignment_json", "assigned_at", "assigned_by"),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            team_roster_id INTEGER NOT NULL, swimmer_id INTEGER NOT NULL,
+            assignment_json TEXT NOT NULL CHECK(json_valid(assignment_json) AND json_type(assignment_json)='object'),
+            assigned_at TEXT NOT NULL, assigned_by TEXT NOT NULL,
+            PRIMARY KEY(team_roster_id,swimmer_id))""",
+        pk_columns=("team_roster_id", "swimmer_id"),
+    ),
+    TableSpec(
+        base_name="age_refresh_state",
+        columns=("singleton", "completed_on"),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            singleton INTEGER NOT NULL CHECK(singleton=1), completed_on TEXT NOT NULL,
+            PRIMARY KEY(singleton))""",
+        pk_columns=("singleton",),
     ),
 )

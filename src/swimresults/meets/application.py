@@ -17,6 +17,7 @@ def scoped_meet_payload(
     age_groups: tuple[str, ...] = (),
 ) -> dict[str, Any] | None:
     scope = access.coach_scope
+    allowed_age_group = ""
     if scope:
         allowed_gender = str(scope.get("allowed_gender") or "")
         allowed_age_group = str(scope.get("allowed_age_group") or "")
@@ -28,7 +29,9 @@ def scoped_meet_payload(
         dict.fromkeys(group for group in age_groups if group in age_groups_available)
     )
     payload = build_meet_entry_sheet(
-        connection, planned_meet_id, gender=normalized_gender, age_groups=normalized_age_groups,
+        connection, planned_meet_id, gender=normalized_gender,
+        age_groups=() if allowed_age_group else normalized_age_groups,
+        allowed_age_group=allowed_age_group,
     )
     if payload is None:
         return None

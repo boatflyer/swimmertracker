@@ -47,6 +47,7 @@ def browser_app(
     include_insight_results: bool = False,
     split_rosters: bool = False,
     include_linked_meet: bool = False,
+    fixture_hook=None,
 ):
     fixture = webapp_fixture.WebAppTests(methodName="runTest")
     fixture.setUp()
@@ -174,6 +175,8 @@ def browser_app(
         connection.close()
         fixture._configure_roster(season_id=29, course_type='short', swimmer_ids=(1, 3, 7))
 
+    if fixture_hook is not None:
+        fixture_hook(fixture)
     app = webapp_fixture.create_app(fixture.db_path)
     client = app.test_client()
     fixture._coach_login(client)
@@ -3915,4 +3918,91 @@ def test_navigation_while_a_page_asset_is_loading_keeps_the_latest_destination()
         assert page.evaluate('window.__assetDocument') == document_id
         assert not errors
         assert not page.evaluate('window.cspErrors')
+        browser.close()
+
+
+@pytest.mark.parametrize('navigation', ['direct', 'dynamic', 'foreground_retry'])
+def test_birthday_profile_refresh_and_individual_groups_stay_stable(navigation):
+    from datetime import UTC, datetime
+    from unittest.mock import patch
+    from swimresults.athletes.profiles.ages.service import refresh_due_ages
+    from swimresults.imports.repository import upsert_identity_profile
+    from swimresults.platform.database import connect_results_db
+
+    current_day = [date(2026, 10, 16)]
+    fixture_holder = []
+
+    def setup(fixture):
+        fixture_holder.append(fixture)
+        with connect_results_db(fixture.db_path, club_slug='fmc') as connection:
+            upsert_identity_profile(connection, 1, first_name='Alice', last_name='Example', preferred_name='',
+                                    birth_date='2010-10-17', updated_at='2026-10-16')
+        fixture._configure_roster(swimmer_ids=(1,))
+
+    with patch('swimresults.platform.age_functions.age_day', side_effect=lambda: current_day[0]), \
+         patch('swimresults.athletes.profiles.service.age_day', side_effect=lambda: current_day[0]), \
+         patch('swimresults.shared.ages.age_day', side_effect=lambda *_: current_day[0]), \
+         browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={'width': 1440, 'height': 900})
+        errors, requests = [], []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.add_init_script("document.addEventListener('securitypolicyviolation', e => { window.ageCspViolations = [...(window.ageCspViolations || []), e.violatedDirective]; });")
+        login(page, base_url)
+        page.clock.install(time=datetime(2026, 10, 17, 4, 59, 58, tzinfo=UTC))
+        page.on('request', lambda request: requests.append(request.url) if '/api/v1/' in request.url else None)
+        if navigation == 'dynamic':
+            page.evaluate("url => SwimNavigation.navigate(url)", f'{base_url}/roster')
+        else:
+            page.goto(f'{base_url}/roster')
+        root = page.locator('.roster-page')
+        page.wait_for_function("() => document.querySelector('.roster-page') && Alpine.$data(document.querySelector('.roster-page')).swimmers.length > 0")
+        saved_groups = root.evaluate("node => Alpine.$data(node).swimmers.find(row => row.swimmer_id === 1).current_groups")
+        root.evaluate("node => { const c = Alpine.$data(node); c.openProfile(c.swimmers.find(row => row.swimmer_id === 1)); }")
+        profile = page.locator('.profile-dialog')
+        expect(profile.locator('dd').filter(has_text=re.compile('^15$'))).to_be_visible()
+        assert not [url for url in requests if '/athletes/ages' in url]
+        foreground = navigation == 'foreground_retry'
+        if foreground:
+            page.evaluate("window.ageHidden = true; Object.defineProperty(document, 'hidden', {configurable:true,get:() => window.ageHidden}); document.dispatchEvent(new Event('visibilitychange'))")
+        current_day[0] = date(2026, 10, 17)
+        assert refresh_due_ages(fixture_holder[0].db_path, instant=datetime(2026, 10, 17, 5, tzinfo=UTC)) == 1
+        page.clock.fast_forward(2100)
+        if foreground:
+            assert not [url for url in requests if '/athletes/ages' in url]
+            page.route('**/api/v1/athletes/ages?*', lambda route: route.fulfill(status=503, body='Retry later'), times=1)
+            with page.expect_response(lambda response: '/athletes/ages' in response.url and response.status == 503):
+                page.evaluate("window.ageHidden = false; document.dispatchEvent(new Event('visibilitychange'))")
+            assert root.evaluate("node => Alpine.$data(node).ageDisplayDay") == '2026-10-16'
+            page.wait_for_function("() => Alpine.$data(document.querySelector('.roster-page')).ageController === null")
+            page.clock.fast_forward(15001)
+        expect(profile.locator('dd').filter(has_text=re.compile('^16$'))).to_be_visible()
+        assert len([url for url in requests if '/athletes/ages' in url]) == (2 if foreground else 1)
+        assert root.evaluate("node => Alpine.$data(node).swimmers.find(row => row.swimmer_id === 1).current_groups") == saved_groups
+        root.evaluate("node => { document.dispatchEvent(new Event('visibilitychange')); document.dispatchEvent(new Event('visibilitychange')); }")
+        assert len([url for url in requests if '/athletes/ages' in url]) == (2 if foreground else 1)
+        profile.get_by_role('button', name='Close', exact=True).last.click()
+        assert root.evaluate("node => Alpine.$data(node).ageTimer === null && Alpine.$data(node).ageController === null")
+        page.evaluate("url => SwimNavigation.navigate(url)", f'{base_url}/team-results/swimmers?swimmer_id=1')
+        results = page.locator('.results-root')
+        page.wait_for_function("() => { const root = document.querySelector('.results-root'); return root && Alpine.$data(root).detail?.results.length > 0; }")
+        labels = results.evaluate("node => Alpine.$data(node).swimmers.find(row => row.swimmer_id === 1).current_groups")
+        assert labels == saved_groups
+        page.wait_for_timeout(100)
+        page.evaluate("window.birthdayMutations = 0; window.birthdayObserver = new MutationObserver(rows => window.birthdayMutations += rows.length); window.birthdayObserver.observe(document.querySelector('.app-shell'), {subtree:true, childList:true, characterData:true});")
+        settled_requests = len(requests)
+        page.clock.fast_forward(86400000)
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        assert len(requests) == settled_requests
+        assert page.evaluate('window.birthdayMutations') == 0
+        header = page.locator('.detail-header .lede')
+        expect(header).to_be_visible()
+        header_parts = header.inner_text().split(' • ')
+        assert header_parts[:2] == ['F', ', '.join(saved_groups)]
+        assert all(part.startswith('Updated ') for part in header_parts[2:])
+        card_groups = page.locator('.swimmer-card[data-swimmer-id="1"] .swimmer-meta span').nth(1)
+        card_groups.scroll_into_view_if_needed()
+        expect(card_groups).to_have_text(', '.join(saved_groups))
+        assert not errors
+        assert page.evaluate('window.ageCspViolations || []') == []
         browser.close()

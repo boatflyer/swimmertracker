@@ -1,14 +1,12 @@
 from __future__ import annotations
+from swimresults.shared.ages import assignment_metadata
 
 from datetime import date
 import itertools
 import sqlite3
 from typing import Any
 
-from swimresults.shared.championship_calendar import (
-    contexts_for_age_groups,
-    group_metadata,
-)
+from swimresults.shared.championship_calendar import contexts_for_age_groups
 from swimresults.results.relays.repository import fetch_relay_rows
 from swimresults.results.relays.models import (
     RelayLeg,
@@ -395,7 +393,7 @@ def build_relay_payload(
     )
     for row in rows:
         row.update(
-            group_metadata(row.get("_birth_date"), row.get("swimmer_age"), age_contexts)
+            assignment_metadata(row.pop("_season_assignment", None), (age_group,))
         )
         row.pop("_birth_date", None)
     swimmers = _build_swimmer_entries(rows)

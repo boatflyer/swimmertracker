@@ -39,7 +39,6 @@ from swimresults.shared.web_security import is_valid_csrf_request
 
 from swimresults.shared.constants import AGE_GROUPS
 
-from swimresults.shared.time_utils import age_matches_group
 
 from swimresults.athletes.profiles.service import (
     create_manual_swimmer,
@@ -120,12 +119,7 @@ def register_swimmer_routes(app: Flask, *, csrf_enabled: bool = True) -> None:
                 and (
                     not allowed_age_group
                     or allowed_age_group in (swimmer.get("current_groups") or [])
-                    or (
-                        not swimmer.get("current_groups")
-                        and age_matches_group(
-                            swimmer.get("swimmer_age"), allowed_age_group
-                        )
-                    )
+
                 )
             ]
         selected_roster = next(
@@ -204,7 +198,7 @@ def register_swimmer_routes(app: Flask, *, csrf_enabled: bool = True) -> None:
                 "That swimmer is outside your assigned roster scope.", status=403
             )
         if not scope_allows_form(
-            request.form, fallback_age=existing.get("swimmer_age")
+            {**request.form, "current_groups": existing["current_groups"]}, fallback_age=existing.get("swimmer_age")
         ):
             return Response(
                 "That swimmer is outside your assigned roster scope.", status=403

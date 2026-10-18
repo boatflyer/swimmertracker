@@ -37,6 +37,8 @@ def list_roster_rows(
             s.name,
             s.gender,
             s.swimmer_age,
+            s.age_source, s.age_calculated_on, s.next_age_refresh_on,
+            a.assignment_json AS _season_assignment,
             s.usaswimming_id,
             s.swimmer_url,
             s.last_seen_at,
@@ -58,6 +60,7 @@ def list_roster_rows(
         FROM team_rosters roster
         JOIN team_roster_members member ON member.team_roster_id = roster.team_roster_id
         JOIN swimmers s ON s.swimmer_id = member.swimmer_id
+        LEFT JOIN season_age_assignments a ON a.team_roster_id=roster.team_roster_id AND a.swimmer_id=s.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
           AND {eligible_result_sql('r.flags')}
@@ -138,7 +141,6 @@ def update_roster_swimmer_row(
     *,
     display_name: str,
     gender: str,
-    swimmer_age: int | None,
     usaswimming_id: str | None,
     first_name: str,
     last_name: str,
@@ -155,14 +157,13 @@ def update_roster_swimmer_row(
     connection.execute(
         """
         UPDATE swimmers
-        SET name = ?, gender = ?, swimmer_age = ?, usaswimming_id = ?,
+        SET name = ?, gender = ?, usaswimming_id = ?,
             last_seen_at = ?, last_synced_at = ?, last_error = NULL
         WHERE swimmer_id = ?
         """,
         (
             display_name,
             gender,
-            swimmer_age,
             usaswimming_id,
             timestamp,
             timestamp,
@@ -223,7 +224,7 @@ def save_season_identity_profile(
             (
                 values["display_name"],
                 values["gender"],
-                values["swimmer_age"],
+                None,
                 source_url,
                 source_url,
                 timestamp,
@@ -244,14 +245,13 @@ def save_season_identity_profile(
         connection.execute(
             """
             UPDATE swimmers
-            SET name = ?, gender = ?, swimmer_age = ?, usaswimming_id = ?,
+            SET name = ?, gender = ?, usaswimming_id = ?,
                 last_seen_at = ?, last_synced_at = ?, last_error = NULL
             WHERE swimmer_id = ?
             """,
             (
                 values["display_name"],
                 values["gender"],
-                values["swimmer_age"],
                 values["usaswimming_id"],
                 timestamp,
                 timestamp,

@@ -186,6 +186,10 @@ def replace_swimmer_results(
             for result in result_rows
         ],
     )
+    connection.execute(
+        "UPDATE swimmers SET swimmer_age = COALESCE(?, swimmer_age), last_synced_at = ?, last_error = ? WHERE swimmer_id = ?",
+        (swimmer_age, synced_at, error, swimmer_id),
+    )
     roster_ages: dict[tuple[int, str], int | None] = {}
     for result in result_rows:
         selected_course_type = course_type(result.event_course)
@@ -227,10 +231,38 @@ def replace_swimmer_results(
             """,
             (roster_id, swimmer_id, eligibility_age, synced_at, synced_at),
         )
-    connection.execute(
-        "UPDATE swimmers SET swimmer_age = COALESCE(?, swimmer_age), last_synced_at = ?, last_error = ? WHERE swimmer_id = ?",
-        (swimmer_age, synced_at, error, swimmer_id),
-    )
+    connection.commit()
+
+
+def restore_pre_standards_cache_schema(connection):
+    from swimresults.platform.club_namespace import clear_club_namespace
+    scoped = connection.execute("SELECT 1 FROM sqlite_temp_master WHERE name='current_club'").fetchone()
+    club_id = connection.execute("SELECT club_id FROM current_club").fetchone()[0] if scoped else None
+    clear_club_namespace(connection)
+    if club_id is not None:
+        connection.execute(f"CREATE TEMP VIEW current_club AS SELECT {int(club_id)} AS club_id")
+    connection.executescript("""
+        DROP TRIGGER save_season_age_assignment;
+        DROP TRIGGER project_age_profile_insert;
+        DROP TRIGGER project_age_profile_update;
+        DROP TRIGGER project_age_swimmer_insert;
+        DROP TRIGGER protect_current_age;
+        DROP TRIGGER project_imported_age;
+        DROP TABLE roster_age_assignments;
+        DROP TABLE club_age_refresh_state;
+        DROP INDEX club_athlete_age_due;
+        ALTER TABLE club_athletes DROP COLUMN imported_age;
+        ALTER TABLE club_athletes DROP COLUMN age_revision;
+        ALTER TABLE club_athletes DROP COLUMN age_source;
+        ALTER TABLE club_athletes DROP COLUMN age_calculated_on;
+        ALTER TABLE club_athletes DROP COLUMN next_age_refresh_on;
+    """)
+    connection.execute("DROP INDEX source_swimmer_lookup")
+    for table in ("time_standards", "club_standard_sets", "club_standard_tables"):
+        for action in ("insert", "update", "delete"):
+            connection.execute(f"DROP TRIGGER IF EXISTS standards_epoch_{table}_{action}")
+    connection.execute("DROP TABLE standards_state")
+    connection.execute("DELETE FROM schema_version WHERE version>=40")
     connection.commit()
 
 

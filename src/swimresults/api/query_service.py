@@ -1,6 +1,6 @@
 from swimresults.clubs.dashboard.queries import dashboard_summary
 from swimresults.imports.queries import import_status
-from swimresults.athletes.queries import swimmers, swimmer_detail
+from swimresults.athletes.queries import swimmers, swimmer_detail, roster_ages
 from swimresults.results.groups.queries import spreadsheet_options, spreadsheet_data
 from swimresults.meets.queries import spreadsheet_meet_data
 from swimresults.results.relays.queries import relays_data
@@ -10,6 +10,7 @@ from swimresults.api.registry import QUERY_SPECS
 from swimresults.api.query_serialization import serialize_query_result
 
 HANDLERS = {
+    "roster.ages": roster_ages,
     "dashboard.summary": dashboard_summary,
     "import.status": import_status,
     "swimmer.list": swimmers,
@@ -30,7 +31,7 @@ def _row_count(value):
     return 0
 
 
-def execute_query(connection, name, arguments, access):
+def authorize_query(name, access):
     spec = QUERY_SPECS[name]
     if spec.capability not in access.capabilities or (
         access.role == "parent" and access.family_scope not in spec.family_scopes
@@ -40,6 +41,11 @@ def execute_query(connection, name, arguments, access):
             "Your account does not have permission to use this feature.",
             403,
         )
+
+
+def execute_query(connection, name, arguments, access):
+    authorize_query(name, access)
+    spec = QUERY_SPECS[name]
     arguments = arguments.copy()
     if access.gender and "gender" in spec.inputs:
         arguments.setlist("gender", [access.gender])

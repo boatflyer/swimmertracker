@@ -255,9 +255,11 @@ class InfraDatabaseTests(unittest.TestCase):
         from swimresults.platform.shared_schema import SPECS, _table_sql
         from swimresults.results.standards.repository import create_schema
 
-        for name in ("planned_meets", "planned_meet_result_links", "swimmer_meets"):
+        for name in ("planned_meets", "planned_meet_result_links", "swimmer_meets", "swimmer_identity_profiles", "team_rosters", "team_roster_members"):
             connection.execute(_table_sql(next(spec for spec in SPECS if spec.base_name == name)))
         create_schema(connection)
+        connection.execute("ALTER TABLE club_athletes ADD COLUMN swimmer_age INTEGER")
+        connection.execute("ALTER TABLE club_athletes ADD COLUMN swimmer_url TEXT NOT NULL DEFAULT 'import://migration-fixture'")
         set_schema_version(connection, 32)
 
         self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 32)
@@ -754,7 +756,7 @@ class InfraDatabaseTests(unittest.TestCase):
         migrations_dir = Path("migrations/results")
         self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(migrations_dir))
         self.assertEqual(LATEST_SCHEMA_LABEL, latest_migration_label(migrations_dir))
-        self.assertEqual(LATEST_SCHEMA_LABEL, "1.15.1")
+        self.assertEqual(LATEST_SCHEMA_LABEL, "1.17.0")
         self.assertEqual(
             migration_label_for_version(migrations_dir, 29), "1.7.0"
         )

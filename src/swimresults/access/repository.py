@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.shared.season_age_scope import assignment_filter_sql
 
 import sqlite3
 from datetime import datetime
@@ -6,10 +7,6 @@ from typing import Any
 
 from swimresults.platform.schema import initialize_control_schema
 from swimresults.platform.transactions import transaction
-from swimresults.shared.championship_calendar import (
-    contexts_for_age_groups,
-    group_metadata,
-)
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
 from swimresults.shared.result_origin import official_result_sql
 
@@ -25,41 +22,27 @@ def parent_group_swimmer_names(
     gender: str,
     age_group: str,
 ) -> list[str]:
-    cycle_year = 1996 + int(season_id) + 1
-    contexts = tuple(
-        context
-        for course in ("SCY", "LCM")
-        for context in contexts_for_age_groups(
-            (age_group,), course=course, cycle_year=cycle_year
-        )
-    )
     active_sql, active_params = active_swimmer_filter_sql(
         connection,
         "s.swimmer_id",
         season_id=season_id,
     )
+    short_sql, short_params = assignment_filter_sql("s.swimmer_id", season_id, "short", (age_group,))
+    long_sql, long_params = assignment_filter_sql("s.swimmer_id", season_id, "long", (age_group,))
     rows = connection.execute(
         f"""
-        SELECT DISTINCT s.name, s.swimmer_age, p.birth_date AS _birth_date
+        SELECT DISTINCT s.name
         FROM swimmers s
         JOIN results r ON r.swimmer_id = s.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE r.season_id = ? AND s.gender = ? AND s.last_error IS NULL
           AND {official_result_sql('r.origin')}
-          AND {active_sql}
+          AND {active_sql} AND ({short_sql} OR {long_sql})
         ORDER BY s.name
         """,
-        (season_id, gender, *active_params),
+        (season_id, gender, *active_params, *short_params, *long_params),
     ).fetchall()
-    return [
-        str(row["name"])
-        for row in rows
-        if row["name"]
-        and age_group
-        in group_metadata(row["_birth_date"], row["swimmer_age"], contexts)[
-            "current_groups"
-        ]
-    ]
+    return [str(row["name"]) for row in rows if row["name"]]
 
 
 def fetch_coach_account_by_email(

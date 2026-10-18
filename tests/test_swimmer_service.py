@@ -1,4 +1,6 @@
 from __future__ import annotations
+from swimresults.shared.ages import SeasonAgeAssignment
+from swimresults.shared.season import CourseSeason
 
 import unittest
 from unittest.mock import patch
@@ -104,6 +106,7 @@ class SwimmerServiceTests(unittest.TestCase):
             "name": "Alice",
             "gender": "F",
             "swimmer_age": 15,
+            "_season_assignment": SeasonAgeAssignment.resolve(CourseSeason(29, "short"), None, 15).to_json(),
             "result_count": 1,
             "last_error": None,
         }

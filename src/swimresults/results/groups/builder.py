@@ -56,6 +56,8 @@ def build_athletes_payload(
     column_set = set(columns)
 
     def standards_age(row: dict[str, Any]) -> int | None:
+        if row.get("competition_age") is not None:
+            return row["competition_age"]
         return (
             row.get("group_age")
             if row.get("group_age") is not None
@@ -74,6 +76,7 @@ def build_athletes_payload(
             "age_group": age_group_for_age_fn(standards_age(row)),
             "current_groups": list(row.get("current_groups") or []),
             "group_age": row.get("group_age"),
+            "competition_age": row.get("competition_age"),
             "group_basis_date": row.get("group_basis_date"),
             "group_basis_kind": row.get("group_basis_kind"),
             "group_basis_source": row.get("group_basis_source"),
@@ -100,6 +103,7 @@ def build_athletes_payload(
                 "age_group": current_age_group,
                 "current_groups": list(row.get("current_groups") or []),
                 "group_age": row.get("group_age"),
+            "competition_age": row.get("competition_age"),
                 "group_basis_date": row.get("group_basis_date"),
                 "group_basis_kind": row.get("group_basis_kind"),
                 "group_basis_source": row.get("group_basis_source"),
@@ -127,6 +131,7 @@ def build_athletes_payload(
                 "age_group": current_age_group,
                 "current_groups": list(row.get("current_groups") or []),
                 "group_age": row.get("group_age"),
+            "competition_age": row.get("competition_age"),
                 "group_basis_date": row.get("group_basis_date"),
                 "group_basis_kind": row.get("group_basis_kind"),
                 "group_basis_source": row.get("group_basis_source"),
@@ -242,6 +247,7 @@ def build_athletes_payload(
                 "age_group": athlete["age_group"],
                 "current_groups": athlete["current_groups"],
                 "group_age": athlete["group_age"],
+                "competition_age": athlete.get("competition_age"),
                 "group_basis_date": athlete["group_basis_date"],
                 "group_basis_kind": athlete["group_basis_kind"],
                 "group_basis_source": athlete["group_basis_source"],
@@ -265,7 +271,9 @@ def build_top_cut_rows(
 ) -> list[dict[str, Any]]:
     distinct_ages: set[tuple[str, int]] = set()
     for athlete in athletes:
-        age = athlete.get("group_age")
+        age = athlete.get("competition_age")
+        if age is None:
+            age = athlete.get("group_age")
         if age is None:
             current_age = athlete.get("current_swimmer_age")
             age = current_age if current_age is not None else athlete.get("swimmer_age")

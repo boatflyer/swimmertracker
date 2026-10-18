@@ -3,11 +3,10 @@ from __future__ import annotations
 import sqlite3
 
 from typing import Any
-from datetime import date
-from swimresults.shared.season import current_course_season
 
 
-from swimresults.shared.championship_calendar import AgeGroupContext, age_filter_sql
+from swimresults.shared.championship_calendar import AgeGroupContext
+from swimresults.shared.season_age_scope import assignment_sql, assignment_filter_sql
 
 from swimresults.shared.roster_scope import (
     active_swimmer_filter_sql,
@@ -28,6 +27,7 @@ def fetch_swimmer_summary_rows(
     search: str = "",
     gender: str = "",
     age_contexts: tuple[AgeGroupContext, ...] = (),
+    age_groups: tuple[str, ...] = (),
     season_id: int | None = None,
     course_type: str | None = None,
     meet_ids: tuple[int, ...] = (),
@@ -49,15 +49,9 @@ def fetch_swimmer_summary_rows(
     )
     clauses.append(active_sql)
     params.extend(active_params)
-    current_roster = current_course_season(date.today())
-    historical = (
-        season_id is not None
-        and course_type is not None
-        and (season_id, course_type)
-        != (current_roster.season_id, current_roster.course_type)
-    )
-    if age_contexts and not historical:
-        age_sql, age_params = age_filter_sql(age_contexts)
+    if age_groups or age_contexts:
+        age_sql, age_params = assignment_filter_sql("s.swimmer_id", season_id, course_type,
+                                                  age_groups or tuple(context.age_group for context in age_contexts))
         clauses.append(age_sql)
         params.extend(age_params)
     if meet_ids:
@@ -74,6 +68,7 @@ def fetch_swimmer_summary_rows(
                 s.name,
                 s.gender,
                 s.swimmer_age,
+                {assignment_sql("s.swimmer_id", season_id, course_type)} AS _season_assignment,
                 p.birth_date AS _birth_date,
                 (SELECT member.eligibility_age FROM team_roster_members member
                     JOIN team_rosters roster ON roster.team_roster_id = member.team_roster_id
@@ -140,6 +135,7 @@ def fetch_swimmer_detail_swimmer_row(
             s.name,
             s.gender,
             s.swimmer_age,
+            {assignment_sql("s.swimmer_id", season_id, course_type)} AS _season_assignment,
             p.birth_date AS _birth_date,
                 (SELECT member.eligibility_age FROM team_roster_members member
                     JOIN team_rosters roster ON roster.team_roster_id = member.team_roster_id

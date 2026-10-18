@@ -12,6 +12,7 @@ Group Times uses empty/omitted `gender` for All. Its athlete projection includes
 
 | Endpoint (under `/club/<slug>`) | Capability | Family scopes | Inputs (* required) | Row scope | Maximum nested rows |
 | --- | --- | --- | --- | --- | ---: |
+| `/api/v1/athletes/ages` | `results.read` | None | `roster_key*` | Selected club seasonal roster and live coach gender/group scope; no family access | 50000 |
 | `/api/v1/reports/dashboard` | `dashboard.read` | None | None | Current club; refreshed coach permissions | 50000 |
 | `/api/v1/athletes` | `results.read` | results_page | `age_group`, `gender`, `meet_id`, `roster_key`, `search` | Selected club roster intersected with effective gender/age scope | 50000 |
 | `/api/v1/athletes/<int:swimmer_id>` | `results.read` | results_page | `age_group`, `course`, `event_name`, `event_search`, `include`, `meet_id`, `pb_only`, `roster_key`, `season_key`, `swimmer_id*` | Same membership and scope as list; invisible ID returns 404 | 50000 |
@@ -29,3 +30,5 @@ Ordinary swimmer `results` and `history` contain eligible official swims only. W
 The `/api/query` gateway and legacy read APIs are removed. Read dispatch lives in `src/swimresults/api/query_service.py`; registered handlers live with athletes, meets, imports, clubs, and results; the HTTP dispatcher never calls Flask handlers or replaces request arguments. `/admin/diagnostics/metrics` remains an owner operational endpoint outside the tenant data gateway.
 
 Standards presentation: every applied achievement in `standards.list` and swimmer history carries explicit `appearance` (`color`, `bold`, `italic`, `underline`) for both references and club collections. Resolved result/Group Times cell appearance includes color inheritance and qualification emphasis. Clients render the supplied metadata instead of inferring a palette from the label or collection source.
+
+Roster current ages: `roster.ages` returns scoped swimmer IDs, numeric ages, source/calculation date and freshness, plus server `age_day`; it denies family access, excludes DOB and history, and never writes. Roster profiles refresh only while visible and retry stale/failed reads. Individual Times uses saved seasonal groups without a birthday timer. Athlete list/detail include saved group basis metadata and separately named eligibility evidence; competition projections use `competition_age` separately from current numeric age and saved `group_age`.

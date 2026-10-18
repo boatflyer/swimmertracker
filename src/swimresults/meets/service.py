@@ -98,7 +98,7 @@ def validate_meet_form(
 
 def build_meet_entry_sheet(
     connection: sqlite3.Connection, planned_meet_id: int, *,
-    gender: str = "", age_groups: tuple[str, ...] = (),
+    gender: str = "", age_groups: tuple[str, ...] = (), allowed_age_group: str = "",
 ) -> dict[str, Any] | None:
     meet = fetch_planned_meet(connection, planned_meet_id)
     if meet is None:
@@ -108,7 +108,7 @@ def build_meet_entry_sheet(
     meet_date = date.fromisoformat(str(meet["start_date"]))
     roster = list_meet_entry_swimmers(
         connection, season_id=meet["season_id"],
-        course_type=meet_course_type_for_date(meet_date), gender=gender,
+        course_type=meet_course_type_for_date(meet_date), gender=gender, allowed_age_group=allowed_age_group,
     )
     for swimmer in roster:
         age = age_on_date(swimmer.get("birth_date"), meet_date)

@@ -140,7 +140,7 @@ def test_explicit_missing_roster_is_empty_and_historical_detail_keeps_results(
     assert [m["meet_id"] for m in detail["available_meets"]] == [10]
 
 
-def test_historical_age_projection_preserves_counts_without_full_roster_reads(
+def test_saved_group_projection_preserves_counts_without_current_age_replacement(
     populated,
 ):
     from swimresults.athletes.service import (
@@ -154,6 +154,9 @@ def test_historical_age_projection_preserves_counts_without_full_roster_reads(
         db.execute(
             "UPDATE team_roster_members SET eligibility_age=12 WHERE swimmer_id=1"
         )
+        from swimresults.athletes.profiles.ages.service import recalculate_season_assignment
+        roster_id = db.execute("SELECT team_roster_id FROM team_rosters WHERE season_id=29 AND course_type='long'").fetchone()[0]
+        recalculate_season_assignment(db, roster_id, 1, actor="test", reason="Establish the historical group from verified evidence")
         db.execute("UPDATE swimmers SET swimmer_age=40 WHERE swimmer_id=1")
         db.commit()
         statements = []
@@ -165,19 +168,19 @@ def test_historical_age_projection_preserves_counts_without_full_roster_reads(
             rows[0]["result_count"],
             rows[0]["event_count"],
             rows[0]["meet_count"],
-        ) == (12, 2, 2, 1)
+        ) == (40, 2, 2, 1)
         detail = fetch_swimmer_detail(
             db, 1, roster_key="29:long", age_contexts=contexts_for_age_groups(("12",))
         )
-        assert detail["swimmer"]["swimmer_age"] == 12 and len(detail["results"]) == 2
+        assert detail["swimmer"]["swimmer_age"] == 40 and detail["swimmer"]["eligibility_age"] == 12 and len(detail["results"]) == 2
         assert not any("AS roster_added_at" in sql for sql in statements)
         db.set_trace_callback(None)
         db.execute(
             "UPDATE team_roster_members SET eligibility_age=-1 WHERE swimmer_id=1"
         )
         db.commit()
-        assert fetch_swimmer_summaries(db, season_key="29:long") == []
-        assert fetch_swimmer_detail(db, 1, roster_key="29:long") is None
+        assert fetch_swimmer_summaries(db, season_key="29:long")[0]["current_groups"] == ["12"]
+        assert len(fetch_swimmer_detail(db, 1, roster_key="29:long")["results"]) == 2
 
 
 def test_championship_dob_scope_overrides_imported_age_for_removal(populated):
@@ -196,6 +199,7 @@ def test_championship_dob_scope_overrides_imported_age_for_removal(populated):
             "UPDATE coach_accounts SET scope_age_group='15-16' WHERE email='example@example.com' AND club_slug='fmc'"
         )
         db.commit()
+    fixture._configure_roster(swimmer_ids=(1,))
     with closing(connect_results_db(fixture.db_path, club_slug="fmc")) as db:
         before = db.execute(
             "SELECT COUNT(*) FROM team_roster_members WHERE swimmer_id=1"

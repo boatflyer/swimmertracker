@@ -71,7 +71,7 @@ def _empty_illinois_qualifiers(age_label: str | None = None) -> dict[str, Any]:
 
 
 def _standards_age(result: dict[str, Any]) -> int | None:
-    for key in ("group_age", "current_swimmer_age", "swimmer_age"):
+    for key in ("competition_age", "group_age", "current_swimmer_age", "swimmer_age"):
         value = result.get(key)
         if value in (None, ""):
             continue

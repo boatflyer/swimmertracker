@@ -136,6 +136,9 @@ def _execute_migration_sql(
     connection: sqlite3.Connection, sql_text: str, version: int
 ) -> None:
     from swimresults.shared.public_ids import stable_public_id
+    from swimresults.platform.age_functions import install_age_functions
+
+    install_age_functions(connection)
 
     connection.create_function(
         "stable_public_id", 2, stable_public_id, deterministic=True

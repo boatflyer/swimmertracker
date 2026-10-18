@@ -21,7 +21,7 @@ from swimresults.shared.season import (
     season_course_sort_key,
     season_year_label,
 )
-from swimresults.shared.time_utils import age_on_date
+from swimresults.shared.ages import CurrentAge, age_day
 from swimresults.athletes.rosters.file import RosterMember
 
 from swimresults.athletes.rosters.repository import (
@@ -207,7 +207,7 @@ def _strict_identity_values(values: Mapping[str, Any]) -> dict[str, Any]:
         raise ValueError(
             "Every swimmer needs First Name, Last Name, DOB, Gender, and USA Swimming ID."
         )
-    parsed_birth_date = age_on_date(birth_date)
+    parsed_birth_date = CurrentAge.calculate(birth_date, None, age_day()).age
     try:
         date.fromisoformat(birth_date)
     except ValueError as exc:
@@ -567,11 +567,6 @@ def remove_current_roster_swimmers(
             )
         for swimmer_id in requested_ids:
             row = members[swimmer_id]
-            age = age_on_date(row.get("birth_date"))
-            if age is None:
-                age = row.get("swimmer_age")
-            if age is None or int(age) < 0:
-                raise CommandError("not_found", "Swimmer not found.", 404)
             if not roster_scope_allows(row, scope, fallback_age=row.get("swimmer_age")):
                 raise CommandError(
                     "forbidden",

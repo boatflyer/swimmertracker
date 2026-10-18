@@ -1,4 +1,4 @@
-"""Measure complete Individual Times readiness with fresh app/browser processes."""
+"""Measure complete Individual Times readiness with fresh or reused processes."""
 
 from __future__ import annotations
 
@@ -226,6 +226,215 @@ def visit(args) -> dict:
     return data
 
 
+def endpoint_timings(app, client, urls, expected, runs):
+    from concurrent.futures import ThreadPoolExecutor
+
+    cookie = client.get_cookie("session").value
+
+    def read(index, barrier=None):
+        reader = app.test_client()
+        reader.set_cookie("session", cookie)
+        if barrier:
+            barrier.wait(timeout=10)
+        start = time.perf_counter()
+        cpu_start = time.thread_time()
+        response = reader.get(urls[index])
+        cpu_elapsed = (time.thread_time() - cpu_start) * 1000
+        elapsed = (time.perf_counter() - start) * 1000
+        if response.status_code != 200 or response.json["data"] != expected[index]:
+            raise RuntimeError("Endpoint projection changed")
+        return elapsed, cpu_elapsed
+
+    samples = {mode: {name: [] for name in ("roster", "detail")}
+               for mode in ("isolated", "concurrent")}
+    for index in range(2):
+        read(index)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        for _ in range(runs):
+            for index, name in enumerate(("roster", "detail")):
+                samples["isolated"][name].append(read(index))
+            barrier = threading.Barrier(2)
+            pending = [executor.submit(read, index, barrier) for index in range(2)]
+            for name, result in zip(("roster", "detail"), pending):
+                samples["concurrent"][name].append(result.result())
+    return {mode: {name: {"samples_ms": [wall for wall, _ in values],
+                         "median_ms": statistics.median(wall for wall, _ in values),
+                         "range_ms": [min(wall for wall, _ in values), max(wall for wall, _ in values)],
+                         "thread_cpu_median_ms": statistics.median(cpu for _, cpu in values)}
+                   for name, values in timings.items()} for mode, timings in samples.items()}
+
+
+def warm_visits(args, source):
+    from playwright.sync_api import sync_playwright
+    from waitress import create_server
+
+    database_sha256 = hashlib.sha256(Path(args.database).read_bytes()).hexdigest()
+    with sqlite3.connect(args.database) as connection:
+        ledger = connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
+    app, client = application(args)
+    prefix = f"/club/{args.club}/api/v1/athletes"
+    urls = [f"{prefix}?gender=&roster_key={args.roster}",
+            f"{prefix}/{args.athlete}?roster_key={args.roster}&season_key=&pb_only="]
+    expected = [client.get(url).json["data"] for url in urls]
+    if args.expected and expected != json.loads(args.expected.read_text()):
+        raise RuntimeError("Complete API projections differ from the supplied baseline")
+    if args.save_expected:
+        with os.fdopen(os.open(args.save_expected, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+            json.dump(expected, stream)
+    roster = expected[0]["swimmers"]
+    results = expected[1]["results"]
+    if not results:
+        raise ValueError("Select an athlete with results for a full-result benchmark")
+    other = next(row["swimmer_id"] for row in roster if row["swimmer_id"] != args.athlete)
+    timings = endpoint_timings(app, client, urls, expected, args.runs)
+    server = create_server(app, host="127.0.0.1", port=0, threads=8)
+    server_thread = threading.Thread(target=server.run, daemon=True)
+    server_thread.start()
+    origin = f"http://127.0.0.1:{server.effective_port}"
+    target = f"{origin}/club/{args.club}/team-results/swimmers?roster_key={args.roster}&swimmer_id={args.athlete}"
+    report = {"source_sha256": source, "results": len(results), "swimmers": len(roster),
+              "build": app.config["APP_BUILD_ID"],
+              "benchmark_sha256": hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+              "projection_sha256": hashlib.sha256(json.dumps(expected, sort_keys=True).encode()).hexdigest(),
+              "host": platform.platform(), "python": platform.python_version(), "runs": {},
+              "database_sha256": database_sha256, "schema_ledger": ledger,
+              "endpoints": timings,
+              "endpoint_method": "Flask test client: routing, scoped connection, service and serialization; excludes HTTP/Waitress queue",
+              "cache_limits": "Running browser/server; HTTP cache cleared/disabled; OS/SQLite caches retained",
+              "server_threads": 8, "timeline_enabled": False}
+    try:
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch()
+            report["browser"] = browser.version
+            for scenario in args.scenario or SCENARIOS:
+                width, height, latency, cpu = SCENARIOS[scenario]
+                context = browser.new_context(viewport={"width": width, "height": height}, service_workers="block")
+                context.add_cookies([{"name": "session", "value": client.get_cookie("session").value,
+                                      "url": origin}])
+                page = context.new_page()
+                errors, responses = [], []
+                page.on("pageerror", lambda error: errors.append(str(error)))
+                page.on("requestfailed", lambda request: errors.append(request.failure))
+                page.on("response", lambda response: responses.append(response)
+                        if "/api/v1/athletes" in response.url else None)
+                page.add_init_script(f"window.benchmarkAthlete = {args.athlete};")
+                page.add_init_script("""window.measurement = {start: 0, marks: {}, csp: [], longTasks: []};
+                  document.addEventListener('securitypolicyviolation', e => measurement.csp.push(e.violatedDirective));
+                  new PerformanceObserver(list => measurement.longTasks.push(...list.getEntries()
+                    .map(e => ({start: e.startTime, duration: e.duration}))))
+                    .observe({type: 'longtask', buffered: true});
+                  function check() {
+                    const root = document.querySelector('.results-root');
+                    const app = root && window.Alpine?.$data(root);
+                    const m = measurement, marks = m.marks;
+                    if (app && !app.swimmersLoading && !marks.roster
+                        && document.querySelectorAll('.swimmer-card').length === app.swimmers.length) {
+                      marks.roster = performance.now();
+                      requestAnimationFrame(() => requestAnimationFrame(() => marks.rosterFrames = performance.now()));
+                    }
+                    if (app?.detail?.swimmer?.swimmer_id === benchmarkAthlete && !app.detailLoading && !marks.results
+                        && document.querySelectorAll('.results-desktop-table tbody tr, .results-mobile-cards article')
+                          .length === app.results.length) {
+                      marks.results = performance.now();
+                      requestAnimationFrame(() => requestAnimationFrame(() => marks.paint = performance.now()));
+                    }
+                    if (!marks.paint || !marks.rosterFrames) requestAnimationFrame(check);
+                  }
+                  document.addEventListener('click', e => {
+                    if (e.target.closest('.swimmer-card')?.dataset.swimmerId === String(benchmarkAthlete)) {
+                      measurement = {start: performance.now(), marks: {}, csp: [], longTasks: []};
+                      requestAnimationFrame(check);
+                    }
+                  }, true);
+                  requestAnimationFrame(check);""")
+                cdp = context.new_cdp_session(page)
+                cdp.send("Network.enable")
+                cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
+                cdp.send("Network.emulateNetworkConditions", {"offline": False, "latency": latency,
+                         "downloadThroughput": 1.6e6 / 8 if cpu == 4 else -1,
+                         "uploadThroughput": 750000 / 8 if cpu == 4 else -1})
+                cdp.send("Emulation.setCPUThrottlingRate", {"rate": cpu})
+
+                def ready():
+                    page.wait_for_function("measurement.marks.paint && measurement.marks.rosterFrames")
+
+                def collect(selection):
+                    ready()
+                    counts_visible = getattr(args, "card_counts_visible", None)
+                    if counts_visible is not None:
+                        stats = page.locator(".swimmer-card .swimmer-stats").all_text_contents()
+                        expected_stats = [f"{row['result_count']} results{row['event_count']} events{row['meet_count']} meets"
+                                          for row in roster] if counts_visible else []
+                        if stats != expected_stats:
+                            raise RuntimeError("Card count experiment did not render the requested variant")
+                    data = page.evaluate("""() => {
+                      const app = Alpine.$data(document.querySelector('.results-root'));
+                      return {...measurement, swimmers: [...document.querySelectorAll('.swimmer-card')]
+                        .map(e => Number(e.dataset.swimmerId)),
+                        results: app.results.map(r => ['meet_id', 'event_id', 'round_name', 'time_seconds', 'flags']
+                          .map(k => r[k] ?? null)),
+                        rendered: [...document.querySelectorAll('.results-desktop-table tbody tr, .results-mobile-cards article')]
+                          .map(e => [e.className, e.getAttribute('style'), e.innerHTML]),
+                        requests: performance.getEntriesByType('resource')
+                          .filter(e => e.name.includes('/api/v1/athletes') && e.startTime >= measurement.start)
+                          .map(e => ({start: e.startTime - measurement.start,
+                            end: e.responseEnd - measurement.start, encoded_bytes: e.encodedBodySize}))};
+                    }""")
+                    if len(responses) != (1 if selection else 2):
+                        raise RuntimeError("Unexpected athlete API request count")
+                    for response in responses:
+                        index = 1 if f"/athletes/{args.athlete}?" in response.url else 0
+                        if response.status != 200 or "no-store" not in response.headers.get("cache-control", ""):
+                            raise RuntimeError("Unexpected API status/cache policy")
+                        if response.json()["data"] != expected[index]:
+                            raise RuntimeError("Complete API projection changed")
+                    if data.pop("swimmers") != [row["swimmer_id"] for row in roster]:
+                        raise RuntimeError("Rendered roster membership/order changed")
+                    if sorted(data.pop("results"), key=json.dumps) != projection({"results": results, "swimmers": roster})["results"]:
+                        raise RuntimeError("Browser result collection changed")
+                    if data.pop("rendered") != rendered:
+                        raise RuntimeError("Rendered result markup/appearance changed")
+                    if errors or data["csp"]:
+                        raise RuntimeError("Browser/CSP errors")
+                    data["full_result_ms"] = data["marks"]["paint"] - data["start"]
+                    data["full_roster_dom_ms"] = data["marks"]["rosterFrames"] - data["start"]
+                    if fingerprint() != source:
+                        raise RuntimeError("Source changed during measurement")
+                    return data
+
+                cdp.send("Network.clearBrowserCache")
+                page.goto(target, wait_until="domcontentloaded")
+                ready()
+                rendered = page.evaluate("""() => [...document.querySelectorAll(
+                  '.results-desktop-table tbody tr, .results-mobile-cards article')]
+                  .map(e => [e.className, e.getAttribute('style'), e.innerHTML])""")
+                samples = {"reload": [], "selection": []}
+                for _ in range(args.runs):
+                    responses.clear()
+                    cdp.send("Network.clearBrowserCache")
+                    page.goto(target, wait_until="domcontentloaded")
+                    samples["reload"].append(collect(False))
+                    page.locator(f'.swimmer-card[data-swimmer-id="{other}"]').click()
+                    page.wait_for_function("id => {const a=Alpine.$data(document.querySelector('.results-root')); return !a.detailLoading && a.detail?.swimmer?.swimmer_id === id;}", arg=other)
+                    responses.clear()
+                    cdp.send("Network.clearBrowserCache")
+                    page.locator(f'.swimmer-card[data-swimmer-id="{args.athlete}"]').click()
+                    samples["selection"].append(collect(True))
+                report["runs"][scenario] = {"settings": dict(zip(("width", "height", "latency_ms", "cpu_rate"), SCENARIOS[scenario])),
+                    "rendered_sha256": hashlib.sha256(json.dumps(rendered).encode()).hexdigest()}
+                for name, visits in samples.items():
+                    times = [visit["full_result_ms"] for visit in visits]
+                    report["runs"][scenario][name] = {"visits": visits,
+                        "median_ms": statistics.median(times), "range_ms": [min(times), max(times)]}
+                    print(scenario, name, round(statistics.median(times)), flush=True)
+                context.close()
+            browser.close()
+    finally:
+        server.close()
+        server_thread.join(timeout=5)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", default=str(ROOT / "results/swimresults.sqlite"))
@@ -237,8 +446,18 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--worker", choices=SCENARIOS)
     parser.add_argument("--expected", type=Path)
+    parser.add_argument("--save-expected", type=Path, help="Save a new private complete API baseline for --warm")
     parser.add_argument("--trace", action="store_true", help="Collect additional Chrome timeline costs")
+    parser.add_argument("--warm", action="store_true", help="Reuse browser/server; clear HTTP cache between visits")
+    parser.add_argument("--scenario", choices=SCENARIOS, action="append", help="Scenarios to measure (default: all)")
+    parser.add_argument("--budget-ms", type=float, help="Fail if a warm reload median is at or above this budget")
     args = parser.parse_args()
+    if args.warm and (args.trace or args.worker):
+        parser.error("--warm cannot be combined with --trace or --worker")
+    if args.budget_ms is not None and (not args.warm or args.budget_ms <= 0):
+        parser.error("--budget-ms requires --warm and a positive budget")
+    if args.save_expected and not args.warm:
+        parser.error("--save-expected requires --warm")
     if args.worker:
         print(json.dumps(visit(args)))
         return
@@ -251,6 +470,14 @@ def main():
             with sqlite3.connect(snapshot) as copy:
                 live.backup(copy)
         args.database = str(snapshot)
+        if args.warm:
+            report = warm_visits(args, source)
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(report, indent=2))
+            if args.budget_ms and any(run["reload"]["median_ms"] >= args.budget_ms
+                                      for run in report["runs"].values()):
+                raise SystemExit("Full-result reload median exceeds the requested budget")
+            return
         expected = reference(args)
         if not expected["results"]:
             raise ValueError("Select an athlete with results for a full-result benchmark")
@@ -262,7 +489,7 @@ def main():
                   "browser": None, "timeline_enabled": args.trace,
                   "host": platform.platform(), "python": platform.python_version(),
                   "cache_limits": "Fresh app/browser; HTTP cache disabled; OS caches retained"}
-        for scenario in SCENARIOS:
+        for scenario in args.scenario or SCENARIOS:
             visits = []
             for _ in range(args.runs):
                 command = [sys.executable, str(Path(__file__).resolve()),
