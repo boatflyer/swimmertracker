@@ -123,6 +123,18 @@ class RelayServiceTests(unittest.TestCase):
         self.assertEqual(len(rows), 4)
         self.assertEqual(rows[0]['time_seconds'], 30)
 
+    def test_future_manual_value_does_not_hide_the_latest_applicable_value(self):
+        from swimresults.shared.season import current_course_season
+        from swimresults.results.relays.repository import fetch_relay_rows
+
+        season = current_course_season(date.today()).season_id
+        self.add_result(1, None, season - 1, 20, time_text='20.00', origin='manual', updated_at='2026-01-01')
+        self.add_result(1, None, season + 1, 10, time_text='10.00', origin='manual', updated_at='2026-10-01')
+        rows = fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('Y',))
+        first = next(row for row in rows if row['swimmer_id'] == 1)
+        self.assertEqual((first['time_seconds'], first['time_text'], first['is_manual_pb'], first['meet_name']),
+                         (20, '20.00', 1, None))
+
     def test_manual_previous_best_is_a_relay_time_and_dq_is_not(self):
         from swimresults.results.relays.repository import fetch_relay_rows
 
@@ -157,3 +169,79 @@ class RelayServiceTests(unittest.TestCase):
         swimmer_one = next(row for row in superseded if row['swimmer_id'] == 1)
         self.assertEqual(swimmer_one['time_seconds'], 20.0)
         self.assertEqual(swimmer_one['is_manual_pb'], 0)
+
+    def test_scm_aliases_and_only_eligible_individual_swims_supersede_manual(self):
+        from swimresults.shared.season import current_course_season
+        from swimresults.results.relays.repository import fetch_relay_rows
+
+        season = current_course_season(date.today()).season_id
+        self.add_result(1, None, season - 1, 18, course='S', origin='manual', updated_at='2025-01-01')
+        self.add_result(1, None, season, 20, course='S', origin='manual', updated_at='2026-01-01')
+        self.add_result(1, 1, season, 1, course='M', flags='DQ')
+        self.add_result(1, 1, season, 2, course='M')
+        self.connection.execute("UPDATE results SET num_legs=4 WHERE swimmer_id=1 AND time_seconds=2")
+        self.add_result(1, 1, season, 3, course='L')
+        self.add_result(1, 1, season - 2, 25, course='M')
+        def winner():
+            return fetch_relay_rows(self.connection, gender='F', age_group='15-16', distance=50, course_aliases=('S','M'))[0]
+        self.assertEqual((winner()['time_seconds'],winner()['is_manual_pb']), (20,1))
+        self.add_result(1, 1, season, 20, course='M', time_text='20.00')
+        row=winner()
+        self.assertEqual((row['time_seconds'],row['time_text'],row['is_manual_pb'],row['meet_date']), (20,'20.00',0,'2026-01-10'))
+
+    def test_all_stroke_winners_keep_tie_order_dates_and_exact_source_titles(self):
+        from swimresults.meets.repository import create_planned_meet, link_imported_meet
+        from swimresults.meets.service import validate_meet_form
+        from swimresults.results.relays.repository import fetch_relay_rows
+
+        self.connection.execute('DELETE FROM results')
+        for swimmer_id in (1,2,3,4):
+            for stroke in ('1','2','3','4'):
+                self.add_result(swimmer_id,1,20,30,time_text='30.00')
+                self.connection.execute('UPDATE results SET event_stroke=? WHERE event_id=?',(stroke,str(self.result_serial)))
+        self.connection.execute("INSERT INTO swimmer_meets VALUES (1,2,'Later original','2026-02-01','','later')")
+        self.add_result(1,2,20,30,time_text='30.00')
+        source=f'fixture://relay/{self.result_serial}'
+        plan=create_planned_meet(self.connection,validate_meet_form({'name':'Coach title','start_date':'2026-02-02','course':'Y'},timestamp='now',actor='test'))
+        link_imported_meet(self.connection,planned_meet_id=plan,imported_meet_id=2,source_file=source,linked_at='now',actor='test')
+        other=create_planned_meet(self.connection,validate_meet_form({'name':'Other contribution','start_date':'2026-02-02','course':'Y'},timestamp='now',actor='test'))
+        link_imported_meet(self.connection,planned_meet_id=other,imported_meet_id=2,source_file='unrelated',linked_at='now',actor='test')
+        self.add_result(1,99,20,29,time_text='29.00')
+        self.connection.execute("UPDATE results SET event_stroke='2' WHERE event_id=?",(str(self.result_serial),))
+        rows=fetch_relay_rows(self.connection,gender='F',age_group='15-16',distance=50,course_aliases=('Y',))
+        self.assertEqual([(r['swimmer_id'],r['event_stroke']) for r in rows],[(swimmer,stroke) for swimmer in (1,2,3,4) for stroke in ('1','2','3','4')])
+        self.assertEqual([(r['time_seconds'],r['time_text'],r['meet_name'],r['meet_date']) for r in rows[:2]],
+                         [(30,'30.00','Coach title','2026-02-01'),(29,'29.00',None,None)])
+        payload=build_relay_payload(self.connection,gender='F',age_group='15-16',relay_type='200_medley',course='Y')
+        self.assertEqual([leg['swimmer_id'] for leg in payload['optimal']['legs']],[1,2,3,4])
+        self.assertEqual(payload['optimal']['total_seconds'],117.5)
+        self.assertEqual([leg['swimmer_id'] for leg in payload['alternates'][0]['legs']],[1,2,4,3])
+        self.assertEqual(payload,build_relay_payload(self.connection,gender='F',age_group='15-16',relay_type='200_medley',course='Y'))
+
+    def test_candidate_stage_excludes_unrelated_history_and_empty_rosters_skip_history(self):
+        from swimresults.results.relays.repository import fetch_relay_rows
+
+        self.add_swimmer(5,'Outside selection')
+        for _ in range(100):
+            self.add_result(5,1,20,10)
+            self.add_result(1,1,20,10,course='L')
+        for column,value in (('event_distance',100),('event_stroke','5'),('flags','DQ'),('num_legs',4)):
+            self.add_result(1,1,20,1)
+            self.connection.execute(f'UPDATE results SET {column}=? WHERE event_id=?',(value,str(self.result_serial)))
+        self.add_result(1,1,20,0)
+        statements=[]
+        self.connection.set_trace_callback(statements.append)
+        rows=fetch_relay_rows(self.connection,gender='F',age_group='15-16',distance=50,course_aliases=('Y',))
+        self.connection.set_trace_callback(None)
+        statement=next(sql for sql in statements if 'WITH selected_results AS MATERIALIZED' in sql)
+        ctes=statement[:statement.rindex('SELECT * FROM ranked WHERE')]
+        self.assertEqual(self.connection.execute(ctes+'SELECT COUNT(*) FROM selected_results').fetchone()[0],4)
+        self.assertEqual([r['time_seconds'] for r in rows],[30,31,32,33])
+        def reject_history(action,table,column,database,source):
+            return sqlite3.SQLITE_DENY if action==sqlite3.SQLITE_READ and table in ('results','result_sources','result_facts','result_grants','swimmer_meets') else sqlite3.SQLITE_OK
+        self.connection.execute('DELETE FROM team_roster_members')
+        self.connection.set_authorizer(reject_history)
+        try:
+            self.assertEqual(fetch_relay_rows(self.connection,gender='F',age_group='15-16',distance=50,course_aliases=('Y',)),[])
+        finally:
+            self.connection.set_authorizer(None)

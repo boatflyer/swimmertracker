@@ -496,6 +496,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   3. Medley search retains at most the best four candidates per stroke, so at most 256 assignments are evaluated.
   4. A swimmer cannot occupy multiple legs in one lineup.
   5. Browser edits are what-if state and do not overwrite meet entries or result times. Estimated flying-start splits subtract 0.5 seconds after the lead-off; the page discloses this assumption.
+  6. Candidate history is bounded before ranking by the exact authorized roster, championship age, actual pool course, leg distance and eligible positive individual strokes. The latest applicable manual effective season wins over older manual entries; future manual seasons are excluded. An equal-or-faster eligible official individual swim on the same actual course supersedes it. Winner-only title resolution retains the exact linked source contribution and does not discard a swim without meet metadata.
 - **Observable result:** User sees the fastest valid suggestion and valid alternates; editor changes recalculate the displayed lineup.
 - **State change:** Browser editor state only.
 - **Key files:** `src/swimresults/results/relays/web.py`, `src/swimresults/results/relays/service.py`, `src/swimresults/results/relays/models.py`, `templates/relays.html`, `static/relays.js`, `tests/test_relays_service.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.

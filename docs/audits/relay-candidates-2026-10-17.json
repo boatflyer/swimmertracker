@@ -1,0 +1,2273 @@
+{
+  "issue": 60,
+  "order": [
+    "before-1",
+    "after-1",
+    "before-2",
+    "after-2"
+  ],
+  "blocks": [
+    {
+      "condition": "before",
+      "block": 1,
+      "report": {
+        "source_sha256": "af18fac3c042961c69a7a85a213bb3e7a23874eaeabca421d0a069b38a0f5aaa",
+        "database_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": 10,
+        "plans": [
+          {
+            "statement_sha256": "b7b87042856926075ce339c5c2b742e7c2c72b3a5642204b04bf54eda067e13f",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION USING TEMP B-TREE",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "b5787140c731a93c9631a940360de94dd9d9e7b21dfe711ba0068b392e22c0d1",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "75d0dcc78d8aadd1046fda649c5f46a82f4741ef959903dc62a5393ae9a7f148",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION ALL",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "d40187a08b373895e5766495173b989be5940bd5c2e8e68e8a7caeb088170883",
+            "details": [
+              "CO-ROUTINE (subquery-8)",
+              "CO-ROUTINE (subquery-31)",
+              "CO-ROUTINE performances",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 18",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "MATERIALIZE swimmer_meets",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 21",
+              "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+              "MATERIALIZE meet_display_contexts",
+              "CO-ROUTINE l",
+              "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+              "SCAN l",
+              "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=? AND planned_meet_id=?)",
+              "SCAN r",
+              "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+              "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+              "BLOOM FILTER ON mc (meet_id=? AND source_url=?)",
+              "SEARCH mc USING AUTOMATIC COVERING INDEX (meet_id=? AND source_url=?) LEFT-JOIN",
+              "UNION ALL",
+              "CO-ROUTINE ranked_manual",
+              "CO-ROUTINE (subquery-32)",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 12",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "SCAN r",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-32)",
+              "SCAN manual",
+              "CORRELATED SCALAR SUBQUERY 2",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 15",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "BLOOM FILTER ON official (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+              "SEARCH official USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+              "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 6",
+              "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "CORRELATED SCALAR SUBQUERY 7",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "BLOOM FILTER ON performance (event_course=? AND swimmer_id=?)",
+              "SEARCH performance USING AUTOMATIC PARTIAL COVERING INDEX (event_course=? AND swimmer_id=?)",
+              "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-31)",
+              "SCAN (subquery-8)",
+              "USE TEMP B-TREE FOR ORDER BY"
+            ]
+          }
+        ],
+        "requests": {
+          "samples": [
+            {
+              "repository.ms": 23.698066012002528,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.533201964572072,
+              "solver.calls": 1.0,
+              "handler.ms": 32.01698302291334
+            },
+            {
+              "repository.ms": 25.119391037151217,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.6526829674839973,
+              "solver.calls": 1.0,
+              "handler.ms": 34.000030951574445
+            },
+            {
+              "repository.ms": 33.271627966314554,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5048819584771991,
+              "solver.calls": 1.0,
+              "handler.ms": 59.19294396881014
+            },
+            {
+              "repository.ms": 24.21930804848671,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5223220214247704,
+              "solver.calls": 1.0,
+              "handler.ms": 32.29934396222234
+            },
+            {
+              "repository.ms": 23.974186973646283,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5224019987508655,
+              "solver.calls": 1.0,
+              "handler.ms": 31.894982093945146
+            },
+            {
+              "repository.ms": 24.11134692374617,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5225630011409521,
+              "solver.calls": 1.0,
+              "handler.ms": 32.012062962166965
+            },
+            {
+              "repository.ms": 24.12690792698413,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5075620720162988,
+              "solver.calls": 1.0,
+              "handler.ms": 32.060622004792094
+            },
+            {
+              "repository.ms": 23.963987012393773,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5018020747229457,
+              "solver.calls": 1.0,
+              "handler.ms": 31.868861988186836
+            },
+            {
+              "repository.ms": 23.688144981861115,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5212429678067565,
+              "solver.calls": 1.0,
+              "handler.ms": 31.48334100842476
+            },
+            {
+              "repository.ms": 23.72482605278492,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5370420403778553,
+              "solver.calls": 1.0,
+              "handler.ms": 31.634461018256843
+            }
+          ],
+          "summary": {
+            "handler.ms": {
+              "median": 32.01452299254015,
+              "range": [
+                31.48334100842476,
+                59.19294396881014
+              ]
+            },
+            "repository.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "repository.ms": {
+              "median": 24.042766948696226,
+              "range": [
+                23.688144981861115,
+                33.271627966314554
+              ]
+            },
+            "repository.rows": {
+              "median": 46.0,
+              "range": [
+                46.0,
+                46.0
+              ]
+            },
+            "solver.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "solver.ms": {
+              "median": 0.5223620100878179,
+              "range": [
+                0.5018020747229457,
+                0.6526829674839973
+              ]
+            }
+          },
+          "payload_sha256": "1c47487acdb0ae98dd4aba61c8ed4e76555d314da071eb9bfb24505c9d5ddf31",
+          "available_swimmers": 24
+        },
+        "dataset": {
+          "clubs": 2,
+          "club_athletes": 451,
+          "result_facts": 9890,
+          "result_sources": 9202,
+          "result_grants": 0,
+          "rosters": 9,
+          "roster_members": 1193
+        },
+        "browser": {
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "samples": [
+            {
+              "ready_ms": 380.89999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 176.5,
+                  "end": 346.2999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 239.89999997615814,
+                  "end": 337.89999997615814
+                }
+              ],
+              "interactive_ms": 132.5,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 353,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 170.30000007152557,
+                  "end": 312.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 222.90000009536743,
+                  "end": 308.40000009536743
+                }
+              ],
+              "interactive_ms": 122.39999997615814,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 347.1999999284744,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 161.79999995231628,
+                  "end": 302.6999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 222.79999995231628,
+                  "end": 307.7999999523163
+                }
+              ],
+              "interactive_ms": 121.20000004768372,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 387.2000000476837,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 261.39999997615814,
+                  "end": 345.3000000715256
+                }
+              ],
+              "interactive_ms": 116.09999990463257,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 402.2000000476837,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 200.40000009536743,
+                  "end": 363.40000009536743
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 249.90000009536743,
+                  "end": 357.8000000715256
+                }
+              ],
+              "interactive_ms": 122.80000007152557,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 369.3000000715256,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 191.90000009536743,
+                  "end": 284.3000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 256.10000002384186,
+                  "end": 320
+                }
+              ],
+              "interactive_ms": 118.60000002384186,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 368.2999999523163,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 171.70000004768372,
+                  "end": 307.2000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 244.79999995231628,
+                  "end": 332.2000000476837
+                }
+              ],
+              "interactive_ms": 122.40000009536743,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 369.2999999523163,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 170.19999992847443,
+                  "end": 323.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 228.69999992847443,
+                  "end": 323.6999999284744
+                }
+              ],
+              "interactive_ms": 121.79999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 334.6999999284744,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 162.59999990463257,
+                  "end": 266.6999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 221.89999997615814,
+                  "end": 299.6999999284744
+                }
+              ],
+              "interactive_ms": 149.39999997615814,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 337.60000002384186,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 157.30000007152557,
+                  "end": 263
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 212,
+                  "end": 287.2000000476837
+                }
+              ],
+              "interactive_ms": 136.39999997615814,
+              "interactive_request_count": 3
+            }
+          ],
+          "version": "145.0.7632.0",
+          "rendered_sha256": "8555989ff562b6270b936f29661128aa6d6ee66e299138843532ec90eef43f8d",
+          "ready_ms": {
+            "median": 368.7999999523163,
+            "range": [
+              334.6999999284744,
+              402.2000000476837
+            ]
+          },
+          "interactive_ms": {
+            "median": 122.40000003576279,
+            "range": [
+              116.09999990463257,
+              149.39999997615814
+            ]
+          }
+        }
+      }
+    },
+    {
+      "condition": "after",
+      "block": 1,
+      "report": {
+        "source_sha256": "f41eaa8f3b380c5103068a7c25589035ad425996195896dbe0229b1d14779b20",
+        "database_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": 10,
+        "plans": [
+          {
+            "statement_sha256": "b7b87042856926075ce339c5c2b742e7c2c72b3a5642204b04bf54eda067e13f",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION USING TEMP B-TREE",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "b5787140c731a93c9631a940360de94dd9d9e7b21dfe711ba0068b392e22c0d1",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "75d0dcc78d8aadd1046fda649c5f46a82f4741ef959903dc62a5393ae9a7f148",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION ALL",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "95b5e1e3ac6929cb997e569828f1b45e11012b9d5eb49bfe5d8f4d768ea0f69c",
+            "details": [
+              "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 1",
+              "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "CORRELATED SCALAR SUBQUERY 2",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN"
+            ]
+          },
+          {
+            "statement_sha256": "d5953908b499f8da19b551ece996456806954f7f8e63a3d7165af4e9ea8e5cb3",
+            "details": [
+              "CO-ROUTINE ranked",
+              "CO-ROUTINE (subquery-26)",
+              "CO-ROUTINE performances",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "MATERIALIZE selected_results",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=? AND swimmer_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 18",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "SCAN r",
+              "MATERIALIZE selected_meets",
+              "CO-ROUTINE swimmer_meets",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+              "LIST SUBQUERY 2",
+              "SCAN selected_results",
+              "CREATE BLOOM FILTER",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=? AND meet_id=?)",
+              "REUSE LIST SUBQUERY 2",
+              "CORRELATED SCALAR SUBQUERY 21",
+              "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+              "SCAN swimmer_meets",
+              "REUSE LIST SUBQUERY 2",
+              "SCAN r",
+              "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+              "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+              "UNION ALL",
+              "CO-ROUTINE ranked_manual",
+              "CO-ROUTINE (subquery-27)",
+              "SCAN r",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-27)",
+              "SCAN manual",
+              "CORRELATED SCALAR SUBQUERY 5",
+              "BLOOM FILTER ON official (swimmer_id=? AND event_course=? AND event_distance=? AND event_stroke=?)",
+              "SEARCH official USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=? AND event_course=? AND event_distance=? AND event_stroke=?)",
+              "SCAN performances",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-26)",
+              "SCAN ranked",
+              "USE TEMP B-TREE FOR ORDER BY"
+            ]
+          },
+          {
+            "statement_sha256": "90081af71f6e6d67ce174f6a77f622b38fd12ee8c7ba48280308aede3401e14c",
+            "details": [
+              "CO-ROUTINE l",
+              "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+              "MATERIALIZE wanted",
+              "SCAN 6 CONSTANT ROWS",
+              "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+              "SCAN w",
+              "BLOOM FILTER ON l (source_file=? AND imported_meet_id=?)",
+              "SEARCH l USING AUTOMATIC COVERING INDEX (source_file=? AND imported_meet_id=?)"
+            ]
+          }
+        ],
+        "requests": {
+          "samples": [
+            {
+              "repository.ms": 5.241503939032555,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.4860420012846589,
+              "solver.calls": 1.0,
+              "handler.ms": 12.730896007269621
+            },
+            {
+              "repository.ms": 5.380703951232135,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.4796819994226098,
+              "solver.calls": 1.0,
+              "handler.ms": 12.718737008981407
+            },
+            {
+              "repository.ms": 6.819710950367153,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5133619997650385,
+              "solver.calls": 1.0,
+              "handler.ms": 15.87279001250863
+            },
+            {
+              "repository.ms": 7.16879207175225,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5167630733922124,
+              "solver.calls": 1.0,
+              "handler.ms": 14.916627085767686
+            },
+            {
+              "repository.ms": 5.282102967612445,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.49536197911947966,
+              "solver.calls": 1.0,
+              "handler.ms": 13.037297991104424
+            },
+            {
+              "repository.ms": 5.314943031407893,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.4851620178669691,
+              "solver.calls": 1.0,
+              "handler.ms": 13.016417971812189
+            },
+            {
+              "repository.ms": 5.182062974199653,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5157620180398226,
+              "solver.calls": 1.0,
+              "handler.ms": 12.705137021839619
+            },
+            {
+              "repository.ms": 5.1364629762247205,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.48276304733008146,
+              "solver.calls": 1.0,
+              "handler.ms": 12.477134936489165
+            },
+            {
+              "repository.ms": 5.160222994163632,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5132820224389434,
+              "solver.calls": 1.0,
+              "handler.ms": 12.614935985766351
+            },
+            {
+              "repository.ms": 5.211023963056505,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5105620948597789,
+              "solver.calls": 1.0,
+              "handler.ms": 12.986258021555841
+            }
+          ],
+          "summary": {
+            "handler.ms": {
+              "median": 12.858577014412731,
+              "range": [
+                12.477134936489165,
+                15.87279001250863
+              ]
+            },
+            "repository.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "repository.ms": {
+              "median": 5.2618034533225,
+              "range": [
+                5.1364629762247205,
+                7.16879207175225
+              ]
+            },
+            "repository.rows": {
+              "median": 46.0,
+              "range": [
+                46.0,
+                46.0
+              ]
+            },
+            "solver.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "solver.ms": {
+              "median": 0.5029620369896293,
+              "range": [
+                0.4796819994226098,
+                0.5167630733922124
+              ]
+            }
+          },
+          "payload_sha256": "1c47487acdb0ae98dd4aba61c8ed4e76555d314da071eb9bfb24505c9d5ddf31",
+          "available_swimmers": 24
+        },
+        "dataset": {
+          "clubs": 2,
+          "club_athletes": 451,
+          "result_facts": 9890,
+          "result_sources": 9202,
+          "result_grants": 0,
+          "rosters": 9,
+          "roster_members": 1193
+        },
+        "candidate_counts": {
+          "selected_results": 89,
+          "manual_values": 0,
+          "active_manual": 0,
+          "performances": 89,
+          "winners": 46
+        },
+        "browser": {
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "samples": [
+            {
+              "ready_ms": 512,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 317.10000002384186,
+                  "end": 413.60000002384186
+                }
+              ],
+              "interactive_ms": 138.10000002384186,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 366.3000000715256,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 195,
+                  "end": 328.7000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 257.5,
+                  "end": 316.60000002384186
+                }
+              ],
+              "interactive_ms": 120.39999997615814,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 400.1999999284744,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 206.29999995231628,
+                  "end": 393.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 255.5,
+                  "end": 314.60000002384186
+                }
+              ],
+              "interactive_ms": 120.30000007152557,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 354.89999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 190.09999990463257,
+                  "end": 347.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 252.29999995231628,
+                  "end": 309.59999990463257
+                }
+              ],
+              "interactive_ms": 148.60000002384186,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.89999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 167.59999990463257,
+                  "end": 279.1999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 229.89999997615814,
+                  "end": 287.09999990463257
+                }
+              ],
+              "interactive_ms": 122.29999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.2000000476837,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 159.5,
+                  "end": 263.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 216.80000007152557,
+                  "end": 272.60000002384186
+                }
+              ],
+              "interactive_ms": 119.29999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 320.39999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 154.20000004768372,
+                  "end": 265.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 214.10000002384186,
+                  "end": 270.60000002384186
+                }
+              ],
+              "interactive_ms": 123.30000007152557,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 319,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 167.30000007152557,
+                  "end": 262.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 228.70000004768372,
+                  "end": 284.39999997615814
+                }
+              ],
+              "interactive_ms": 122.29999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.5,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 147.60000002384186,
+                  "end": 265.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 220.79999995231628,
+                  "end": 277.1999999284744
+                }
+              ],
+              "interactive_ms": 121.89999997615814,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 317.5,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 157.79999995231628,
+                  "end": 253.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 222.5,
+                  "end": 281.6999999284744
+                }
+              ],
+              "interactive_ms": 123.89999997615814,
+              "interactive_request_count": 3
+            }
+          ],
+          "version": "145.0.7632.0",
+          "rendered_sha256": "8555989ff562b6270b936f29661128aa6d6ee66e299138843532ec90eef43f8d",
+          "ready_ms": {
+            "median": 321.69999998807907,
+            "range": [
+              317.5,
+              512
+            ]
+          },
+          "interactive_ms": {
+            "median": 122.29999995231628,
+            "range": [
+              119.29999995231628,
+              148.60000002384186
+            ]
+          }
+        }
+      }
+    },
+    {
+      "condition": "before",
+      "block": 2,
+      "report": {
+        "source_sha256": "af18fac3c042961c69a7a85a213bb3e7a23874eaeabca421d0a069b38a0f5aaa",
+        "database_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": 10,
+        "plans": [
+          {
+            "statement_sha256": "b7b87042856926075ce339c5c2b742e7c2c72b3a5642204b04bf54eda067e13f",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION USING TEMP B-TREE",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "b5787140c731a93c9631a940360de94dd9d9e7b21dfe711ba0068b392e22c0d1",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "75d0dcc78d8aadd1046fda649c5f46a82f4741ef959903dc62a5393ae9a7f148",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION ALL",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "d40187a08b373895e5766495173b989be5940bd5c2e8e68e8a7caeb088170883",
+            "details": [
+              "CO-ROUTINE (subquery-8)",
+              "CO-ROUTINE (subquery-31)",
+              "CO-ROUTINE performances",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 18",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "MATERIALIZE swimmer_meets",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 21",
+              "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+              "MATERIALIZE meet_display_contexts",
+              "CO-ROUTINE l",
+              "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+              "SCAN l",
+              "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=? AND planned_meet_id=?)",
+              "SCAN r",
+              "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+              "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+              "BLOOM FILTER ON mc (meet_id=? AND source_url=?)",
+              "SEARCH mc USING AUTOMATIC COVERING INDEX (meet_id=? AND source_url=?) LEFT-JOIN",
+              "UNION ALL",
+              "CO-ROUTINE ranked_manual",
+              "CO-ROUTINE (subquery-32)",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 12",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "SCAN r",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-32)",
+              "SCAN manual",
+              "CORRELATED SCALAR SUBQUERY 2",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 15",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "BLOOM FILTER ON official (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+              "SEARCH official USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+              "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 6",
+              "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "CORRELATED SCALAR SUBQUERY 7",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "BLOOM FILTER ON performance (event_course=? AND swimmer_id=?)",
+              "SEARCH performance USING AUTOMATIC PARTIAL COVERING INDEX (event_course=? AND swimmer_id=?)",
+              "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-31)",
+              "SCAN (subquery-8)",
+              "USE TEMP B-TREE FOR ORDER BY"
+            ]
+          }
+        ],
+        "requests": {
+          "samples": [
+            {
+              "repository.ms": 25.188911939039826,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5311219720169902,
+              "solver.calls": 1.0,
+              "handler.ms": 33.601869945414364
+            },
+            {
+              "repository.ms": 25.09515208657831,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.4969220608472824,
+              "solver.calls": 1.0,
+              "handler.ms": 33.51350896991789
+            },
+            {
+              "repository.ms": 25.75003495439887,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5363220116123557,
+              "solver.calls": 1.0,
+              "handler.ms": 34.11975200287998
+            },
+            {
+              "repository.ms": 28.668127954006195,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5523220170289278,
+              "solver.calls": 1.0,
+              "handler.ms": 37.91988897137344
+            },
+            {
+              "repository.ms": 25.386953027918935,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5200019804760814,
+              "solver.calls": 1.0,
+              "handler.ms": 33.65802997723222
+            },
+            {
+              "repository.ms": 25.25459206663072,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5196030251681805,
+              "solver.calls": 1.0,
+              "handler.ms": 33.58318901155144
+            },
+            {
+              "repository.ms": 25.33187298104167,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5080819828435779,
+              "solver.calls": 1.0,
+              "handler.ms": 33.56630995403975
+            },
+            {
+              "repository.ms": 25.332152959890664,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5074030486866832,
+              "solver.calls": 1.0,
+              "handler.ms": 33.59623008873314
+            },
+            {
+              "repository.ms": 25.158231961540878,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 1.1434449115768075,
+              "solver.calls": 1.0,
+              "handler.ms": 34.206312033347785
+            },
+            {
+              "repository.ms": 25.393793010152876,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5066420417279005,
+              "solver.calls": 1.0,
+              "handler.ms": 33.78955100197345
+            }
+          ],
+          "summary": {
+            "handler.ms": {
+              "median": 33.62994996132329,
+              "range": [
+                33.51350896991789,
+                37.91988897137344
+              ]
+            },
+            "repository.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "repository.ms": {
+              "median": 25.332012970466167,
+              "range": [
+                25.09515208657831,
+                28.668127954006195
+              ]
+            },
+            "repository.rows": {
+              "median": 46.0,
+              "range": [
+                46.0,
+                46.0
+              ]
+            },
+            "solver.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "solver.ms": {
+              "median": 0.5198025028221309,
+              "range": [
+                0.4969220608472824,
+                1.1434449115768075
+              ]
+            }
+          },
+          "payload_sha256": "1c47487acdb0ae98dd4aba61c8ed4e76555d314da071eb9bfb24505c9d5ddf31",
+          "available_swimmers": 24
+        },
+        "dataset": {
+          "clubs": 2,
+          "club_athletes": 451,
+          "result_facts": 9890,
+          "result_sources": 9202,
+          "result_grants": 0,
+          "rosters": 9,
+          "roster_members": 1193
+        },
+        "browser": {
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "samples": [
+            {
+              "ready_ms": 363.39999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 158.10000002384186,
+                  "end": 309.1999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 240.39999997615814,
+                  "end": 318.39999997615814
+                }
+              ],
+              "interactive_ms": 117.59999990463257,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 336.7000000476837,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 159.89999997615814,
+                  "end": 280
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 214.29999995231628,
+                  "end": 287.7999999523163
+                }
+              ],
+              "interactive_ms": 122.79999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 318.6999999284744,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 144.19999992847443,
+                  "end": 267.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 210,
+                  "end": 277.59999990463257
+                }
+              ],
+              "interactive_ms": 122.5,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 320.89999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 161.39999997615814,
+                  "end": 277.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 221.10000002384186,
+                  "end": 283.5
+                }
+              ],
+              "interactive_ms": 123.60000002384186,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.90000009536743,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 157.40000009536743,
+                  "end": 270.90000009536743
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 211.5,
+                  "end": 284.10000002384186
+                }
+              ],
+              "interactive_ms": 123.29999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.7999999523163,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 155.89999997615814,
+                  "end": 260.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 213.39999997615814,
+                  "end": 277.6999999284744
+                }
+              ],
+              "interactive_ms": 122.59999990463257,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 335.7000000476837,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 159.89999997615814,
+                  "end": 285
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 211.70000004768372,
+                  "end": 294.2000000476837
+                }
+              ],
+              "interactive_ms": 122,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 351.2000000476837,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 173.80000007152557,
+                  "end": 301.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 230.89999997615814,
+                  "end": 306
+                }
+              ],
+              "interactive_ms": 121.79999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 348.3000000715256,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 160.40000009536743,
+                  "end": 263.7000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 227.10000002384186,
+                  "end": 299
+                }
+              ],
+              "interactive_ms": 118.69999992847443,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 322,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 155.89999997615814,
+                  "end": 288.6999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 206.19999992847443,
+                  "end": 286.6999999284744
+                }
+              ],
+              "interactive_ms": 119.20000004768372,
+              "interactive_request_count": 3
+            }
+          ],
+          "version": "145.0.7632.0",
+          "rendered_sha256": "8555989ff562b6270b936f29661128aa6d6ee66e299138843532ec90eef43f8d",
+          "ready_ms": {
+            "median": 328.85000002384186,
+            "range": [
+              318.6999999284744,
+              363.39999997615814
+            ]
+          },
+          "interactive_ms": {
+            "median": 122.25,
+            "range": [
+              117.59999990463257,
+              123.60000002384186
+            ]
+          }
+        }
+      }
+    },
+    {
+      "condition": "after",
+      "block": 2,
+      "report": {
+        "source_sha256": "f41eaa8f3b380c5103068a7c25589035ad425996195896dbe0229b1d14779b20",
+        "database_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+        "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+        "python": "3.12.13",
+        "runs": 10,
+        "plans": [
+          {
+            "statement_sha256": "b7b87042856926075ce339c5c2b742e7c2c72b3a5642204b04bf54eda067e13f",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION USING TEMP B-TREE",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "b5787140c731a93c9631a940360de94dd9d9e7b21dfe711ba0068b392e22c0d1",
+            "details": [
+              "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+            ]
+          },
+          {
+            "statement_sha256": "75d0dcc78d8aadd1046fda649c5f46a82f4741ef959903dc62a5393ae9a7f148",
+            "details": [
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SCAN sqlite_temp_master",
+              "UNION ALL",
+              "SCAN sqlite_master"
+            ]
+          },
+          {
+            "statement_sha256": "95b5e1e3ac6929cb997e569828f1b45e11012b9d5eb49bfe5d8f4d768ea0f69c",
+            "details": [
+              "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 1",
+              "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "CORRELATED SCALAR SUBQUERY 2",
+              "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+              "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN"
+            ]
+          },
+          {
+            "statement_sha256": "d5953908b499f8da19b551ece996456806954f7f8e63a3d7165af4e9ea8e5cb3",
+            "details": [
+              "CO-ROUTINE ranked",
+              "CO-ROUTINE (subquery-26)",
+              "CO-ROUTINE performances",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "MATERIALIZE selected_results",
+              "CO-ROUTINE results",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH s USING INDEX source_swimmer_lookup (club_id=? AND swimmer_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "CORRELATED SCALAR SUBQUERY 18",
+              "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+              "SCAN r",
+              "MATERIALIZE selected_meets",
+              "CO-ROUTINE swimmer_meets",
+              "COMPOUND QUERY",
+              "LEFT-MOST SUBQUERY",
+              "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+              "LIST SUBQUERY 2",
+              "SCAN selected_results",
+              "CREATE BLOOM FILTER",
+              "UNION USING TEMP B-TREE",
+              "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+              "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+              "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+              "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=? AND meet_id=?)",
+              "REUSE LIST SUBQUERY 2",
+              "CORRELATED SCALAR SUBQUERY 21",
+              "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+              "SCAN swimmer_meets",
+              "REUSE LIST SUBQUERY 2",
+              "SCAN r",
+              "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+              "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+              "UNION ALL",
+              "CO-ROUTINE ranked_manual",
+              "CO-ROUTINE (subquery-27)",
+              "SCAN r",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-27)",
+              "SCAN manual",
+              "CORRELATED SCALAR SUBQUERY 5",
+              "BLOOM FILTER ON official (swimmer_id=? AND event_course=? AND event_distance=? AND event_stroke=?)",
+              "SEARCH official USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=? AND event_course=? AND event_distance=? AND event_stroke=?)",
+              "SCAN performances",
+              "USE TEMP B-TREE FOR ORDER BY",
+              "SCAN (subquery-26)",
+              "SCAN ranked",
+              "USE TEMP B-TREE FOR ORDER BY"
+            ]
+          },
+          {
+            "statement_sha256": "90081af71f6e6d67ce174f6a77f622b38fd12ee8c7ba48280308aede3401e14c",
+            "details": [
+              "CO-ROUTINE l",
+              "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+              "MATERIALIZE wanted",
+              "SCAN 6 CONSTANT ROWS",
+              "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+              "SCAN w",
+              "BLOOM FILTER ON l (source_file=? AND imported_meet_id=?)",
+              "SEARCH l USING AUTOMATIC COVERING INDEX (source_file=? AND imported_meet_id=?)"
+            ]
+          }
+        ],
+        "requests": {
+          "samples": [
+            {
+              "repository.ms": 5.86702604778111,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.49324193969368935,
+              "solver.calls": 1.0,
+              "handler.ms": 15.478109009563923
+            },
+            {
+              "repository.ms": 5.31542394310236,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.47876208554953337,
+              "solver.calls": 1.0,
+              "handler.ms": 13.959983014501631
+            },
+            {
+              "repository.ms": 7.572353933937848,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.8610439253970981,
+              "solver.calls": 1.0,
+              "handler.ms": 18.387921969406307
+            },
+            {
+              "repository.ms": 6.316907936707139,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.6354829529300332,
+              "solver.calls": 1.0,
+              "handler.ms": 21.17165399249643
+            },
+            {
+              "repository.ms": 6.182307028211653,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.6494830595329404,
+              "solver.calls": 1.0,
+              "handler.ms": 16.39719307422638
+            },
+            {
+              "repository.ms": 5.646985024213791,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5424029659479856,
+              "solver.calls": 1.0,
+              "handler.ms": 15.02262707799673
+            },
+            {
+              "repository.ms": 8.165556006133556,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.4950820002704859,
+              "solver.calls": 1.0,
+              "handler.ms": 18.570001935586333
+            },
+            {
+              "repository.ms": 5.220502964220941,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.47856196761131287,
+              "solver.calls": 1.0,
+              "handler.ms": 12.79217703267932
+            },
+            {
+              "repository.ms": 5.1479029934853315,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.5190430674701929,
+              "solver.calls": 1.0,
+              "handler.ms": 12.658175895921886
+            },
+            {
+              "repository.ms": 6.9983110297471285,
+              "repository.calls": 1.0,
+              "repository.rows": 46.0,
+              "solver.ms": 0.7360029267147183,
+              "solver.calls": 1.0,
+              "handler.ms": 18.029519938863814
+            }
+          ],
+          "summary": {
+            "handler.ms": {
+              "median": 15.937651041895151,
+              "range": [
+                12.658175895921886,
+                21.17165399249643
+              ]
+            },
+            "repository.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "repository.ms": {
+              "median": 6.0246665379963815,
+              "range": [
+                5.1479029934853315,
+                8.165556006133556
+              ]
+            },
+            "repository.rows": {
+              "median": 46.0,
+              "range": [
+                46.0,
+                46.0
+              ]
+            },
+            "solver.calls": {
+              "median": 1.0,
+              "range": [
+                1.0,
+                1.0
+              ]
+            },
+            "solver.ms": {
+              "median": 0.5307230167090893,
+              "range": [
+                0.47856196761131287,
+                0.8610439253970981
+              ]
+            }
+          },
+          "payload_sha256": "1c47487acdb0ae98dd4aba61c8ed4e76555d314da071eb9bfb24505c9d5ddf31",
+          "available_swimmers": 24
+        },
+        "dataset": {
+          "clubs": 2,
+          "club_athletes": 451,
+          "result_facts": 9890,
+          "result_sources": 9202,
+          "result_grants": 0,
+          "rosters": 9,
+          "roster_members": 1193
+        },
+        "candidate_counts": {
+          "selected_results": 89,
+          "manual_values": 0,
+          "active_manual": 0,
+          "performances": 89,
+          "winners": 46
+        },
+        "browser": {
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "samples": [
+            {
+              "ready_ms": 314.6999999284744,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 165,
+                  "end": 271.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 223.59999990463257,
+                  "end": 278.59999990463257
+                }
+              ],
+              "interactive_ms": 120.70000004768372,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 320.8000000715256,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 160.20000004768372,
+                  "end": 278
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 216.10000002384186,
+                  "end": 274.10000002384186
+                }
+              ],
+              "interactive_ms": 121.0,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 317.3000000715256,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 157.89999997615814,
+                  "end": 265.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 220.5,
+                  "end": 276
+                }
+              ],
+              "interactive_ms": 122.70000004768372,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.89999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 169.39999997615814,
+                  "end": 290.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 224.30000007152557,
+                  "end": 279.7000000476837
+                }
+              ],
+              "interactive_ms": 137.09999990463257,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 320.39999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 184.89999997615814,
+                  "end": 313.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 219.09999990463257,
+                  "end": 276.59999990463257
+                }
+              ],
+              "interactive_ms": 121.5,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 350.60000002384186,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 187.10000002384186,
+                  "end": 311.2000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 238.10000002384186,
+                  "end": 313.7000000476837
+                }
+              ],
+              "interactive_ms": 138.40000009536743,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 337.60000002384186,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 166.20000004768372,
+                  "end": 334.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 222.60000002384186,
+                  "end": 296.2999999523163
+                }
+              ],
+              "interactive_ms": 122.89999997615814,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 321.60000002384186,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 155.60000002384186,
+                  "end": 257.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 219.39999997615814,
+                  "end": 277
+                }
+              ],
+              "interactive_ms": 123,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 316.39999997615814,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 158.79999995231628,
+                  "end": 275.1999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 212.60000002384186,
+                  "end": 272.2999999523163
+                }
+              ],
+              "interactive_ms": 120.79999995231628,
+              "interactive_request_count": 3
+            },
+            {
+              "ready_ms": 320.10000002384186,
+              "csp": [],
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/athletes",
+                  "start": 157.60000002384186,
+                  "end": 272.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/relays",
+                  "start": 216.89999997615814,
+                  "end": 272.7000000476837
+                }
+              ],
+              "interactive_ms": 132.10000002384186,
+              "interactive_request_count": 3
+            }
+          ],
+          "version": "145.0.7632.0",
+          "rendered_sha256": "8555989ff562b6270b936f29661128aa6d6ee66e299138843532ec90eef43f8d",
+          "ready_ms": {
+            "median": 320.60000002384186,
+            "range": [
+              314.6999999284744,
+              350.60000002384186
+            ]
+          },
+          "interactive_ms": {
+            "median": 122.80000001192093,
+            "range": [
+              120.70000004768372,
+              138.40000009536743
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "aggregate": {
+    "before": {
+      "requests": {
+        "repository.ms": {
+          "median": 25.138811499346048,
+          "range": [
+            23.688144981861115,
+            33.271627966314554
+          ],
+          "n": 20
+        },
+        "repository.calls": {
+          "median": 1.0,
+          "range": [
+            1.0,
+            1.0
+          ],
+          "n": 20
+        },
+        "repository.rows": {
+          "median": 46.0,
+          "range": [
+            46.0,
+            46.0
+          ],
+          "n": 20
+        },
+        "solver.ms": {
+          "median": 0.5217824946157634,
+          "range": [
+            0.4969220608472824,
+            1.1434449115768075
+          ],
+          "n": 20
+        },
+        "solver.calls": {
+          "median": 1.0,
+          "range": [
+            1.0,
+            1.0
+          ],
+          "n": 20
+        },
+        "handler.ms": {
+          "median": 33.574749482795596,
+          "range": [
+            31.48334100842476,
+            59.19294396881014
+          ],
+          "n": 20
+        }
+      },
+      "browser": {
+        "ready_ms": {
+          "median": 347.75,
+          "range": [
+            318.6999999284744,
+            402.2000000476837
+          ],
+          "n": 20
+        },
+        "interactive_ms": {
+          "median": 122.40000003576279,
+          "range": [
+            116.09999990463257,
+            149.39999997615814
+          ],
+          "n": 20
+        }
+      }
+    },
+    "after": {
+      "requests": {
+        "repository.ms": {
+          "median": 5.3480639471672475,
+          "range": [
+            5.1364629762247205,
+            8.165556006133556
+          ],
+          "n": 20
+        },
+        "repository.calls": {
+          "median": 1.0,
+          "range": [
+            1.0,
+            1.0
+          ],
+          "n": 20
+        },
+        "repository.rows": {
+          "median": 46.0,
+          "range": [
+            46.0,
+            46.0
+          ],
+          "n": 20
+        },
+        "solver.ms": {
+          "median": 0.5119220586493611,
+          "range": [
+            0.47856196761131287,
+            0.8610439253970981
+          ],
+          "n": 20
+        },
+        "solver.calls": {
+          "median": 1.0,
+          "range": [
+            1.0,
+            1.0
+          ],
+          "n": 20
+        },
+        "handler.ms": {
+          "median": 13.498640502803028,
+          "range": [
+            12.477134936489165,
+            21.17165399249643
+          ],
+          "n": 20
+        }
+      },
+      "browser": {
+        "ready_ms": {
+          "median": 321.35000002384186,
+          "range": [
+            314.6999999284744,
+            512
+          ],
+          "n": 20
+        },
+        "interactive_ms": {
+          "median": 122.5,
+          "range": [
+            119.29999995231628,
+            148.60000002384186
+          ],
+          "n": 20
+        }
+      }
+    }
+  },
+  "exact_rows_and_profile": {
+    "before": {
+      "winning_rows_sha256": "7db4e0e9ab40ef3ca0b62af9fd286a6320e178a45dbab1d9b6af1d5a2ea215f7",
+      "winning_rows": 46,
+      "before_window_input_rows": 89,
+      "before_intermediate_counts": {
+        "ranked_manual": 0,
+        "active_manual": 0,
+        "performances": 8971
+      }
+    },
+    "after": {
+      "winning_rows_sha256": "7db4e0e9ab40ef3ca0b62af9fd286a6320e178a45dbab1d9b6af1d5a2ea215f7",
+      "winning_rows": 46,
+      "profile": {
+        "requests": 10,
+        "total_ms_per_request": 17.196648699999994,
+        "app_by_cumulative": [
+          {
+            "function": "swimresults/platform/upload_throttle.py:96:__call__",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.012952000000000002,
+            "cumulative_ms_per_request": 16.6402503
+          },
+          {
+            "function": "swimresults/api/dispatcher.py:16:query",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0178642,
+            "cumulative_ms_per_request": 9.0912685
+          },
+          {
+            "function": "swimresults/api/query_service.py:33:execute_query",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.011436000000000002,
+            "cumulative_ms_per_request": 8.6161902
+          },
+          {
+            "function": "swimresults/results/relays/queries.py:5:relays_data",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0186761,
+            "cumulative_ms_per_request": 7.7332904000000005
+          },
+          {
+            "function": "swimresults/results/relays/service.py:356:build_relay_payload",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0955523,
+            "cumulative_ms_per_request": 7.7089063
+          },
+          {
+            "function": "swimresults/results/relays/repository.py:12:fetch_relay_rows",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.9233965000000001,
+            "cumulative_ms_per_request": 5.554272800000001
+          },
+          {
+            "function": "swimresults/access/web.py:473:enforce_authentication",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.011256,
+            "cumulative_ms_per_request": 4.8376293
+          },
+          {
+            "function": "swimresults/access/web.py:431:refresh_authenticated_session",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.01072,
+            "cumulative_ms_per_request": 4.7558052
+          },
+          {
+            "function": "swimresults/platform/request_db.py:48:get_results_db",
+            "calls_per_request": 3.0,
+            "self_ms_per_request": 0.008992,
+            "cumulative_ms_per_request": 4.6091246
+          },
+          {
+            "function": "swimresults/platform/database.py:19:connect_results_db",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0105441,
+            "cumulative_ms_per_request": 4.565164200000001
+          },
+          {
+            "function": "swimresults/platform/club_namespace.py:252:install_club_namespace",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0640806,
+            "cumulative_ms_per_request": 3.2612104000000004
+          },
+          {
+            "function": "swimresults/platform/club_namespace.py:32:_generic_alias",
+            "calls_per_request": 20.0,
+            "self_ms_per_request": 0.5439392000000001,
+            "cumulative_ms_per_request": 2.5520151
+          },
+          {
+            "function": "swimresults/results/relays/service.py:229:_medley_lineups",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.742523,
+            "cumulative_ms_per_request": 1.1453331
+          },
+          {
+            "function": "swimresults/platform/database.py:10:configure_sqlite_runtime",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0067721,
+            "cumulative_ms_per_request": 1.0715487000000001
+          },
+          {
+            "function": "swimresults/platform/request_db.py:77:_close_connections",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.004924,
+            "cumulative_ms_per_request": 0.7387033000000001
+          },
+          {
+            "function": "swimresults/api/query_service.py:25:_row_count",
+            "calls_per_request": 422.0,
+            "self_ms_per_request": 0.178169,
+            "cumulative_ms_per_request": 0.47055810000000003
+          },
+          {
+            "function": "swimresults/platform/club_namespace.py:112:_results_alias",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0505682,
+            "cumulative_ms_per_request": 0.4704901
+          },
+          {
+            "function": "swimresults/api/query_service.py:29:<genexpr>",
+            "calls_per_request": 400.0,
+            "self_ms_per_request": 0.10380450000000001,
+            "cumulative_ms_per_request": 0.4660781
+          },
+          {
+            "function": "swimresults/api/query_service.py:27:<genexpr>",
+            "calls_per_request": 91.0,
+            "self_ms_per_request": 0.019624100000000002,
+            "cumulative_ms_per_request": 0.43880990000000003
+          },
+          {
+            "function": "swimresults/api/query_serialization.py:5:serialize_query_result",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.0039481,
+            "cumulative_ms_per_request": 0.3931137
+          },
+          {
+            "function": "swimresults/api/serialization.py:15:public_value",
+            "calls_per_request": 422.0,
+            "self_ms_per_request": 0.2784686,
+            "cumulative_ms_per_request": 0.38744160000000005
+          },
+          {
+            "function": "swimresults/shared/championship_calendar.py:435:group_metadata",
+            "calls_per_request": 46.0,
+            "self_ms_per_request": 0.1113085,
+            "cumulative_ms_per_request": 0.3251697
+          },
+          {
+            "function": "swimresults/platform/browser_session.py:9:open_session",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.009556,
+            "cumulative_ms_per_request": 0.30585720000000005
+          },
+          {
+            "function": "swimresults/results/relays/service.py:99:_build_swimmer_entries",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.1768846,
+            "cumulative_ms_per_request": 0.2994294
+          },
+          {
+            "function": "swimresults/api/http.py:13:success",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.007008,
+            "cumulative_ms_per_request": 0.2334411
+          },
+          {
+            "function": "swimresults/api/http.py:60:api_response",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.012720100000000002,
+            "cumulative_ms_per_request": 0.2137089
+          },
+          {
+            "function": "swimresults/shared/roster_scope.py:142:selected_roster_filter_sql",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.004008,
+            "cumulative_ms_per_request": 0.19694490000000003
+          },
+          {
+            "function": "swimresults/results/relays/service.py:50:_expected_relay_split",
+            "calls_per_request": 548.0,
+            "self_ms_per_request": 0.10890440000000001,
+            "cumulative_ms_per_request": 0.1863651
+          },
+          {
+            "function": "swimresults/results/relays/service.py:132:_available_swimmers",
+            "calls_per_request": 1.0,
+            "self_ms_per_request": 0.1047242,
+            "cumulative_ms_per_request": 0.17598070000000002
+          },
+          {
+            "function": "swimresults/platform/shared_schema.py:47:quote",
+            "calls_per_request": 300.0,
+            "self_ms_per_request": 0.11275640000000002,
+            "cumulative_ms_per_request": 0.1667807
+          }
+        ]
+      }
+    }
+  }
+}

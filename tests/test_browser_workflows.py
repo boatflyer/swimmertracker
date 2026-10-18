@@ -957,6 +957,39 @@ def test_relay_editor_applies_a_custom_lineup() -> None:
         browser.close()
 
 
+def test_relay_loading_preserves_recommendations_across_dynamic_navigation_and_scope_changes() -> None:
+    with browser_app(include_relay_results=True, configure_current=True) as (base_url,_), sync_playwright() as playwright:
+        browser=launch_browser(playwright)
+        page=browser.new_page(viewport={'width':1440,'height':1000})
+        errors=[];reads=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.on('request',lambda request:reads.append(request.url) if '/reports/relays?' in request.url else None)
+        page.add_init_script("window.relayCsp=[];window.relayDocument=crypto.randomUUID();addEventListener('securitypolicyviolation',e=>relayCsp.push(e.violatedDirective));")
+        login(page,base_url)
+        page.goto(base_url+'/relays')
+        filters=page.locator('.detail-toolbar select')
+        for index,value in enumerate(('Y','F','15-16','400_free')):
+            filters.nth(index).select_option(value)
+        expect(page.locator('.relay-card')).to_be_visible()
+        payload=page.evaluate("Alpine.$data(document.querySelector('[x-data=relayApp]')).card.payload")
+        assert [(leg['swimmer_id'],leg['time_seconds']) for leg in payload['optimal']['legs']]==[(7,58),(19,58.5),(29,59.5),(1,51.6)]
+        document=page.evaluate('relayDocument')
+        page.evaluate("SwimNavigation.navigate(SwimLib.clubUrl('/meets'))")
+        expect(page.locator('.meet-table')).to_be_visible()
+        page.evaluate("SwimNavigation.navigate(SwimLib.clubUrl('/relays'))")
+        expect(page.locator('.relay-card')).to_be_visible()
+        assert page.evaluate("Alpine.$data(document.querySelector('[x-data=relayApp]')).card.payload")==payload
+        filters.nth(1).select_option('M')
+        expect(page.locator('.relay-card')).to_contain_text('complete')
+        page.wait_for_function("!Alpine.$data(document.querySelector('[x-data=relayApp]')).loading")
+        empty=page.evaluate("Alpine.$data(document.querySelector('[x-data=relayApp]')).card.payload")
+        assert empty['available_swimmers']==[] and empty['optimal']['total_seconds'] is None
+        assert len(reads)==3
+        assert page.evaluate('relayDocument')==document
+        assert errors==[] and page.evaluate('relayCsp')==[]
+        browser.close()
+
+
 def test_diagnostics_automatically_samples_response_time_without_refresh() -> None:
     with admin_browser_app() as (base_url, email, password), sync_playwright() as playwright:
         browser = launch_browser(playwright)
