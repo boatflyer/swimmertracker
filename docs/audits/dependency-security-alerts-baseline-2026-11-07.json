@@ -1,0 +1,2692 @@
+{
+  "repository": "boatflyer/fmc-swim-tracker",
+  "default_branch": "main",
+  "base_revision": "5da66fcbfb9a2685764eaa2c4a09450c38fddc21",
+  "captured_at": "2026-11-07T21:22:24.945085+00:00",
+  "source": "GitHub REST /repos/boatflyer/fmc-swim-tracker/dependabot/alerts?state=open (all pages)",
+  "description": "Complete baseline alert inventory; advisory descriptions and unrelated response fields omitted. application_scope follows the actual uv dependency graph; scope preserves the GitHub value.",
+  "count": 103,
+  "severity_counts": {
+    "medium": 47,
+    "high": 49,
+    "low": 1,
+    "critical": 6
+  },
+  "package_counts": {
+    "pypdf": 50,
+    "urllib3": 5,
+    "idna": 1,
+    "soupsieve": 4,
+    "werkzeug": 1,
+    "certifi": 1,
+    "pillow": 41
+  },
+  "alerts": [
+    {
+      "number": 1,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-3crg-w4f6-42mx"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-40260"
+        }
+      ],
+      "ghsa_id": "GHSA-3crg-w4f6-42mx",
+      "cve_id": "CVE-2026-40260",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.10.0",
+      "first_patched_version": "6.10.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/1",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 2,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-jj6c-8h6c-hppx"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-41168"
+        }
+      ],
+      "ghsa_id": "GHSA-jj6c-8h6c-hppx",
+      "cve_id": "CVE-2026-41168",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.10.1",
+      "first_patched_version": "6.10.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/2",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 3,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-7gw9-cf7v-778f"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-41312"
+        }
+      ],
+      "ghsa_id": "GHSA-7gw9-cf7v-778f",
+      "cve_id": "CVE-2026-41312",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.10.2",
+      "first_patched_version": "6.10.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/3",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 4,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-4pxv-j86v-mhcw"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-41313"
+        }
+      ],
+      "ghsa_id": "GHSA-4pxv-j86v-mhcw",
+      "cve_id": "CVE-2026-41313",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.10.2",
+      "first_patched_version": "6.10.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/4",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 5,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-x284-j5p8-9c5p"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-41314"
+        }
+      ],
+      "ghsa_id": "GHSA-x284-j5p8-9c5p",
+      "cve_id": "CVE-2026-41314",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.10.2",
+      "first_patched_version": "6.10.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/5",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 6,
+      "package": "urllib3",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-qccp-gfcp-xxvc"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-44431"
+        }
+      ],
+      "ghsa_id": "GHSA-qccp-gfcp-xxvc",
+      "cve_id": "CVE-2026-44431",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 1.23, < 2.7.0",
+      "first_patched_version": "2.7.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/6",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 7,
+      "package": "urllib3",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-mf9v-mfxr-j63j"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-44432"
+        }
+      ],
+      "ghsa_id": "GHSA-mf9v-mfxr-j63j",
+      "cve_id": "CVE-2026-44432",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 2.6.0, < 2.7.0",
+      "first_patched_version": "2.7.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/7",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 8,
+      "package": "idna",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-65pc-fj4g-8rjx"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-45409"
+        }
+      ],
+      "ghsa_id": "GHSA-65pc-fj4g-8rjx",
+      "cve_id": "CVE-2026-45409",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 3.15",
+      "first_patched_version": "3.15",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/8",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 9,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-cj93-chg6-vgv8"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-48155"
+        }
+      ],
+      "ghsa_id": "GHSA-cj93-chg6-vgv8",
+      "cve_id": "CVE-2026-48155",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.12.0",
+      "first_patched_version": "6.12.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/9",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 10,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-248m-82v9-q6g6"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-48156"
+        }
+      ],
+      "ghsa_id": "GHSA-248m-82v9-q6g6",
+      "cve_id": "CVE-2026-48156",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.12.0",
+      "first_patched_version": "6.12.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/10",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 11,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-wjqc-6w8f-h24c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-48735"
+        }
+      ],
+      "ghsa_id": "GHSA-wjqc-6w8f-h24c",
+      "cve_id": "CVE-2026-48735",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.12.1",
+      "first_patched_version": "6.12.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/11",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 12,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5hgr-hg42-57jg"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-49460"
+        }
+      ],
+      "ghsa_id": "GHSA-5hgr-hg42-57jg",
+      "cve_id": "CVE-2026-49460",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.12.2",
+      "first_patched_version": "6.12.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/12",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 13,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-j543-4vmf-qm7v"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-49461"
+        }
+      ],
+      "ghsa_id": "GHSA-j543-4vmf-qm7v",
+      "cve_id": "CVE-2026-49461",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.12.2",
+      "first_patched_version": "6.12.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/13",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 14,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-52x6-gq3r-vpf4"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-54530"
+        }
+      ],
+      "ghsa_id": "GHSA-52x6-gq3r-vpf4",
+      "cve_id": "CVE-2026-54530",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.13.0",
+      "first_patched_version": "6.13.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/14",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 15,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-m2v9-299j-rv96"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-54531"
+        }
+      ],
+      "ghsa_id": "GHSA-m2v9-299j-rv96",
+      "cve_id": "CVE-2026-54531",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.13.0",
+      "first_patched_version": "6.13.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/15",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 16,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-jm82-fx9c-mx94"
+        }
+      ],
+      "ghsa_id": "GHSA-jm82-fx9c-mx94",
+      "cve_id": null,
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.13.3",
+      "first_patched_version": "6.13.3",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/16",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 17,
+      "package": "soupsieve",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-2wc2-fm75-p42x"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-49476"
+        }
+      ],
+      "ghsa_id": "GHSA-2wc2-fm75-p42x",
+      "cve_id": "CVE-2026-49476",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 2.8.3",
+      "first_patched_version": "2.8.4",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/17",
+      "application_scope": "development"
+    },
+    {
+      "number": 18,
+      "package": "soupsieve",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-836r-79rf-4m37"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-49477"
+        }
+      ],
+      "ghsa_id": "GHSA-836r-79rf-4m37",
+      "cve_id": "CVE-2026-49477",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 2.8.3",
+      "first_patched_version": "2.8.4",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/18",
+      "application_scope": "development"
+    },
+    {
+      "number": 19,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g9xf-7f8q-9mcj"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-54651"
+        }
+      ],
+      "ghsa_id": "GHSA-g9xf-7f8q-9mcj",
+      "cve_id": "CVE-2026-54651",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.13.1",
+      "first_patched_version": "6.13.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/19",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 20,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5qjq-93h5-hrgp"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-59938"
+        }
+      ],
+      "ghsa_id": "GHSA-5qjq-93h5-hrgp",
+      "cve_id": "CVE-2026-59938",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.14.0",
+      "first_patched_version": "6.14.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/20",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 21,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-55h5-xmcq-c37v"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-59937"
+        }
+      ],
+      "ghsa_id": "GHSA-55h5-xmcq-c37v",
+      "cve_id": "CVE-2026-59937",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.14.0",
+      "first_patched_version": "6.14.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/21",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 22,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5xf7-4p34-54qr"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-59936"
+        }
+      ],
+      "ghsa_id": "GHSA-5xf7-4p34-54qr",
+      "cve_id": "CVE-2026-59936",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.14.1",
+      "first_patched_version": "6.14.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/22",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 23,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g867-7843-wf8q"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-59935"
+        }
+      ],
+      "ghsa_id": "GHSA-g867-7843-wf8q",
+      "cve_id": "CVE-2026-59935",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.14.2",
+      "first_patched_version": "6.14.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/23",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 24,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-fwg2-594c-jp42"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-71852"
+        }
+      ],
+      "ghsa_id": "GHSA-fwg2-594c-jp42",
+      "cve_id": "CVE-2026-71852",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.15.0",
+      "first_patched_version": "6.15.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/24",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 25,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-fp3f-mc75-235c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-71870"
+        }
+      ],
+      "ghsa_id": "GHSA-fp3f-mc75-235c",
+      "cve_id": "CVE-2026-71870",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.15.0",
+      "first_patched_version": "6.15.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/25",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 26,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-jp53-mhqp-8xcg"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-84309"
+        }
+      ],
+      "ghsa_id": "GHSA-jp53-mhqp-8xcg",
+      "cve_id": "CVE-2026-84309",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.16.0",
+      "first_patched_version": "6.16.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/26",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 27,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-763m-79hh-57f2"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-84311"
+        }
+      ],
+      "ghsa_id": "GHSA-763m-79hh-57f2",
+      "cve_id": "CVE-2026-84311",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.16.1",
+      "first_patched_version": "6.16.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/27",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 28,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-23w6-3w8w-8484"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-84310"
+        }
+      ],
+      "ghsa_id": "GHSA-23w6-3w8w-8484",
+      "cve_id": "CVE-2026-84310",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.16.1",
+      "first_patched_version": "6.16.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/28",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 29,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-fc8x-2rww-xw9m"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-82398"
+        }
+      ],
+      "ghsa_id": "GHSA-fc8x-2rww-xw9m",
+      "cve_id": "CVE-2026-82398",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.15.0",
+      "first_patched_version": "6.15.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/29",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 30,
+      "package": "soupsieve",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-j934-xhv5-fg8f"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-85999"
+        }
+      ],
+      "ghsa_id": "GHSA-j934-xhv5-fg8f",
+      "cve_id": "CVE-2026-85999",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 2.9.0",
+      "first_patched_version": "2.9.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/30",
+      "application_scope": "development"
+    },
+    {
+      "number": 31,
+      "package": "soupsieve",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-gjv8-xp57-g29c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-86000"
+        }
+      ],
+      "ghsa_id": "GHSA-gjv8-xp57-g29c",
+      "cve_id": "CVE-2026-86000",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 2.9.0",
+      "first_patched_version": "2.9.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/31",
+      "application_scope": "development"
+    },
+    {
+      "number": 32,
+      "package": "urllib3",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-8988-9cw3-xx77"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-97687"
+        }
+      ],
+      "ghsa_id": "GHSA-8988-9cw3-xx77",
+      "cve_id": "CVE-2026-97687",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 1.26.0, < 2.8.0",
+      "first_patched_version": "2.8.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/32",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 33,
+      "package": "urllib3",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-vxq7-64xx-v4gw"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-97689"
+        }
+      ],
+      "ghsa_id": "GHSA-vxq7-64xx-v4gw",
+      "cve_id": "CVE-2026-97689",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 1.10.3, < 2.8.0",
+      "first_patched_version": "2.8.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/33",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 34,
+      "package": "urllib3",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-gh4c-6fx4-qh6g"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-97688"
+        }
+      ],
+      "ghsa_id": "GHSA-gh4c-6fx4-qh6g",
+      "cve_id": "CVE-2026-97688",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 2.6.2, < 2.8.0",
+      "first_patched_version": "2.8.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/34",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 35,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-qv6h-rv94-w285"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102993"
+        }
+      ],
+      "ghsa_id": "GHSA-qv6h-rv94-w285",
+      "cve_id": "CVE-2026-102993",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.17.0",
+      "first_patched_version": "6.17.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/35",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 36,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5jq2-8x83-x246"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102994"
+        }
+      ],
+      "ghsa_id": "GHSA-5jq2-8x83-x246",
+      "cve_id": "CVE-2026-102994",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.18.0",
+      "first_patched_version": "6.18.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/36",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 37,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-fp3h-c4fm-7vvf"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102995"
+        }
+      ],
+      "ghsa_id": "GHSA-fp3h-c4fm-7vvf",
+      "cve_id": "CVE-2026-102995",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.18.1",
+      "first_patched_version": "6.18.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/37",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 38,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g9cg-prrw-2r8q"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102996"
+        }
+      ],
+      "ghsa_id": "GHSA-g9cg-prrw-2r8q",
+      "cve_id": "CVE-2026-102996",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.18.1",
+      "first_patched_version": "6.18.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/38",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 39,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-jw7q-gvrg-4vj3"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102997"
+        }
+      ],
+      "ghsa_id": "GHSA-jw7q-gvrg-4vj3",
+      "cve_id": "CVE-2026-102997",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.18.1",
+      "first_patched_version": "6.18.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/39",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 40,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-w23x-9jrw-r45c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-103000"
+        }
+      ],
+      "ghsa_id": "GHSA-w23x-9jrw-r45c",
+      "cve_id": "CVE-2026-103000",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.19.0",
+      "first_patched_version": "6.19.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/40",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 41,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-php9-fj8v-98fj"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102998"
+        }
+      ],
+      "ghsa_id": "GHSA-php9-fj8v-98fj",
+      "cve_id": "CVE-2026-102998",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.19.0",
+      "first_patched_version": "6.19.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/41",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 42,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-v247-6f48-mgcj"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102999"
+        }
+      ],
+      "ghsa_id": "GHSA-v247-6f48-mgcj",
+      "cve_id": "CVE-2026-102999",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.19.0",
+      "first_patched_version": "6.19.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/42",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 43,
+      "package": "werkzeug",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g6x2-hccm-hh4m"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-102598"
+        }
+      ],
+      "ghsa_id": "GHSA-g6x2-hccm-hh4m",
+      "cve_id": "CVE-2026-102598",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 3.1.9",
+      "first_patched_version": "3.1.9",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/43",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 44,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-7mh2-4gg2-979f"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113795"
+        }
+      ],
+      "ghsa_id": "GHSA-7mh2-4gg2-979f",
+      "cve_id": "CVE-2026-113795",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.20.0",
+      "first_patched_version": "6.20.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/44",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 45,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-39mj-jf6j-2qj3"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113794"
+        }
+      ],
+      "ghsa_id": "GHSA-39mj-jf6j-2qj3",
+      "cve_id": "CVE-2026-113794",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.20.0",
+      "first_patched_version": "6.20.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/45",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 46,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-9mx8-4j7g-633p"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113793"
+        }
+      ],
+      "ghsa_id": "GHSA-9mx8-4j7g-633p",
+      "cve_id": "CVE-2026-113793",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.20.1",
+      "first_patched_version": "6.20.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/46",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 47,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-qfv9-64jg-mh7p"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113792"
+        }
+      ],
+      "ghsa_id": "GHSA-qfv9-64jg-mh7p",
+      "cve_id": "CVE-2026-113792",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.20.1",
+      "first_patched_version": "6.20.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/47",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 48,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5hx5-vpf9-5wcv"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113786"
+        }
+      ],
+      "ghsa_id": "GHSA-5hx5-vpf9-5wcv",
+      "cve_id": "CVE-2026-113786",
+      "severity": "low",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.1",
+      "first_patched_version": "6.21.1",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/48",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 49,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-cgf9-327m-v77c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113791"
+        }
+      ],
+      "ghsa_id": "GHSA-cgf9-327m-v77c",
+      "cve_id": "CVE-2026-113791",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.0",
+      "first_patched_version": "6.21.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/49",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 50,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-f54x-cmq8-qg57"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113790"
+        }
+      ],
+      "ghsa_id": "GHSA-f54x-cmq8-qg57",
+      "cve_id": "CVE-2026-113790",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.0",
+      "first_patched_version": "6.21.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/50",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 51,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-6vvc-x485-93v7"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-113789"
+        }
+      ],
+      "ghsa_id": "GHSA-6vvc-x485-93v7",
+      "cve_id": "CVE-2026-113789",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.0",
+      "first_patched_version": "6.21.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/51",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 52,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-gmh7-3g9r-mjh5"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-115580"
+        }
+      ],
+      "ghsa_id": "GHSA-gmh7-3g9r-mjh5",
+      "cve_id": "CVE-2026-115580",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.2",
+      "first_patched_version": "6.21.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/52",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 53,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-jr96-gvgh-j3r4"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-115585"
+        }
+      ],
+      "ghsa_id": "GHSA-jr96-gvgh-j3r4",
+      "cve_id": "CVE-2026-115585",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.2",
+      "first_patched_version": "6.21.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/53",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 54,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-6c7f-9265-g8fw"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-115572"
+        }
+      ],
+      "ghsa_id": "GHSA-6c7f-9265-g8fw",
+      "cve_id": "CVE-2026-115572",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.2",
+      "first_patched_version": "6.21.2",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/54",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 55,
+      "package": "certifi",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-6q48-6c7w-9gw2"
+        }
+      ],
+      "ghsa_id": "GHSA-6q48-6c7w-9gw2",
+      "cve_id": null,
+      "severity": "critical",
+      "scope": "runtime",
+      "relationship": "transitive",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 2019.03.09, < 2026.10.18",
+      "first_patched_version": "2026.10.18",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/55",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 56,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-x3rh-gjgm-fmqc"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119209"
+        }
+      ],
+      "ghsa_id": "GHSA-x3rh-gjgm-fmqc",
+      "cve_id": "CVE-2026-119209",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.3",
+      "first_patched_version": "6.21.3",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/56",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 57,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-62m5-6wh8-28x7"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119208"
+        }
+      ],
+      "ghsa_id": "GHSA-62m5-6wh8-28x7",
+      "cve_id": "CVE-2026-119208",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.3",
+      "first_patched_version": "6.21.3",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/57",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 58,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-4vqv-7265-gm2w"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119207"
+        }
+      ],
+      "ghsa_id": "GHSA-4vqv-7265-gm2w",
+      "cve_id": "CVE-2026-119207",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.3",
+      "first_patched_version": "6.21.3",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/58",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 59,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-42gh-23hr-vphw"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119206"
+        }
+      ],
+      "ghsa_id": "GHSA-42gh-23hr-vphw",
+      "cve_id": "CVE-2026-119206",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.3",
+      "first_patched_version": "6.21.3",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/59",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 60,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-mfr5-77xh-9j7h"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119205"
+        }
+      ],
+      "ghsa_id": "GHSA-mfr5-77xh-9j7h",
+      "cve_id": "CVE-2026-119205",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.4",
+      "first_patched_version": "6.21.4",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/60",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 61,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-cggf-277g-3q54"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119204"
+        }
+      ],
+      "ghsa_id": "GHSA-cggf-277g-3q54",
+      "cve_id": "CVE-2026-119204",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.4",
+      "first_patched_version": "6.21.4",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/61",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 62,
+      "package": "pypdf",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5849-834g-hvw5"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-119203"
+        }
+      ],
+      "ghsa_id": "GHSA-5849-834g-hvw5",
+      "cve_id": "CVE-2026-119203",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 6.21.4",
+      "first_patched_version": "6.21.4",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/62",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 63,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-8g5g-8vmr-9782"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112403"
+        }
+      ],
+      "ghsa_id": "GHSA-8g5g-8vmr-9782",
+      "cve_id": "CVE-2026-112403",
+      "severity": "critical",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/63",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 64,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-c6hw-5grf-ff96"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112404"
+        }
+      ],
+      "ghsa_id": "GHSA-c6hw-5grf-ff96",
+      "cve_id": "CVE-2026-112404",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 8.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/64",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 65,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-462x-pgg6-55fp"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112395"
+        }
+      ],
+      "ghsa_id": "GHSA-462x-pgg6-55fp",
+      "cve_id": "CVE-2026-112395",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 8.2.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/65",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 66,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-p4wg-p73j-c528"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112895"
+        }
+      ],
+      "ghsa_id": "GHSA-p4wg-p73j-c528",
+      "cve_id": "CVE-2026-112895",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/66",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 67,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-pchr-8j38-3x4p"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112896"
+        }
+      ],
+      "ghsa_id": "GHSA-pchr-8j38-3x4p",
+      "cve_id": "CVE-2026-112896",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/67",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 68,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-q45j-58j2-45rg"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112897"
+        }
+      ],
+      "ghsa_id": "GHSA-q45j-58j2-45rg",
+      "cve_id": "CVE-2026-112897",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.3.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/68",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 69,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-vx6w-vv9f-6gvg"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112899"
+        }
+      ],
+      "ghsa_id": "GHSA-vx6w-vv9f-6gvg",
+      "cve_id": "CVE-2026-112899",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 2.3.0, <= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/69",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 70,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-65qm-jvmh-6pqg"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112400"
+        }
+      ],
+      "ghsa_id": "GHSA-65qm-jvmh-6pqg",
+      "cve_id": "CVE-2026-112400",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 9.2.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/70",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 71,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-58r4-6rv3-gfh8"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112397"
+        }
+      ],
+      "ghsa_id": "GHSA-58r4-6rv3-gfh8",
+      "cve_id": "CVE-2026-112397",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/71",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 72,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-w889-685w-c8fh"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112900"
+        }
+      ],
+      "ghsa_id": "GHSA-w889-685w-c8fh",
+      "cve_id": "CVE-2026-112900",
+      "severity": "critical",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 2.6.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/72",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 73,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-4558-3h8r-v8xp"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112394"
+        }
+      ],
+      "ghsa_id": "GHSA-4558-3h8r-v8xp",
+      "cve_id": "CVE-2026-112394",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/73",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 74,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-7mwm-ghpf-9vrm"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112402"
+        }
+      ],
+      "ghsa_id": "GHSA-7mwm-ghpf-9vrm",
+      "cve_id": "CVE-2026-112402",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/74",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 75,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-j4m9-6w36-pw47"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112893"
+        }
+      ],
+      "ghsa_id": "GHSA-j4m9-6w36-pw47",
+      "cve_id": "CVE-2026-112893",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 10.0.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/75",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 76,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-cp9v-662q-vvx9"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112405"
+        }
+      ],
+      "ghsa_id": "GHSA-cp9v-662q-vvx9",
+      "cve_id": "CVE-2026-112405",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 12.0.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/76",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 77,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-27h8-gf7j-v5hc"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112392"
+        }
+      ],
+      "ghsa_id": "GHSA-27h8-gf7j-v5hc",
+      "cve_id": "CVE-2026-112392",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/77",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 78,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-fc9g-5qg7-mf45"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112891"
+        }
+      ],
+      "ghsa_id": "GHSA-fc9g-5qg7-mf45",
+      "cve_id": "CVE-2026-112891",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 9.2.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/78",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 79,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-22hg-r758-rrw9"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112390"
+        }
+      ],
+      "ghsa_id": "GHSA-22hg-r758-rrw9",
+      "cve_id": "CVE-2026-112390",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 7.2.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/79",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 80,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-74r2-7ff9-mjj2"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112401"
+        }
+      ],
+      "ghsa_id": "GHSA-74r2-7ff9-mjj2",
+      "cve_id": "CVE-2026-112401",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.4.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/80",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 81,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-rfgq-q3w2-pmv2"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112898"
+        }
+      ],
+      "ghsa_id": "GHSA-rfgq-q3w2-pmv2",
+      "cve_id": "CVE-2026-112898",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 9.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/81",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 82,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-xgh8-jp6q-p5x8"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112901"
+        }
+      ],
+      "ghsa_id": "GHSA-xgh8-jp6q-p5x8",
+      "cve_id": "CVE-2026-112901",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/82",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 83,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-254f-3936-288h"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112391"
+        }
+      ],
+      "ghsa_id": "GHSA-254f-3936-288h",
+      "cve_id": "CVE-2026-112391",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/83",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 84,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-jg86-v3jv-hrpm"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112894"
+        }
+      ],
+      "ghsa_id": "GHSA-jg86-v3jv-hrpm",
+      "cve_id": "CVE-2026-112894",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/84",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 85,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-gg2r-wvfm-q9rx"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112892"
+        }
+      ],
+      "ghsa_id": "GHSA-gg2r-wvfm-q9rx",
+      "cve_id": "CVE-2026-112892",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 4.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/85",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 86,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5xm2-6676-qcp9"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112399"
+        }
+      ],
+      "ghsa_id": "GHSA-5xm2-6676-qcp9",
+      "cve_id": "CVE-2026-112399",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 8.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/86",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 87,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-f2g6-542v-9j58"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112406"
+        }
+      ],
+      "ghsa_id": "GHSA-f2g6-542v-9j58",
+      "cve_id": "CVE-2026-112406",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/87",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 88,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-4rr5-89j8-mwwm"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112396"
+        }
+      ],
+      "ghsa_id": "GHSA-4rr5-89j8-mwwm",
+      "cve_id": "CVE-2026-112396",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 11.3.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/88",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 89,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-332p-7hrc-92wf"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112393"
+        }
+      ],
+      "ghsa_id": "GHSA-332p-7hrc-92wf",
+      "cve_id": "CVE-2026-112393",
+      "severity": "critical",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 2.0.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/89",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 90,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-xvh5-g6gv-559v"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112902"
+        }
+      ],
+      "ghsa_id": "GHSA-xvh5-g6gv-559v",
+      "cve_id": "CVE-2026-112902",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/90",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 91,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-p8hx-v2p6-rp84"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96636"
+        }
+      ],
+      "ghsa_id": "GHSA-p8hx-v2p6-rp84",
+      "cve_id": "CVE-2026-96636",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/91",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 92,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g842-9rc4-69pw"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96637"
+        }
+      ],
+      "ghsa_id": "GHSA-g842-9rc4-69pw",
+      "cve_id": "CVE-2026-96637",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/92",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 93,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-24rc-8hj2-v98c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96638"
+        }
+      ],
+      "ghsa_id": "GHSA-24rc-8hj2-v98c",
+      "cve_id": "CVE-2026-96638",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 9.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/93",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 94,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-v9pv-5gc8-w2m6"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96639"
+        }
+      ],
+      "ghsa_id": "GHSA-v9pv-5gc8-w2m6",
+      "cve_id": "CVE-2026-96639",
+      "severity": "critical",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 11.0.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/94",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 95,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-mrfp-p49p-3hf2"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96640"
+        }
+      ],
+      "ghsa_id": "GHSA-mrfp-p49p-3hf2",
+      "cve_id": "CVE-2026-96640",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 5.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/95",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 96,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-4rm8-3hmm-39fg"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96641"
+        }
+      ],
+      "ghsa_id": "GHSA-4rm8-3hmm-39fg",
+      "cve_id": "CVE-2026-96641",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/96",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 97,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-3j72-p6qg-6xp7"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96642"
+        }
+      ],
+      "ghsa_id": "GHSA-3j72-p6qg-6xp7",
+      "cve_id": "CVE-2026-96642",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/97",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 98,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g4qv-2jxx-769h"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96643"
+        }
+      ],
+      "ghsa_id": "GHSA-g4qv-2jxx-769h",
+      "cve_id": "CVE-2026-96643",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 11.0.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/98",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 99,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-9v9v-9qvf-h2hj"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96644"
+        }
+      ],
+      "ghsa_id": "GHSA-9v9v-9qvf-h2hj",
+      "cve_id": "CVE-2026-96644",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "< 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/99",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 100,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-g7cr-3p24-7wf7"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-96778"
+        }
+      ],
+      "ghsa_id": "GHSA-g7cr-3p24-7wf7",
+      "cve_id": "CVE-2026-96778",
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 9.4.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/100",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 101,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-78g4-xqwv-q3g8"
+        }
+      ],
+      "ghsa_id": "GHSA-78g4-xqwv-q3g8",
+      "cve_id": null,
+      "severity": "high",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 11.1.0, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/101",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 102,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-654x-cwwv-5j9c"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-114501"
+        }
+      ],
+      "ghsa_id": "GHSA-654x-cwwv-5j9c",
+      "cve_id": "CVE-2026-114501",
+      "severity": "medium",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": ">= 11.2.1, < 13.0.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/102",
+      "application_scope": "runtime"
+    },
+    {
+      "number": 103,
+      "package": "pillow",
+      "ecosystem": "pip",
+      "advisory_identifiers": [
+        {
+          "type": "GHSA",
+          "value": "GHSA-5x8w-8jj5-q52h"
+        },
+        {
+          "type": "CVE",
+          "value": "CVE-2026-112398"
+        }
+      ],
+      "ghsa_id": "GHSA-5x8w-8jj5-q52h",
+      "cve_id": "CVE-2026-112398",
+      "severity": "critical",
+      "scope": "runtime",
+      "relationship": "direct",
+      "manifest_path": "uv.lock",
+      "vulnerable_version_range": "<= 12.3.0",
+      "first_patched_version": "13.0.0",
+      "state": "open",
+      "url": "https://github.com/boatflyer/fmc-swim-tracker/security/dependabot/103",
+      "application_scope": "runtime"
+    }
+  ]
+}
