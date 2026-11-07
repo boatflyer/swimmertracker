@@ -1,6 +1,8 @@
 # Product and interaction design
 
-This document is the canonical product, visual, and interaction contract implemented by the active templates, shared CSS, and JavaScript maintainers. It is a reference for consistent changes, not a historical design diary. Current requested changes and known mismatches live in [`bugs.md`](bugs.md); when one is implemented, update this baseline instead of adding a page-local style exception.
+Historic swim badges and analysis point ratings retain the achievement earned at the recorded age under that date's published cuts. Analysis draws only current standard lines and labels its next-current-standard guidance. Current editable club comparisons use a separate `Current:` badge. Group Times recorded-swim cells and workbook fills retain historical grades; its reference rows and explicitly labeled current-cut gaps remain comparisons. See [historical standards](historical-standards.md).
+
+This document is the canonical product, visual, and interaction contract implemented by the active templates, shared CSS, and JavaScript maintainers. It is a reference for consistent changes, not a historical design diary. Current requested changes and known mismatches live in [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues); when one is implemented, update this baseline instead of adding a page-local style exception.
 
 ## Product goal
 
@@ -157,7 +159,7 @@ Editing a Previous Best asks only for a time. Edit mode hides meet-result rows a
 
 Meet-scoped Individual Times reuses the same results component with a narrower presentation: its swimmer list contains only meet participants and shows their valid-result counts, the meet fixes the roster/result context, and general season, event, meet, share, and view-switch controls are hidden behind one Back to meet action. A DQ still makes the swimmer a participant, but its elapsed time is not rendered or analyzed.
 
-The current implementation can restore per-club local selections and can carry explicit filter context across Team Results URLs. Requested changes to filter persistence are tracked in `docs/bugs.md`; do not silently redefine that behavior in unrelated work.
+The current implementation can restore per-club local selections and can carry explicit filter context across Team Results URLs. Filter-persistence follow-ups are tracked in [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues); do not silently redefine that behavior in unrelated work.
 
 ### 5. Analyze a swimmer
 

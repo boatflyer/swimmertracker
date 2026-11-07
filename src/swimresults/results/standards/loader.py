@@ -65,18 +65,27 @@ def _active_path():
     )
 
 
-def load_national_standards():
+def load_national_standards(*, gender=None, event=None, course=None):
     from flask import has_request_context, g
 
     if has_request_context():
-        if "national_standard_lookup" not in g:
-            from swimresults.results.standards.service import effective_standard_rows
+        from swimresults.results.standards.cache import request_snapshot, copy_national
 
-            g.national_standard_lookup = _national_rows(
-                row for row in effective_standard_rows() if row["family"] == "national"
-            )
+        snapshot = request_snapshot()
+        if (gender, event, course) != (None, None, None):
+            if "national_standard_row_groups" not in g:
+                g.national_standard_row_groups = {}
+            key = (gender, event, course)
+            if key not in g.national_standard_row_groups:
+                g.national_standard_row_groups[key] = copy_national(snapshot.dimensions.get(key, {}))
+            return g.national_standard_row_groups[key]
+        if "national_standard_lookup" not in g:
+            g.national_standard_lookup = copy_national(snapshot.national)
         return g.national_standard_lookup
-    return _national(_active_path())
+    lookup = _national(_active_path())
+    if (gender, event, course) != (None, None, None):
+        return {key: rows for key, rows in lookup.items() if key[1:] == (gender, event, course)}
+    return lookup
 
 
 def load_illinois_standards():
@@ -84,16 +93,20 @@ def load_illinois_standards():
 
     if has_request_context():
         if "illinois_standard_lookup" not in g:
-            from swimresults.results.standards.service import effective_standard_rows
+            from swimresults.results.standards.cache import request_snapshot, copy_illinois
 
-            g.illinois_standard_lookup = _illinois_rows(
-                row for row in effective_standard_rows() if row["family"] == "illinois"
-            )
+            g.illinois_standard_lookup = copy_illinois(request_snapshot().illinois)
         return g.illinois_standard_lookup
     return _illinois(_active_path())
 
 
 def load_catalog_standards():
+    from flask import has_request_context
+
+    if has_request_context():
+        from swimresults.results.standards.cache import request_snapshot
+
+        return request_snapshot().catalog
     return _national(_active_path())
 
 
@@ -149,6 +162,7 @@ def _illinois_rows(rows):
         )
         standards[key] = {
             "label": label,
+            **({"custom": True} if row.get("custom") else {}),
             "appearance": _row_appearance(row, ILLINOIS_MEET_LABELS.get(level, label), appearances),
             "meet_level": level,
             "time": row["time"],

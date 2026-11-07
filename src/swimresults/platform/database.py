@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-from swimresults.platform.club_namespace import install_club_namespace
+from swimresults.platform.club_namespace import NamespaceAccessMode, install_club_namespace
 from swimresults.platform.schema import assert_schema_current
 
 
@@ -22,7 +22,9 @@ def connect_results_db(
     db_path: Path,
     *,
     club_slug: str | None = None,
+    access_mode: NamespaceAccessMode = NamespaceAccessMode.READ_WRITE,
 ) -> sqlite3.Connection:
+    access_mode = NamespaceAccessMode(access_mode)
     connection = sqlite3.connect(db_path)
     connection.row_factory = sqlite3.Row
     try:
@@ -34,7 +36,10 @@ def connect_results_db(
                 club_slug,
                 include_results_tables=True,
                 include_hy3_tables=True,
+                access_mode=access_mode,
             )
+        elif access_mode is NamespaceAccessMode.READ_ONLY:
+            connection.execute("PRAGMA query_only=ON")
     except BaseException:
         connection.close()
         raise

@@ -211,7 +211,7 @@
 
                 <p class="muted analysis-meta">
                   <span x-text="payload.selection ? `${payload.selection.event_name} · ${payload.selection.course_label}` : ''"></span>
-                  <span x-show="payload.swimmer?.age_group" x-cloak>· standards shown for <strong x-text="payload.swimmer.age_group"></strong></span>
+                  <span x-show="payload.swimmer?.age_group" x-cloak>· current standards for <strong x-text="payload.swimmer.age_group"></strong></span>
                 </p>
 
                 <div class="analysis-stat-row" x-show="pbSeconds !== null" x-cloak>
@@ -224,7 +224,7 @@
                     <strong x-text="trendText"></strong>
                   </div>
                   <div class="analysis-stat" x-show="standardGapText(pbSeconds)">
-                    <span>Next standard</span>
+                    <span>Next current standard</span>
                     <strong x-text="standardGapText(pbSeconds)"></strong>
                   </div>
                 </div>
@@ -312,7 +312,7 @@
                     >
                       <template x-for="(line, idx) in hoverTooltipLines()" :key="`hover-${idx}`">
                         <div :class="`analysis-hover-row analysis-hover-${line.kind}`">
-                          <span x-text="line.text"></span>
+                          <span :class="line.kind === 'achievement' ? 'status-pill' : ''" :style="line.kind === 'achievement' ? SwimLib.achievementStyle(line.appearance, 'badge') : ''" x-text="line.text"></span>
                           <template x-if="line.kind === 'time' && line.isPb">
                             <span class="analysis-hover-pb">PB</span>
                           </template>

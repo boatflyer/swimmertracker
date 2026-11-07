@@ -1,4 +1,5 @@
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -102,15 +103,14 @@ def read_rows(path, family):
 def reference_rows(connection, source=None):
     condition = " WHERE source=?" if source is not None else ""
     args = (source,) if source is not None else ()
-    return [
-        dict(row)
-        for row in connection.execute(
-            "SELECT * FROM main.time_standards"
-            + condition
-            + " ORDER BY family,source,age_group,gender,event,course,seconds",
-            args,
-        )
-    ]
+    cursor = connection.execute(
+        "SELECT * FROM main.time_standards"
+        + condition
+        + " ORDER BY family,source,age_group,gender,event,course,seconds",
+        args,
+    )
+    columns = tuple(column[0] for column in cursor.description)
+    return [dict(zip(columns, row)) for row in cursor]
 
 
 def reference_sets(connection):
@@ -196,3 +196,26 @@ def delete_set(connection, standard_set_id):
     connection.execute(
         "DELETE FROM standard_sets WHERE standard_set_id=?", (standard_set_id,)
     )
+
+
+@contextmanager
+def standards_read(connection):
+    if connection.in_transaction:
+        yield False
+        return
+    connection.execute("SAVEPOINT standards_snapshot")
+    try:
+        yield True
+    except BaseException:
+        connection.execute("ROLLBACK TO standards_snapshot")
+        raise
+    finally:
+        connection.execute("RELEASE standards_snapshot")
+
+
+def standards_identity(connection):
+    row = connection.execute(
+        "SELECT database_uuid,epoch,club_id FROM main.standards_state CROSS JOIN temp.current_club WHERE singleton=1"
+    ).fetchone()
+    path = next(row[2] for row in connection.execute("PRAGMA database_list") if row[1] == "main")
+    return (*row, path)

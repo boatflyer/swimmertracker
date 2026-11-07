@@ -127,3 +127,13 @@ API_PATHS = {
     "standards.list": "/api/v1/standards",
     "import.status": "/api/v1/meet-results/runs/<int:import_run_id>",
 }
+
+
+READ_ONLY_ENDPOINTS = frozenset({"meet_api_list", "meet_api_get"})
+
+
+def uses_read_only_namespace(endpoint: str | None, method: str, view_args: dict) -> bool:
+    return method in {"GET", "HEAD"} and (
+        (endpoint == "query" and view_args.get("query_type") in QUERY_SPECS)
+        or endpoint in READ_ONLY_ENDPOINTS
+    )

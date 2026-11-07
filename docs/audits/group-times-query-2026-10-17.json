@@ -1,0 +1,3954 @@
+{
+  "method": "Two alternating before/after blocks, 10 samples per block; PYTHONHASHSEED=0; private frozen local dataset; no API bodies or expanded SQL",
+  "blocks": {
+    "handlers": {
+      "before": [
+        {
+          "source_sha256": "b40b8477118930b374dad5377a3b994aad1e2c31e98ef0d26c2177dcb7f50200",
+          "runs": 10,
+          "requests": {
+            "options": {
+              "samples": [
+                {
+                  "options.ms": 78.84271210059524,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 85.76194290071726
+                },
+                {
+                  "options.ms": 80.43211908079684,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.23211009055376
+                },
+                {
+                  "options.ms": 79.72935598809272,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 86.45762596279383
+                },
+                {
+                  "options.ms": 80.84548101760447,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.64751104172319
+                },
+                {
+                  "options.ms": 82.41748705040663,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 89.28143803495914
+                },
+                {
+                  "options.ms": 79.85435705631971,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 86.74826798960567
+                },
+                {
+                  "options.ms": 80.7160809636116,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.57975103799254
+                },
+                {
+                  "options.ms": 80.2880380069837,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.25759002845734
+                },
+                {
+                  "options.ms": 81.27892191987485,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 88.10199296567589
+                },
+                {
+                  "options.ms": 80.35059901885688,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.15914993081242
+                }
+              ],
+              "summary": {
+                "handler.ms": {
+                  "median": 87.24485005950555,
+                  "range": [
+                    85.76194290071726,
+                    89.28143803495914
+                  ]
+                },
+                "options.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "options.ms": {
+                  "median": 80.39135904982686,
+                  "range": [
+                    78.84271210059524,
+                    82.41748705040663
+                  ]
+                },
+                "options.rows": {
+                  "median": 5.0,
+                  "range": [
+                    5.0,
+                    5.0
+                  ]
+                }
+              },
+              "data_sha256": "86ddcc25a3d4eae49ebe0316b937ff2fa6f318ca3223e4d02b662e40c76cd2ab",
+              "rows": 5
+            },
+            "report": {
+              "samples": [
+                {
+                  "current.ms": 33.477109973318875,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.479477994143963,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8613240206614137,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.19940000493079424,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.15608000103384256,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 140.36222698632628
+                },
+                {
+                  "current.ms": 33.389989053830504,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.44943806808442,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8686839137226343,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.19976100884377956,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1369210658594966,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 104.13190501276404
+                },
+                {
+                  "current.ms": 33.43690908513963,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.511318050324917,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8796839974820614,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.21328101865947247,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.13524095993489027,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 104.29394501261413
+                },
+                {
+                  "current.ms": 33.688750001601875,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.799880084581673,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8516439702361822,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.18696102779358625,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.16692094504833221,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 105.1734290085733
+                },
+                {
+                  "current.ms": 70.54727501235902,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.54683799482882,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.9010439971461892,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.1979609951376915,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1307210186496377,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 141.63543190807104
+                },
+                {
+                  "current.ms": 33.781110076233745,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.945480960421264,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8346840040758252,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.18096098210662603,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12588105164468288,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 105.28022993821651
+                },
+                {
+                  "current.ms": 33.65083003882319,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.396838016808033,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.882643973454833,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.18616102170199156,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12868107296526432,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 104.67058699578047
+                },
+                {
+                  "current.ms": 33.36166893132031,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.18147700559348,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8244430646300316,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.1852409914135933,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1264408929273486,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 103.80138293839991
+                },
+                {
+                  "current.ms": 33.34334888495505,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.2787570245564,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8651630487293005,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.19380089361220598,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1263211015611887,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 141.72675309237093
+                },
+                {
+                  "current.ms": 33.220867975614965,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.536279008723795,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8698439924046397,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.19976100884377956,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.13016106095165014,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 104.44238700438291
+                }
+              ],
+              "summary": {
+                "current.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "current.ms": {
+                  "median": 33.45700952922925,
+                  "range": [
+                    33.220867975614965,
+                    70.54727501235902
+                  ]
+                },
+                "current.rows": {
+                  "median": 187.0,
+                  "range": [
+                    187.0,
+                    187.0
+                  ]
+                },
+                "entries.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "entries.ms": {
+                  "median": 0.13044103980064392,
+                  "range": [
+                    0.12588105164468288,
+                    0.16692094504833221
+                  ]
+                },
+                "entries.rows": {
+                  "median": 0.0,
+                  "range": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "handler.ms": {
+                  "median": 104.92200800217688,
+                  "range": [
+                    103.80138293839991,
+                    141.72675309237093
+                  ]
+                },
+                "meets.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "meets.ms": {
+                  "median": 0.19588094437494874,
+                  "range": [
+                    0.18096098210662603,
+                    0.21328101865947247
+                  ]
+                },
+                "meets.rows": {
+                  "median": 9.0,
+                  "range": [
+                    9.0,
+                    9.0
+                  ]
+                },
+                "previous.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "previous.ms": {
+                  "median": 26.49539802223444,
+                  "range": [
+                    26.18147700559348,
+                    26.945480960421264
+                  ]
+                },
+                "previous.rows": {
+                  "median": 48.0,
+                  "range": [
+                    48.0,
+                    48.0
+                  ]
+                },
+                "roster.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "roster.ms": {
+                  "median": 0.8669234812259674,
+                  "range": [
+                    0.8244430646300316,
+                    0.9010439971461892
+                  ]
+                },
+                "roster.rows": {
+                  "median": 24.0,
+                  "range": [
+                    24.0,
+                    24.0
+                  ]
+                }
+              },
+              "data_sha256": "817ee05d4ff9abca43cc4495808447f4424fae33e57f63b7421bebae5792645c",
+              "rows": 24
+            }
+          },
+          "dataset": {
+            "clubs": 2,
+            "result_facts": 9890,
+            "result_sources": 9202,
+            "rosters": 9,
+            "roster_members": 1193
+          }
+        },
+        {
+          "source_sha256": "b40b8477118930b374dad5377a3b994aad1e2c31e98ef0d26c2177dcb7f50200",
+          "runs": 10,
+          "requests": {
+            "options": {
+              "samples": [
+                {
+                  "options.ms": 80.83639992401004,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.76350994594395
+                },
+                {
+                  "options.ms": 80.08671703282744,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.18914701603353
+                },
+                {
+                  "options.ms": 79.5852750306949,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 86.4801841089502
+                },
+                {
+                  "options.ms": 81.38908201362938,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 88.28351204283535
+                },
+                {
+                  "options.ms": 88.04439194500446,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 96.1017869412899
+                },
+                {
+                  "options.ms": 84.03917402029037,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 91.07652504462749
+                },
+                {
+                  "options.ms": 80.41827694978565,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.39886898547411
+                },
+                {
+                  "options.ms": 79.3180731125176,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 85.99346305709332
+                },
+                {
+                  "options.ms": 80.03251592162997,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 86.86786703765392
+                },
+                {
+                  "options.ms": 80.37535799667239,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 87.09282800555229
+                }
+              ],
+              "summary": {
+                "handler.ms": {
+                  "median": 87.29400800075382,
+                  "range": [
+                    85.99346305709332,
+                    96.1017869412899
+                  ]
+                },
+                "options.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "options.ms": {
+                  "median": 80.39681747322902,
+                  "range": [
+                    79.3180731125176,
+                    88.04439194500446
+                  ]
+                },
+                "options.rows": {
+                  "median": 5.0,
+                  "range": [
+                    5.0,
+                    5.0
+                  ]
+                }
+              },
+              "data_sha256": "86ddcc25a3d4eae49ebe0316b937ff2fa6f318ca3223e4d02b662e40c76cd2ab",
+              "rows": 5
+            },
+            "report": {
+              "samples": [
+                {
+                  "current.ms": 33.08010706678033,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 27.16096001677215,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8285640506073833,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.1775199780240655,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12304098345339298,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 135.96072501968592
+                },
+                {
+                  "current.ms": 33.78806996624917,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.67891897726804,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8656439604237676,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.21356099750846624,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12923998292535543,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 103.82874205242842
+                },
+                {
+                  "current.ms": 33.499348908662796,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.32487704977393,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.845082919113338,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.17608108464628458,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12224004603922367,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 103.32465905230492
+                },
+                {
+                  "current.ms": 33.40014803688973,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.832359028048813,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8506840094923973,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.19412103574723005,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12804102152585983,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 103.51886099670082
+                },
+                {
+                  "current.ms": 65.60389196965843,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 28.297526063397527,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.7962440140545368,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.174080953001976,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12308103032410145,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 137.4084510607645
+                },
+                {
+                  "current.ms": 37.1986860409379,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 28.197685023769736,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 1.1342050274834037,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.1874410081654787,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1262009609490633,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 127.29692598804832
+                },
+                {
+                  "current.ms": 33.480909070931375,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.504117995500565,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8412438910454512,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.21543994080275297,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.13248005416244268,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 104.09922304097563
+                },
+                {
+                  "current.ms": 32.949386979453266,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.401837007142603,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8390040602535009,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.20708097144961357,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.16576005145907402,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 102.88281796965748
+                },
+                {
+                  "current.ms": 33.671709010377526,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 26.54355892445892,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.817003077827394,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.21980097517371178,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1213200157508254,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 157.867543050088
+                },
+                {
+                  "current.ms": 34.07895204145461,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 27.272481005638838,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "roster.ms": 0.8334839949384332,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "meets.ms": 0.17975992523133755,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.12508092913776636,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 107.0361559977755
+                }
+              ],
+              "summary": {
+                "current.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "current.ms": {
+                  "median": 33.58552895952016,
+                  "range": [
+                    32.949386979453266,
+                    65.60389196965843
+                  ]
+                },
+                "current.rows": {
+                  "median": 187.0,
+                  "range": [
+                    187.0,
+                    187.0
+                  ]
+                },
+                "entries.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "entries.ms": {
+                  "median": 0.12564094504341483,
+                  "range": [
+                    0.1213200157508254,
+                    0.16576005145907402
+                  ]
+                },
+                "entries.rows": {
+                  "median": 0.0,
+                  "range": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "handler.ms": {
+                  "median": 105.56768951937556,
+                  "range": [
+                    102.88281796965748,
+                    157.867543050088
+                  ]
+                },
+                "meets.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "meets.ms": {
+                  "median": 0.19078102195635438,
+                  "range": [
+                    0.174080953001976,
+                    0.21980097517371178
+                  ]
+                },
+                "meets.rows": {
+                  "median": 9.0,
+                  "range": [
+                    9.0,
+                    9.0
+                  ]
+                },
+                "previous.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "previous.ms": {
+                  "median": 26.755639002658427,
+                  "range": [
+                    26.32487704977393,
+                    28.297526063397527
+                  ]
+                },
+                "previous.rows": {
+                  "median": 48.0,
+                  "range": [
+                    48.0,
+                    48.0
+                  ]
+                },
+                "roster.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "roster.ms": {
+                  "median": 0.840123975649476,
+                  "range": [
+                    0.7962440140545368,
+                    1.1342050274834037
+                  ]
+                },
+                "roster.rows": {
+                  "median": 24.0,
+                  "range": [
+                    24.0,
+                    24.0
+                  ]
+                }
+              },
+              "data_sha256": "817ee05d4ff9abca43cc4495808447f4424fae33e57f63b7421bebae5792645c",
+              "rows": 24
+            }
+          },
+          "dataset": {
+            "clubs": 2,
+            "result_facts": 9890,
+            "result_sources": 9202,
+            "rosters": 9,
+            "roster_members": 1193
+          }
+        }
+      ],
+      "after": [
+        {
+          "source_sha256": "89e33375798b8853266a4bd7e5c0eabd462c086e71cfc98995fd746b6ef84850",
+          "runs": 10,
+          "requests": {
+            "options": {
+              "samples": [
+                {
+                  "options.ms": 5.608744919300079,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.365294969640672
+                },
+                {
+                  "options.ms": 5.513384006917477,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.878452962264419
+                },
+                {
+                  "options.ms": 5.4780240170657635,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.262133997865021
+                },
+                {
+                  "options.ms": 5.473623983561993,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.97325298562646
+                },
+                {
+                  "options.ms": 6.406429107300937,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.806857004761696
+                },
+                {
+                  "options.ms": 5.514343967661262,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.82749297004193
+                },
+                {
+                  "options.ms": 5.610384978353977,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.168294982984662
+                },
+                {
+                  "options.ms": 5.474103963933885,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.735371896065772
+                },
+                {
+                  "options.ms": 5.422263988293707,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.971612926572561
+                },
+                {
+                  "options.ms": 5.447263945825398,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.982092983089387
+                }
+              ],
+              "summary": {
+                "handler.ms": {
+                  "median": 11.977672984357923,
+                  "range": [
+                    11.735371896065772,
+                    12.806857004761696
+                  ]
+                },
+                "options.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "options.ms": {
+                  "median": 5.49570401199162,
+                  "range": [
+                    5.422263988293707,
+                    6.406429107300937
+                  ]
+                },
+                "options.rows": {
+                  "median": 5.0,
+                  "range": [
+                    5.0,
+                    5.0
+                  ]
+                }
+              },
+              "data_sha256": "86ddcc25a3d4eae49ebe0316b937ff2fa6f318ca3223e4d02b662e40c76cd2ab",
+              "rows": 5
+            },
+            "report": {
+              "samples": [
+                {
+                  "roster.ms": 1.0591651080176234,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.231224000453949,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.294573980383575,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.15512097161263227,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1512009184807539,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 84.99205799307674
+                },
+                {
+                  "roster.ms": 0.9178840555250645,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.144822061993182,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.2492950558662415,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.12908095959573984,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1398000167682767,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 51.32454901468009
+                },
+                {
+                  "roster.ms": 0.9188440162688494,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.1832630997523665,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.239933983422816,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13060099445283413,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.13943994417786598,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 51.54158896766603
+                },
+                {
+                  "roster.ms": 0.9468839270994067,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.423743976280093,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.299254924058914,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13247993774712086,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14004099648445845,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 54.367161937989295
+                },
+                {
+                  "roster.ms": 0.9383640717715025,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.122022936120629,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.810577094554901,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13216002844274044,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14196103438735008,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 123.6514700576663
+                },
+                {
+                  "roster.ms": 0.9286040440201759,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.212823045440018,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 4.354618955403566,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.19684107974171638,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1874410081654787,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 63.44748195260763
+                },
+                {
+                  "roster.ms": 0.9388040052726865,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 6.464269012212753,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.185014007613063,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.12816092930734158,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.1368009252473712,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 53.75820002518594
+                },
+                {
+                  "roster.ms": 0.9691640734672546,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.3553839679807425,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.413414931856096,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13744097668677568,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14288106467574835,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 58.982023037970066
+                },
+                {
+                  "roster.ms": 0.9398449910804629,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.277742980979383,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.2167740864679217,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.1290410291403532,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.13760104775428772,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 84.08957405481488
+                },
+                {
+                  "roster.ms": 0.9031639201566577,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.091341910883784,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 4.167019040323794,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.1375599531456828,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14196010306477547,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 54.22632093541324
+                }
+              ],
+              "summary": {
+                "current.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "current.ms": {
+                  "median": 5.222023522946984,
+                  "range": [
+                    5.091341910883784,
+                    6.464269012212753
+                  ]
+                },
+                "current.rows": {
+                  "median": 187.0,
+                  "range": [
+                    187.0,
+                    187.0
+                  ]
+                },
+                "entries.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "entries.ms": {
+                  "median": 0.14100054977461696,
+                  "range": [
+                    0.1368009252473712,
+                    0.1874410081654787
+                  ]
+                },
+                "entries.rows": {
+                  "median": 0.0,
+                  "range": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "handler.ms": {
+                  "median": 56.67459248797968,
+                  "range": [
+                    51.32454901468009,
+                    123.6514700576663
+                  ]
+                },
+                "meets.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "meets.ms": {
+                  "median": 0.13231998309493065,
+                  "range": [
+                    0.12816092930734158,
+                    0.19684107974171638
+                  ]
+                },
+                "meets.rows": {
+                  "median": 9.0,
+                  "range": [
+                    9.0,
+                    9.0
+                  ]
+                },
+                "previous.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "previous.ms": {
+                  "median": 3.2969144522212446,
+                  "range": [
+                    3.185014007613063,
+                    4.354618955403566
+                  ]
+                },
+                "previous.rows": {
+                  "median": 48.0,
+                  "range": [
+                    48.0,
+                    48.0
+                  ]
+                },
+                "roster.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "roster.ms": {
+                  "median": 0.9385840385220945,
+                  "range": [
+                    0.9031639201566577,
+                    1.0591651080176234
+                  ]
+                },
+                "roster.rows": {
+                  "median": 24.0,
+                  "range": [
+                    24.0,
+                    24.0
+                  ]
+                }
+              },
+              "data_sha256": "817ee05d4ff9abca43cc4495808447f4424fae33e57f63b7421bebae5792645c",
+              "rows": 24
+            }
+          },
+          "dataset": {
+            "clubs": 2,
+            "result_facts": 9890,
+            "result_sources": 9202,
+            "rosters": 9,
+            "roster_members": 1193
+          }
+        },
+        {
+          "source_sha256": "89e33375798b8853266a4bd7e5c0eabd462c086e71cfc98995fd746b6ef84850",
+          "runs": 10,
+          "requests": {
+            "options": {
+              "samples": [
+                {
+                  "options.ms": 5.590024986304343,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.520694988779724
+                },
+                {
+                  "options.ms": 5.698626046068966,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.66217592637986
+                },
+                {
+                  "options.ms": 5.599945085123181,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.461056001484394
+                },
+                {
+                  "options.ms": 5.6243049912154675,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.914257007651031
+                },
+                {
+                  "options.ms": 5.544304032810032,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.9454130763188
+                },
+                {
+                  "options.ms": 5.558465025387704,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.632052017375827
+                },
+                {
+                  "options.ms": 5.398823996074498,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.496331077069044
+                },
+                {
+                  "options.ms": 5.472225020639598,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 11.80669292807579
+                },
+                {
+                  "options.ms": 5.66514499951154,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.325254967436194
+                },
+                {
+                  "options.ms": 5.700706038624048,
+                  "options.calls": 1.0,
+                  "options.rows": 5.0,
+                  "handler.ms": 12.64101592823863
+                }
+              ],
+              "summary": {
+                "handler.ms": {
+                  "median": 12.393155484460294,
+                  "range": [
+                    11.496331077069044,
+                    12.914257007651031
+                  ]
+                },
+                "options.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "options.ms": {
+                  "median": 5.594985035713762,
+                  "range": [
+                    5.398823996074498,
+                    5.700706038624048
+                  ]
+                },
+                "options.rows": {
+                  "median": 5.0,
+                  "range": [
+                    5.0,
+                    5.0
+                  ]
+                }
+              },
+              "data_sha256": "86ddcc25a3d4eae49ebe0316b937ff2fa6f318ca3223e4d02b662e40c76cd2ab",
+              "rows": 5
+            },
+            "report": {
+              "samples": [
+                {
+                  "roster.ms": 1.0796849383041263,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.231384071521461,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.2906539272516966,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13476109597831964,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14480005484074354,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 80.96175990067422
+                },
+                {
+                  "roster.ms": 0.9206440299749374,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.164023023098707,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.227453911677003,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13208098243921995,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14164007734507322,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 51.2727489694953
+                },
+                {
+                  "roster.ms": 0.9227639529854059,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.123703042045236,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.2941739773377776,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.130960950627923,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14084007125347853,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 51.85218993574381
+                },
+                {
+                  "roster.ms": 0.97044394351542,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.131663056090474,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.9052979554980993,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13319996651262045,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14232099056243896,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 51.302029052749276
+                },
+                {
+                  "roster.ms": 0.9182040812447667,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.232744035311043,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.261614008806646,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.1407609088346362,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14268001541495323,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 84.10009497310966
+                },
+                {
+                  "roster.ms": 8.754319045692682,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 7.184752030298114,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.413975005969405,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.1358409645035863,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.18740107771009207,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 67.98378203529865
+                },
+                {
+                  "roster.ms": 0.93100406229496,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 6.077266996726394,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.31433501560241,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13499998021870852,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14064100105315447,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 51.7786699347198
+                },
+                {
+                  "roster.ms": 0.9523240150883794,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.436343955807388,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.275574999861419,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13288005720824003,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.14464103151112795,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 52.35595302656293
+                },
+                {
+                  "roster.ms": 0.924524967558682,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.20786305423826,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.302774974144995,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.1305200858041644,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.16904098447412252,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 82.87904795724899
+                },
+                {
+                  "roster.ms": 0.9541640756651759,
+                  "roster.calls": 1.0,
+                  "roster.rows": 24.0,
+                  "current.ms": 5.342904012650251,
+                  "current.calls": 1.0,
+                  "current.rows": 187.0,
+                  "previous.ms": 3.3220950281247497,
+                  "previous.calls": 1.0,
+                  "previous.rows": 48.0,
+                  "meets.ms": 0.13940094504505396,
+                  "meets.calls": 1.0,
+                  "meets.rows": 9.0,
+                  "entries.ms": 0.19188097212463617,
+                  "entries.calls": 1.0,
+                  "entries.rows": 0.0,
+                  "handler.ms": 53.40471805538982
+                }
+              ],
+              "summary": {
+                "current.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "current.ms": {
+                  "median": 5.232064053416252,
+                  "range": [
+                    5.123703042045236,
+                    7.184752030298114
+                  ]
+                },
+                "current.rows": {
+                  "median": 187.0,
+                  "range": [
+                    187.0,
+                    187.0
+                  ]
+                },
+                "entries.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "entries.ms": {
+                  "median": 0.1436605234630406,
+                  "range": [
+                    0.14064100105315447,
+                    0.19188097212463617
+                  ]
+                },
+                "entries.rows": {
+                  "median": 0.0,
+                  "range": [
+                    0.0,
+                    0.0
+                  ]
+                },
+                "handler.ms": {
+                  "median": 52.880335540976375,
+                  "range": [
+                    51.2727489694953,
+                    84.10009497310966
+                  ]
+                },
+                "meets.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "meets.ms": {
+                  "median": 0.13398053124547005,
+                  "range": [
+                    0.1305200858041644,
+                    0.1407609088346362
+                  ]
+                },
+                "meets.rows": {
+                  "median": 9.0,
+                  "range": [
+                    9.0,
+                    9.0
+                  ]
+                },
+                "previous.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "previous.ms": {
+                  "median": 3.2984744757413864,
+                  "range": [
+                    3.227453911677003,
+                    3.9052979554980993
+                  ]
+                },
+                "previous.rows": {
+                  "median": 48.0,
+                  "range": [
+                    48.0,
+                    48.0
+                  ]
+                },
+                "roster.calls": {
+                  "median": 1.0,
+                  "range": [
+                    1.0,
+                    1.0
+                  ]
+                },
+                "roster.ms": {
+                  "median": 0.9416640386916697,
+                  "range": [
+                    0.9182040812447667,
+                    8.754319045692682
+                  ]
+                },
+                "roster.rows": {
+                  "median": 24.0,
+                  "range": [
+                    24.0,
+                    24.0
+                  ]
+                }
+              },
+              "data_sha256": "817ee05d4ff9abca43cc4495808447f4424fae33e57f63b7421bebae5792645c",
+              "rows": 24
+            }
+          },
+          "dataset": {
+            "clubs": 2,
+            "result_facts": 9890,
+            "result_sources": 9202,
+            "rosters": 9,
+            "roster_members": 1193
+          }
+        }
+      ]
+    },
+    "browser": {
+      "before": [
+        {
+          "source_sha256": "b40b8477118930b374dad5377a3b994aad1e2c31e98ef0d26c2177dcb7f50200",
+          "dataset_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+          "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+          "python": "3.12.13",
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "cache_limits": "Running browser/server; HTTP cache cleared and disabled; OS/SQLite/standards caches retained",
+          "samples": [
+            {
+              "marks": {
+                "dom": 782.8999999761581,
+                "frames": 917.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 256.6999999284744,
+                  "duration": 62
+                },
+                {
+                  "start": 638.8999999761581,
+                  "duration": 143
+                },
+                {
+                  "start": 782.3999999761581,
+                  "duration": 98
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 276.60000002384186,
+                  "end": 437.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 277.10000002384186,
+                  "end": 387
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 443.2999999523163,
+                  "end": 632.8999999761581
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 906.6000000238419,
+                "frames": 1025.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 277.89999997615814,
+                  "duration": 88
+                },
+                {
+                  "start": 504,
+                  "duration": 58
+                },
+                {
+                  "start": 748.6999999284744,
+                  "duration": 157
+                },
+                {
+                  "start": 906.1999999284744,
+                  "duration": 83
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 294.2999999523163,
+                  "end": 501.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 295.2999999523163,
+                  "end": 477.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 506.60000002384186,
+                  "end": 742.2999999523163
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 797.1999999284744,
+                "frames": 930.0999999046326
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 306.09999990463257,
+                  "duration": 123
+                },
+                {
+                  "start": 670.2999999523163,
+                  "duration": 126
+                },
+                {
+                  "start": 797,
+                  "duration": 96
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 331.1999999284744,
+                  "end": 518.5999999046326
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 332.39999997615814,
+                  "end": 512.3999999761581
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 530.6999999284744,
+                  "end": 662.0999999046326
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 678.5,
+                "frames": 798.6000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 252.5,
+                  "duration": 63
+                },
+                {
+                  "start": 567.8000000715256,
+                  "duration": 110
+                },
+                {
+                  "start": 678.3000000715256,
+                  "duration": 86
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 273.7000000476837,
+                  "end": 435.3000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 274,
+                  "end": 410.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 438.60000002384186,
+                  "end": 564.3999999761581
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 639.0999999046326,
+                "frames": 757.6999999284744
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 234.29999995231628,
+                  "duration": 52
+                },
+                {
+                  "start": 525,
+                  "duration": 113
+                },
+                {
+                  "start": 638.7999999523163,
+                  "duration": 84
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 248.69999992847443,
+                  "end": 378.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 249,
+                  "end": 390
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 399.5,
+                  "end": 522
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 691.8999999761581,
+                "frames": 812.1000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 560.8000000715256,
+                  "duration": 130
+                },
+                {
+                  "start": 691.7000000476837,
+                  "duration": 86
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 256.3000000715256,
+                  "end": 434.7000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 256.8000000715256,
+                  "end": 419.2000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 437.8000000715256,
+                  "end": 557
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 725.2000000476837,
+                "frames": 864.7000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 267.5,
+                  "duration": 58
+                },
+                {
+                  "start": 587.8999999761581,
+                  "duration": 137
+                },
+                {
+                  "start": 724.8999999761581,
+                  "duration": 98
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 283.7000000476837,
+                  "end": 448.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 284.10000002384186,
+                  "end": 455.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 465.39999997615814,
+                  "end": 584.6000000238419
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 695.9000000953674,
+                "frames": 828.4000000953674
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 252.10000002384186,
+                  "duration": 102
+                },
+                {
+                  "start": 585.1000000238419,
+                  "duration": 110
+                },
+                {
+                  "start": 695.7000000476837,
+                  "duration": 90
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 267.2000000476837,
+                  "end": 399.90000009536743
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 267.8000000715256,
+                  "end": 398.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 408.2000000476837,
+                  "end": 581.7000000476837
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 674.4000000953674,
+                "frames": 802.9000000953674
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 262.7000000476837,
+                  "duration": 58
+                },
+                {
+                  "start": 555.1000000238419,
+                  "duration": 119
+                },
+                {
+                  "start": 674.1000000238419,
+                  "duration": 90
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 278,
+                  "end": 428.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 278.3000000715256,
+                  "end": 394.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 432.3000000715256,
+                  "end": 551.8000000715256
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 634.2000000476837,
+                "frames": 769.7000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 235.70000004768372,
+                  "duration": 61
+                },
+                {
+                  "start": 522.2999999523163,
+                  "duration": 111
+                },
+                {
+                  "start": 634,
+                  "duration": 91
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 249.20000004768372,
+                  "end": 390.2000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 250.60000002384186,
+                  "end": 369.2999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 393.7000000476837,
+                  "end": 519.2000000476837
+                }
+              ],
+              "rendered_rows": 144
+            }
+          ],
+          "browser": "145.0.7632.0",
+          "rendered_sha256": "13133a49e656955a0c3453694243913facf84f0fd4f97d413e79bed0205ca847",
+          "readiness_ms": {
+            "median": 820.2500000596046,
+            "range": [
+              757.6999999284744,
+              1025.3999999761581
+            ]
+          },
+          "dom_ms": {
+            "median": 693.9000000357628,
+            "range": [
+              634.2000000476837,
+              906.6000000238419
+            ]
+          }
+        },
+        {
+          "source_sha256": "b40b8477118930b374dad5377a3b994aad1e2c31e98ef0d26c2177dcb7f50200",
+          "dataset_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+          "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+          "python": "3.12.13",
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "cache_limits": "Running browser/server; HTTP cache cleared and disabled; OS/SQLite/standards caches retained",
+          "samples": [
+            {
+              "marks": {
+                "dom": 855.6999999284744,
+                "frames": 981.7999999523163
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 313.5,
+                  "duration": 57
+                },
+                {
+                  "start": 706.3999999761581,
+                  "duration": 149
+                },
+                {
+                  "start": 855.3999999761581,
+                  "duration": 90
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 338.1999999284744,
+                  "end": 500.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 338.7999999523163,
+                  "end": 460.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 505.39999997615814,
+                  "end": 699
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 735.8999999761581,
+                "frames": 855.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 244.39999997615814,
+                  "duration": 80
+                },
+                {
+                  "start": 611.1000000238419,
+                  "duration": 124
+                },
+                {
+                  "start": 735.7000000476837,
+                  "duration": 84
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 265.7999999523163,
+                  "end": 420.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 266.7000000476837,
+                  "end": 384.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 425.10000002384186,
+                  "end": 607.6000000238419
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 817.4000000953674,
+                "frames": 945.6000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 270.7000000476837,
+                  "duration": 93
+                },
+                {
+                  "start": 456.40000009536743,
+                  "duration": 82
+                },
+                {
+                  "start": 661.1000000238419,
+                  "duration": 155
+                },
+                {
+                  "start": 816.1000000238419,
+                  "duration": 96
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 293.40000009536743,
+                  "end": 454.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 294,
+                  "end": 407.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 462.3000000715256,
+                  "end": 657.2000000476837
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 761,
+                "frames": 882.0999999046326
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 281.89999997615814,
+                  "duration": 56
+                },
+                {
+                  "start": 632.1999999284744,
+                  "duration": 128
+                },
+                {
+                  "start": 760.6999999284744,
+                  "duration": 84
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 305.6999999284744,
+                  "end": 461.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 307,
+                  "end": 479
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 488.5,
+                  "end": 628.8999999761581
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 678.2000000476837,
+                "frames": 792.1000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 253.60000002384186,
+                  "duration": 94
+                },
+                {
+                  "start": 561.7000000476837,
+                  "duration": 116
+                },
+                {
+                  "start": 677.8999999761581,
+                  "duration": 81
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 269.10000002384186,
+                  "end": 435.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 269.5,
+                  "end": 404.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 438.10000002384186,
+                  "end": 558.2000000476837
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 726.5,
+                "frames": 838.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 264.40000009536743,
+                  "duration": 76
+                },
+                {
+                  "start": 597.8000000715256,
+                  "duration": 128
+                },
+                {
+                  "start": 726.2000000476837,
+                  "duration": 78
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 279,
+                  "end": 458.90000009536743
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 280,
+                  "end": 466.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 474.8000000715256,
+                  "end": 594.9000000953674
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 759.3000000715256,
+                "frames": 892
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 253,
+                  "duration": 55
+                },
+                {
+                  "start": 633.5,
+                  "duration": 125
+                },
+                {
+                  "start": 759.1000000238419,
+                  "duration": 90
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 267.40000009536743,
+                  "end": 461.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 267.90000009536743,
+                  "end": 469.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 479.40000009536743,
+                  "end": 629.8000000715256
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 728,
+                "frames": 867.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 253.29999995231628,
+                  "duration": 96
+                },
+                {
+                  "start": 615.5,
+                  "duration": 112
+                },
+                {
+                  "start": 727.7000000476837,
+                  "duration": 97
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 293.60000002384186,
+                  "end": 436.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 295,
+                  "end": 411.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 441.39999997615814,
+                  "end": 612.5
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 665.1000000238419,
+                "frames": 796.3000000715256
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 250.80000007152557,
+                  "duration": 77
+                },
+                {
+                  "start": 554.6000000238419,
+                  "duration": 110
+                },
+                {
+                  "start": 664.9000000953674,
+                  "duration": 92
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 267.10000002384186,
+                  "end": 424.40000009536743
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 267.90000009536743,
+                  "end": 385.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 427.10000002384186,
+                  "end": 551.8000000715256
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 652.7000000476837,
+                "frames": 778.3000000715256
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 263.5,
+                  "duration": 55
+                },
+                {
+                  "start": 538.8000000715256,
+                  "duration": 113
+                },
+                {
+                  "start": 652.3999999761581,
+                  "duration": 86
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 281.10000002384186,
+                  "end": 410.7000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 282.8000000715256,
+                  "end": 401.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 415.10000002384186,
+                  "end": 535.6000000238419
+                }
+              ],
+              "rendered_rows": 144
+            }
+          ],
+          "browser": "145.0.7632.0",
+          "rendered_sha256": "13133a49e656955a0c3453694243913facf84f0fd4f97d413e79bed0205ca847",
+          "readiness_ms": {
+            "median": 861.4499999880791,
+            "range": [
+              778.3000000715256,
+              981.7999999523163
+            ]
+          },
+          "dom_ms": {
+            "median": 731.9499999880791,
+            "range": [
+              652.7000000476837,
+              855.6999999284744
+            ]
+          }
+        }
+      ],
+      "after": [
+        {
+          "source_sha256": "89e33375798b8853266a4bd7e5c0eabd462c086e71cfc98995fd746b6ef84850",
+          "dataset_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+          "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+          "python": "3.12.13",
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "cache_limits": "Running browser/server; HTTP cache cleared and disabled; OS/SQLite/standards caches retained",
+          "samples": [
+            {
+              "marks": {
+                "dom": 630,
+                "frames": 769.1000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 257.10000002384186,
+                  "duration": 59
+                },
+                {
+                  "start": 503.39999997615814,
+                  "duration": 126
+                },
+                {
+                  "start": 629.7999999523163,
+                  "duration": 103
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 285.2999999523163,
+                  "end": 344.89999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 286.5,
+                  "end": 381
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 388.89999997615814,
+                  "end": 500.1999999284744
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 613.3999999761581,
+                "frames": 732.7999999523163
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 248.60000002384186,
+                  "duration": 57
+                },
+                {
+                  "start": 497.5,
+                  "duration": 115
+                },
+                {
+                  "start": 613.1000000238419,
+                  "duration": 84
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 262.7999999523163,
+                  "end": 329.7000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 263.39999997615814,
+                  "end": 364.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 374,
+                  "end": 494.39999997615814
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 573.9000000953674,
+                "frames": 702
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 241.70000004768372,
+                  "duration": 57
+                },
+                {
+                  "start": 442,
+                  "duration": 131
+                },
+                {
+                  "start": 573.5,
+                  "duration": 92
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 257,
+                  "end": 320
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 259.40000009536743,
+                  "end": 356
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 365.90000009536743,
+                  "end": 437
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 561.7999999523163,
+                "frames": 680.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 248,
+                  "duration": 66
+                },
+                {
+                  "start": 442.2999999523163,
+                  "duration": 119
+                },
+                {
+                  "start": 561.6000000238419,
+                  "duration": 83
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 262.60000002384186,
+                  "end": 326.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 262.89999997615814,
+                  "end": 364.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 374.39999997615814,
+                  "end": 438.39999997615814
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 560.8000000715256,
+                "frames": 682.2000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 448.40000009536743,
+                  "duration": 112
+                },
+                {
+                  "start": 560.5,
+                  "duration": 86
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 269.60000002384186,
+                  "end": 361.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 270,
+                  "end": 371
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 380.60000002384186,
+                  "end": 445.5
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 633.8999999761581,
+                "frames": 752.8000000715256
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 248.80000007152557,
+                  "duration": 50
+                },
+                {
+                  "start": 504,
+                  "duration": 129
+                },
+                {
+                  "start": 633.6000000238419,
+                  "duration": 83
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 262.3000000715256,
+                  "end": 416.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 262.60000002384186,
+                  "end": 422
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 430,
+                  "end": 500.5
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 630.6000000238419,
+                "frames": 768
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 241.89999997615814,
+                  "duration": 56
+                },
+                {
+                  "start": 502.10000002384186,
+                  "duration": 128
+                },
+                {
+                  "start": 630.3999999761581,
+                  "duration": 92
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 257.60000002384186,
+                  "end": 409.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 258.2000000476837,
+                  "end": 419.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 429.39999997615814,
+                  "end": 498.7999999523163
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 639.7999999523163,
+                "frames": 770.2999999523163
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 253,
+                  "duration": 54
+                },
+                {
+                  "start": 504.7999999523163,
+                  "duration": 134
+                },
+                {
+                  "start": 639.6000000238419,
+                  "duration": 93
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 267.5,
+                  "end": 325.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 268.2000000476837,
+                  "end": 372.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 383.10000002384186,
+                  "end": 501.2000000476837
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 614.2000000476837,
+                "frames": 750.6000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 254.30000007152557,
+                  "duration": 59
+                },
+                {
+                  "start": 504.7000000476837,
+                  "duration": 109
+                },
+                {
+                  "start": 614,
+                  "duration": 91
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 270.39999997615814,
+                  "end": 333
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 271.3000000715256,
+                  "end": 369.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 377.2000000476837,
+                  "end": 501.7000000476837
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 576.8999999761581,
+                "frames": 720
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 250.10000002384186,
+                  "duration": 64
+                },
+                {
+                  "start": 460.2000000476837,
+                  "duration": 116
+                },
+                {
+                  "start": 576.8000000715256,
+                  "duration": 99
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 266.60000002384186,
+                  "end": 331.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 267,
+                  "end": 376.39999997615814
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 385.10000002384186,
+                  "end": 456.8000000715256
+                }
+              ],
+              "rendered_rows": 144
+            }
+          ],
+          "browser": "145.0.7632.0",
+          "rendered_sha256": "13133a49e656955a0c3453694243913facf84f0fd4f97d413e79bed0205ca847",
+          "readiness_ms": {
+            "median": 741.6999999880791,
+            "range": [
+              680.3999999761581,
+              770.2999999523163
+            ]
+          },
+          "dom_ms": {
+            "median": 613.8000000119209,
+            "range": [
+              560.8000000715256,
+              639.7999999523163
+            ]
+          }
+        },
+        {
+          "source_sha256": "89e33375798b8853266a4bd7e5c0eabd462c086e71cfc98995fd746b6ef84850",
+          "dataset_sha256": "86ba374c5ae3d9a659fe1ff33d78022c8f8f590eff50844d75bf5c3a89dca5ff",
+          "host": "Linux-7.0.0-1013-oracle-aarch64-with-glibc2.43",
+          "python": "3.12.13",
+          "settings": {
+            "width": 1440,
+            "height": 1000,
+            "latency_ms": 50,
+            "cpu_rate": 1
+          },
+          "cache_limits": "Running browser/server; HTTP cache cleared and disabled; OS/SQLite/standards caches retained",
+          "samples": [
+            {
+              "marks": {
+                "dom": 605.5,
+                "frames": 724.7999999523163
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 486.1999999284744,
+                  "duration": 119
+                },
+                {
+                  "start": 605.2999999523163,
+                  "duration": 85
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 252.39999997615814,
+                  "end": 307.7999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 252.69999992847443,
+                  "end": 354.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 364.39999997615814,
+                  "end": 482.89999997615814
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 611.3999999761581,
+                "frames": 725.3999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 498.09999990463257,
+                  "duration": 112
+                },
+                {
+                  "start": 611.0999999046326,
+                  "duration": 79
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 261.6999999284744,
+                  "end": 320.6999999284744
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 262.09999990463257,
+                  "end": 360
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 369.89999997615814,
+                  "end": 494.59999990463257
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 595.5,
+                "frames": 719.5
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 245.20000004768372,
+                  "duration": 79
+                },
+                {
+                  "start": 472.39999997615814,
+                  "duration": 122
+                },
+                {
+                  "start": 595.2000000476837,
+                  "duration": 89
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 260,
+                  "end": 327.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 260.60000002384186,
+                  "end": 389.2000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 398.60000002384186,
+                  "end": 469
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 577.7000000476837,
+                "frames": 690.2000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 251,
+                  "duration": 62
+                },
+                {
+                  "start": 466.7000000476837,
+                  "duration": 110
+                },
+                {
+                  "start": 577.4000000953674,
+                  "duration": 78
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 266.40000009536743,
+                  "end": 326.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 266.7000000476837,
+                  "end": 378.3000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 389.10000002384186,
+                  "end": 462.8000000715256
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 561.2000000476837,
+                "frames": 671.7000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 246.29999995231628,
+                  "duration": 60
+                },
+                {
+                  "start": 452.7999999523163,
+                  "duration": 108
+                },
+                {
+                  "start": 560.8999999761581,
+                  "duration": 76
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 262.2999999523163,
+                  "end": 321.60000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 262.7000000476837,
+                  "end": 366.7000000476837
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 377.2000000476837,
+                  "end": 450
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 626.6000000238419,
+                "frames": 737.8999999761581
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 501.5,
+                  "duration": 124
+                },
+                {
+                  "start": 626.3000000715256,
+                  "duration": 77
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 261.89999997615814,
+                  "end": 350.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 262.2000000476837,
+                  "end": 418.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 426,
+                  "end": 497.8000000715256
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 637.7000000476837,
+                "frames": 769.2000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 244.5,
+                  "duration": 53
+                },
+                {
+                  "start": 515.3999999761581,
+                  "duration": 122
+                },
+                {
+                  "start": 637.5,
+                  "duration": 89
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 260.39999997615814,
+                  "end": 423.5
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 260.89999997615814,
+                  "end": 432.3000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 442.10000002384186,
+                  "end": 512.2000000476837
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 621.2000000476837,
+                "frames": 749.2000000476837
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 257.2000000476837,
+                  "duration": 54
+                },
+                {
+                  "start": 511.89999997615814,
+                  "duration": 108
+                },
+                {
+                  "start": 620.7999999523163,
+                  "duration": 87
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 273.10000002384186,
+                  "end": 355.2999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 273.39999997615814,
+                  "end": 378.2999999523163
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 387.39999997615814,
+                  "end": 508.5
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 678.4000000953674,
+                "frames": 831.9000000953674
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 572.1000000238419,
+                  "duration": 106
+                },
+                {
+                  "start": 678.1000000238419,
+                  "duration": 99
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 268.2000000476837,
+                  "end": 331.40000009536743
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 269.3000000715256,
+                  "end": 405.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 413.2000000476837,
+                  "end": 569.1000000238419
+                }
+              ],
+              "rendered_rows": 144
+            },
+            {
+              "marks": {
+                "dom": 562.5,
+                "frames": 698.1000000238419
+              },
+              "csp": [],
+              "longTasks": [
+                {
+                  "start": 243.80000007152557,
+                  "duration": 54
+                },
+                {
+                  "start": 453.5,
+                  "duration": 108
+                },
+                {
+                  "start": 562.3000000715256,
+                  "duration": 89
+                }
+              ],
+              "rows": 144,
+              "virtual": false,
+              "requests": [
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times/options",
+                  "start": 257,
+                  "end": 317.8000000715256
+                },
+                {
+                  "path": "/club/fmc/api/v1/standards",
+                  "start": 257.5,
+                  "end": 371.10000002384186
+                },
+                {
+                  "path": "/club/fmc/api/v1/reports/group-times",
+                  "start": 379.89999997615814,
+                  "end": 449.7000000476837
+                }
+              ],
+              "rendered_rows": 144
+            }
+          ],
+          "browser": "145.0.7632.0",
+          "rendered_sha256": "13133a49e656955a0c3453694243913facf84f0fd4f97d413e79bed0205ca847",
+          "readiness_ms": {
+            "median": 725.0999999642372,
+            "range": [
+              671.7000000476837,
+              831.9000000953674
+            ]
+          },
+          "dom_ms": {
+            "median": 608.4499999880791,
+            "range": [
+              561.2000000476837,
+              678.4000000953674
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "plans": {
+    "before": {
+      "options": [
+        {
+          "sql_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN sqlite_temp_master",
+            "UNION USING TEMP B-TREE",
+            "SCAN sqlite_master"
+          ]
+        },
+        {
+          "sql_sha256": "b5787140c731a93c9631a940360de94dd9d9e7b21dfe711ba0068b392e22c0d1",
+          "nodes": [
+            "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+          ]
+        },
+        {
+          "sql_sha256": "f50f70258af6b0c903a1860a7dc3ad5e5c23919175de3ca811f36314c0621ec0",
+          "nodes": [
+            "CO-ROUTINE available",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 10",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "MATERIALIZE swimmer_meets",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 14",
+            "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "BLOOM FILTER ON r (swimmer_id=?)",
+            "SEARCH r USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=?)",
+            "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+            "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+            "UNION USING TEMP B-TREE",
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH main.rosters USING COVERING INDEX roster_season (club_id=? AND season_id>?)",
+            "SCAN available",
+            "USE TEMP B-TREE FOR DISTINCT",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "current": [
+        {
+          "sql_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN sqlite_temp_master",
+            "UNION USING TEMP B-TREE",
+            "SCAN sqlite_master"
+          ]
+        },
+        {
+          "sql_sha256": "1c912d32b763708879e251f2674a2f7240252819b97d7cee4bc542c9978577f7",
+          "nodes": [
+            "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+          ]
+        },
+        {
+          "sql_sha256": "2dfbcd1c1cf4357401b830c77cdea9f4483823656f5ae8b58115a6f42945615b",
+          "nodes": [
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 5",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "MATERIALIZE swimmer_meets",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 10",
+            "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "MATERIALIZE meet_display_contexts",
+            "CO-ROUTINE l",
+            "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+            "SCAN l",
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=? AND planned_meet_id=?)",
+            "SCAN r",
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+            "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+            "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+            "BLOOM FILTER ON mc (meet_id=? AND source_url=?)",
+            "SEARCH mc USING AUTOMATIC COVERING INDEX (meet_id=? AND source_url=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "previous": [
+        {
+          "sql_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN sqlite_temp_master",
+            "UNION USING TEMP B-TREE",
+            "SCAN sqlite_master"
+          ]
+        },
+        {
+          "sql_sha256": "1c912d32b763708879e251f2674a2f7240252819b97d7cee4bc542c9978577f7",
+          "nodes": [
+            "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+          ]
+        },
+        {
+          "sql_sha256": "6f88c33750bc6b7f8c2abe5b2f7787831cbc5d0102e21a668fe4aa681632c2a5",
+          "nodes": [
+            "CO-ROUTINE ranked",
+            "CO-ROUTINE (subquery-38)",
+            "CO-ROUTINE candidates",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 24",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "MATERIALIZE swimmer_meets",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 32",
+            "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "MATERIALIZE meet_display_contexts",
+            "CO-ROUTINE l",
+            "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+            "SCAN l",
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=? AND planned_meet_id=?)",
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "BLOOM FILTER ON r (season_id=? AND event_course=? AND swimmer_id=?)",
+            "SEARCH r USING AUTOMATIC PARTIAL COVERING INDEX (season_id=? AND event_course=? AND swimmer_id=?)",
+            "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+            "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+            "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+            "BLOOM FILTER ON mc (meet_id=? AND source_url=?)",
+            "SEARCH mc USING AUTOMATIC COVERING INDEX (meet_id=? AND source_url=?) LEFT-JOIN",
+            "UNION ALL",
+            "CO-ROUTINE ranked_manual",
+            "CO-ROUTINE (subquery-39)",
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 13",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "BLOOM FILTER ON manual (event_course=? AND origin=? AND swimmer_id=?)",
+            "SEARCH manual USING AUTOMATIC PARTIAL COVERING INDEX (event_course=? AND origin=? AND swimmer_id=?)",
+            "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY",
+            "SCAN (subquery-39)",
+            "SCAN manual",
+            "CORRELATED SCALAR SUBQUERY 6",
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 21",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "BLOOM FILTER ON official (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+            "SEARCH official USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+            "SCAN candidates",
+            "USE TEMP B-TREE FOR ORDER BY",
+            "SCAN (subquery-38)",
+            "SCAN ranked",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "roster": [
+        {
+          "sql_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN sqlite_temp_master",
+            "UNION USING TEMP B-TREE",
+            "SCAN sqlite_master"
+          ]
+        },
+        {
+          "sql_sha256": "1c912d32b763708879e251f2674a2f7240252819b97d7cee4bc542c9978577f7",
+          "nodes": [
+            "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+          ]
+        },
+        {
+          "sql_sha256": "8b6c21afca88ceab002e3afc30c43b8ad8770634614f6a1365f2ad37980a8ada",
+          "nodes": [
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "meets": [
+        {
+          "sql_sha256": "42805d87ab4bdb866e5c13c260470e88e06ed4327ef8c96bb58cd8862ed35a06",
+          "nodes": [
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "sql_sha256": "1f87881aba3b5ce30081a6c9721ea7da1a953fa61da356670e6dd7eb1f6f8331",
+          "nodes": [
+            "SEARCH main.meet_entries USING INDEX sqlite_autoindex_meet_entries_1 (club_id=? AND planned_meet_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)"
+          ]
+        }
+      ]
+    },
+    "after": {
+      "options": [
+        {
+          "sql_sha256": "5e99b9f5660ac81e9ad9a50f1da275f1c07720d5d48f52a04df304c219b1fdc2",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH main.rosters USING COVERING INDEX roster_season (club_id=? AND season_id>?)"
+          ]
+        },
+        {
+          "sql_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN sqlite_temp_master",
+            "UNION USING TEMP B-TREE",
+            "SCAN sqlite_master"
+          ]
+        },
+        {
+          "sql_sha256": "b5787140c731a93c9631a940360de94dd9d9e7b21dfe711ba0068b392e22c0d1",
+          "nodes": [
+            "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+          ]
+        },
+        {
+          "sql_sha256": "ea33cdaea3fc50f4bffcac6092479fe4e1e2d473c508218003cbd3bc2e4f0b31",
+          "nodes": [
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)"
+          ]
+        },
+        {
+          "sql_sha256": "4f5220035602b418c71540b929f2c7992b69822ba6080e577b6e52391d175a7d",
+          "nodes": [
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=? AND swimmer_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "LIST SUBQUERY 2",
+            "SCAN 5-ROW VALUES CLAUSE",
+            "CREATE BLOOM FILTER",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 5",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "REUSE LIST SUBQUERY 2",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "SCAN r",
+            "REUSE LIST SUBQUERY 2",
+            "USE TEMP B-TREE FOR DISTINCT"
+          ]
+        }
+      ],
+      "roster": [
+        {
+          "sql_sha256": "e3908121c9a10f2caf934cf5b689777a3a178862c567c7ac1a736fb35911b73b",
+          "nodes": [
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SCAN sqlite_temp_master",
+            "UNION USING TEMP B-TREE",
+            "SCAN sqlite_master"
+          ]
+        },
+        {
+          "sql_sha256": "1c912d32b763708879e251f2674a2f7240252819b97d7cee4bc542c9978577f7",
+          "nodes": [
+            "SEARCH main.rosters USING INDEX roster_season (club_id=? AND season_id=? AND course_type=?)"
+          ]
+        },
+        {
+          "sql_sha256": "8b6c21afca88ceab002e3afc30c43b8ad8770634614f6a1365f2ad37980a8ada",
+          "nodes": [
+            "SEARCH main.club_athletes USING INDEX sqlite_autoindex_club_athletes_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 2",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)",
+            "SEARCH main.athlete_profiles USING INDEX sqlite_autoindex_athlete_profiles_1 (club_id=? AND swimmer_id=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "current": [
+        {
+          "sql_sha256": "785fa79f7105be37dc4347f38edbed2eeb89359e88a24714569bc54aba6c428a",
+          "nodes": [
+            "MATERIALIZE selected_results",
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=? AND swimmer_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 6",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "SCAN r",
+            "MATERIALIZE selected_meets",
+            "CO-ROUTINE swimmer_meets",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "LIST SUBQUERY 2",
+            "SCAN selected_results",
+            "CREATE BLOOM FILTER",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=? AND meet_id=?)",
+            "REUSE LIST SUBQUERY 2",
+            "CORRELATED SCALAR SUBQUERY 9",
+            "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "SCAN swimmer_meets",
+            "REUSE LIST SUBQUERY 2",
+            "SCAN r",
+            "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+            "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        {
+          "sql_sha256": "3214b0d1af79bc0e9d94b98dba2fd327049ac365ca6571faeedaa2f6ed631982",
+          "nodes": [
+            "CO-ROUTINE l",
+            "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+            "MATERIALIZE wanted",
+            "SCAN 5 CONSTANT ROWS",
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+            "SCAN w",
+            "BLOOM FILTER ON l (source_file=? AND imported_meet_id=?)",
+            "SEARCH l USING AUTOMATIC COVERING INDEX (source_file=? AND imported_meet_id=?)"
+          ]
+        }
+      ],
+      "previous": [
+        {
+          "sql_sha256": "f2682887f590aa5c79bb234394a74ebb65c53b3deb74cdd8208c1534f4b9b9e2",
+          "nodes": [
+            "CO-ROUTINE ranked",
+            "CO-ROUTINE (subquery-27)",
+            "CO-ROUTINE candidates",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "MATERIALIZE selected_results",
+            "CO-ROUTINE results",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH s USING INDEX source_swimmer_lookup (club_id=? AND swimmer_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "CORRELATED SCALAR SUBQUERY 19",
+            "SEARCH s USING COVERING INDEX source_result_lookup (result_id=? AND club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=?)",
+            "SCAN r",
+            "MATERIALIZE selected_meets",
+            "CO-ROUTINE swimmer_meets",
+            "COMPOUND QUERY",
+            "LEFT-MOST SUBQUERY",
+            "SEARCH main.meet_participants USING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "LIST SUBQUERY 2",
+            "SCAN selected_results",
+            "CREATE BLOOM FILTER",
+            "UNION USING TEMP B-TREE",
+            "SEARCH g USING INDEX sqlite_autoindex_result_grants_1 (club_id=?)",
+            "SEARCH f USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH cm USING INTEGER PRIMARY KEY (rowid=?)",
+            "SEARCH ca USING INDEX club_athlete_canonical (athlete_id=? AND club_id=?)",
+            "SEARCH mk USING INDEX sqlite_autoindex_meet_keys_1 (club_id=? AND meet_id=?)",
+            "REUSE LIST SUBQUERY 2",
+            "CORRELATED SCALAR SUBQUERY 22",
+            "SEARCH p USING COVERING INDEX sqlite_autoindex_meet_participants_1 (club_id=? AND swimmer_id=? AND meet_id=?)",
+            "SCAN swimmer_meets",
+            "REUSE LIST SUBQUERY 2",
+            "SCAN r",
+            "BLOOM FILTER ON m (swimmer_id=? AND meet_id=?)",
+            "SEARCH m USING AUTOMATIC COVERING INDEX (swimmer_id=? AND meet_id=?) LEFT-JOIN",
+            "UNION ALL",
+            "CO-ROUTINE ranked_manual",
+            "CO-ROUTINE (subquery-28)",
+            "SCAN manual",
+            "USE TEMP B-TREE FOR ORDER BY",
+            "SCAN (subquery-28)",
+            "SCAN manual",
+            "CORRELATED SCALAR SUBQUERY 6",
+            "BLOOM FILTER ON official (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+            "SEARCH official USING AUTOMATIC PARTIAL COVERING INDEX (swimmer_id=? AND event_distance=? AND event_stroke=?)",
+            "SCAN candidates",
+            "USE TEMP B-TREE FOR ORDER BY",
+            "SCAN (subquery-27)",
+            "SCAN ranked",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        },
+        {
+          "sql_sha256": "5003a71a989807d0cdc0648c0e40e4c44181ac611be8f1aee4f72d5a71e32d13",
+          "nodes": [
+            "CO-ROUTINE l",
+            "SEARCH main.meet_source_links USING INDEX idx_meet_source_display (club_id=?)",
+            "MATERIALIZE wanted",
+            "SCAN 3 CONSTANT ROWS",
+            "SCAN w",
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+            "BLOOM FILTER ON l (source_file=? AND imported_meet_id=?)",
+            "SEARCH l USING AUTOMATIC COVERING INDEX (source_file=? AND imported_meet_id=?)"
+          ]
+        }
+      ],
+      "meets": [
+        {
+          "sql_sha256": "42805d87ab4bdb866e5c13c260470e88e06ed4327ef8c96bb58cd8862ed35a06",
+          "nodes": [
+            "SEARCH main.club_meets USING INDEX sqlite_autoindex_club_meets_1 (club_id=?)",
+            "USE TEMP B-TREE FOR ORDER BY"
+          ]
+        }
+      ],
+      "entries": [
+        {
+          "sql_sha256": "f75c71a170ec97c1262fee38c24b4644eefc9b3e8d32e558d39d84d14eeb2298",
+          "nodes": [
+            "SEARCH main.meet_entries USING INDEX sqlite_autoindex_meet_entries_1 (club_id=? AND planned_meet_id=? AND swimmer_id=?)",
+            "CORRELATED SCALAR SUBQUERY 1",
+            "SEARCH main.rosters USING INDEX roster_archive (club_id=? AND roster_kind=?)",
+            "SEARCH main.roster_members USING COVERING INDEX sqlite_autoindex_roster_members_1 (club_id=? AND team_roster_id=? AND swimmer_id=?)"
+          ]
+        }
+      ]
+    }
+  }
+}

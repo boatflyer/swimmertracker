@@ -689,7 +689,8 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
         with page.expect_response(lambda response: "/api/v1/athletes/1?" in response.url and "include=" not in response.url) as detail_response:
             page.locator(".swimmer-card").filter(has_text="Alice Example").click()
         free = next(row for row in detail_response.value.json()["data"]["results"] if row["event_name"] == "100 Y Free")
-        assert {cut["style"] for cut in free["senior_cuts"] if cut["qualified"]} == {"cutoff-regional", "cutoff-age-group"}
+        assert {cut["style"] for cut in free["current_comparison"]["senior_cuts"] if cut["qualified"]} == {"cutoff-regional", "cutoff-age-group"}
+        assert free["standard_label"] == "AAA"
         free_row = page.locator(".results-desktop-table tbody tr").filter(has_text="100 Y Free").first
         expect(free_row.locator(".cutoff-regional")).to_have_count(0)
         expect(free_row.locator(".cutoff-age-group")).to_contain_text("Championships")
@@ -728,7 +729,7 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
         cell = page.locator(".sheet-meet-row td[data-col-index]").filter(has_text="52.10").first
         expect(cell).to_have_text("52.10")
-        assert_appearance(cell)
+        expect(cell).to_have_css("background-color", "rgb(217, 210, 233)")
         if page.locator(".sheet-standards-toggle").get_attribute("aria-expanded") == "false":
             page.locator(".sheet-standards-toggle").click()
         reference = page.locator(".sheet-standards-table th").filter(has_text="Club State")
@@ -736,7 +737,7 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
         assert_appearance(reference)
         page.get_by_role("button", name="Hide standards", exact=True).click()
         cell.click()
-        inspector_badge = page.locator(".cell-inspector-pills .status-pill").filter(has_text="Club State Standard")
+        inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="Current: Club State")
         expect(inspector_badge).to_be_visible()
         assert_appearance(inspector_badge)
         qualifications = page.locator(".cell-inspector-meta > div").filter(has_text="Championships Qualifier")
@@ -781,8 +782,10 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         expect(page.get_by_role("heading", name="Your standards", exact=True)).to_be_visible()
         page.goto(f"{base_url}/club/fmc/team-results/swimmers")
         page.locator(".swimmer-card").filter(has_text="Alice Example").click()
-        badge = page.locator(".results-desktop-table tbody tr").filter(has_text="100 Y Free").first.locator(".cutoff-age-group")
-        expect(badge).to_have_text("State")
+        free_row = page.locator(".results-desktop-table tbody tr").filter(has_text="100 Y Free").first
+        expect(free_row.locator(".cutoff-age-group").filter(has_text="Age Groups")).to_be_visible()
+        badge = free_row.locator(".status-pill").filter(has_text="Current: State")
+        expect(badge).to_have_text("Current: State")
         def assert_appearance(locator):
             expect(locator).to_have_css("background-color", "rgb(227, 234, 234)" if locator.evaluate("node => node.classList.contains('status-pill')") else "rgb(69, 129, 142)")
             expect(locator).to_have_css("font-weight", "700")
@@ -795,16 +798,16 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         page.locator('.sheet-age-filter label:has(input[value="11"]) span').click()
         cell = page.locator(".sheet-meet-row td[data-col-index]").filter(has_text="52.10").first
         expect(cell).to_have_text("52.10")
-        assert_appearance(cell)
+        expect(cell).to_have_css("background-color", "rgb(204, 204, 204)")
         if page.locator(".sheet-standards-toggle").get_attribute("aria-expanded") == "false":
             page.locator(".sheet-standards-toggle").click()
         assert_appearance(page.locator(".sheet-cut-label").filter(has_text="State 11").first)
         page.get_by_role("button", name="Hide standards", exact=True).click()
         cell.click()
-        inspector_badge = page.locator(".cell-inspector-pills .cutoff-age-group")
-        expect(inspector_badge).to_have_text("State ✓")
+        inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="Current: State")
+        expect(inspector_badge).to_have_text("Current: State")
         assert_appearance(inspector_badge)
-        expect(page.locator(".cell-inspector-meta")).to_contain_text("State Qualifier ✓")
+        expect(page.locator(".cell-inspector-meta")).to_contain_text("Age Groups Qualifier ✓")
         page.set_viewport_size({"width": 390, "height": 844})
         expect(inspector_badge).to_be_visible()
         assert_appearance(inspector_badge)
@@ -1608,6 +1611,49 @@ def test_group_times_export_is_available_before_generating_a_sheet() -> None:
             page.get_by_role("button", name="Excel workbook", exact=True).click()
         assert download_info.value.suggested_filename.endswith(".xlsx")
 
+        browser.close()
+
+
+def test_selected_group_exports_preserve_downloads_after_dynamic_navigation() -> None:
+    from io import BytesIO
+    from pathlib import Path
+    from zipfile import ZipFile
+    from openpyxl import load_workbook
+
+    with browser_app(configure_current=True, include_relay_results=True) as (base_url, _), sync_playwright() as playwright:
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": 1280, "height": 900})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script("window.exportCsp=[]; addEventListener('securitypolicyviolation', event => exportCsp.push(event.violatedDirective));")
+        login(page, base_url)
+        page.goto(f"{base_url}/team-results/swimmers")
+        page.locator('a[data-team-results-view="group-sheet"]:visible').click()
+        expect(page.get_by_role("button", name="Export", exact=True)).to_be_enabled()
+        page.get_by_role("button", name="Export", exact=True).click()
+        dialog = page.locator(".group-export-dialog")
+        dialog.locator('select[x-model="exportSeason"]').select_option("29:Y")
+        for checkbox in dialog.locator('input[name="export_group"]').all():
+            checkbox.uncheck()
+        dialog.locator('input[name="export_group"][value="F|15-16"]').check()
+        with page.expect_download() as downloaded:
+            dialog.get_by_role("button", name="Excel workbook", exact=True).click()
+        download = downloaded.value
+        assert download.suggested_filename == "2025-2026_Short_Course-Y.xlsx"
+        book = load_workbook(BytesIO(Path(download.path()).read_bytes()))
+        assert book.sheetnames == ["Girls 15", "Girls 16"]
+        alice = book["Girls 15"]
+        rows = list(alice.values)
+        free = next(row for row in rows if row[0] == "Athlete").index("100 FR")
+        assert [row[free] for row in rows if row[1] == "Spring Invite" and row[free]] == ["52.10"]
+        assert any(row[0] == "Alice Example" for row in rows)
+        assert [row[free] for row in book["Girls 16"].values if row[1] == "Browser Relay Meet" and row[free]] == ["59.00", "61.00"]
+        with page.expect_download() as downloaded:
+            dialog.get_by_role("button", name="CSV tabs (.zip)", exact=True).click()
+        with ZipFile(BytesIO(Path(downloaded.value.path()).read_bytes())) as archive:
+            assert archive.namelist() == ["Girls 15.csv", "Girls 16.csv"]
+            assert "52.10" in archive.read("Girls 15.csv").decode("utf-8-sig")
+        assert errors == [] and page.evaluate("exportCsp") == []
         browser.close()
 
 
@@ -2647,6 +2693,69 @@ def test_linked_meet_rename_updates_results_analysis_and_downloads_with_csp() ->
         expect(page.locator('.results-desktop-table tbody')).to_contain_text('Red White Blue')
         assert errors == [] and page.evaluate('window.cspErrors') == []
         browser.close()
+
+
+@pytest.mark.parametrize("navigation,width", [("direct", 1440), ("dynamic", 390)])
+def test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts(navigation, width):
+    from tests._test_data import MeetReference, SwimResult, replace_swimmer_results
+    from swimresults.imports.repository import upsert_identity_profile
+    from swimresults.platform.database import connect_results_db
+    from tests.test_historical_standards import stored_facts
+
+    fixture_holder = []
+
+    def setup(fixture):
+        fixture_holder.append(fixture)
+        connection = connect_results_db(fixture.db_path, club_slug="fmc")
+        upsert_identity_profile(connection, 1, first_name="Alice", last_name="Example", preferred_name="",
+                                birth_date="2011-01-01", updated_at="2026-11-03")
+        replace_swimmer_results(connection, swimmer_id=1, swimmer_age=9,
+            meets=[MeetReference(1, 71, "Historic AAA meet", "2024-03-18", "", "browser-history")],
+            results=[SwimResult(1, 71, "Historic AAA meet", "2024-03-18", 27, 9, "10 & under",
+                "1|100|Y|1", "100 Y Free", "Y", 100, "1", 1, "Finals", "1:01.10", 61.1,
+                "1", None, None, "", "browser-history")], synced_at="2026-11-03")
+        connection.commit()
+        connection.close()
+
+    with browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), sync_playwright() as playwright:
+        fixture = fixture_holder[0]
+        before = stored_facts(fixture.db_path)
+        browser = launch_browser(playwright)
+        page = browser.new_page(viewport={"width": width, "height": 900})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script("window.historyCspErrors=[]; document.addEventListener('securitypolicyviolation', e => window.historyCspErrors.push(e.violatedDirective));")
+        login(page, base_url)
+        target = f"{base_url}/team-results/swimmers?swimmer_id=1"
+        if navigation == "dynamic":
+            page.evaluate("url => SwimNavigation.navigate(url)", target)
+        else:
+            page.goto(target)
+        expect(page.locator(".standard-badge-stack").get_by_text("AAA", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Analyze", exact=True).click()
+        expect(page.locator("svg.analysis-chart")).to_be_visible()
+        component = page.locator('[x-data="analysisPanel"]')
+        state = component.evaluate("""node => {
+            const app = Alpine.$data(node);
+            const swim = app.payload.swims[0];
+            return {rating: swim.standard_label, age: swim.swimmer_age,
+              context: app.payload.swimmer.age_group,
+              lines: app.chartData.standardLines.map(line => [line.label, line.seconds]),
+              current: app.payload.national_standards.map(cut => [cut.label, cut.seconds]),
+              tooltip: app.pointTooltip(swim)};
+        }""")
+        assert state["rating"] == "AAA" and state["age"] == 9
+        assert state["context"] != "10 & under"
+        assert state["lines"] and all(line in state["current"] for line in state["lines"])
+        assert "AAA achieved" in state["tooltip"]
+        component.evaluate("""node => {
+            const app = Alpine.$data(node);
+            app.hoverPoint = {swim: app.chartData.points[0], screenX: 150, screenY: 300};
+        }""")
+        expect(page.locator(".analysis-hover-achievement")).to_have_text("AAA achieved")
+        assert errors == [] and page.evaluate("window.historyCspErrors") == []
+        browser.close()
+        assert stored_facts(fixture.db_path) == before
 
 
 def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:

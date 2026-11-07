@@ -1,8 +1,12 @@
 # Database schema
 
+Historical achievement reads immutable published cuts from `resources/standards_history.json`, independently of the live `time_standards` table. No historical classification is written into result facts, and a live reference refresh cannot replace archived cuts. Recorded swim facts remain unchanged by birthdays, roster changes, standards edits or reads. See [historical standards](historical-standards.md).
+
 Current head: **1.17.0** (compatibility ledger **41**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
+
+Schema 1.16.0 (`+040`) adds the global `standards_state(singleton, database_uuid, epoch)` control row and nine permanent insert/update/delete triggers on `time_standards`, `club_standard_sets` and `club_standard_tables`. The singleton UUID distinguishes database origins; the transactional epoch detects every standards mutation, including raw SQL without a public revision change. These support bounded per-process immutable compiled lookups with cross-worker freshness. This global table is described separately from tenant-owned table specifications and is not exposed through scoped aliases. A covering `source_swimmer_lookup(club_id,swimmer_id,result_id,meet_id)` index also lets scoped result reads select swimmer contributions before joining facts. Existing rows and counts are unchanged. New-club provisioning preserves the control row. Migration failure rolls back the row, triggers and ledger together.
 
 Schema 1.15.1 (`+039`) adds the `(club_id, imported_meet_id, source_file)` lookup index on `meet_source_links` and corrects only the verified FMC planned meet `11` from FMC Time Trial to 2026 FMC Red, White, Blue Intersquad. The correction requires the original title, October 2 date, imported ID `4135973059`, and matching linked participation evidence. It preserves every existing-table count, imported label, result fact/source, entry and other-club row; an already-renamed record is untouched.
 

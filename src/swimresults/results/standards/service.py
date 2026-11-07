@@ -105,7 +105,7 @@ def national_standards_payload() -> list[dict[str, Any]]:
     return payload
 
 
-def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[str, Any]:
+def classify_illinois_qualifiers(result: dict[str, Any], gender: str, *, lookup=None) -> dict[str, Any]:
     current_age = _standards_age(result)
     if current_age is not None and illinois_age_label(current_age) is None:
         return _empty_illinois_qualifiers()
@@ -125,7 +125,8 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
     ):
         return _empty_illinois_qualifiers(age_label)
 
-    lookup = load_illinois_standards()
+    if lookup is None:
+        lookup = load_illinois_standards()
     numeric_time = float(time_seconds)
     if age_label == "15-18":
         senior_cuts: list[dict[str, Any]] = []
@@ -149,6 +150,7 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
                     "time": cut["time"],
                     "seconds": cut["seconds"],
                     "qualified": numeric_time <= cut["seconds"],
+                    **({"profile": "club_standard"} if cut.get("custom") else {}),
                 }
             )
         payload = _empty_illinois_qualifiers(age_label)
@@ -174,6 +176,7 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
             {
                 "regional_appearance": regional["appearance"],
                 "regional_label": regional["label"],
+                **({"regional_profile": "club_standard"} if regional.get("custom") else {}),
             }
             if regional
             else {}
@@ -182,6 +185,7 @@ def classify_illinois_qualifiers(result: dict[str, Any], gender: str) -> dict[st
             {
                 "age_group_appearance": age_group_cut["appearance"],
                 "age_group_label": age_group_cut["label"],
+                **({"age_group_profile": "club_standard"} if age_group_cut.get("custom") else {}),
             }
             if age_group_cut
             else {}
@@ -243,9 +247,7 @@ def spreadsheet_cut_rows(
     return rows
 
 
-def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]:
-    qualifiers = classify_illinois_qualifiers(row, gender)
-    classification = classify_standard(row, gender)
+def apply_qualification_appearance(classification, qualifiers):
     qualifier_appearance = (
         qualifiers.get("age_group_appearance")
         if qualifiers["age_group_qualified"]
@@ -270,7 +272,32 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
             )
             .as_dict()
         )
-    return {
+    return classification
+
+
+def current_club_achievements(comparison):
+    badges = []
+    if comparison.get("standard_profile") == "club_standard" and comparison.get("standard_label"):
+        badges.append({"label": comparison["standard_label"], "css_class": comparison["standard_class"],
+                       "appearance": comparison["standard_appearance"]})
+    for prefix, style in (("regional", "cutoff-regional"), ("age_group", "cutoff-age-group")):
+        if (comparison.get(f"{prefix}_profile") == "club_standard" and comparison.get(f"{prefix}_qualified")
+                and (prefix != "regional" or not comparison.get("age_group_qualified"))):
+            badges.append({"label": comparison[f"{prefix}_label"], "css_class": style,
+                           "appearance": comparison[f"{prefix}_appearance"]})
+    senior = comparison.get("senior_cuts", [])
+    for cut in senior:
+        if cut.get("profile") == "club_standard" and cut["qualified"]:
+            if cut["style"] == "cutoff-regional" and any(item["qualified"] and item["style"] == "cutoff-age-group" for item in senior):
+                continue
+            badges.append({"label": cut["label"], "css_class": cut["style"], "appearance": cut["appearance"]})
+    return badges
+
+
+def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]:
+    qualifiers = classify_illinois_qualifiers(row, gender)
+    classification = apply_qualification_appearance(classify_standard(row, gender), qualifiers)
+    payload = {
         "time_text": row["time_text"],
         "time_seconds": row["time_seconds"],
         "round_name": normalize_round_name(row.get("round_name")),
@@ -298,9 +325,22 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
         "standard_class": classification["standard_class"],
         "standard_appearance": classification["standard_appearance"],
     }
+    if row.get("is_manual_pb"):
+        payload["standards_basis"] = {"kind": "current_comparison"}
+    else:
+        from swimresults.results.standards.history import classify_historical_swim
+
+        payload["current_comparison"] = {
+            **classification, **qualifiers,
+        }
+        payload["current_comparison"]["club_achievements"] = current_club_achievements(payload["current_comparison"])
+        for key in ("regional_appearance", "regional_label", "age_group_appearance", "age_group_label"):
+            payload.pop(key, None)
+        payload.update(classify_historical_swim(row, gender))
+    return payload
 
 
-def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
+def classify_standard(result: dict[str, Any], gender: str, *, candidates=None) -> dict[str, Any]:
     age_group = age_group_for_age(_standards_age(result))
     event_name = standards_event_name(result)
     course = standards_course(result.get("event_course"))
@@ -320,7 +360,8 @@ def classify_standard(result: dict[str, Any], gender: str) -> dict[str, Any]:
             "age_group": age_group,
         }
 
-    candidates = standard_candidates(_standards_age(result), gender, event_name, course)
+    if candidates is None:
+        candidates = standard_candidates(_standards_age(result), gender, event_name, course)
     label = None
     profile = "usa_motivational"
     appearance = None
@@ -388,9 +429,13 @@ def spreadsheet_columns(
 
 
 def individual_event_catalog(course: str) -> list[dict[str, Any]]:
+    return _individual_event_catalog(course, catalog_standards())
+
+
+def _individual_event_catalog(course, lookup):
     events = {
         event
-        for (_, _, event, standard_course) in catalog_standards().keys()
+        for (_, _, event, standard_course) in lookup
         if standard_course == course and not event.endswith("-R")
     }
     stroke_labels = {
@@ -472,8 +517,18 @@ def catalog_standards():
 
 
 def standard_candidates(age, gender, event, course):
-    lookup = load_national_standards()
+    from flask import g, has_request_context
+
     gender_value = standards_gender(gender)
+    key = (age, gender_value, event, course)
+    cache = None
+    if has_request_context():
+        if "standard_candidates" not in g:
+            g.standard_candidates = {}
+        cache = g.standard_candidates
+        if key in cache:
+            return [{**row, "appearance": row["appearance"].copy()} for row in cache[key]]
+    lookup = load_national_standards(gender=gender_value, event=event, course=course)
     keys = {
         group
         for group, candidate_gender, candidate_event, candidate_course in lookup
@@ -481,7 +536,7 @@ def standard_candidates(age, gender, event, course):
         == (gender_value, event, course)
         and age_matches_group(age, group)
     }
-    return sorted(
+    candidates = sorted(
         (
             item
             for group in keys
@@ -489,6 +544,10 @@ def standard_candidates(age, gender, event, course):
         ),
         key=lambda item: (item["seconds"], item["label"]),
     )
+    if cache is not None:
+        cache[key] = candidates
+        return [{**row, "appearance": row["appearance"].copy()} for row in candidates]
+    return candidates
 
 
 def custom_standard_rows(age_groups, gender, columns, course):
@@ -666,13 +725,13 @@ ILLINOIS_REFERENCE_LABELS = {
 }
 
 
-def validate_standard_tables(tables):
+def validate_standard_tables(tables, *, event_catalog=None):
     if (
         not isinstance(tables, list)
         or not 1 <= len(tables) <= len(STANDARD_AGE_GROUPS) * 6
     ):
         raise CommandError("invalid_tables", "Choose at least one age and gender.")
-    catalog = {
+    catalog = event_catalog if event_catalog is not None else {
         course: {item["event_key"] for item in individual_event_catalog(course)}
         for course in STANDARD_COURSES
     }
@@ -778,9 +837,12 @@ def save_standard_set(connection, payload, *, standard_set_id=None, action="save
 
     if has_request_context():
         for key in (
+            "standards_snapshot",
             "effective_standard_rows",
             "national_standard_lookup",
+            "national_standard_row_groups",
             "illinois_standard_lookup",
+            "standard_candidates",
         ):
             g.pop(key, None)
     affected_sets = []
@@ -901,11 +963,14 @@ def save_standard_set(connection, payload, *, standard_set_id=None, action="save
 
 def effective_standard_rows():
     from flask import g
-    from swimresults.platform.request_db import get_results_db
+    from swimresults.results.standards.cache import request_snapshot, copy_rows
 
-    if "effective_standard_rows" in g:
-        return g.effective_standard_rows
-    connection = get_results_db()
+    if "effective_standard_rows" not in g:
+        g.effective_standard_rows = copy_rows(request_snapshot().rows)
+    return g.effective_standard_rows
+
+
+def _effective_standard_rows(connection, reference_rows, event_catalog):
     sets = {
         item["standard_set_id"]: item
         for item in list_standard_sets(connection)
@@ -913,7 +978,7 @@ def effective_standard_rows():
     }
     sources = {source for item in sets.values() for source in item.get("sources", [])}
     rows = [
-        row for row in repository.reference_rows(connection) if row["source"] in sources
+        row for row in reference_rows if row["source"] in sources
     ]
     for tab in repository.standard_tables(connection):
         item = sets.get(tab["standard_set_id"])
@@ -921,7 +986,8 @@ def effective_standard_rows():
             continue
         try:
             tables = validate_standard_tables(
-                [{**tab, "rows": json.loads(tab["rows_json"])}]
+                [{**tab, "rows": json.loads(tab["rows_json"])}],
+                event_catalog=event_catalog,
             )
         except (CommandError, ValueError, TypeError):
             continue
@@ -951,5 +1017,4 @@ def effective_standard_rows():
                         "seconds": parse_swim_time_text(time),
                     }
                 )
-    g.effective_standard_rows = rows
     return rows

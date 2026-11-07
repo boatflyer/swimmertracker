@@ -2,6 +2,8 @@
 
 Club API base: `/club/{club_slug}/api/v1`. Browser and server must run the same release. There are no adapters for the removed `/api/query`, `/api/imports`, `/api/share-links`, `/api/spreadsheet/meets`, POST `/upload/`, POST `/upload/confirm`, or POST `/upload/jobs/...` endpoints. HTML GET pages remain available.
 
+Official athlete results, history swims and Group Times cells expose historical ratings/qualifications in their main standard fields. `standards_basis` records the swim age/date and archived edition provenance. Athlete results and Group Times cells carry live evaluations separately under `current_comparison`, including `club_achievements` for explicitly labeled current club badges. Analysis reference arrays remain current cuts; historical point grades do not change those arrays. Undated manual previous bests have `standards_basis.kind=current_comparison`. See [historical standards](historical-standards.md).
+
 ## Scope and ownership
 
 This pass establishes the shared API boundary and migrates the existing JSON APIs, meet creation/editing, and the complete meet-result submission workflow. It does not introduce withdrawal, meet archiving, personalized visibility, canonical identity changes, or result deletion rules. Existing tenant permissions, family scopes, transfers/grants, roster archive, classification, season rules and meet deletion remain in force.

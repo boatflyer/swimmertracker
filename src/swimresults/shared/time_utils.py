@@ -322,7 +322,7 @@ def normalize_match_text(value: str | None) -> str:
 def age_group_bounds(age_group: str) -> tuple[int | None, int | None]:
     """Return (min_age, max_age) for the given age group label."""
     normalized = (age_group or "").strip()
-    if normalized == "9 & under":
+    if normalized in {"9 & under", "9&U"}:
         return None, 9
     if normalized in {"10", "11", "12", "13", "14"}:
         age = int(normalized)
@@ -335,6 +335,8 @@ def age_group_bounds(age_group: str) -> tuple[int | None, int | None]:
         return 13, 14
     if normalized == "15-16":
         return 15, 16
+    if normalized == "15-18":
+        return 15, 18
     if normalized == "17-18":
         return 17, 18
     if normalized == ">18":

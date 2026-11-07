@@ -286,6 +286,36 @@ def illinois_event_for_course(event_name: str | dict[str, str], course: str) -> 
     return event_name
 
 
+def parse_legacy_national_text(text: str) -> list[dict]:
+    rows = []
+    course = None
+    age_group = None
+    for line in text.splitlines():
+        for heading, value in (("Long Course Meters", "LCM"), ("Short Course Meters", "SCM"), ("Short Course Yards", "SCY")):
+            if heading in line:
+                course = value
+        if "Girls" in line:
+            match = re.search(r"(10\s*&\s*[Uu]nder|\d{2}(?:-\d{2}| Year Olds))\s*Girls", line)
+            if match:
+                age_group = "10 & under" if match[1].startswith("10") else match[1].replace(" Year Olds", "")
+        matches = list(TIME_FINDER.finditer(line))
+        if len(matches) != 12 or not age_group or not course:
+            continue
+        event = re.search(r"(\d+)\s+[MY]\s+(Free|Back|Breast|Fly|IM)\b", line[matches[-1].end():])
+        if not event:
+            event = re.search(r"(\d+)\s+[MY]\s+(Free|Back|Breast|Fly|IM)\b", line[matches[5].end():matches[6].start()])
+        if not event:
+            continue
+        times = [match[0] for match in matches]
+        stroke = {"Free": "FR", "Back": "BK", "Breast": "BR", "Fly": "FL", "IM": "IM"}[event[2]]
+        for gender, labels, values in (("Female", NATIONAL_GIRLS_STANDARDS, times[:6]), ("Male", NATIONAL_BOYS_STANDARDS, times[6:])):
+            for label, time in zip(labels, values):
+                rows.append({"age_group": age_group, "gender": gender, "course": course,
+                             "event": f"{event[1]} {stroke}", "standard": label,
+                             "time": normalize_time(time), "seconds": time_to_seconds(time)})
+    return rows
+
+
 def parse_national_text(text: str) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     current_age_group: str | None = None

@@ -1587,6 +1587,13 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(aged_up["swimmer_age"], 15)
         self.assertEqual(aged_up["illinois_ages"], [13])
         best = aged_up["meets"][0]["cells"]["100 FR"]
+        self.assertEqual(best["illinois_age_label"], "13")
+        self.assertEqual(best["regional_cut"], "1:01.19")
+        self.assertEqual(best["age_group_cut"], "0:56.09")
+        self.assertTrue(best["regional_qualified"])
+        self.assertTrue(best["age_group_qualified"])
+        self.assertEqual(best["standards_basis"]["illinois"][0]["source_season"], "2025-2026")
+        best = best["current_comparison"]
         self.assertEqual(best["illinois_age_label"], "15-18")
         self.assertIsNone(best["regional_cut"])
         self.assertIsNone(best["age_group_cut"])
@@ -2102,8 +2109,11 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(payload["time_text"], "55.50")
         self.assertEqual(payload["time_seconds"], 55.50)
-        self.assertTrue(payload["regional_qualified"])
-        self.assertTrue(payload["age_group_qualified"])
+        self.assertTrue(payload["current_comparison"]["regional_qualified"])
+        self.assertTrue(payload["current_comparison"]["age_group_qualified"])
+        self.assertFalse(payload["regional_qualified"])
+        self.assertFalse(payload["age_group_qualified"])
+        self.assertIsNone(payload["standards_basis"]["swim_date"])
 
     def test_api_routes(self) -> None:
         app = create_app(self.db_path)

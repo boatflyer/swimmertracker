@@ -1,5 +1,7 @@
 # Feature acceptance matrix
 
+Historical immutability: `tests/test_historical_standards.py` asserts exact persisted rows and ratings across birthday refresh, roster changes, club-standard edits, reference refresh, API/analysis reads and exports; it also pins editions and tests annual/quad date boundaries and missing evidence. `test_browser_workflows.py::test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts` verifies direct desktop/dynamic mobile historical badges and analysis ratings with current-only lines under real CSP. See [rules and archive coverage](historical-standards.md).
+
 This matrix maps every logic contract in `docs/features.md` to tests that prove an observable result. Primary proofs use the real Flask app, SQLite, generated exports, or Playwright. Helper-level tests are supporting evidence only.
 
 | ID | Feature contract | Primary acceptance proof |
@@ -75,6 +77,10 @@ Per-test runtimes are recorded in `docs/test_timings.csv`; the summarized view i
 | Chart, surrounding standards and roster context | `test_browser_workflows.py::test_analysis_uses_populated_swimmer_query_and_brackets_standard_times`; `test_browser_workflows.py::test_analysis_standard_boundaries_and_missing_reference_paths` |
 
 Existing populated HY3/MDB, Group Times/export, age eligibility, coach scope, tenant isolation and navigation suites remain required. Empty views alone do not establish acceptance.
+
+Group Times query reuse: `test_spreadsheet_service.py::test_one_authorized_load_can_project_multiple_groups_without_sql` proves one history read per category and exact repeatable subset projections, including a zero-result swimmer. Companion tests cover empty selections, future-state rejection, legacy M/S result-only existence plans, live calendar/visibility edits, planned cancellation, empty-roster availability boundaries, and explicit transfer grants. `test_api_contracts.py::test_group_times_family_options_and_report_follow_live_scope` proves family season pushdown, overridden URL filters and live scope edits. `test_linked_meets.py::test_linked_display_is_source_scoped_and_ambiguous_links_do_not_duplicate_results` also checks exact previous-best winners, source-specific titles and actual dates. [Performance evidence](audits/group-times-query-2026-10-17.md) compares complete projections and uncached Chromium grid readiness.
+
+Export selection reuse: `tests/test_export_selection.py` proves one shared load/category read and one projection per selected gender/standards context, repeated/overlapping/disjoint/all groups, exact-age custom rows/styles, common band meet rows, entry marks, manual previous bests and DQ exclusion. Direct POST checks cover malformed/empty/disallowed tokens, live exact coach restrictions, empty rosters, CSRF, family denial, unknown format and unavailable/invalid seasons. `test_browser_workflows.py::test_selected_group_exports_preserve_downloads_after_dynamic_navigation` checks parsed XLSX and CSV contents and filenames through the actual dialog/buttons after dynamic navigation with page/CSP capture. [Export performance evidence](audits/group-times-exports-2026-10-17.md) compares selected/all downloads with complete cell/style/CSV equality.
 
 
 ## Phase 4–6 acceptance additions

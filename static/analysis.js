@@ -454,6 +454,7 @@ SwimLib.registerComponents(() => {
       ];
       if (swim.round_name) parts.push(swim.round_name);
       if (swim.swimmer_age) parts.push(`age ${swim.swimmer_age}`);
+      if (swim.standard_label) parts.push(`${swim.standard_label} achieved`);
       if (swim.is_pb) parts.push("PB");
       parts.push(this.standardGapText(swim.time_seconds));
       return parts.filter(Boolean).join(" · ");
@@ -538,6 +539,8 @@ SwimLib.registerComponents(() => {
       if (s.round_name) meta.push(s.round_name);
       if (s.swimmer_age) meta.push(`age ${s.swimmer_age}`);
       if (meta.length) lines.push({ kind: "meta", text: meta.join(" · ") });
+      if (s.standard_label) lines.push({ kind: "achievement", text: `${s.standard_label} achieved`,
+        appearance: s.standard_appearance });
       const gap = this.standardGapText(s.time_seconds);
       if (gap) lines.push({ kind: "standard", text: gap });
       return lines;

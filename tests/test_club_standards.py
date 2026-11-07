@@ -252,6 +252,74 @@ def test_custom_age_boundaries_and_empty_reference_rows(manager, age, inside, ou
         assert rows[0]["cells"] == {"50 FR": "28.50", "100 FR": None}
 
 
+def test_candidate_reuse_preserves_exact_scope_appearance_and_same_request_edits(manager, monkeypatch):
+    _, app, client, token = manager
+    created = command(client, token, "POST", "", custom_payload()).json["data"]
+    from swimresults.results.standards import service
+    from swimresults.athletes.history import _national_standards_for
+    from swimresults.platform.request_db import get_results_db
+    from flask import request
+
+    matches = []
+    original = service.age_matches_group
+
+    def count_matches(age, group):
+        matches.append((age, group))
+        return original(age, group)
+
+    monkeypatch.setattr(service, "age_matches_group", count_matches)
+    with app.test_request_context("/club/fmc/"):
+        request.environ["swimresults.club_slug"] = "fmc"
+        candidates = service.standard_candidates(11, "F", "50 FR", "SCY")
+        count = len(matches)
+        assert count > 0
+        result = {"swimmer_age": 11, "event_distance": 50, "event_stroke": "1",
+                  "event_course": "Y", "time_seconds": 28.5}
+        classification = service.classify_standard(result, "F")
+        history = _national_standards_for(11, "F", "50 FR", "SCY")
+        assert len(matches) == count
+        state = next(row for row in candidates if row["label"] == "State")
+        assert state["seconds"] == 28.5
+        expected_appearance = state["appearance"].copy()
+        state["seconds"] = 1
+        state["appearance"]["bold"] = not expected_appearance["bold"]
+        candidates.clear()
+        assert service.classify_standard(result, "F") == classification
+        assert _national_standards_for(11, "F", "50 FR", "SCY") == history
+        for age, gender, event, course in [(12, "F", "50 FR", "SCY"), (11, "M", "50 FR", "SCY"),
+                                           (11, "F", "100 FR", "SCY"), (11, "F", "50 FR", "SCM")]:
+            assert all(row["label"] != "State" for row in service.standard_candidates(age, gender, event, course))
+        updated = custom_payload()
+        updated["tables"][0]["rows"][0]["times"]["50 FR"] = "27.00"
+        service.save_standard_set(get_results_db(), {**updated, "revision": created["revision"]},
+                                  standard_set_id=created["standard_set_id"])
+        refreshed = next(row for row in service.standard_candidates(11, "F", "50 FR", "SCY")
+                         if row["label"] == "State")
+        assert refreshed["seconds"] == 27
+        assert refreshed["appearance"] == expected_appearance
+    with app.test_request_context("/club/fmc/"):
+        request.environ["swimresults.club_slug"] = "fmc"
+        assert next(row["seconds"] for row in service.standard_candidates(11, "F", "50 FR", "SCY")
+                    if row["label"] == "State") == 27
+
+
+def test_dimension_lookup_matches_complete_reference_and_custom_tables(manager):
+    _, app, client, token = manager
+    command(client, token, "POST", "", custom_payload())
+    from flask import request
+    from swimresults.results.standards.loader import load_national_standards
+
+    with app.test_request_context("/club/fmc/"):
+        request.environ["swimresults.club_slug"] = "fmc"
+        complete = load_national_standards()
+        for gender in ("Male", "Female", None):
+            for course in ("SCY", "SCM", "LCM"):
+                for event in ("50 FR", "100 FL", "Unknown"):
+                    subset = load_national_standards(gender=gender, event=event, course=course)
+                    assert subset == {key: rows for key, rows in complete.items()
+                                      if key[1:] == (gender, event, course)}
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -520,8 +588,9 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
     ).json["data"]
     free = next(row for row in detail["results"] if row["event_name"] == "100 Y Free")
     assert free["time_seconds"] == 52.1
-    assert free["standard_label"] == "Club State"
-    assert free["standard_appearance"] == appearance
+    assert free["standard_label"] == "AAA"
+    assert free["current_comparison"]["standard_label"] == "Club State"
+    assert free["current_comparison"]["standard_appearance"] == appearance
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
     assert (
         json.loads(
@@ -547,8 +616,9 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
     )
     alice = next(row for row in group["athletes"] if row["swimmer_id"] == 1)
     assert any(
-        meet["cells"].get("100 FR", {}).get("standard_label") == "Club State"
-        and meet["cells"]["100 FR"]["standard_appearance"] == appearance
+        meet["cells"].get("100 FR", {}).get("standard_label") == "AAA"
+        and meet["cells"]["100 FR"]["current_comparison"]["standard_label"] == "Club State"
+        and meet["cells"]["100 FR"]["current_comparison"]["standard_appearance"] == appearance
         for meet in alice["meets"]
     )
     form = {
@@ -577,7 +647,7 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
         str(cell.value or "") for sheet in workbook for row in sheet for cell in row
     ]
     assert "Club State · Club goals · 15-16" in values and "53.00" in values
-    for value in ("Club State · Club goals · 15-16", "53.00", "52.10"):
+    for value in ("Club State · Club goals · 15-16", "53.00"):
         styled = [
             cell
             for sheet in workbook
@@ -593,6 +663,9 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
             and cell.font.color.rgb == "00FFFDFA"
             for cell in styled
         )
+    historic_cells = [cell for sheet in workbook for row in sheet for cell in row if str(cell.value) == "52.10"]
+    assert historic_cells
+    assert all(cell.fill.fgColor.rgb == "00d9d2e9" for cell in historic_cells)
     assert (
         command(
             client,
@@ -1251,3 +1324,297 @@ def test_motivational_defaults_presets_and_new_club_rows_match_requested_palette
             for row in displayed
         } == expected
     connection.close()
+
+
+def test_compiled_standards_reused_between_requests_and_cannot_be_mutated(manager):
+    from flask import request
+    from swimresults.platform.request_db import get_results_db
+    from swimresults.results.standards.loader import load_national_standards
+    from swimresults.results.standards.service import standard_candidates
+
+    _, app, client, token = manager
+    command(client, token, "POST", "", custom_payload())
+    queries = []
+    for visit in range(2):
+        with app.test_request_context("/club/fmc/"):
+            request.environ["swimresults.club_slug"] = "fmc"
+            get_results_db().set_trace_callback(queries.append)
+            row = next(row for row in standard_candidates(11, "F", "50 FR", "SCY")
+                       if row["label"] == "State")
+            assert row["seconds"] == 28.5
+            row["appearance"]["color"] = "#123456"
+            row["seconds"] = 1
+            lookup = load_national_standards(gender="Female", event="50 FR", course="SCY")
+            target = next(row for row in lookup[("11", "Female", "50 FR", "SCY")]
+                          if row["label"] == "State")
+            assert target["appearance"]["color"] != "#123456"
+            target["seconds"] = 2
+        if visit == 0:
+            queries.clear()
+    assert not any("FROM main.time_standards" in query or "FROM standard_tables" in query
+                   for query in queries)
+
+
+def test_standards_rollback_cannot_poison_later_committed_epoch(manager):
+    from flask import request
+    from swimresults.platform.request_db import get_results_db
+    from swimresults.results.standards.service import standard_candidates
+
+    fixture, app, client, token = manager
+    created = command(client, token, "POST", "", custom_payload()).json["data"]
+    revised = custom_payload()["tables"][0]["rows"]
+    revised[0]["times"]["50 FR"] = "27.00"
+    with app.test_request_context("/club/fmc/"):
+        request.environ["swimresults.club_slug"] = "fmc"
+        connection = get_results_db()
+        connection.execute("UPDATE standard_tables SET rows_json=? WHERE standard_set_id=?",
+                           (json.dumps(revised), created["standard_set_id"]))
+        assert next(row["seconds"] for row in standard_candidates(11, "F", "50 FR", "SCY")
+                    if row["label"] == "State") == 27
+        connection.rollback()
+    connection = connect_results_db(fixture.db_path, club_slug="fmc")
+    revised[0]["times"]["50 FR"] = "26.00"
+    connection.execute("UPDATE standard_tables SET rows_json=? WHERE standard_set_id=?",
+                       (json.dumps(revised), created["standard_set_id"]))
+    connection.commit()
+    connection.close()
+    with app.test_request_context("/club/fmc/"):
+        request.environ["swimresults.club_slug"] = "fmc"
+        assert next(row["seconds"] for row in standard_candidates(11, "F", "50 FR", "SCY")
+                    if row["label"] == "State") == 26
+
+
+
+def test_independent_standard_caches_observe_reference_and_appearance_edits(manager):
+    from swimresults.results.standards.cache import StandardsCache
+
+    fixture, _, client, token = manager
+    created = command(client, token, "POST", "", custom_payload()).json["data"]
+    connections = [connect_results_db(fixture.db_path, club_slug="fmc") for _ in range(2)]
+    caches = [StandardsCache(), StandardsCache()]
+    key = ("11", "Female", "50 FR", "SCY")
+    try:
+        original = [cache.resolve(connection) for cache, connection in zip(caches, connections)]
+        for snapshot in original:
+            with pytest.raises(TypeError):
+                snapshot.national[key][0]["appearance"]["color"] = "#123456"
+        rows = custom_payload()["tables"][0]["rows"]
+        rows[0].update(times={"50 FR": "27.00"}, appearance={"color": "#123456", "italic": True})
+        connections[0].execute("UPDATE standard_tables SET rows_json=? WHERE standard_set_id=?",
+                               (json.dumps(rows), created["standard_set_id"]))
+        connections[0].execute("UPDATE main.time_standards SET seconds=seconds+0.01 WHERE standard_id=(SELECT MIN(standard_id) FROM main.time_standards)")
+        connections[0].commit()
+        for cache, connection, previous in zip(caches, connections, original):
+            fresh = cache.resolve(connection)
+            assert fresh is not previous
+            assert fresh.rows != previous.rows
+            state = next(row for row in fresh.national[key] if row["label"] == "State")
+            assert state["seconds"] == 27
+            assert state["appearance"]["color"] == "#123456"
+            assert state["appearance"]["italic"] is True
+        from swimresults.platform.club_namespace import install_club_namespace
+        install_club_namespace(connections[1], "rise", include_results_tables=True, include_hy3_tables=True)
+        assert all(row.get("source") != created["standard_set_id"] for row in caches[1].resolve(connections[1]).rows)
+    finally:
+        for connection in connections:
+            connection.close()
+
+
+def test_standards_cache_reads_one_snapshot_during_concurrent_commit(manager, monkeypatch):
+    from swimresults.results.standards.cache import StandardsCache
+    from swimresults.results.standards import repository
+
+    fixture, _, _, _ = manager
+    reader = connect_results_db(fixture.db_path, club_slug="fmc")
+    writer = connect_results_db(fixture.db_path, club_slug="fmc")
+    reference_rows = repository.reference_rows
+    before = reference_rows(reader)
+    changed = False
+
+    def interleave(connection, source=None):
+        nonlocal changed
+        if not changed:
+            changed = True
+            writer.execute("UPDATE main.time_standards SET seconds=seconds+1")
+            writer.commit()
+        return reference_rows(connection, source)
+
+    monkeypatch.setattr(repository, "reference_rows", interleave)
+    try:
+        cache = StandardsCache()
+        initial = cache.resolve(reader)
+        assert [dict(row) for row in initial.rows] == before
+        updated = cache.resolve(reader)
+        assert [dict(row) for row in updated.rows] == reference_rows(writer)
+        assert updated is not initial
+    finally:
+        reader.close()
+        writer.close()
+
+
+def test_standards_cache_bounds_entries_and_separates_copied_databases(manager, tmp_path):
+    from swimresults.results.standards.cache import StandardsCache
+
+    fixture, _, _, _ = manager
+    copied = tmp_path / "copied.sqlite"
+    source = connect_results_db(fixture.db_path, club_slug="fmc")
+    with sqlite3.connect(copied) as destination:
+        source.backup(destination)
+    other = connect_results_db(copied, club_slug="fmc")
+    cache = StandardsCache(maxsize=2)
+    try:
+        first = cache.resolve(source)
+        second = cache.resolve(other)
+        assert first is not second
+        assert first.rows == second.rows
+        source.execute("UPDATE main.time_standards SET seconds=seconds+1")
+        source.commit()
+        third = cache.resolve(source)
+        assert third.rows != second.rows
+        assert len(cache._entries) == 2
+        assert all(value is not first for value in cache._entries.values())
+        other.execute("UPDATE main.time_standards SET seconds=seconds+2")
+        other.commit()
+        assert cache.resolve(other).rows != third.rows
+    finally:
+        source.close()
+        other.close()
+
+
+def test_standards_epoch_upgrade_is_additive_atomic_and_new_club_safe(manager):
+    from swimresults.platform.schema import migrate_database
+    from swimresults.platform.migrations import _execute_migration_sql
+    from swimresults.platform.shared_schema import GLOBAL_SPECS
+    from swimresults.platform.club_namespace import provision_club_namespace
+    from swimresults.shared.paths import MIGRATIONS_DIR
+    from tests._test_data import restore_pre_standards_cache_schema
+
+    fixture, _, _, _ = manager
+    connection = connect_results_db(fixture.db_path, club_slug="fmc")
+    restore_pre_standards_cache_schema(connection)
+    names = [row[0] for row in connection.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name!='schema_version' AND name NOT LIKE 'sqlite_%'")]
+    before = {name: [tuple(row) for row in connection.execute(f'SELECT * FROM main."{name}" ORDER BY rowid')] for name in names}
+    migration = (MIGRATIONS_DIR / "1.16.0+040_individual_times_cache.sql").read_text()
+    with pytest.raises(sqlite3.OperationalError):
+        _execute_migration_sql(connection, migration + "SELECT * FROM missing_table;", 40)
+    assert not connection.execute("SELECT 1 FROM main.sqlite_master WHERE name IN ('standards_state','source_swimmer_lookup') OR name LIKE 'standards_epoch_%'").fetchall()
+    _execute_migration_sql(connection, migration, 40)
+    assert {name: [tuple(row) for row in connection.execute(f'SELECT * FROM main."{name}" ORDER BY rowid')] for name in names} == before
+    state = tuple(connection.execute("SELECT * FROM standards_state").fetchone())
+    assert len(state[1]) == 32 and state[2] == 0
+    assert [row[1] for row in connection.execute("PRAGMA table_info(standards_state)")] == list(GLOBAL_SPECS[0].columns)
+    assert len(connection.execute("SELECT name FROM main.sqlite_master WHERE type='trigger' AND name LIKE 'standards_epoch_%'").fetchall()) == 9
+    assert migrate_database(connection) == 1
+    provision_club_namespace(connection, "rise", include_results_tables=True, include_hy3_tables=True)
+    assert tuple(connection.execute("SELECT * FROM standards_state").fetchone()) == state
+    assert migrate_database(connection) == 0
+    assert not connection.execute("PRAGMA foreign_key_check").fetchall()
+    connection.close()
+
+
+
+def test_epoch_covers_all_storage_mutations_and_cascades(manager):
+    fixture, _, _, _ = manager
+    connection = connect_results_db(fixture.db_path, club_slug="fmc")
+    def epoch():
+        return connection.execute("SELECT epoch FROM standards_state").fetchone()[0]
+    initial = epoch()
+    from swimresults.results.standards.repository import COLUMNS
+    columns = ",".join(COLUMNS)
+    connection.execute(f"INSERT INTO main.time_standards({columns}) SELECT {columns} FROM main.time_standards LIMIT 1")
+    standard_id = connection.execute("SELECT MAX(standard_id) FROM main.time_standards").fetchone()[0]
+    assert epoch() == initial + 1
+    connection.execute("UPDATE main.time_standards SET seconds=seconds WHERE standard_id=?", (standard_id,))
+    assert epoch() == initial + 2
+    connection.execute("DELETE FROM main.time_standards WHERE standard_id=?", (standard_id,))
+    assert epoch() == initial + 3
+    connection.execute("INSERT INTO standard_sets(standard_set_id,name) VALUES ('epoch-test','Epoch test')")
+    assert epoch() == initial + 4
+    connection.execute("UPDATE standard_sets SET enabled=0 WHERE standard_set_id='epoch-test'")
+    assert epoch() == initial + 5
+    connection.execute("INSERT INTO standard_tables VALUES ('epoch-test','11','F','SCY','[]')")
+    assert epoch() == initial + 6
+    connection.execute("UPDATE standard_tables SET rows_json='[]' WHERE standard_set_id='epoch-test'")
+    assert epoch() == initial + 7
+    connection.execute("DELETE FROM standard_sets WHERE standard_set_id='epoch-test'")
+    assert epoch() == initial + 9
+    assert not connection.execute("SELECT * FROM standard_tables WHERE standard_set_id='epoch-test'").fetchall()
+    connection.rollback()
+    assert epoch() == initial
+    connection.close()
+
+
+
+def test_standards_cache_never_reuses_memory_databases():
+    from tests._test_data import init_db
+    from swimresults.results.standards.cache import StandardsCache
+
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    init_db(connection)
+    cache = StandardsCache()
+    first = cache.resolve(connection)
+    second = cache.resolve(connection)
+    assert first is not second
+    assert first.rows == second.rows
+    assert not cache._entries
+    connection.close()
+
+
+def test_standards_cache_distinguishes_replaced_database_file(manager, tmp_path):
+    from swimresults.results.standards.cache import StandardsCache
+
+    fixture, _, _, _ = manager
+    target = tmp_path / "target.sqlite"
+    replacement = tmp_path / "replacement.sqlite"
+    with sqlite3.connect(fixture.db_path) as source:
+        for path in (target, replacement):
+            with sqlite3.connect(path) as destination:
+                source.backup(destination)
+    cache = StandardsCache()
+    connection = connect_results_db(target, club_slug="fmc")
+    first = cache.resolve(connection)
+    connection.close()
+    replacement.replace(target)
+    connection = connect_results_db(target, club_slug="fmc")
+    try:
+        second = cache.resolve(connection)
+        assert first is not second
+        assert first.rows == second.rows
+    finally:
+        connection.close()
+
+
+
+def test_reference_catalog_and_custom_validation_refresh_in_each_worker(manager):
+    from flask import request
+    from swimresults.results.standards import cache, repository
+    from swimresults.results.standards.service import validate_standard_tables
+
+    fixture, app, _, _ = manager
+    caches = [cache.StandardsCache(), cache.StandardsCache()]
+    connection = connect_results_db(fixture.db_path, club_slug="fmc")
+    original_cache = cache._cache
+    def catalog(worker):
+        cache._cache = worker
+        with app.test_request_context("/club/fmc/"):
+            request.environ["swimresults.club_slug"] = "fmc"
+            return {row["event_key"] for row in individual_event_catalog("SCY")}
+    try:
+        for worker in caches:
+            assert "75 FR" not in catalog(worker)
+        row = next(row for row in repository.reference_rows(connection)
+                   if row["family"] == "national" and row["course"] == "SCY")
+        repository.insert_rows(connection, [{**row, "event": "75 FR"}])
+        connection.commit()
+        for worker in caches:
+            assert "75 FR" in catalog(worker)
+            cache._cache = worker
+            with app.test_request_context("/club/fmc/"):
+                request.environ["swimresults.club_slug"] = "fmc"
+                payload = custom_payload()
+                payload["tables"][0]["rows"][0]["times"] = {"75 FR": "50.00"}
+                assert validate_standard_tables(payload["tables"])[0]["rows"][0]["times"] == {"75 FR": "50.00"}
+    finally:
+        cache._cache = original_cache
+        connection.close()

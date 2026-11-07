@@ -246,7 +246,12 @@ def test_hy3_link_rename_reimport_and_exports_keep_one_coach_owned_title(populat
     expected_qualification = classify_illinois_qualifiers(raw, 'F')
     projected = client.get('/club/fmc/api/v1/athletes/1?roster_key=30:short').json['data']['results']
     swim = next(r for r in projected if r['meet_id'] == raw['meet_id'] and r['time_seconds'] == 51.23)
-    assert {key: swim[key] for key in expected_qualification} == expected_qualification
+    assert {key: swim['current_comparison'][key] for key in expected_qualification} == expected_qualification
+    assert swim['standards_basis']['recorded_age'] == 14
+    assert swim['illinois_age_label'] == '14'
+    assert swim['regional_cut'] == '1:00.29'
+    assert swim['age_group_cut'] == '0:55.79'
+    assert swim['regional_qualified'] and swim['age_group_qualified']
     connection.close()
 
 
@@ -280,6 +285,14 @@ def test_linked_display_is_source_scoped_and_ambiguous_links_do_not_duplicate_re
     install_club_namespace(c, 'fmc', include_results_tables=True, include_hy3_tables=True)
     assert names() == {'https://example.com/api': 'Spring Invite', 'second.hy3': 'Coach Beta'}
     assert c.execute('SELECT DISTINCT meet_name FROM swimmer_meets WHERE meet_id=10').fetchone()[0] == 'Spring Invite'
+    c.execute("UPDATE results SET time_text='51.01',time_seconds=51.01 WHERE source_url='second.hy3'")
+    from swimresults.results.groups.repository import fetch_previous_best_rows
+    winners = fetch_previous_best_rows(c, season_id=30, course_aliases=('Y',), swimmer_ids=(1,))
+    assert [(r['event_stroke'], r['time_seconds'], r['meet_name'], r['meet_date']) for r in winners] == [
+        ('1', 51.01, 'Coach Beta', '2026-03-18'),
+        ('2', 57.10, 'Spring Invite', '2026-03-18'),
+    ]
+    assert all(r['source_meet_name'] == 'Spring Invite' and '_display_source_url' not in r for r in winners)
     c.close()
 
 
@@ -296,6 +309,8 @@ def test_migration_39_repairs_only_the_verified_fmc_meet_and_preserves_all_facts
     if linked:
         c.execute("INSERT INTO planned_meet_result_links(planned_meet_id,imported_meet_id,source_file,linked_at,linked_by) VALUES (11,4135973059,'repair.hy3','2026-10-12','test')")
     c.execute("INSERT INTO main.club_meets(club_id,planned_meet_id,name,start_date,course,status,created_at,created_by,updated_at) SELECT club_id,11,'FMC Time Trial','2026-10-02','Y','completed','2026-08-13','test','2026-10-12' FROM main.clubs WHERE namespace_slug='rise'")
+    from tests._test_data import restore_pre_standards_cache_schema
+    restore_pre_standards_cache_schema(c)
     c.execute('DELETE FROM schema_version WHERE version=39')
     c.execute('DROP INDEX idx_meet_source_display')
     c.commit()

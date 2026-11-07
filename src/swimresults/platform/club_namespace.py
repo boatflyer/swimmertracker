@@ -1,7 +1,13 @@
 import re
+from enum import Enum
 
 from swimresults.platform.shared_schema import SPECS, STORAGE, FACT_COLUMNS, quote
 from swimresults.platform.transactions import transaction
+
+
+class NamespaceAccessMode(Enum):
+    READ_ONLY = "read_only"
+    READ_WRITE = "read_write"
 
 
 def normalize_club_slug(club_slug):
@@ -14,10 +20,6 @@ def normalize_club_slug(club_slug):
 
 
 def _drop(connection, name):
-    for suffix in ("insert", "update", "delete"):
-        connection.execute(
-            f"DROP TRIGGER IF EXISTS temp.{quote(name + '_club_' + suffix)}"
-        )
     connection.execute(f"DROP VIEW IF EXISTS temp.{quote(name)}")
 
 
@@ -27,7 +29,7 @@ def _trigger(connection, name, operation, body):
     )
 
 
-def _generic_alias(connection, spec, club_id):
+def _generic_alias(connection, spec, club_id, access_mode):
     from dataclasses import replace
 
     name, table = spec.base_name, STORAGE[spec.base_name]
@@ -48,6 +50,12 @@ def _generic_alias(connection, spec, club_id):
             JOIN main.canonical_meets cm USING(canonical_meet_id) WHERE g.club_id={club_id}
             AND NOT EXISTS(SELECT 1 FROM main.meet_participants p WHERE p.club_id=g.club_id AND p.swimmer_id=ca.swimmer_id AND p.meet_id=mk.meet_id)"""
     connection.execute(f"CREATE TEMP VIEW {quote(name)} AS {select}")
+    if access_mode is NamespaceAccessMode.READ_WRITE:
+        _generic_write_triggers(connection, spec, club_id, info, columns)
+
+
+def _generic_write_triggers(connection, spec, club_id, info, columns):
+    name, table = spec.base_name, STORAGE[spec.base_name]
     expressions = dict(zip(spec.insert_columns or (), spec.insert_expressions or ()))
     values = []
     for col in spec.columns:
@@ -101,7 +109,7 @@ def _meet_mapping(club_id, meet_id, key, name="'Unknown meet'", date="NULL"):
         WHERE {meet_id} IS NOT NULL AND identity_key={key};"""
 
 
-def _results_alias(connection, club_id):
+def _results_alias(connection, club_id, access_mode):
     spec = next(s for s in SPECS if s.base_name == "results")
     _drop(connection, "results")
     fact_storage_columns = {
@@ -109,7 +117,7 @@ def _results_alias(connection, club_id):
         for row in connection.execute("PRAGMA main.table_info(result_facts)")
     }
     if "origin" not in fact_storage_columns:
-        _legacy_results_alias(connection, club_id, spec)
+        _legacy_results_alias(connection, club_id, spec, access_mode)
         return
     columns = ",".join(
         "s." + quote(c)
@@ -135,6 +143,11 @@ def _results_alias(connection, club_id):
         JOIN main.meet_keys mk ON mk.canonical_meet_id=f.canonical_meet_id AND mk.club_id=g.club_id
         WHERE g.club_id={club_id} AND f.origin='official'
         AND NOT EXISTS(SELECT 1 FROM main.result_sources s WHERE s.club_id=g.club_id AND s.result_id=g.result_id)""")
+    if access_mode is NamespaceAccessMode.READ_WRITE:
+        _results_write_triggers(connection, club_id, spec)
+
+
+def _results_write_triggers(connection, club_id, spec):
     athlete = f"(SELECT athlete_id FROM club_athletes WHERE club_id={club_id} AND swimmer_id=NEW.swimmer_id)"
     meet = f"(SELECT canonical_meet_id FROM meet_keys WHERE club_id={club_id} AND meet_id=NEW.meet_id)"
     fact_values = ",".join("NEW." + quote(c) for c in FACT_COLUMNS)
@@ -184,7 +197,7 @@ def _results_alias(connection, club_id):
     _trigger(connection, "results", "UPDATE", delete + insert)
 
 
-def _legacy_results_alias(connection, club_id, spec):
+def _legacy_results_alias(connection, club_id, spec, access_mode):
     columns = ",".join(
         "s." + quote(c)
         if c in {"swimmer_id", "meet_id", "source_url", "result_url"}
@@ -206,6 +219,11 @@ def _legacy_results_alias(connection, club_id, spec):
         JOIN main.club_athletes ca ON ca.athlete_id=f.athlete_id AND ca.club_id=g.club_id
         JOIN main.meet_keys mk ON mk.canonical_meet_id=f.canonical_meet_id AND mk.club_id=g.club_id
         WHERE g.club_id={club_id} AND NOT EXISTS(SELECT 1 FROM main.result_sources s WHERE s.club_id=g.club_id AND s.result_id=g.result_id)""")
+    if access_mode is NamespaceAccessMode.READ_WRITE:
+        _legacy_results_write_triggers(connection, club_id, spec)
+
+
+def _legacy_results_write_triggers(connection, club_id, spec):
     athlete = f"(SELECT athlete_id FROM club_athletes WHERE club_id={club_id} AND swimmer_id=NEW.swimmer_id)"
     meet = f"(SELECT canonical_meet_id FROM meet_keys WHERE club_id={club_id} AND meet_id=NEW.meet_id)"
     fact_values = ",".join("NEW." + quote(c) for c in FACT_COLUMNS)
@@ -232,8 +250,10 @@ def _legacy_results_alias(connection, club_id, spec):
 
 
 def install_club_namespace(
-    connection, club_slug, *, include_results_tables, include_hy3_tables
+    connection, club_slug, *, include_results_tables, include_hy3_tables,
+    access_mode: NamespaceAccessMode = NamespaceAccessMode.READ_WRITE,
 ):
+    access_mode = NamespaceAccessMode(access_mode)
     namespace = normalize_club_slug(club_slug)
     row = connection.execute(
         "SELECT club_id FROM main.clubs WHERE namespace_slug=? AND retired_at IS NULL",
@@ -248,9 +268,9 @@ def install_club_namespace(
     connection.execute(f"CREATE TEMP VIEW current_club AS SELECT {club_id} AS club_id")
     for spec in SPECS:
         if spec.base_name == "results":
-            _results_alias(connection, club_id)
+            _results_alias(connection, club_id, access_mode)
         else:
-            _generic_alias(connection, spec, club_id)
+            _generic_alias(connection, spec, club_id, access_mode)
     connection.execute("DROP VIEW IF EXISTS temp.meet_display_contexts")
     connection.execute("""CREATE TEMP VIEW meet_display_contexts AS
         SELECT l.imported_meet_id AS meet_id, l.source_file AS source_url, m.name AS meet_name, m.planned_meet_id
@@ -259,6 +279,8 @@ def install_club_namespace(
             FROM planned_meet_result_links GROUP BY imported_meet_id, source_file
             HAVING COUNT(*)=1
         ) l JOIN planned_meets m ON m.planned_meet_id=l.planned_meet_id""")
+    if access_mode is NamespaceAccessMode.READ_ONLY:
+        connection.execute("PRAGMA query_only=ON")
     return namespace
 
 

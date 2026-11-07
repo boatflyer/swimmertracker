@@ -1,6 +1,6 @@
-# Prioritized bug-fix plan
+# Historical bug-fix plan
 
-The August plan below is historical completion context. Current follow-up status is tracked in `docs/bugs.md`; `docs/feature_test_matrix.md` names the regression proofs.
+This document preserves historical repair plans and acceptance criteria. Current backlog and completion status are tracked in [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues); `docs/feature_test_matrix.md` names the regression proofs. Treat the delivery order and execution notes below as historical context.
 
 ## P0 — One display name for a linked meet
 
@@ -79,7 +79,7 @@ Regression proof:
 
 Touched implementation: `src/swimresults/athletes/repository.py`.
 
-The sections below preserve the acceptance contracts used for the earlier reports in `docs/bugs.md`. Completion is recorded in the bug log; a nearby page-level smoke test is not treated as proof unless it asserts the reported end result.
+The sections below preserve the acceptance contracts used for earlier backlog reports, now migrated to GitHub Issues. Completion is recorded on the corresponding issue; a nearby page-level smoke test is not treated as proof unless it asserts the reported end result.
 
 Each completed fix began with the named regression test. The test reproduced the reported symptom before implementation and now passes only when the user's end result is correct.
 
@@ -395,7 +395,7 @@ Size: S
 - Run the full suite once after a priority group is complete.
 - Do not mark an item complete because a page loads, an API returns 200, or a row count is nonzero.
 - Assert exact visible state, URL state, persisted records, and preserved records required by the report.
-- When complete, update `docs/bugs.md` exactly as instructed: `[x]`, strikethrough, and one concise root-cause/fix/touched-files sub-bullet.
+- When complete, record a concise root-cause/fix/touched-files note and concrete regression evidence on the corresponding GitHub issue, then close it as completed.
 
 ## Suggested batches
 

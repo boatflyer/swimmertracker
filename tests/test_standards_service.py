@@ -123,8 +123,11 @@ class StandardsServiceTests(unittest.TestCase):
             "M",
         )
 
-        self.assertEqual(payload["standard_label"], "AAAA")
-        self.assertEqual(payload["standard_class"], "standard-aaaa")
+        self.assertEqual(payload["current_comparison"]["standard_label"], "AAAA")
+        self.assertIsNone(payload["standard_label"])
+        self.assertIsNone(payload["standards_basis"]["swim_date"])
+        self.assertEqual(payload["current_comparison"]["standard_class"], "standard-aaaa")
+        self.assertEqual(payload["standard_class"], "standard-none")
 
     @patch("swimresults.results.standards.service.load_national_standards")
     @patch("swimresults.results.standards.service.load_illinois_standards")

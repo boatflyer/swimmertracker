@@ -23,6 +23,13 @@ function presentationValues(result, swimmer) {
     values.push(cut.label, cut.style, cut.qualified);
     appearanceValues(cut.appearance);
   }
+  const comparison = result.current_comparison;
+  values.push(comparison?.standard_label, comparison?.standard_class, comparison?.standard_profile);
+  appearanceValues(comparison?.standard_appearance);
+  for (const badge of comparison?.club_achievements || []) {
+    values.push(badge.label, badge.css_class);
+    appearanceValues(badge.appearance);
+  }
   return values;
 }
 
@@ -461,12 +468,12 @@ SwimLib.registerComponents(() => {
       };
       view.cards = next;
       swimmerListViews.set(list, view);
-      const batchSize = () => this.layoutQuery.matches ? 24 : 96;
-      if (!previous.size && entries.length > batchSize()) {
+      const batchSize = start => this.layoutQuery.matches || start === 0 ? 24 : 48;
+      if (!previous.size && entries.length > batchSize(0)) {
         const appendBatch = (start) => {
           view.frame = null;
           if (this.destroyed || !list.isConnected) return;
-          const size = batchSize();
+          const size = batchSize(start);
           const nodes = entries.slice(start, start + size).map(renderCard);
           Alpine.mutateDom(() => list.append(...nodes));
           this.$nextTick(() => { if (!this.destroyed && list.isConnected) this.updateSwimmerSelection(); });
@@ -684,6 +691,7 @@ SwimLib.registerComponents(() => {
     },
 
     standardTooltip(label, profile) {
+      if (profile === "current_comparison") return "Compared with the club's current cuts and competition age; this is not the swim's historical rating.";
       if (profile === "club_standard") return `${label} club achievement time.`;
       const descriptions = {
         AAAA: "AAAA is an elite national cut for this age group.",
@@ -744,6 +752,10 @@ SwimLib.registerComponents(() => {
           badges.push({ label: cut.label, cssClass: cut.style || "cutoff-age-group", appearance: cut.appearance });
         }
       }
+      for (const badge of (result.current_comparison?.club_achievements || [])) {
+        badges.push({ label: `Current: ${badge.label}`, cssClass: badge.css_class,
+          appearance: badge.appearance, profile: "current_comparison" });
+      }
       return badges;
     },
 
@@ -759,7 +771,13 @@ SwimLib.registerComponents(() => {
       const improvement = this.improvementLabel(result);
       const delta = improvement ? `<span class="time-delta ${esc(this.improvementClass(result))}">${esc(improvement)}</span>` : "";
       const badges = this.standardBadges(result, standard).map((badge) => {
-        const tooltip = esc(this.standardTooltip(badge.label, badge.profile));
+        const description = this.standardTooltip(badge.label, badge.profile);
+        const basis = result.standards_basis;
+        const historical = basis?.kind === "historical" && badge.profile !== "current_comparison";
+        const edition = badge.cssClass?.startsWith("cutoff-")
+          ? [...new Set((basis?.illinois || []).map(item => item.source_season))].join(", ")
+          : basis?.national?.source_season;
+        const tooltip = esc(historical ? `${description} Recorded age ${result.swimmer_age ?? 'unknown'}${edition ? ` · ${edition}` : ''}.` : description);
         return `<span class="status-pill standard-tip ${esc(badge.cssClass)}" style="${esc(SwimLib.achievementStyle(badge.appearance, 'badge'))}" data-tooltip="${tooltip}" title="${tooltip}" tabindex="0">${esc(badge.label)}</span>`;
       }).join("");
       const key = result.insight.key;

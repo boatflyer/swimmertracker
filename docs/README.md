@@ -65,6 +65,14 @@ uv run python -m swimresults.runtime.config --generate-hash
 
 Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository covers real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
 
+## Dependency security
+
+Dependabot monitors the GitHub repository for known vulnerabilities. Enable the dependency graph, Dependabot alerts, and Dependabot security updates in the repository's security settings. `.github/dependabot.yml` configures uv dependencies and GitHub Actions with routine version-update PRs disabled (`open-pull-requests-limit: 0`); security-update PRs remain enabled. GitHub reads this configuration from the default branch.
+
+CI runs on pull requests and manual dispatch. It installs Python 3.12 dependencies from `uv.lock` using `uv sync --locked --extra dev`, installs Playwright Chromium, and runs the test suite once with the existing 70% coverage gate. Review security PRs and their checks before merging, then deploy through the normal process. Create a GitHub Issue when remediation needs investigation or application changes. Updates are not automatically merged or deployed.
+
+Dependabot covers supported dependency manifests and workflow actions; the vendored Alpine.js file and server-installed software require separate update tracking.
+
 ## Runtime files
 
 | Path | Purpose | Source-controlled? |
@@ -146,8 +154,8 @@ uv run serve-swimresults-web \
 - [`design.md`](design.md) — current product language, navigation, interaction and responsive rules.
 - [`hosting.md`](hosting.md) — deployment host systemd/Caddy deployment and rollback.
 - [`email.md`](email.md) — Resend verification/reset behavior.
-- [`bugs.md`](bugs.md) — current user-reported backlog, not an architecture reference.
-- [`bug_plan.md`](bug_plan.md) — prioritized repair order and pinpoint regression criteria for the active backlog.
+- [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues) — active user-reported backlog and completion status; [`bugs.md`](bugs.md) is a pointer.
+- [`bug_plan.md`](bug_plan.md) — historical repair plans and pinpoint regression criteria.
 
 ## Deployment
 

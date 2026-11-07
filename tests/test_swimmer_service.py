@@ -126,8 +126,10 @@ class SwimmerServiceTests(unittest.TestCase):
         assert payload is not None
         self.assertEqual(payload["swimmer"]["status"], "ready")
         self.assertEqual(payload["swimmer"]["age_group"], "15-16")
-        self.assertEqual(payload["results"][0]["standard_label"], "AAA")
-        self.assertTrue(payload["results"][0]["regional_qualified"])
+        self.assertEqual(payload["results"][0]["current_comparison"]["standard_label"], "AAA")
+        self.assertTrue(payload["results"][0]["current_comparison"]["regional_qualified"])
+        self.assertIsNone(payload["results"][0]["standard_label"])
+        self.assertFalse(payload["results"][0]["regional_qualified"])
         self.assertEqual(payload["available_season_options"][0]["value"], "29:short")
         self.assertEqual(payload["available_meets"][0]["meet_id"], 10)
 

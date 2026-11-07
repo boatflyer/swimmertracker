@@ -53,6 +53,8 @@ Relay queries retain live coach gender/age overrides and family denial at the qu
 
 Group Times All is an empty gender filter, not an authorization override. The query boundary and export handler still replace it with the effective coach/family gender when restricted; per-swimmer gender is presentation metadata within the authorized roster.
 
+Workbook/grouped CSV exports intersect explicit requested groups with live coach scope before history loading and rendering. Absent group tokens retain all permitted tabs; supplied malformed/disallowed selections with no authorized tabs return 400 rather than broadening to all groups. Format, course-season availability and filter validation precede loading. CSRF remains required, and family sessions remain barred from export POSTs by the central endpoint policy. Exact-age output restrictions retain the existing same-standards-band participation context for blank meet rows.
+
 Manual PB writes are coach/admin-only JSON commands. The service revalidates exact selected-roster membership, course-season availability, coach gender/age scope, event shape, and positive time inside the tenant-scoped connection. Family sessions are read-only and cannot replay the command; successful writes require both CSRF and a principal-scoped idempotency key. The resulting `origin='manual'` fact has no meet/source linkage and exactly one owning `result_sources` row keyed to the current club/swimmer. Manual facts cannot enter transfer grants, import evidence, source deletion, or another club's scoped `results` projection.
 
 ## Sessions and cookies
@@ -236,6 +238,8 @@ The global restart endpoint is owner-only and requires CSRF, exact typed confirm
 
 
 ## Shared facts, durable jobs and transfers
+
+Registered query reads and the explicitly audited meet list/detail API reads use a request-local read-only namespace. All scoped views remain installed, including roster tables; no missing-alias fallback can broaden scope. Mutation triggers are omitted and SQLite `query_only` is enabled after TEMP setup, so mistaken writes fail without a writable retry. The server-owned route policy runs before authentication opens the shared request connection; GET activation/admin routes retain the writable default. Every connection checks the live migration ledger and non-retired club, and every protected request still refreshes account revisions and family-link expiry/revocation. Only immutable release migration expectations are retained across connections.
 
 Schema 29 scopes ordinary repository views by server-resolved numeric club ID. Canonical athlete identity alone does not grant result visibility: a club needs its own source or an explicit `result_grants` row. Transfer projections replace origin source paths with neutral references. Global fact access is confined to control/owner repositories; SQLite does not provide native row-level security.
 

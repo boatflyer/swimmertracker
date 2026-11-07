@@ -1,6 +1,7 @@
 
 from tests._query_helpers import response_data
 import os
+import re
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -58,6 +59,43 @@ def test_meet_entry_scope_uses_saved_group_and_keeps_meet_date_age_and_hidden_en
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         connection.execute("UPDATE planned_meets SET start_date='2026-03-20' WHERE planned_meet_id=?",(meet_id,))
     assert client.get(url).json['data']['swimmers'] == []
+
+
+def test_group_times_family_options_and_report_follow_live_scope(populated):
+    from unittest.mock import patch
+    from swimresults.platform.database import connect_results_db
+    from swimresults.results.groups import options
+
+    fixture, app, coach = populated
+    fixture._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
+    token = fixture._csrf_token(coach, "/club/fmc/share-links")
+    created = coach.post("/club/fmc/share-links", data={
+        "csrf_token": token, "label": "Group scope", "expires_hours": "24",
+        "share_scope": "spreadsheet_group", "allowed_season_id": "29",
+        "allowed_gender": "F", "allowed_age_group": "15-16",
+    }, follow_redirects=True)
+    assert created.status_code == 200
+    path = re.search(r"/club/fmc/share/access/[A-Za-z0-9_-]+", created.text).group(0)
+    parent = app.test_client()
+    assert parent.get(path).status_code == 302
+    with patch.object(options, "fetch_spreadsheet_season_courses", wraps=options.fetch_spreadsheet_season_courses) as discovery:
+        response = parent.get("/club/fmc/api/v1/reports/group-times/options")
+        assert response.status_code == 200 and "no-store" in response.headers["Cache-Control"]
+        assert discovery.call_args.kwargs == {"allowed_season_id": 29}
+    assert [row["id"] for row in response.json["data"]["seasons"]] == ["29:L", "29:Y"]
+    assert response.json["data"]["default_season"] == "29:L"
+    report = parent.get("/club/fmc/api/v1/reports/group-times?season=30:Y&gender=M&age_group=11-12")
+    data = report.json["data"]
+    assert data["filters"]["season_id"] == 29 and data["filters"]["gender"] == "F"
+    assert data["filters"]["age_groups"] == ["15-16"]
+    assert [row["swimmer_id"] for row in data["athletes"]] == [1]
+    assert data["athletes"][0]["meets"][0]["cells"]["100 FR"]["time_text"] == "52.10"
+    with connect_results_db(fixture.db_path, club_slug="fmc") as connection:
+        connection.execute("UPDATE share_links SET allowed_gender='M' WHERE label='Group scope'")
+    changed = parent.get("/club/fmc/api/v1/reports/group-times?season=29:Y&gender=F&age_group=15-16")
+    assert changed.json["data"]["filters"]["gender"] == "M"
+    assert changed.json["data"]["athletes"] == []
+    assert parent.get("/club/rise/api/v1/reports/group-times/options").status_code == 401
 
 
 class ApiContractTests(unittest.TestCase):
@@ -267,6 +305,8 @@ class ApiContractTests(unittest.TestCase):
                 "standard_appearance",
                 "age_group",
                 "standard_profile",
+                "standards_basis",
+                "current_comparison",
                 "illinois_age_label",
                 "regional_cut",
                 "regional_qualified",
@@ -284,6 +324,31 @@ class ApiContractTests(unittest.TestCase):
         self.assertIsInstance(payload["available_age_groups"], list)
         self.assertTrue(all(isinstance(item, str) for item in payload["available_age_groups"]))
         self.assertEqual(set(payload["filters"]), {"season_key", "meet_ids", "pb_only"})
+
+    def test_detail_preserves_recorded_ages_for_multiple_events(self) -> None:
+        connection = connect_test_db(self.db_path)
+        connection.execute("""
+            INSERT INTO results (swimmer_id, meet_id, season_id, swimmer_age, event_id,
+                event_name, event_course, event_distance, event_stroke, num_legs,
+                round_name, time_text, time_seconds, flags, source_url)
+            SELECT swimmer_id, meet_id, season_id, swimmer_age, '1|50|Y|1',
+                '50 Y Free', event_course, 50, event_stroke, num_legs,
+                round_name, '25.00', 25.0, flags, source_url
+            FROM results WHERE swimmer_id=1 LIMIT 1
+        """)
+        connection.commit()
+        connection.close()
+        self._coach_login()
+        response = self.client.get("/club/fmc/api/v1/athletes/1")
+        self.assertEqual(response.status_code, 200)
+        results = response_data(response)["results"]
+        self.assertEqual(sorted(row["time_seconds"] for row in results), [25.0, 52.1])
+        self.assertEqual([(row["current_swimmer_age"], row["history_age_group"]) for row in results],
+                         [(15, "15-16"), (15, "15-16")])
+        self.assertEqual([row["swimmer_age"] for row in results], [15, 15])
+        self.assertEqual([row["standards_basis"]["recorded_age"] for row in results], [15, 15])
+        self.assertEqual([row["standards_basis"]["national"]["source_season"] for row in results],
+                         ["2024-2028", "2024-2028"])
 
     def test_swimmer_analysis_contract(self) -> None:
         self._coach_login()
@@ -334,6 +399,13 @@ class ApiContractTests(unittest.TestCase):
                     "time_text",
                     "swimmer_age",
                     "age_group",
+                    "standard_label",
+                    "standard_class",
+                    "standard_appearance",
+                    "standards_basis",
+                    "regional_qualified",
+                    "age_group_qualified",
+                    "senior_cuts",
                 },
             )
         self.assertIsInstance(payload["national_standards"], list)
@@ -463,6 +535,10 @@ class ApiContractTests(unittest.TestCase):
                 "standard_appearance",
                     "is_manual_pb",
                     "manual_pb_season_id",
+                    "age_group",
+                    "standard_profile",
+                    "standards_basis",
+                    "current_comparison",
                 },
             )
             self.assertIsInstance(value["senior_cuts"], list)
@@ -506,6 +582,10 @@ class ApiContractTests(unittest.TestCase):
                 "standard_appearance",
                         "is_manual_pb",
                         "manual_pb_season_id",
+                        "age_group",
+                        "standard_profile",
+                        "standards_basis",
+                        "current_comparison",
                     },
                 )
                 self.assertIsInstance(value["senior_cuts"], list)

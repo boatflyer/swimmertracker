@@ -1,6 +1,6 @@
 # swimresults assistant guide
 
-Keep `AGENTS.md`, `CLAUDE.md`, and `Gemini.md` identical. This is the always-loaded brief; open deeper docs only when the task needs them.
+`AGENTS.md` is the sole assistant guide. This is the always-loaded brief; open deeper docs only when the task needs them.
 
 ## Snapshot
 
@@ -32,7 +32,21 @@ Never pass `--timeout` to pytest.
 | UX/copy/responsive behavior | `docs/design.md` |
 | systemd/Caddy/deploy | `docs/hosting.md` |
 | Resend | `docs/email.md` |
-| User backlog and prioritized fix plan | `docs/bugs.md`, `docs/bug_plan.md` |
+| User backlog and historical fix plans | `docs/agents/issue-tracker.md`, `docs/bug_plan.md` |
+
+## Agent skills
+
+### Issue tracker
+
+Engineering tickets and specs use GitHub Issues. Before tracker operations, read `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the five default GitHub triage labels. Before triage, read `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Use a single-context layout: root `GLOSSARY.md` and `docs/adr/`. Before domain exploration, read `docs/agents/domain.md`.
 
 ## Token and tool efficiency
 
@@ -84,6 +98,7 @@ Never pass `--timeout` to pytest.
 - Preserve swimmer history. Durable identity/results are separate from `team_rosters`/`team_roster_members`; Archive hides identities without deleting history.
 - `src/swimresults/shared/season.py:CourseSeason` is authoritative. `season_id` names a September–August result year; a seasonal roster is exactly `(season_id, short|long)`; result pool course is independently `Y`, `S`, or `L`. Short Course rosters become available August 1 for September–March competition. Long Course rosters become available March 1 for April–August competition. Dashboard/current-roster year rolls August 1; meet/result year rolls September 1. Never publish a course season before its roster availability date.
 - New result courses are `Y`, `S`, `L`; legacy `M` reads as SCM.
+- Official swim facts and historical achievements remain fixed. Classify using recorded swim age, actual date/course and the published edition valid on that date; `shared/historical_standards.py` owns this context. Keep current club/competition comparisons separate. Preserve archived editions in `resources/standards_history.json`; missing historical cuts remain unavailable. See `docs/architecture.md` and the immutability tests in `tests/test_historical_standards.py`.
 - Coach-entered previous bests are first-class `origin='manual'` results with an effective season and exactly one club-owned source row, but no meet, swim date, imported source, DQ/status flag, or transfer grant. Select the latest applicable manual effective season before comparing times; only an equal-or-faster eligible official swim on the same actual pool course supersedes it.
 - HY3 E2 contains result fields, not swimmer identity/age. `src/swimresults/imports/formats/hy3.py` must carry the preceding D1 swimmer into E2 parsing.
 - Canonical identity is not a visibility grant. Transfers must preserve local IDs/history and explicitly grant existing result facts; never copy athletes/results or expose origin private source paths.
@@ -103,7 +118,7 @@ Never pass `--timeout` to pytest.
 - Declare feature scripts/styles in the template `page_assets` block; initial scripts are deferred and dynamic navigation loads missing assets once. Register Alpine components through `SwimLib.registerComponents()` for initial `alpine:init` and later feature loading. Clean up listeners, timers, observers, and fetches in `destroy()` because `static/dynamic_pages.js` replaces `.app-shell`.
 - `static/team_results.js` caches Individual/Group Times. Components must accept URL state via initialization/`applyNavigationUrl()` and abort stale requests.
 - Parent signed sessions follow their live share-link expiry/revocation rather than the coach seven-day timeout; retain tenant/scope checks on every protected request and the original account timeout for coach/admin family previews. Browser cookies remain subject to retention limits.
-- Analysis shows the nearest strictly faster/slower applied standards around every plotted time, retaining equal cuts, and the next-standard gap for the personal best/hovered swim. Chart lines and labels use the same darker accent as badge borders/text, without opacity. Omit unavailable cuts; show when all applied cuts are achieved. Goal-time inputs/lines and persisted goal values are absent.
+- Analysis points retain their historical achievement, while standard lines and next-standard gaps use only current applied cuts and competition age. Show nearest strictly faster/slower current cuts around every plotted time, retaining equal cuts. Chart lines and labels use the same darker accent as badge borders/text, without opacity. Omit unavailable cuts; show when all applied cuts are achieved. Goal-time inputs/lines and persisted goal values are absent.
 - `.app-main` does not scroll; page roots need `flex: 1; min-height: 0; overflow-y: auto;` when applicable.
 - Alpine templates cannot reliably create SVG-namespaced nodes. Build SVG strings and inject with `x-html`; preserve case-sensitive `viewBox`.
 - Progressive forms must honor the clicked submitter's `formaction`/`formmethod`.
@@ -131,5 +146,5 @@ Never pass `--timeout` to pytest.
 - Check `pyproject.toml` before adding a dependency; do not add a bundler/build step without explicit approval.
 - Preserve unrelated worktree changes. Do not run `git status -uall`, commit, push, open a PR, or use destructive Git unless asked.
 - Never print/commit `mylogin.txt`, `.env`, databases, or uploaded meet files.
-- `docs/bugs.md` is the active backlog. When completing a requested item, mark only it `[x]` with strikethrough and add one terse root-cause/fix/touched-files sub-bullet.
+- GitHub Issues is the active backlog. Complete requested issues using `docs/agents/issue-tracker.md`.
 - Update affected active docs when behavior, schema, security, deployment, or user workflow changes; keep historical material outside the active reference set.

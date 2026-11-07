@@ -199,6 +199,13 @@ def build_history_projection(
                     "time_seconds",
                     "time_text",
                     "swimmer_age",
+                    "standard_label",
+                    "standard_class",
+                    "standard_appearance",
+                    "standards_basis",
+                    "regional_qualified",
+                    "age_group_qualified",
+                    "senior_cuts",
                 )
             },
             "age_group": row.get("history_age_group"),

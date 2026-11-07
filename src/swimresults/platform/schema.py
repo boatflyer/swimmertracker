@@ -14,8 +14,7 @@ from swimresults.shared.time_utils import age_on_date
 
 from swimresults.platform.migrations import (
     get_schema_version,
-    latest_migration_label,
-    latest_migration_version,
+    migration_label,
     migration_label_for_version,
     migration_files,
     read_schema_version,
@@ -29,8 +28,11 @@ from swimresults.shared.paths import (
     DEFAULT_STANDARDS_DB_PATH,
 )
 
-LATEST_SCHEMA_VERSION = latest_migration_version(MIGRATIONS_DIR)
-LATEST_SCHEMA_LABEL = latest_migration_label(MIGRATIONS_DIR)
+_RELEASE_MIGRATIONS = tuple(migration_files(MIGRATIONS_DIR))
+_EXPECTED_MIGRATION_SEQUENCE = tuple(version for version, _ in _RELEASE_MIGRATIONS)
+_RELEASE_LABELS = {version: migration_label(path) for version, path in _RELEASE_MIGRATIONS}
+LATEST_SCHEMA_VERSION = _EXPECTED_MIGRATION_SEQUENCE[-1]
+LATEST_SCHEMA_LABEL = _RELEASE_LABELS[LATEST_SCHEMA_VERSION]
 SUPPORTED_UPGRADE_VERSION = 17
 TENANT_TABLES = (
     "swimmers",
@@ -194,7 +196,7 @@ def initialize_control_schema(connection: sqlite3.Connection) -> None:
 def assert_schema_current(connection: sqlite3.Connection) -> None:
     version = read_schema_version(connection)
     if version != LATEST_SCHEMA_VERSION:
-        label = migration_label_for_version(MIGRATIONS_DIR, version)
+        label = _RELEASE_LABELS.get(version, f"legacy-{version}")
         raise RuntimeError(
             f"Database schema is {label} (ledger {version}); run swimresults-migrate "
             f"to install {LATEST_SCHEMA_LABEL} (ledger {LATEST_SCHEMA_VERSION})."
@@ -205,8 +207,7 @@ def assert_schema_current(connection: sqlite3.Connection) -> None:
             "SELECT version FROM schema_version WHERE version >= 17 ORDER BY version"
         )
     )
-    expected = tuple(version for version, _ in migration_files(MIGRATIONS_DIR))
-    if applied != expected:
+    if applied != _EXPECTED_MIGRATION_SEQUENCE:
         raise RuntimeError("Database migration ledger is incomplete or duplicated.")
 
 

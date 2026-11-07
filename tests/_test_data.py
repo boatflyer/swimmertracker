@@ -267,6 +267,7 @@ def restore_pre_standards_cache_schema(connection):
 
 
 def restore_pre_settings_schema(connection):
+    restore_pre_standards_cache_schema(connection)
     connection.executescript("""
         DROP INDEX idx_meet_source_display;
         DROP TABLE account_email_changes;

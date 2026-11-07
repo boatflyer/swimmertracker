@@ -25,7 +25,9 @@ def season_options(
     defaults = current_season_defaults(as_of)
     pairs = {
         (int(row["season_id"]), str(row["course_code"]))
-        for row in fetch_spreadsheet_season_courses(connection)
+        for row in fetch_spreadsheet_season_courses(
+            connection, allowed_season_id=allowed_season_id
+        )
     }
     pairs.add(
         (

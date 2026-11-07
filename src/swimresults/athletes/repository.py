@@ -36,9 +36,6 @@ def fetch_swimmer_summary_rows(
     meet_placeholders = ", ".join("?" for _ in meet_ids)
     result_meet_sql = f" AND r.meet_id IN ({meet_placeholders})" if meet_ids else ""
     params: list[object] = [
-        season_id,
-        course_type,
-        *meet_ids,
         search.strip(),
         f"%{search.strip()}%",
         gender,
@@ -61,8 +58,36 @@ def fetch_swimmer_summary_rows(
             f"AND participation.meet_id IN ({meet_placeholders}))"
         )
         params.extend(meet_ids)
+    params.extend((*meet_ids, season_id, course_type))
     query = f"""
-        WITH swimmer_summary AS (
+        WITH selected_swimmers AS MATERIALIZED (
+            SELECT s.swimmer_id
+            FROM swimmers s
+            LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
+            WHERE {" AND ".join(clauses)}
+        ), selected_results AS MATERIALIZED (
+            SELECT r.swimmer_id, r.meet_id, r.event_id, r.event_course
+            FROM results r
+            WHERE r.swimmer_id IN (SELECT swimmer_id FROM selected_swimmers)
+              AND {eligible_result_sql('r.flags')}
+              AND {official_result_sql('r.origin')}
+              {result_meet_sql}
+        ), selected_meets AS MATERIALIZED (
+            SELECT swimmer_id, meet_id, meet_date
+            FROM swimmer_meets
+            WHERE swimmer_id IN (SELECT swimmer_id FROM selected_swimmers)
+        ), result_summary AS (
+            SELECT
+                r.swimmer_id,
+                COUNT(r.event_id) AS result_count,
+                COUNT(DISTINCT r.event_id) AS event_count,
+                COUNT(DISTINCT r.meet_id) AS meet_count,
+                MAX(m.meet_date) AS latest_meet_date,
+                GROUP_CONCAT(DISTINCT r.event_course) AS courses
+            FROM selected_results r
+            LEFT JOIN selected_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            GROUP BY r.swimmer_id
+        ), swimmer_summary AS (
             SELECT
                 s.swimmer_id,
                 s.name,
@@ -76,27 +101,15 @@ def fetch_swimmer_summary_rows(
                       AND roster.season_id = ? AND roster.course_type = ?) AS _eligibility_age,
                 s.last_synced_at,
                 s.last_error,
-                COUNT(r.event_id) AS result_count,
-                COUNT(DISTINCT r.event_id) AS event_count,
-                COUNT(DISTINCT r.meet_id) AS meet_count,
-                MAX(m.meet_date) AS latest_meet_date,
-                GROUP_CONCAT(DISTINCT r.event_course) AS courses
+                COALESCE(r.result_count, 0) AS result_count,
+                COALESCE(r.event_count, 0) AS event_count,
+                COALESCE(r.meet_count, 0) AS meet_count,
+                r.latest_meet_date,
+                r.courses
             FROM swimmers s
             LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
-            LEFT JOIN results r ON r.swimmer_id = s.swimmer_id
-              AND {eligible_result_sql('r.flags')}
-              AND {official_result_sql('r.origin')}
-              {result_meet_sql}
-            LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-            WHERE {" AND ".join(clauses)}
-            GROUP BY
-                s.swimmer_id,
-                s.name,
-                s.gender,
-                s.swimmer_age,
-                p.birth_date,
-                s.last_synced_at,
-                s.last_error
+            LEFT JOIN result_summary r ON r.swimmer_id = s.swimmer_id
+            WHERE s.swimmer_id IN (SELECT swimmer_id FROM selected_swimmers)
         )
         SELECT *
         FROM swimmer_summary

@@ -1351,7 +1351,7 @@ SwimLib.registerComponents(() => {
       const classification = this.classifyCell(selectedCell, event, athlete.gender, athlete.age_group || "");
       const history = this.eventHistory(athlete, event);
       const nextStandardText = this.nextStandardText(event, athlete, selectedSeconds);
-      const marginText = this.marginText(event, athlete, selectedSeconds, classification.label);
+      const marginText = this.marginText(event, athlete, selectedSeconds, selectedCell?.current_comparison?.standard_label || (selectedCell?.is_manual_pb ? classification.label : null));
       const regionalText = this.cutText("regional", event, selectedCell, selectedSeconds, athlete);
       const ageGroupText = this.cutText("age_group_champs", event, selectedCell, selectedSeconds, athlete);
       const seniorCuts = (selectedCell?.senior_cuts || []).map((cut) => ({
@@ -1394,6 +1394,7 @@ SwimLib.registerComponents(() => {
         standardClass: classification.label
           ? `status-pill ${classification.className || ""}`.trim()
           : "status-pill standard-none",
+        comparisonBadges: selectedCell?.current_comparison?.club_achievements || [],
         nextStandardText,
         marginText,
         sourceText: sourceLabel,
@@ -1488,7 +1489,7 @@ SwimLib.registerComponents(() => {
       if (!next) {
         return "";
       }
-      return `↑ ${(selectedSeconds - next.seconds).toFixed(2)}s from ${next.label} (${_formatDeltaTarget(next.seconds)})`;
+      return `Current cuts: ↑ ${(selectedSeconds - next.seconds).toFixed(2)}s from ${next.label} (${_formatDeltaTarget(next.seconds)})`;
     },
 
     marginText(event, athlete, selectedSeconds, currentLabel) {
@@ -1505,7 +1506,7 @@ SwimLib.registerComponents(() => {
       if (Number.isNaN(cutoffSeconds)) {
         return "";
       }
-      return `↓ ${(cutoffSeconds - selectedSeconds).toFixed(2)}s faster than ${currentLabel}`;
+      return `Current cuts: ↓ ${(cutoffSeconds - selectedSeconds).toFixed(2)}s faster than ${currentLabel}`;
     },
 
     cutText(meetLevel, event, selectedCell, selectedSeconds, athlete) {
@@ -1522,6 +1523,7 @@ SwimLib.registerComponents(() => {
       if (selectedSeconds !== null && directCut !== null) {
         return `${label}: ${(selectedSeconds - directCut).toFixed(2)}s away`;
       }
+      if (selectedCell?.standards_basis?.kind === "historical") return `${label}: historical cut unavailable`;
       const ageLabel = selectedCell?.illinois_age_label || illinoisAgeLabel(athlete?.group_age);
       const genderSuffix = !this.sheet.filters.gender ? ` · ${athlete.gender === "M" ? "Male" : "Female"}` : "";
       const targetLabel = (ageLabel ? `${label} ${ageLabel}` : label) + genderSuffix;

@@ -5,6 +5,8 @@ from typing import Callable
 
 from flask import Flask, abort, current_app, g, request
 
+from swimresults.api.registry import uses_read_only_namespace
+from swimresults.platform.club_namespace import NamespaceAccessMode
 from swimresults.platform.tenants import (
     Tenant,
     TenantRegistry,
@@ -54,6 +56,11 @@ def get_results_db() -> sqlite3.Connection:
     connection = connector(
         tenant.results_db_path,
         club_slug=tenant.database_slug,
+        access_mode=(
+            NamespaceAccessMode.READ_ONLY
+            if uses_read_only_namespace(request.endpoint, request.method, request.view_args or {})
+            else NamespaceAccessMode.READ_WRITE
+        ),
     )
     setattr(g, _RESULTS_KEY, connection)
     return connection

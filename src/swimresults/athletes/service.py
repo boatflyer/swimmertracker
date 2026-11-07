@@ -23,6 +23,7 @@ from swimresults.shared.season import (
 )
 
 from swimresults.shared.time_utils import (
+    age_group_for_age,
     coach_age_band_for_age,
     compute_status,
     season_label,
@@ -33,7 +34,9 @@ from swimresults.shared.time_utils import (
 from swimresults.results.standards.service import (
     classify_illinois_qualifiers,
     classify_standard,
+    current_club_achievements,
 )
+from swimresults.results.standards.history import classify_historical_swim
 
 
 from swimresults.athletes.repository import (
@@ -213,24 +216,8 @@ def fetch_swimmer_detail(
     swimmer["standards_age"] = selected_age
     current_eligibility = {swimmer.get("_birth_date"): (selected_age, metadata)}
     for result in results:
-        from swimresults.shared.time_utils import age_group_for_age
-
-        swim_year = (
-            1996 + int(result["season_id"]) + 1
-            if result.get("season_id") is not None
-            else None
-        )
-        historical_contexts = (
-            contexts_for_age_groups(
-                AGE_GROUPS, course=result.get("event_course"), cycle_year=swim_year
-            )
-            if swim_year
-            else selected_contexts
-        )
         birth_date = result.get("_birth_date") or swimmer.get("_birth_date")
-        result["history_age_group"] = age_group_for_age(
-            resolver.resolve(birth_date, result.get("swimmer_age"), historical_contexts).standards_age
-        )
+        result["history_age_group"] = age_group_for_age(result.get("swimmer_age"))
         if birth_date not in current_eligibility:
             current_eligibility[birth_date] = (
                 resolver.resolve(birth_date, swimmer.get("swimmer_age"), selected_contexts).standards_age,
@@ -239,8 +226,17 @@ def fetch_swimmer_detail(
         result_age, result_metadata = current_eligibility[birth_date]
         result["competition_age"] = result_age
         result["current_swimmer_age"] = swimmer.get("swimmer_age")
-        result.update(classify_standard_fn(result, swimmer["gender"]))
-        result.update(classify_illinois_qualifiers_fn(result, swimmer["gender"]))
+        comparison = {
+            **classify_standard_fn(result, swimmer["gender"]),
+            **classify_illinois_qualifiers_fn(result, swimmer["gender"]),
+        }
+        if result.get("is_manual_pb"):
+            result.update(comparison)
+            result["standards_basis"] = {"kind": "current_comparison"}
+        else:
+            comparison["club_achievements"] = current_club_achievements(comparison)
+            result.update(classify_historical_swim(result, swimmer["gender"]))
+            result["current_comparison"] = comparison
         result.pop("source_meet_name", None)
         if age_contexts:
             result.update(result_metadata)

@@ -7,6 +7,7 @@ STATIC_DIR = PROJECT_ROOT / "static"
 MIGRATIONS_DIR = PROJECT_ROOT / "migrations" / "results"
 RESOURCES_DIR = PROJECT_ROOT / "resources"
 DEFAULT_STANDARDS_DB_PATH = RESOURCES_DIR / "standards.sqlite"
+HISTORICAL_STANDARDS_PATH = RESOURCES_DIR / "standards_history.json"
 
 
 def original_upload_name(value: str) -> str:
