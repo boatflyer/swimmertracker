@@ -4,11 +4,11 @@ import sqlite3
 
 import pytest
 
-from imports.models import ParsedAthlete
-from imports.normalization import build_member_key
-from imports.repository import create_import_swimmer, save_identity_alias, upsert_identity_profile
-from imports.service import preview_meet_file
-from seasonal_roster.service import archive_swimmer
+from swimresults.imports.models import ParsedAthlete
+from swimresults.imports.normalization import build_member_key
+from swimresults.imports.repository import create_import_swimmer, save_identity_alias, upsert_identity_profile
+from swimresults.imports.service import preview_meet_file
+from swimresults.athletes.rosters.service import archive_swimmer
 from tests._test_data import init_db
 
 
@@ -66,7 +66,7 @@ def test_reliable_matches_skip_fuzzy_search(connection, monkeypatch, suffix, sou
     def unexpected_fuzzy(*args, **kwargs):
         pytest.fail("A reliable identity should not require fuzzy comparisons")
 
-    monkeypatch.setattr("imports.service.SequenceMatcher", unexpected_fuzzy)
+    monkeypatch.setattr("swimresults.imports.service.SequenceMatcher", unexpected_fuzzy)
     row = preview(connection, incoming, suffix)["review_rows"][0]
     assert row["default_decision"] == ("ignore" if method == "ignore" else f"match:{swimmer_id}")
     if method != "ignore":

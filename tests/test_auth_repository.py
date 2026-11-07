@@ -4,14 +4,7 @@ import sqlite3
 import unittest
 from datetime import UTC, datetime
 
-from auth.repository import (
-    create_share_link,
-    fetch_share_link_by_id,
-    fetch_share_link_by_token_hash,
-    increment_share_link_usage,
-    list_share_links,
-    revoke_share_link,
-)
+from swimresults.access.repository import create_share_link, fetch_share_link_by_id, fetch_share_link_by_token_hash, increment_share_link_usage, list_share_links, revoke_share_link
 from tests._test_data import connect_test_db
 
 

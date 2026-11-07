@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("rosterPage", () => ({
     swimmers: [],
     seasonLabel: "",
@@ -11,6 +11,11 @@ document.addEventListener("alpine:init", () => {
     selectedSwimmer: null,
     sortKey: "name",
     sortDirection: "asc",
+    ageDisplayDay: "",
+    ageTimer: null,
+    ageController: null,
+    ageVisibilityListener: null,
+
 
     init() {
       const node = document.getElementById("roster-page-data");
@@ -77,49 +82,40 @@ document.addEventListener("alpine:init", () => {
     },
 
     get filteredSwimmers() {
-      const query = this.search.trim().toLocaleLowerCase();
       const filtered = this.swimmers.filter((swimmer) => {
-        const identity = `${swimmer.name || ""} ${swimmer.usaswimming_id || ""}`.toLocaleLowerCase();
         const groups = Array.isArray(swimmer.current_groups) && swimmer.current_groups.length
           ? swimmer.current_groups
           : [swimmer.age_group];
-        return (!query || identity.includes(query))
+        return SwimLib.matchesSearch(this.search, [swimmer.name, swimmer.usaswimming_id])
           && (!this.gender || swimmer.gender === this.gender)
           && (!this.ageGroupsSelected.length || this.ageGroupsSelected.some((group) => groups.includes(group)));
       });
-      return filtered.sort((left, right) => this.compareSwimmers(left, right));
+      return SwimLib.sortRows(
+        filtered,
+        this.sortDirection,
+        (swimmer) => this.swimmerSortValue(swimmer, this.sortKey),
+        (swimmer) => swimmer.name || "",
+      );
     },
 
-    compareSwimmers(left, right) {
-      const direction = this.sortDirection === "desc" ? -1 : 1;
-      const leftValue = this.sortKey === "name"
-        ? SwimLib.personNameSortKey(left.name).join("\u001f")
-        : String(left[this.sortKey] || "");
-      const rightValue = this.sortKey === "name"
-        ? SwimLib.personNameSortKey(right.name).join("\u001f")
-        : String(right[this.sortKey] || "");
-      const primary = leftValue.localeCompare(rightValue, undefined, { numeric: true, sensitivity: "base" });
-      if (primary) return primary * direction;
-      return String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" });
+    swimmerSortValue(swimmer, key) {
+      return key === "name"
+        ? SwimLib.personNameSortKey(swimmer.name).join("\u001f")
+        : String(swimmer[key] || "");
     },
 
     toggleSort(key) {
-      if (this.sortKey === key) {
-        this.sortDirection = this.sortDirection === "asc" ? "desc" : "asc";
-      } else {
-        this.sortKey = key;
-        this.sortDirection = "asc";
-      }
+      const next = SwimLib.nextTableSort(this.sortKey, this.sortDirection, key);
+      this.sortKey = next.key;
+      this.sortDirection = next.direction;
     },
 
     sortAria(key) {
-      if (this.sortKey !== key) return "none";
-      return this.sortDirection === "asc" ? "ascending" : "descending";
+      return SwimLib.tableSortAria(this.sortKey, this.sortDirection, key);
     },
 
     sortIndicator(key) {
-      if (this.sortKey !== key) return "";
-      return this.sortDirection === "asc" ? "↑" : "↓";
+      return SwimLib.tableSortIndicator(this.sortKey, this.sortDirection, key);
     },
 
     get selectedCount() {
@@ -233,18 +229,113 @@ document.addEventListener("alpine:init", () => {
     },
 
     openProfile(swimmer) {
+      this.stopAgeRefresh();
       this.selectedSwimmer = swimmer;
-      this.$nextTick(() => this.$refs.profileDialog?.showModal());
+      this.ageDisplayDay = swimmer.age_day || "";
+      this.ageVisibilityListener = () => {
+        clearTimeout(this.ageTimer);
+        if (document.hidden) this.ageController?.abort();
+        else {
+          this.ageController?.abort();
+          this.ageController = null;
+          this.refreshCurrentAges();
+        }
+      };
+      document.addEventListener("visibilitychange", this.ageVisibilityListener);
+      this.$nextTick(() => {
+        this.$refs.profileDialog?.showModal();
+        this.refreshCurrentAges();
+      });
     },
 
     profileClosed() {
-      if (!this.selectedSwimmer) return;
+      this.stopAgeRefresh();
       this.selectedSwimmer = null;
+    },
+
+    stopAgeRefresh() {
+      clearTimeout(this.ageTimer);
+      this.ageTimer = null;
+      this.ageController?.abort();
+      this.ageController = null;
+      if (this.ageVisibilityListener) document.removeEventListener("visibilitychange", this.ageVisibilityListener);
+      this.ageVisibilityListener = null;
+    },
+
+    destroy() {
+      this.stopAgeRefresh();
+    },
+
+    scheduleAgeRefresh(delay = null) {
+      clearTimeout(this.ageTimer);
+      if (!this.$refs.profileDialog?.open || document.hidden) return;
+      const day = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+      const boundary = Date.parse(`${day}T05:00:00Z`) + 86400000;
+      this.ageTimer = setTimeout(() => this.refreshCurrentAges(), delay ?? Math.max(1, boundary - Date.now()));
+    },
+
+    async refreshCurrentAges() {
+      if (!this.$refs.profileDialog?.open || document.hidden || this.ageController) return;
+      const day = new Date(Date.now() - 5 * 3600000).toISOString().slice(0, 10);
+      const due = this.selectedSwimmer?.next_age_refresh_on;
+      if (this.ageDisplayDay === day && (!due || due > day || this.selectedSwimmer?.age_fresh)) {
+        this.scheduleAgeRefresh();
+        return;
+      }
+      const controller = new AbortController();
+      this.ageController = controller;
+      try {
+        const rosterUrl = new URL(this.$root.dataset.rosterUrl, window.location.origin);
+        const url = new URL(SwimLib.clubUrl("/api/v1/athletes/ages"), window.location.origin);
+        url.searchParams.set("roster_key", rosterUrl.searchParams.get("roster_key") || "");
+        const response = await fetch(url, { signal: controller.signal, cache: "no-store" });
+        if (!response.ok) throw new Error("Age refresh failed");
+        const envelope = await response.json();
+        if (controller.signal.aborted || this.ageController !== controller) return;
+        const data = envelope.data;
+        const ages = new Map(data.swimmers.map((row) => [Number(row.swimmer_id), row]));
+        for (const swimmer of this.swimmers) {
+          const row = ages.get(Number(swimmer.swimmer_id));
+          if (row) {
+            for (const key of ["swimmer_age", "age_source", "age_calculated_on", "age_fresh"]) {
+              if (swimmer[key] !== row[key]) swimmer[key] = row[key];
+            }
+          }
+        }
+        this.swimmers = this.swimmers.filter((swimmer) => ages.has(Number(swimmer.swimmer_id)));
+        if (!ages.has(Number(this.selectedSwimmer?.swimmer_id))) {
+          this.$refs.profileDialog?.close();
+          return;
+        }
+        if (data.age_fresh) this.ageDisplayDay = data.age_day;
+        this.scheduleAgeRefresh(data.age_fresh ? null : 15000);
+      } catch (error) {
+        if (error.name !== "AbortError") this.scheduleAgeRefresh(15000);
+      } finally {
+        if (this.ageController === controller) this.ageController = null;
+      }
     },
 
     openActions(swimmer) {
       this.selectedSwimmer = swimmer;
       this.$nextTick(() => this.$refs.actionDialog?.showModal());
     },
+  }));
+});
+
+SwimLib.registerComponents(() => {
+  Alpine.data("athleteTransfer", () => ({
+    swimmers: [], rosters: [], sourceId: "", destinationId: "", swimmerId: "", rosterId: "", search: "",
+    init() {
+      const data = JSON.parse(this.$root.querySelector(".transfer-data").textContent);
+      this.swimmers = data.swimmers; this.rosters = data.rosters;
+      this.sourceId = data.values.source_club_id || this.$root.querySelector('[name="source_club_id"]').value;
+      this.destinationId = data.values.destination_club_id || this.$root.querySelector('[name="destination_club_id"]').value;
+      this.swimmerId = data.values.swimmer_id || ""; this.rosterId = data.values.roster_id || "";
+      this.$watch("sourceId", () => { this.swimmerId = ""; this.search = ""; });
+      this.$watch("destinationId", () => { this.rosterId = ""; });
+    },
+    get filteredSwimmers() { return this.swimmers.filter(s => String(s.club_id) === this.sourceId && s.name.toLocaleLowerCase().includes(this.search.trim().toLocaleLowerCase())); },
+    get destinationRosters() { return this.rosters.filter(r => String(r.club_id) === this.destinationId); },
   }));
 });

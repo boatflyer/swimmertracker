@@ -1,18 +1,7 @@
-{% macro icon(name, class_name='') -%}
-<svg class="ui-icon {{ class_name }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-  {% if name == 'plus' %}<path d="M12 5v14M5 12h14"/>
-  {% elif name == 'upload' %}<path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/>
-  {% elif name == 'calendar' %}<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M8 3v4m8-4v4M3.5 9.5h17"/>
-  {% elif name == 'check-circle' %}<circle cx="12" cy="12" r="9"/><path d="m8 12 2.6 2.6L16.5 9"/>
-  {% elif name == 'alert-circle' %}<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5m0 3.5h.01"/>
-  {% elif name == 'clock' %}<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>
-  {% elif name == 'x-circle' %}<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>
-  {% elif name == 'more' %}<circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/>
-  {% elif name == 'list-check' %}<path d="m4 6 1.5 1.5L8 5M11 6h9M4 12l1.5 1.5L8 11m3 1h9M4 18l1.5 1.5L8 17m3 1h9"/>
-  {% elif name == 'edit' %}<path d="M4 20h4l11-11-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>
-  {% elif name == 'arrow-left' %}<path d="m15 18-6-6 6-6"/><path d="M9 12h11"/>
-  {% elif name == 'arrow-right' %}<path d="m9 18 6-6-6-6"/><path d="M15 12H4"/>
-  {% elif name == 'file' %}<path d="M6 3.5h8l4 4V20H6z"/><path d="M14 3.5V8h4M9 12h6m-6 3h6"/>
-  {% endif %}
-</svg>
+{% macro icon(name, class_name='', size='control') -%}
+<span class="ui-icon-slot" x-html="SwimIcons.render({{ name | tojson | forceescape }}, {{ size | tojson | forceescape }}, {{ class_name | tojson | forceescape }})"><svg class="ui-icon ui-icon-{{ size }} {{ class_name }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="{{ url_for('static', filename='icons.svg', v=config.APP_BUILD_ID) }}#{{ name }}"></use></svg></span>
+{%- endmacro %}
+
+{% macro icon_button(name, label, class_name='', attributes={}) -%}
+<button type="button" class="ui-icon-button {{ class_name }}" aria-label="{{ label }}"{% if 'title' not in attributes and ':title' not in attributes %} title="{{ label }}"{% endif %}{% for key, value in attributes.items() %} {{ key }}="{{ value }}"{% endfor %}>{{ icon(name) }}</button>
 {%- endmacro %}

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block page_assets %}diagnostics.js{% endblock %}
 {% block title %}Diagnostics · Swimresults{% endblock %}
 {% block nav_admin %}active{% endblock %}
 {% block shell_class %}admin-shell{% endblock %}
@@ -79,7 +80,7 @@
           {% for item in logs %}
           <tr>
             <td>{{ item.occurred_at_display }}</td>
-            <td><span class="status-pill {{ 'standard-aaaa' if item.level == 'error' else 'standard-bb' if item.level == 'warning' else 'standard-a' }}">{{ item.level }}</span></td>
+            <td><span class="status-pill {{ 'status-danger' if item.level == 'error' else 'status-warning' if item.level == 'warning' else 'status-positive' }}">{{ item.level }}</span></td>
             <td><code>{{ item.action }}</code></td>
             <td>{{ item.description }}</td>
             <td>{{ item.club_slug or '—' }}</td>

@@ -1,0 +1,14 @@
+<aside class="settings-sidebar" aria-label="{{ settings_label }}">
+  <div class="app-form settings-search">
+    <label class="sr-only" for="settings-search">Search settings</label>
+    <div class="settings-search-control">
+      {{ icon('search') }}
+      <input id="settings-search" type="search" placeholder="Search settings" autocomplete="off" x-model="search" x-ref="searchInput">
+      {{ icon_button('x', 'Clear settings search', 'ui-icon-button-quiet', {'x-show': 'search', 'x-cloak': '', '@click': 'clearSearch()'}) }}
+    </div>
+  </div>
+  <nav class="settings-navigation" aria-label="Settings sections">
+    <template x-for="item in matchingSections" :key="item.id"><a :href="sectionUrl(item.id)" :aria-current="visibleSection === item.id ? 'page' : null" x-text="item.label"></a></template>
+  </nav>
+  <p role="status" class="settings-search-status" x-show="search" x-cloak x-text="`${matchingSections.length} ${matchingSections.length === 1 ? 'section' : 'sections'} found`"></p>
+</aside>

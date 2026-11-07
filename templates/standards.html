@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block page_assets %}standards.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
+{% block title %}Your Standards · {{ current_club_short_name }}{% endblock %}
+{% block nav_manage %}active{% endblock %}
+{% block shell_class %}admin-shell{% endblock %}
+{% block content %}
+<div class="admin-page standards-page" x-data="standardEditor" :class="{'is-reference': readOnly}">
+  <script type="application/json" data-standard-editor>{{ standard_editor | tojson }}</script>
+  <header class="hero standards-hero">
+    <div>
+      <a class="page-back-button" href="{{ url_for('club_manage', section='standards') }}">{{ icon('arrow-left') }}<span>Back to Manage</span></a>
+      <div class="standards-title-row">
+        <h1 x-text="readOnly ? name : (standardId ? 'Edit standard' : 'New standard')"></h1>
+        <button class="button-primary button-with-icon" type="button" x-show="!readOnly && step === 'tables'" :disabled="busy || !tables.length" @click="save()">{{ icon('save') }}<span x-text="busy ? 'Saving…' : 'Save standard'"></span></button>
+      </div>
+    </div>
+    <div class="standards-actions" x-cloak>
+      <a :class="readOnly ? 'button-primary' : 'button-secondary'" x-show="standardId" :href="copyUrl()">Copy and edit</a>
+      <template x-if="!readOnly"><div class="standards-actions">
+      <button class="button-secondary button-danger button-with-icon" type="button" :disabled="busy" @click="confirmDiscard()">{{ icon('trash') }}<span>Discard changes</span></button>
+      </div></template>
+    </div>
+  </header>
+  <p class="form-error" role="alert" x-show="error" x-text="error" x-cloak></p>
+  <fieldset class="standards-fields" :disabled="busy">
+    <div class="standards-setup app-form">
+      <label x-show="!readOnly">Standard name<input type="text" maxlength="100" x-model="name" placeholder="e.g. Club achievement standards"></label>
+      <div class="standards-actions" x-show="step === 'tables'">
+        <template x-for="(url, index) in readOnly ? sourceUrls : []" :key="url"><a class="button-secondary button-with-icon" :href="url" target="_blank" rel="noopener">{{ icon('external') }}<span x-text="sourceUrls.length > 1 ? `Source PDF ${index + 1}` : 'Source PDF'"></span></a></template>
+        <span x-show="copySource">Club copy. Saving applies this copy in place of its source.</span>
+      </div>
+    </div>
+    <section class="panel detail standards-selection" x-show="step === 'selection' && !readOnly">
+      <h2>Which ages should this standard apply to?</h2>
+      <p class="muted">Choose ages and genders. Each selection gets a table for SCY, SCM, and LCM.</p>
+      <div class="group-export-grid standards-scope-grid">
+        <div class="group-export-grid-head"><span>Age group</span><strong>Male</strong><strong>Female</strong></div>
+        <template x-for="age in ageGroups" :key="age">
+          <div class="group-export-grid-row">
+            <span x-text="age"></span>
+            <template x-for="gender in ['M', 'F']" :key="gender">
+              <label><input type="checkbox" :value="`${gender}|${age}`" x-model="groups" :aria-label="`${gender === 'M' ? 'Male' : 'Female'} ${age}`"></label>
+            </template>
+          </div>
+        </template>
+      </div>
+      <div class="standards-actions top-gap"><button class="button-primary button-with-icon" type="button" :disabled="!groups.length || !name.trim()" @click="createTables()"><span>Continue to tables</span>{{ icon('arrow-right') }}</button></div>
+    </section>
+    <div class="standards-workspace" x-show="step === 'tables'" x-cloak>
+      <div class="standards-course-bar">
+      <div class="standards-folder-tabs standards-course-tabs" role="tablist" aria-label="Pool course" @keydown="navigateTabs($event, 'course')">
+        <template x-for="value in courses" :key="value">
+          <button class="button-secondary" type="button" role="tab" :id="`standard-course-${value}`" aria-controls="standard-course-panel" :aria-selected="course === value" :tabindex="course === value ? 0 : -1" @click="selectCourse(value)" x-text="value"></button>
+        </template>
+      </div>
+      <button class="button-secondary button-with-icon standard-add-achievement" type="button" x-show="!readOnly" :disabled="busy || !activeTable || activeTable.rows.length >= 24" @click="addAchievement(activeTable)">{{ icon('plus') }}<span>Add achievement</span></button>
+      </div>
+      <div class="standards-course-panel" role="tabpanel" id="standard-course-panel" :aria-labelledby="`standard-course-${course}`">
+        <div class="standards-age-bar">
+        <div class="standards-folder-tabs standards-age-tabs" role="tablist" aria-label="Age and gender tables" @keydown="navigateTabs($event, 'age')">
+          <template x-for="tab in visibleTables" :key="tableKey(tab)">
+            <div class="standard-age-tab" role="presentation" :class="{'is-selected': activeKey === tableKey(tab)}">
+              <button class="button-secondary" type="button" role="tab" :id="tabId(tab)" :aria-controls="`${tabId(tab)}-panel`" :aria-selected="activeKey === tableKey(tab)" :tabindex="activeKey === tableKey(tab) ? 0 : -1" @click="activeKey = tableKey(tab)" x-text="tableLabel(tab)"></button>
+              {{ icon_button('x', 'Remove age tables', 'ui-icon-button-quiet standard-age-remove', {'x-show': '!readOnly', ':disabled': 'busy', ':aria-label': '`Remove ${tableLabel(tab)} tables`', ':title': '`Remove ${tableLabel(tab)} tables`', '@click': 'confirmRemoveAge(tab)'}) }}
+            </div>
+          </template>
+        </div>
+        {{ icon_button('plus', 'Add ages', 'button-secondary standard-add-ages', {'x-ref': 'addAgesButton', 'x-show': '!readOnly', ':disabled': 'busy || !availableAges.length', 'title': 'Add ages', '@click': 'openAddAges()'}) }}
+        </div>
+        <template x-for="tab in activeTable ? [activeTable] : []" :key="tableKey(tab)">
+          <section class="standards-table-panel" role="tabpanel" :id="`${tabId(tab)}-panel`" :aria-labelledby="tabId(tab)" :aria-label="tableLabel(tab)" tabindex="0">
+            <div class="standards-table-wrap">
+              <table class="standards-edit-table" :aria-label="`${tableLabel(tab)} ${tab.course} standards`">
+                <thead><tr>
+                  <th class="standard-row-actions" scope="col" x-show="!readOnly"><span class="sr-only">Delete achievement</span></th>
+                  <th class="standard-achievement-name" scope="col" title="The fastest achieved cut supplies the label. No color preserves the next achieved standard’s fill.">Achievement</th>
+                  <th class="standard-style-cell" scope="col">Style</th>
+                  <template x-for="event in events[tab.course]" :key="event.event_key"><th scope="col" x-text="event.label"></th></template>
+                </tr></thead>
+                <tbody>
+                  <template x-for="(row, index) in tab.rows" :key="row._key">
+                    <tr>
+                      <td class="standard-row-actions" x-show="!readOnly">{{ icon_button('trash', 'Delete achievement', 'ui-icon-button-danger standard-trash', {'@click': 'confirmRemove(tab, row)', ':aria-label': "`Delete ${row.label || 'achievement ' + (index + 1)}`", ':title': "`Delete ${row.label || 'achievement'}`"}) }}</td>
+                      <th class="standard-achievement-name" scope="row" :style="rowStyle(row)">
+                        <span x-show="readOnly" x-text="row.label"></span>
+                        <input x-show="!readOnly" type="text" maxlength="60" x-model="row.label" :aria-label="`Achievement ${index + 1}`" placeholder="e.g. State">
+                      </th>
+                      <td class="standard-style-cell">
+                        <template x-if="readOnly"><span class="standard-style-preview" :style="rowStyle(row)" x-text="colorName(row)"></span></template>
+                        <div class="standard-format-controls" x-show="!readOnly" role="group" :aria-label="`Style for ${row.label || 'achievement ' + (index + 1)}`">
+                          <button type="button" class="button-secondary standard-color-choice" @click="openColor(row)" :aria-label="`Color for ${row.label || 'achievement ' + (index + 1)}`"><span class="standard-color-swatch" :class="{'is-uncolored': !appearanceFor(row).color}" :style="SwimLib.colorSwatchStyle(appearanceFor(row).color)" aria-hidden="true"></span><span x-text="colorName(row)"></span></button>
+                          <button type="button" class="button-secondary standard-format-button format-bold" :aria-pressed="appearanceFor(row).bold" @click="setAppearance(row, 'bold', !appearanceFor(row).bold)" :aria-label="`Bold ${row.label || 'achievement ' + (index + 1)}`" title="Bold">B</button>
+                          <button type="button" class="button-secondary standard-format-button format-italic" :aria-pressed="appearanceFor(row).italic" @click="setAppearance(row, 'italic', !appearanceFor(row).italic)" :aria-label="`Italic ${row.label || 'achievement ' + (index + 1)}`" title="Italic">I</button>
+                          <button type="button" class="button-secondary standard-format-button format-underline" :aria-pressed="appearanceFor(row).underline" @click="setAppearance(row, 'underline', !appearanceFor(row).underline)" :aria-label="`Underline ${row.label || 'achievement ' + (index + 1)}`" title="Underline">U</button>
+                        </div>
+                      </td>
+                      <template x-for="event in events[tab.course]" :key="event.event_key">
+                        <td :style="rowStyle(row)"><span x-show="readOnly" x-text="row.times[event.event_key] || '—'"></span><input x-show="!readOnly" type="text" inputmode="decimal" maxlength="12" x-model="row.times[event.event_key]" :aria-label="`${row.label || 'Achievement ' + (index + 1)} ${event.label}`" placeholder="—"></td>
+                      </template>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+              <div class="standards-empty" x-show="!tab.rows.length"><p>No achievements in this table.</p><p class="muted" x-show="!readOnly">Add an achievement, then enter times as 28.50 or 1:02.35. Leave unused events blank.</p></div>
+            </div>
+          </section>
+        </template>
+        <p class="standards-empty muted" x-show="!activeTable">No tables for this course.</p>
+      </div>
+    </div>
+  </fieldset>
+  <dialog class="app-dialog standard-color-dialog" aria-labelledby="standard-color-title" x-ref="colorDialog" @cancel="colorTarget = null">
+    <div class="app-dialog-card">
+      <div class="panel-head"><h2 id="standard-color-title" x-text="`Color for ${colorTarget?.label || 'achievement'}`"></h2>{{ icon_button('x', 'Close color choices', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'closeColor()'}) }}</div>
+      <button class="button-secondary standard-no-color" type="button" :aria-pressed="colorTarget && appearanceFor(colorTarget).color === null" @click="chooseColor(null)"><span class="standard-color-swatch is-uncolored" aria-hidden="true"></span>No color</button>
+      <p>No color keeps an achieved standard’s fill.</p>
+      <div class="standard-color-palette" role="group" aria-label="Standard color presets">
+        <template x-for="preset in palette" :key="preset.label"><button class="button-secondary" type="button" :aria-pressed="colorTarget && appearanceFor(colorTarget).color === preset.color" @click="chooseColor(preset.color)" :aria-label="`${preset.label} preset`"><span class="standard-color-swatch" :style="SwimLib.colorSwatchStyle(preset.color)" aria-hidden="true"></span><span x-text="preset.label"></span></button></template>
+      </div>
+      <h3 class="standard-palette-heading">More colors</h3>
+      <div class="standard-color-grid" role="group" aria-label="More colors" x-ref="colorGrid" @keydown="navigateColors($event)">
+        <template x-for="(swatch, index) in colorGrid" :key="swatch.color"><button class="button-secondary standard-grid-swatch" type="button" :aria-label="swatch.label" :title="swatch.label" :aria-pressed="colorTarget && appearanceFor(colorTarget).color === swatch.color" :tabindex="index === colorFocus ? 0 : -1" :style="SwimLib.colorSwatchStyle(swatch.color)" @focus="colorFocus = index" @click="chooseColor(swatch.color)"></button></template>
+      </div>
+    </div>
+  </dialog>
+  <dialog class="app-dialog standard-age-dialog" aria-labelledby="standard-add-ages-title" x-ref="addAgesDialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><h2 id="standard-add-ages-title">Add ages</h2>{{ icon_button('x', 'Close age choices', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'closeAddAges()'}) }}</div>
+      <p>New ages get tables for SCY, SCM, and LCM.</p>
+      <div class="standard-add-age-options"><template x-for="tab in availableAges" :key="`${tab.gender}|${tab.age_group}`"><label class="checkbox-label"><input type="checkbox" :value="`${tab.gender}|${tab.age_group}`" x-model="ageDraft"><span x-text="tableLabel(tab)"></span></label></template></div>
+      <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeAddAges()">Cancel</button><button class="button-primary button-with-icon" type="button" :disabled="!ageDraft.length" @click="addAges()">{{ icon('plus') }}<span>Add selected ages</span></button></div>
+    </div>
+  </dialog>
+  <dialog class="app-dialog standard-delete-dialog" aria-labelledby="standard-remove-age-title" x-ref="removeAgeDialog" @cancel="removeAgeTarget = null">
+    <div class="app-dialog-card">
+      <div class="panel-head"><h2 id="standard-remove-age-title">Remove age tables</h2>{{ icon_button('x', 'Close remove age dialog', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'cancelRemoveAge()'}) }}</div>
+      <p>Remove <strong x-text="removeAgeTarget ? tableLabel(removeAgeTarget) : ''"></strong> and all its achievement times for SCY, SCM, and LCM?</p>
+      <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="cancelRemoveAge()">Cancel</button><button class="button-secondary button-danger button-with-icon" type="button" @click="removeAge()">{{ icon('trash') }}<span>Remove age tables</span></button></div>
+    </div>
+  </dialog>
+  <dialog class="app-dialog standard-delete-dialog" aria-labelledby="standard-discard-title" x-ref="discardDialog">
+    <div class="app-dialog-card">
+      <div class="panel-head"><h2 id="standard-discard-title">Discard changes?</h2>{{ icon_button('x', 'Close discard dialog', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': '$refs.discardDialog.close()'}) }}</div>
+      <p>Your unsaved changes will be lost.</p>
+      <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="$refs.discardDialog.close()">Keep editing</button><button class="button-secondary button-danger button-with-icon" type="button" @click="discard()">{{ icon('trash') }}<span>Discard changes</span></button></div>
+    </div>
+  </dialog>
+  <dialog class="app-dialog standard-delete-dialog" aria-labelledby="achievement-delete-title" x-ref="removeDialog" @cancel="removeTarget = null">
+    <div class="app-dialog-card">
+      <div class="panel-head"><h2 id="achievement-delete-title">Delete achievement</h2>{{ icon_button('x', 'Close delete dialog', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'cancelRemove()'}) }}</div>
+      <p>Delete <strong x-text="removeTarget?.row.label || 'this achievement'"></strong> and its event times from this table?</p>
+      <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="cancelRemove()">Cancel</button><button class="button-secondary button-danger button-with-icon" type="button" @click="removeAchievement()">{{ icon('trash') }}<span>Delete achievement</span></button></div>
+    </div>
+  </dialog>
+</div>
+{% endblock %}

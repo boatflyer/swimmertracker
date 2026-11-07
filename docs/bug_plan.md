@@ -1,6 +1,24 @@
-# Prioritized bug-fix plan
+# Historical bug-fix plan
 
-The August plan below is historical completion context. Current follow-up status is tracked in `docs/bugs.md`; `docs/feature_test_matrix.md` names the regression proofs.
+This document preserves historical repair plans and acceptance criteria. Current backlog and completion status are tracked in [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues); `docs/feature_test_matrix.md` names the regression proofs. Treat the delivery order and execution notes below as historical context.
+
+## P0 — One display name for a linked meet
+
+Implemented in schema 1.15.1 / ledger 39 and verified on the migrated local database. The production mismatch came from linking a HY3 whose B1 header says 2026 FMC Red, White, Blue Intersquad to existing planned meet 11, FMC Time Trial. The filename matched the header but did not supply the parsed title. No later saved rename was found in available audits.
+
+The scoped `meet_display_contexts` view resolves coach-owned titles per imported ID/source, and `shared/meet_context.py:MeetContext` carries one Group Times key/metadata. Timed, entry-only and blank rows now agree across results/options, analysis, Group Times/inspector, XLSX and CSV/ZIP. HY3/re-import preserves the planned title; raw participation names, actual swim dates, facts and source-based standards rules remain intact. Ambiguous historical links retain imported result names without duplication or changes to existing link/deletion contracts.
+
+Migration `1.15.1+039_linked_meet_display.sql` adds the lookup index and corrects only verified FMC meet 11 if its original title/date and exact linked participation evidence still match. A private production snapshot rehearsal changed exactly one meet's name/timestamp, preserved 44 other table fingerprints, verified 254 Group Times rows and a 24-tab workbook, and passed integrity/FK/idempotency checks. The normal offline deployment applies this guarded repair before restarting the matching source release.
+
+Proofs: `tests/test_linked_meets.py` exercises actual HY3 upload/confirmation, coach rename, same-header re-import, a differently named later import, exact result/entry/blank rows, source/club scope, ambiguous links, preserved standards and downloaded XLSX/current-view CSV/CSV ZIP. `tests/test_browser_workflows.py::test_linked_meet_rename_updates_results_analysis_and_downloads_with_csp` verifies user rename, dynamic/cached and direct results, analysis and the normal workbook download under real CSP. The [original investigation and plan](audits/linked-meet-plan-2026-10-13.md) is historical.
+
+## Club branding, invitations and family preview
+
+Preset themes, manager-owned club codes/signup domains, and personal Profile/Email/Password settings now share the settings workspace. New email confirmation is independent of signup domains; credential revisions revoke stale sessions and pending links. Account identity/permissions remain stable.
+
+Implemented in Manage: canonical display name, owned short name/logo/theme, preset theme local preview, revisioned Save and Reset appearance. Reset keeps the display name. Coach/family navigation uses saved identity and readable accents; standards colors remain independent. Settings actions retain the browser document through the existing navigator. Invitations support arbitrary email domains, seven-day email-bound one-time signup, full verified coach access, cancellation and send-failure invalidation. Family previews retain original identity while enforcing live family permissions and offer Return to coach. Close-control shape now follows its context instead of the X glyph.
+
+Proofs and the ledger 36→current-head preservation test are listed in `docs/feature_test_matrix.md`. These changes are local until deployed; deployment must apply migrations through ledger 38 offline.
 
 ## September 6 import and review follow-up
 
@@ -28,7 +46,7 @@ Regression proof:
 - `tests/test_webapp.py::WebAppTests::test_spreadsheet_and_workbook_keep_a_meet_when_a_selected_group_swimmer_participated`
 - `tests/test_spreadsheet_service.py::SpreadsheetServiceTests::test_one_group_participant_makes_a_meet_visible_to_every_group_swimmer`
 
-Touched implementation: `spreadsheet/builder.py`, `spreadsheet/service.py`, `spreadsheet/repository.py`, `exports/service.py`.
+Touched implementation: `src/swimresults/results/groups/builder.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/groups/repository.py`, `src/swimresults/results/exports/service.py`.
 
 ### P0 — Roster import must accept a legitimate name update for the same USA Swimming ID
 
@@ -44,7 +62,7 @@ Regression proof:
 - `tests/test_webapp.py::WebAppTests::test_roster_import_updates_name_for_same_usa_id_without_conflict`
 - `tests/test_browser_workflows.py::test_roster_page_upload_posts_to_registered_import_route`
 
-Touched implementation: `swimmers/roster_import.py`.
+Touched implementation: `src/swimresults/athletes/profiles/importer.py`.
 
 ### P1 — Individual Times must not invent a future course season
 
@@ -59,9 +77,9 @@ Regression proof:
 - `tests/test_webapp.py::WebAppTests::test_swimmer_profile_lists_only_course_seasons_with_results_or_membership`
 - `tests/test_browser_workflows.py::test_individual_times_filters_entry_gender_and_upload_navigation`
 
-Touched implementation: `swimmers/repository.py`.
+Touched implementation: `src/swimresults/athletes/repository.py`.
 
-The sections below preserve the acceptance contracts used for the earlier reports in `docs/bugs.md`. Completion is recorded in the bug log; a nearby page-level smoke test is not treated as proof unless it asserts the reported end result.
+The sections below preserve the acceptance contracts used for earlier backlog reports, now migrated to GitHub Issues. Completion is recorded on the corresponding issue; a nearby page-level smoke test is not treated as proof unless it asserts the reported end result.
 
 Each completed fix began with the named regression test. The test reproduced the reported symptom before implementation and now passes only when the user's end result is correct.
 
@@ -111,9 +129,9 @@ Likely files:
 - `templates/roster.html`
 - `static/roster.js`
 - `static/dynamic_pages.js`
-- `swimmers/web.py`
-- `swimmers/roster_file.py`
-- `swimmers/roster_import.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/rosters/file.py`
+- `src/swimresults/athletes/profiles/importer.py`
 
 Size: S–M
 
@@ -138,11 +156,11 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `swimmers/web.py`
-- `swimmers/repository.py`
-- `seasonal_roster/service.py`
-- `seasonal_roster/repository.py`
-- `shared/roster_scope.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/repository.py`
+- `src/swimresults/athletes/rosters/service.py`
+- `src/swimresults/athletes/rosters/repository.py`
+- `src/swimresults/shared/roster_scope.py`
 - `templates/roster.html`
 - `static/roster.js`
 
@@ -167,13 +185,13 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `hy3/importer.py`
-- `hy3/service.py`
-- `hy3/web.py`
-- `imports/repository.py`
-- `meets/service.py`
-- `meets/repository.py`
-- `spreadsheet/service.py`
+- `src/swimresults/imports/application.py`
+- `src/swimresults/imports/service.py`
+- `src/swimresults/imports/web.py`
+- `src/swimresults/imports/repository.py`
+- `src/swimresults/meets/service.py`
+- `src/swimresults/meets/repository.py`
+- `src/swimresults/results/groups/service.py`
 
 Size: L
 
@@ -200,10 +218,10 @@ Likely files:
 
 - `templates/index.html`
 - `static/results.js`
-- `swimmers/web.py`
-- `swimmers/service.py`
-- `swimmers/repository.py`
-- `shared/roster_scope.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/service.py`
+- `src/swimresults/athletes/repository.py`
+- `src/swimresults/shared/roster_scope.py`
 
 Size: M–L
 
@@ -226,8 +244,8 @@ Likely files:
 
 - `templates/index.html`
 - `static/results.js`
-- `swimmers/web.py`
-- `swimmers/service.py`
+- `src/swimresults/athletes/profiles/web.py`
+- `src/swimresults/athletes/service.py`
 
 Dependency: implement with item 4 so one state model does not replace another.
 
@@ -252,11 +270,11 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `shared/season.py`
-- `seasonal_roster/service.py`
-- `meets/web.py`
-- `spreadsheet/web.py`
-- `swimmers/service.py`
+- `src/swimresults/shared/season.py`
+- `src/swimresults/athletes/rosters/service.py`
+- `src/swimresults/meets/web.py`
+- `src/swimresults/results/groups/web.py`
+- `src/swimresults/athletes/service.py`
 - `templates/planned_meets.html`
 - `templates/roster.html`
 
@@ -305,8 +323,8 @@ Pinpoint regression tests:
 
 Likely files:
 
-- `shared/constants.py`
-- `spreadsheet/web.py`
+- `src/swimresults/shared/constants.py`
+- `src/swimresults/results/groups/web.py`
 - `templates/index.html`
 - `templates/spreadsheet.html`
 - `templates/roster.html`
@@ -339,7 +357,7 @@ Likely files:
 - `static/sheet.js`
 - `static/sheet.css`
 - `static/app.css`
-- `shared/web_security.py`
+- `src/swimresults/shared/web_security.py`
 
 Size: S–M
 
@@ -364,7 +382,7 @@ Likely files:
 
 - `static/meets.js`
 - `static/dynamic_pages.js`
-- `meets/web.py`
+- `src/swimresults/meets/web.py`
 - `templates/planned_meet_detail.html`
 
 Size: S
@@ -377,7 +395,7 @@ Size: S
 - Run the full suite once after a priority group is complete.
 - Do not mark an item complete because a page loads, an API returns 200, or a row count is nonzero.
 - Assert exact visible state, URL state, persisted records, and preserved records required by the report.
-- When complete, update `docs/bugs.md` exactly as instructed: `[x]`, strikethrough, and one concise root-cause/fix/touched-files sub-bullet.
+- When complete, record a concise root-cause/fix/touched-files note and concrete regression evidence on the corresponding GitHub issue, then close it as completed.
 
 ## Suggested batches
 

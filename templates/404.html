@@ -17,7 +17,7 @@
   </p>
 
   <div class="not-found-actions">
-    {% if is_coach %}
+    {% if is_coach and show_nav %}
       <a class="button-primary" href="{{ url_for('index') }}">Dashboard</a>
       <a class="button-secondary" href="{{ url_for('spreadsheet') }}">Group Times</a>
       <a class="button-secondary" href="{{ url_for('results_page') }}">Results</a>
@@ -32,6 +32,7 @@
       <a class="button-secondary" href="{{ url_for('help') }}">Help</a>
     {% else %}
       <a class="button-primary" href="/">Club Selection</a>
+      <a class="button-secondary" href="{{ url_for('login') }}">Sign in</a>
     {% endif %}
   </div>
 </section>

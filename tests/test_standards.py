@@ -1,6 +1,16 @@
 import unittest
+from pathlib import Path
+import sqlite3
 
-from standards.importer import parse_illinois_senior_text, parse_illinois_text, parse_national_text
+import pytest
+
+from swimresults.results.standards.importer import (
+    ILLINOIS_SOURCES, ILLINOIS_SENIOR_SOURCES,
+    normalize_illinois_event_for_lookup,
+    parse_illinois_senior_text, parse_illinois_text, parse_national_text,
+)
+from swimresults.results.standards.repository import COLUMNS
+from swimresults.shared.paths import DEFAULT_STANDARDS_DB_PATH
 
 
 class StandardsParsingTests(unittest.TestCase):
@@ -90,10 +100,10 @@ class StandardsParsingTests(unittest.TestCase):
 
     def test_parse_illinois_senior_text_keeps_winter_championship_and_regional_levels(self) -> None:
         text = """
-        53.39 59.29 1:01.59 48.49 53.89 56.09
-        50 Freestyle
-        59.09 1:05.49 1:08.19 54.19 1:00.19 1:02.69
-        50 Freestyle
+        2027 SENIOR CHAMPIONSHIPS
+        53.39 59.29 1:01.59 50 Freestyle 48.49 53.89 56.09
+        2027 REGIONAL CHAMPIONSHIPS
+        59.09 1:05.49 1:08.19 50 Freestyle 54.19 1:00.19 1:02.69
         """
         rows = parse_illinois_senior_text(
             text,
@@ -120,5 +130,40 @@ class StandardsParsingTests(unittest.TestCase):
         self.assertEqual(female_scy["time"], "1:01.59")
 
 
-if __name__ == "__main__":
-    unittest.main()
+@pytest.mark.parametrize("name,source,count", [
+    ("regional", ILLINOIS_SOURCES[0], 556),
+    ("age_group", ILLINOIS_SOURCES[1], 544),
+    ("winter", ILLINOIS_SENIOR_SOURCES[0], 204),
+    ("summer", ILLINOIS_SENIOR_SOURCES[1], 204),
+])
+def test_published_2026_2027_tables_match_complete_packaged_reference(name, source, count):
+    text = (Path(__file__).parent / "fixtures" / "standards_2026_2027" / f"{name}.txt").read_text()
+    args = {"source_name": source["name"], "source_url": source["url"], "source_season": source["source_season"]}
+    rows = (parse_illinois_text(text, **args, meet_level=source["meet_level"])
+            if "meet_level" in source else parse_illinois_senior_text(text, **args, season=source["season"]))
+    assert len(rows) == count
+    assert {row["source_season"] for row in rows} == {"2026-2027"}
+    assert {row["course"] for row in rows} == {"SCY", "SCM", "LCM"}
+    assert {row["gender"] for row in rows} == {"Female", "Male"}
+    keys = {(row["age_group"], row["gender"], row["course"], row["event"], row["meet_level"]) for row in rows}
+    assert len(keys) == count
+    for age in (("13", "14") if "meet_level" in source else ("15-18",)):
+        for gender in ("Female", "Male"):
+            for course in ("SCY", "SCM", "LCM"):
+                for stroke in ("Back", "Breast", "Fly"):
+                    assert any(row["age_group"] == age and row["gender"] == gender and row["course"] == course and row["event"] == f"50 {stroke}" for row in rows)
+    expected = {tuple({**row, "family": "illinois", "event": normalize_illinois_event_for_lookup(row["event"])}.get(col) for col in COLUMNS[:-1]) + (float(row["seconds"]),) for row in rows}
+    with sqlite3.connect(DEFAULT_STANDARDS_DB_PATH) as connection:
+        actual = set(connection.execute(f"SELECT {','.join(COLUMNS)} FROM time_standards WHERE source=?", (source["name"],)))
+    assert actual == expected
+    if name == "winter":
+        assert next(row["seconds"] for row in rows if row["meet_level"] == "winter_senior_champs" and row["event"] == "100 Breast" and row["gender"] == "Female" and row["course"] == "SCY") == "68.89"
+    if name == "summer":
+        assert next(row["seconds"] for row in rows if row["meet_level"] == "summer_senior_champs" and row["event"] == "50 Back" and row["gender"] == "Female" and row["course"] == "SCM") == "30.53"
+
+
+def test_invalid_pdf_table_row_fails_before_reference_replacement():
+    with pytest.raises(ValueError, match="Invalid"):
+        parse_illinois_text("LCM SCM SCY 13&14\n:31.79 50 Free :26.39", "regional", "https://example.com", "regional")
+    with pytest.raises(ValueError, match="Invalid"):
+        parse_illinois_senior_text("28.49 27.39 50 Freestyle 22.19 24.79 25.99", source_name="winter", source_url="https://example.com", season="winter")

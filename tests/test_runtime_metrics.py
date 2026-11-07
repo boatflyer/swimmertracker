@@ -1,4 +1,4 @@
-from infra.runtime_metrics import RuntimeMetrics
+from swimresults.platform.runtime_metrics import RuntimeMetrics
 
 
 def test_runtime_metrics_sample_process_cpu_and_memory_on_demand() -> None:

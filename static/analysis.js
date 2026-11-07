@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("analysisPanel", () => ({
     open: false,
     swimmerId: null,
@@ -11,8 +11,6 @@ document.addEventListener("alpine:init", () => {
     payloadAbortController: null,
     payloadRequestId: 0,
     selectedEventKey: "",     // "<event_name>|<course>"
-    goalText: "",
-    goalSeconds: null,
     hoverPoint: null,         // { swim, screenX, screenY } for tooltip
 
     init() {
@@ -24,6 +22,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     destroy() {
+      this.close();
       if (this.openAnalysisListener) {
         window.removeEventListener("swimresults:open-analysis", this.openAnalysisListener);
       }
@@ -47,14 +46,14 @@ document.addEventListener("alpine:init", () => {
       this.ageGroups = Array.isArray(ageGroups) ? [...new Set(ageGroups.map(String))] : [];
       this.error = "";
       this.payload = null;
-      this.goalText = "";
-      this.goalSeconds = null;
       this.open = true;
+      this.$nextTick(() => { if (!this.$refs.dialog.open) this.$refs.dialog.showModal(); });
       await this.loadPayload(eventName, course);
     },
 
     close() {
       this.open = false;
+      if (this.$refs.dialog?.open) this.$refs.dialog.close();
     },
 
     async loadPayload(eventName, course) {
@@ -109,26 +108,6 @@ document.addEventListener("alpine:init", () => {
       await this.loadPayload(eventName, course);
     },
 
-    parseGoalInput(value) {
-      // Accept "59.50" or "1:05.93".
-      if (!value) return null;
-      const text = String(value).trim();
-      if (!text) return null;
-      if (text.includes(":")) {
-        const [m, s] = text.split(":", 2);
-        const minutes = Number(m);
-        const seconds = Number(s);
-        if (!Number.isFinite(minutes) || !Number.isFinite(seconds)) return null;
-        return minutes * 60 + seconds;
-      }
-      const seconds = Number(text);
-      return Number.isFinite(seconds) ? seconds : null;
-    },
-
-    onGoalInput() {
-      this.goalSeconds = this.parseGoalInput(this.goalText);
-    },
-
     formatSeconds(seconds) {
       if (seconds === null || seconds === undefined || !Number.isFinite(Number(seconds))) {
         return "—";
@@ -175,11 +154,31 @@ document.addEventListener("alpine:init", () => {
       return swims.length ? swims[swims.length - 1] : null;
     },
 
-    get goalGapText() {
-      if (this.goalSeconds === null || this.pbSeconds === null) return "";
-      const gap = this.pbSeconds - this.goalSeconds;
-      if (gap <= 0) return `Goal already hit by ${this.formatSeconds(-gap)}.`;
-      return `${gap.toFixed(2)}s faster than current PB needed.`;
+    get standardReferences() {
+      const cuts = this.payload?.illinois_cuts || {};
+      return [
+        ...(this.payload?.national_standards || []),
+        ...[cuts.regional, cuts.age_group].filter(Boolean).map(cut => ({
+          ...cut, label: `${cut.label} ${cuts.illinois_age_label || ""}`.trim(),
+        })),
+        ...(cuts.senior || []),
+      ].filter(cut => Number.isFinite(cut.seconds) && cut.seconds > 0)
+        .sort((left, right) => left.seconds - right.seconds);
+    },
+
+    standardBounds(seconds) {
+      const references = this.standardReferences;
+      return {
+        faster: references.findLast(cut => cut.seconds < seconds),
+        slower: references.find(cut => cut.seconds > seconds),
+      };
+    },
+
+    standardGapText(seconds) {
+      if (!Number.isFinite(seconds) || !this.standardReferences.length) return "";
+      const target = this.standardBounds(seconds).faster;
+      if (!target) return "All applied standards achieved.";
+      return `${(seconds - target.seconds).toFixed(2)}s away from ${target.label} standard (${this.formatSeconds(target.seconds)}).`;
     },
 
     get trendText() {
@@ -198,7 +197,7 @@ document.addEventListener("alpine:init", () => {
     chartWidth() { return 640; },
     chartHeight() { return 380; },
     // Padding leaves room for: rotated y-axis title + tick labels on the
-    // left, the standards / cuts / goal labels on the right, and the
+    // left, the standards / cuts labels on the right, and the
     // x-axis tick labels + axis title on the bottom.
     chartPadding() { return { top: 16, right: 80, bottom: 60, left: 76 }; },
 
@@ -208,16 +207,12 @@ document.addEventListener("alpine:init", () => {
 
       const standards = this.payload?.national_standards || [];
       const cuts = this.payload?.illinois_cuts || {};
-      const goal = this.goalSeconds;
-
-      // Y range: scaled to swim times only; reference lines (standards,
-      // cuts, goal) are drawn only when they fall inside this range.
-      const swimYs = swims.map((s) => s.time_seconds);
-      const yMinRaw = Math.min(...swimYs);
-      const yMaxRaw = Math.max(...swimYs);
-      // Keep the band tight around the actual swim spread so a 0.25s
-      // difference is visually obvious; only fall back to a 0.1s minimum
-      // when every swim is at the same time.
+      const values = swims.flatMap(swim => {
+        const { faster, slower } = this.standardBounds(swim.time_seconds);
+        return [swim.time_seconds, faster?.seconds, slower?.seconds].filter(Number.isFinite);
+      });
+      const yMinRaw = Math.min(...values);
+      const yMaxRaw = Math.max(...values);
       const yPad = Math.max(0.1, (yMaxRaw - yMinRaw) * 0.15);
       const yMin = Math.max(0, yMinRaw - yPad);
       const yMax = yMaxRaw + yPad;
@@ -279,13 +274,15 @@ document.addEventListener("alpine:init", () => {
           seconds: std.seconds,
           time: std.time,
           y: yFor(std.seconds),
-          cssClass: `standard-${(std.label || "none").toLowerCase()}`,
+          cssClass: SwimLib.standardClass(std.label),
+          appearance: std.appearance || null,
         }));
 
       const illinoisLines = [];
       if (cuts.regional && inYRange(cuts.regional.seconds)) {
         illinoisLines.push({
-          label: `Regionals ${cuts.illinois_age_label || ""}`.trim(),
+          label: `${cuts.regional.label || 'Regionals'} ${cuts.illinois_age_label || ""}`.trim(),
+          appearance: cuts.regional.appearance || null,
           seconds: cuts.regional.seconds,
           time: cuts.regional.time,
           y: yFor(cuts.regional.seconds),
@@ -294,7 +291,8 @@ document.addEventListener("alpine:init", () => {
       }
       if (cuts.age_group && inYRange(cuts.age_group.seconds)) {
         illinoisLines.push({
-          label: `Age Groups ${cuts.illinois_age_label || ""}`.trim(),
+          label: `${cuts.age_group.label || 'Age Groups'} ${cuts.illinois_age_label || ""}`.trim(),
+          appearance: cuts.age_group.appearance || null,
           seconds: cuts.age_group.seconds,
           time: cuts.age_group.time,
           y: yFor(cuts.age_group.seconds),
@@ -305,16 +303,13 @@ document.addEventListener("alpine:init", () => {
         if (!inYRange(cut.seconds)) continue;
         illinoisLines.push({
           label: cut.label,
+          appearance: cut.appearance || null,
           seconds: cut.seconds,
           time: cut.time,
           y: yFor(cut.seconds),
           cssClass: cut.css_class || "cutoff-age-group",
         });
       }
-
-      const goalLine = goal !== null && inYRange(goal)
-        ? { y: yFor(goal), seconds: goal, time: this.formatSeconds(goal) }
-        : null;
 
       const linePath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.cx.toFixed(1)} ${p.cy.toFixed(1)}`).join(" ");
 
@@ -391,16 +386,16 @@ document.addEventListener("alpine:init", () => {
       const standardsSvg = standardLines
         .map(
           (line) =>
-            `<line class="analysis-standard-line ${esc(line.cssClass)}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
-            `<text class="analysis-axis-label analysis-standard-label ${esc(line.cssClass)}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
+            `<line class="analysis-standard-line ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
+            `<text class="analysis-axis-label analysis-standard-label ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
         )
         .join("");
 
       const illinoisSvg = illinoisLines
         .map(
           (line) =>
-            `<line class="analysis-standard-line analysis-il-line ${esc(line.cssClass)}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
-            `<text class="analysis-axis-label ${esc(line.cssClass)}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
+            `<line class="analysis-standard-line analysis-il-line ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x1="${pad.left}" x2="${innerRight}" y1="${line.y.toFixed(1)}" y2="${line.y.toFixed(1)}"/>` +
+            `<text class="analysis-axis-label analysis-standard-label ${esc(line.cssClass)}" style="${esc(SwimLib.achievementStyle(line.appearance, 'chart'))}" x="${innerRight + 4}" y="${(line.y + 3).toFixed(1)}">${esc(line.label)}</text>`,
         )
         .join("");
 
@@ -413,11 +408,6 @@ document.addEventListener("alpine:init", () => {
         .join("");
 
       const pbSecondsValue = this.pbSeconds;
-      const goalLineSvg = goalLine
-        ? `<line class="analysis-goal-line" x1="${pad.left}" x2="${innerRight}" y1="${goalLine.y.toFixed(1)}" y2="${goalLine.y.toFixed(1)}"/>` +
-          `<text class="analysis-axis-label analysis-goal-label" x="${innerRight + 4}" y="${(goalLine.y + 3).toFixed(1)}">Goal ${esc(goalLine.time || "")}</text>`
-        : "";
-
       // Uniform filled dots — accent for a regular swim, gold for the
       // absolute PB. The new analysis CSS targets `.point` / `.point-pb`
       // for the fill colors. Round (Prelims / Finals / Swim-off) is
@@ -443,7 +433,6 @@ document.addEventListener("alpine:init", () => {
         ageGuides,
         standardLines,
         illinoisLines,
-        goalLine,
         yTicks,
         xTicks,
         yAxisTitle,
@@ -453,7 +442,6 @@ document.addEventListener("alpine:init", () => {
         standardsSvg,
         illinoisSvg,
         ageGuidesSvg,
-        goalLineSvg,
         pointsSvg,
       };
     },
@@ -466,7 +454,9 @@ document.addEventListener("alpine:init", () => {
       ];
       if (swim.round_name) parts.push(swim.round_name);
       if (swim.swimmer_age) parts.push(`age ${swim.swimmer_age}`);
+      if (swim.standard_label) parts.push(`${swim.standard_label} achieved`);
       if (swim.is_pb) parts.push("PB");
+      parts.push(this.standardGapText(swim.time_seconds));
       return parts.filter(Boolean).join(" · ");
     },
 
@@ -549,6 +539,10 @@ document.addEventListener("alpine:init", () => {
       if (s.round_name) meta.push(s.round_name);
       if (s.swimmer_age) meta.push(`age ${s.swimmer_age}`);
       if (meta.length) lines.push({ kind: "meta", text: meta.join(" · ") });
+      if (s.standard_label) lines.push({ kind: "achievement", text: `${s.standard_label} achieved`,
+        appearance: s.standard_appearance });
+      const gap = this.standardGapText(s.time_seconds);
+      if (gap) lines.push({ kind: "standard", text: gap });
       return lines;
     },
   }));

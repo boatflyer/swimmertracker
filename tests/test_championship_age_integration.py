@@ -10,18 +10,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from imports.repository import upsert_identity_profile
+from swimresults.imports.repository import upsert_identity_profile
 from tests._test_data import MeetReference, SwimResult, Swimmer, connect_test_db, init_db, replace_swimmer_results, upsert_swimmers
 from werkzeug.security import generate_password_hash
 
 os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
-from auth.repository import parent_group_swimmer_names
-from infra.database import connect_results_db
-from exports.service import build_export_sheets, render_current_view_csv, render_xlsx_export
-from spreadsheet.service import build_spreadsheet_payload
+from swimresults.access.repository import parent_group_swimmer_names
+from swimresults.platform.database import connect_results_db
+from swimresults.results.exports.service import build_export_sheets, render_current_view_csv, render_xlsx_export
+from swimresults.results.groups.service import build_spreadsheet_payload
 from tests._test_auth_helpers import insert_coach_account
-from app.factory import create_app
+from swimresults.runtime.factory import create_app
 
 
 class ChampionshipAgeIntegrationTests(unittest.TestCase):
@@ -101,6 +101,17 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
                 ],
                 synced_at="2026-04-01T00:00:00+00:00",
             )
+        from swimresults.athletes.rosters.repository import create_or_update_season_roster, upsert_roster_member
+        from swimresults.shared.season import current_course_season
+        from datetime import date
+        current = current_course_season(date.today())
+        connection.row_factory = sqlite3.Row
+        roster_id = create_or_update_season_roster(connection, season_id=current.season_id,
+            course_type=current.course_type, timestamp="2026-10-17", actor="test")
+        for swimmer_id, fallback in ((1, 10), (2, 15), (3, 15)):
+            upsert_roster_member(connection, team_roster_id=roster_id, swimmer_id=swimmer_id,
+                eligibility_age=fallback, timestamp="2026-10-17", actor="test")
+        connection.commit()
         connection.close()
 
         self.app = create_app(self.db_path)
@@ -117,10 +128,10 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def _coach_login(self) -> None:
-        login_page = self.client.get("/club/fmc/login")
+        login_page = self.client.get("/login")
         csrf_token = login_page.data.decode("utf-8").split('name="csrf_token" value="', 1)[1].split('"', 1)[0]
         response = self.client.post(
-            "/club/fmc/login",
+            "/login",
             data={"csrf_token": csrf_token, "email": "coach@example.com", "password": "1234"},
             follow_redirects=False,
         )
@@ -154,15 +165,25 @@ class ChampionshipAgeIntegrationTests(unittest.TestCase):
         self.assertEqual(spreadsheet["athletes"][0]["group_age"], 11)
         self._assert_no_dob(spreadsheet)
 
+        from datetime import date
+        from swimresults.shared.season import dashboard_season_id_for_date, course_type_for_date
+        from swimresults.athletes.rosters.repository import create_or_update_season_roster, upsert_roster_member
+        connection = connect_results_db(self.db_path, club_slug="fmc")
+        roster_id = create_or_update_season_roster(connection, season_id=dashboard_season_id_for_date(date.today()),
+            course_type=course_type_for_date(date.today()), timestamp="2026-09-07", actor="test")
+        for swimmer_id in (1, 2, 3):
+            upsert_roster_member(connection, team_roster_id=roster_id, swimmer_id=swimmer_id, timestamp="2026-09-07", actor="test")
+        connection.commit()
+        connection.close()
         relay = response_data(self.client.get(
-            "/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=11&relay_type=400_free"
+            "/club/fmc/api/v1/reports/relays?course=Y&gender=F&age_group=12&relay_type=400_free"
         ))
         self.assertEqual([row["name"] for row in relay["available_swimmers"]], ["Alice Example"])
         self._assert_no_dob(relay)
 
         analysis = response_data(self.client.get(
             "/club/fmc/api/v1/athletes/1?include=history,standards&event_name=100%20Y%20Free&course=Y&age_group=12"
-        ))
+        ))["history"]
         self.assertEqual(analysis["swimmer"]["age_group"], "11-12")
         self.assertEqual(analysis["swimmer"]["current_groups"], ["12"])
         self._assert_no_dob(analysis)

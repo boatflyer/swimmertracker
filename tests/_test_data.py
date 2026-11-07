@@ -4,10 +4,10 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Iterable
 
-from infra.club_namespace import provision_club_namespace
-from infra.database import configure_sqlite_runtime
-from infra.schema import migrate_database
-from shared.season import course_type, roster_season_label
+from swimresults.platform.club_namespace import provision_club_namespace
+from swimresults.platform.database import configure_sqlite_runtime
+from swimresults.platform.schema import migrate_database
+from swimresults.shared.season import course_type, roster_season_label
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class SwimResult:
 
 
 def init_db(connection: sqlite3.Connection, *, club_slug: str = "fmc") -> None:
-    from standards.loader import set_active_standards_db_path
+    from swimresults.results.standards.loader import set_active_standards_db_path
     from pathlib import Path
     db_file = connection.execute('PRAGMA database_list').fetchone()[2]
     if db_file:
@@ -186,6 +186,10 @@ def replace_swimmer_results(
             for result in result_rows
         ],
     )
+    connection.execute(
+        "UPDATE swimmers SET swimmer_age = COALESCE(?, swimmer_age), last_synced_at = ?, last_error = ? WHERE swimmer_id = ?",
+        (swimmer_age, synced_at, error, swimmer_id),
+    )
     roster_ages: dict[tuple[int, str], int | None] = {}
     for result in result_rows:
         selected_course_type = course_type(result.event_course)
@@ -227,8 +231,50 @@ def replace_swimmer_results(
             """,
             (roster_id, swimmer_id, eligibility_age, synced_at, synced_at),
         )
-    connection.execute(
-        "UPDATE swimmers SET swimmer_age = COALESCE(?, swimmer_age), last_synced_at = ?, last_error = ? WHERE swimmer_id = ?",
-        (swimmer_age, synced_at, error, swimmer_id),
-    )
     connection.commit()
+
+
+def restore_pre_standards_cache_schema(connection):
+    from swimresults.platform.club_namespace import clear_club_namespace
+    scoped = connection.execute("SELECT 1 FROM sqlite_temp_master WHERE name='current_club'").fetchone()
+    club_id = connection.execute("SELECT club_id FROM current_club").fetchone()[0] if scoped else None
+    clear_club_namespace(connection)
+    if club_id is not None:
+        connection.execute(f"CREATE TEMP VIEW current_club AS SELECT {int(club_id)} AS club_id")
+    connection.executescript("""
+        DROP TRIGGER save_season_age_assignment;
+        DROP TRIGGER project_age_profile_insert;
+        DROP TRIGGER project_age_profile_update;
+        DROP TRIGGER project_age_swimmer_insert;
+        DROP TRIGGER protect_current_age;
+        DROP TRIGGER project_imported_age;
+        DROP TABLE roster_age_assignments;
+        DROP TABLE club_age_refresh_state;
+        DROP INDEX club_athlete_age_due;
+        ALTER TABLE club_athletes DROP COLUMN imported_age;
+        ALTER TABLE club_athletes DROP COLUMN age_revision;
+        ALTER TABLE club_athletes DROP COLUMN age_source;
+        ALTER TABLE club_athletes DROP COLUMN age_calculated_on;
+        ALTER TABLE club_athletes DROP COLUMN next_age_refresh_on;
+    """)
+    connection.execute("DROP INDEX source_swimmer_lookup")
+    for table in ("time_standards", "club_standard_sets", "club_standard_tables"):
+        for action in ("insert", "update", "delete"):
+            connection.execute(f"DROP TRIGGER IF EXISTS standards_epoch_{table}_{action}")
+    connection.execute("DROP TABLE standards_state")
+    connection.execute("DELETE FROM schema_version WHERE version>=40")
+    connection.commit()
+
+
+def restore_pre_settings_schema(connection):
+    restore_pre_standards_cache_schema(connection)
+    connection.executescript("""
+        DROP INDEX idx_meet_source_display;
+        DROP TABLE account_email_changes;
+        DROP INDEX coach_bootstrap_identity;
+        ALTER TABLE coach_accounts DROP COLUMN bootstrap_email;
+        ALTER TABLE coach_accounts DROP COLUMN auth_revision;
+        ALTER TABLE coach_accounts DROP COLUMN display_name;
+        ALTER TABLE club_branding RENAME COLUMN theme_key TO accent_color;
+        DELETE FROM schema_version WHERE version >= 38;
+    """)

@@ -1,21 +1,33 @@
 {% extends "base.html" %}
+{% block page_assets %}manage.js standards.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}Manage · {{ current_club_short_name }}{% endblock %}
 {% block nav_manage %}active{% endblock %}
-{% block shell_class %}admin-shell{% endblock %}
+{% block shell_class %}settings-shell{% endblock %}
 
 {% block content %}
-<div class="admin-page">
+<div class="admin-page manage-page settings-page" x-data="settingsWorkspace" data-settings-default="season">
 <header class="hero">
   <div>
     <h1>Manage {{ current_club_short_name }}</h1>
   </div>
 </header>
+{% for category, message in get_flashed_messages(with_categories=true) %}<p class="{{ 'form-error' if category == 'error' else 'callout' }}" role="{{ 'alert' if category == 'error' else 'status' }}">{{ message }}</p>{% endfor %}
 
-<section class="panel detail manage-season-panel">
+<div class="settings-layout">
+  {% set settings_label = "Club settings" %}{% include "_settings_sidebar.html" %}
+  <div class="settings-content">
+    <div class="settings-empty" x-show="!visibleSection" x-cloak>
+      <h2>No settings found</h2>
+      <p>Try a different search.</p>
+      <button type="button" class="button-secondary" @click="clearSearch()">Clear search</button>
+    </div>
+
+<section class="panel detail manage-season-panel" data-settings-section="season" data-settings-keywords="roster course current season short long archive swimmers" aria-labelledby="settings-season-title" x-show="visibleSection === 'season'" x-cloak>
   <div class="panel-head">
     <div>
-      <span class="dashboard-kicker">Current season</span>
-      <h2>{{ current_season_label }}</h2>
+      <h2 id="settings-season-title">Current season</h2>
+      <p>{{ current_season_label }}</p>
       <p class="muted">Choose the active swimmer roster and default course for this club.</p>
     </div>
     <div class="manage-season-actions">
@@ -25,8 +37,62 @@
   </div>
 </section>
 
-<section class="panel detail">
-  <h2>Coach Accounts</h2>
+{% include "_branding_settings.html" %}
+{% include "_club_configuration.html" %}
+
+<section class="panel detail" data-settings-section="standards" data-settings-keywords="times achievements colors palette motivational usa swimming illinois regional state age groups copy reference apply delete recover" aria-labelledby="settings-standards-title" x-show="visibleSection === 'standards'" x-cloak x-data="standardManager">
+  <script type="application/json" data-standard-sets>{{ standard_sets | tojson }}</script>
+  <div class="panel-head">
+    <div><h2 id="settings-standards-title">Your standards</h2><p class="muted">Choose the standards used for this club's results, analysis, and exports.</p></div>
+    <a class="button-primary button-with-icon" href="{{ url_for('standard_set_new') }}">{{ icon('plus') }}<span>New standard</span></a>
+  </div>
+  <p class="form-error" role="alert" x-show="error" x-text="error" x-cloak></p>
+  <div class="table-wrap top-gap">
+    <table class="standards-manage-table" aria-label="Your standards">
+      <thead><tr><th>Apply</th><th>Standard</th><th>Source</th><th>Actions</th></tr></thead>
+      <tbody>
+        <template x-for="item in visibleStandards" :key="item.standard_set_id">
+          <tr>
+            <td><input type="checkbox" :checked="item.enabled" :disabled="busy" :aria-label="`Apply ${item.name}`" @change="apply(item, $event.target.checked)"></td>
+            <td x-text="item.name"></td>
+            <td x-text="item.reference_source ? `Reference · ${item.source_season}` : 'Club standard'"></td>
+            <td><div class="standards-actions"><a class="button-secondary" :href="viewUrl(item)" x-text="item.reference_source ? 'View' : 'View / edit'"></a><a class="button-secondary" :href="copyUrl(item)">Copy and edit</a>{{ icon_button('trash', 'Delete standard', 'ui-icon-button-danger standard-trash', {':disabled': 'busy', '@click': 'confirmDelete(item)', ':aria-label': '`Delete ${item.name}`', ':title': '`Delete ${item.name}`'}) }}</div></td>
+          </tr>
+        </template>
+      </tbody>
+    </table>
+    <p class="muted" x-show="!visibleStandards.length" x-cloak>No standards listed. Create a standard to add your own achievement times.</p>
+  </div>
+  <details class="standards-deleted" x-show="removedStandards.length" x-cloak>
+    <summary>Show deleted standards <span x-text="`(${removedStandards.length})`"></span></summary>
+    <div class="standards-deleted-list"><table aria-label="Deleted standards"><thead><tr><th>Standard</th><th>Season</th><th>Action</th></tr></thead><tbody><template x-for="item in removedStandards" :key="item.standard_set_id"><tr><td x-text="item.name"></td><td x-text="item.source_season"></td><td><button type="button" class="button-secondary" :disabled="busy" @click="apply(item, true)" :aria-label="`Recover ${item.name}`">Recover</button></td></tr></template></tbody></table></div>
+  </details>
+  <dialog class="app-dialog standard-delete-dialog" aria-labelledby="standard-delete-title" x-ref="deleteDialog" @cancel="deleteTarget = null">
+    <div class="app-dialog-card">
+    <div class="panel-head"><h2 id="standard-delete-title">Delete standard</h2>{{ icon_button('x', 'Close delete dialog', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {':disabled': 'busy', '@click': 'cancelDelete()'}) }}</div>
+    <p>Delete <strong x-text="deleteTarget?.name"></strong> from your club's standards?</p>
+    <p class="muted" x-text="deleteTarget?.reference_source ? 'This hides the reference for this club. You can restore it later.' : 'This permanently deletes the standard and all its tables.'"></p>
+    <p class="form-error" role="alert" x-show="error" x-text="error" x-cloak></p>
+    <div class="app-dialog-actions"><button type="button" class="button-secondary" :disabled="busy" @click="cancelDelete()">Cancel</button><button type="button" class="button-secondary button-danger button-with-icon" :disabled="busy" @click="remove()">{{ icon('trash') }}<span x-text="busy ? 'Deleting…' : 'Delete standard'"></span></button></div>
+    </div>
+  </dialog>
+</section>
+
+<section class="panel detail" data-settings-section="coaches" data-settings-keywords="accounts access permissions approve pending signup registration roles admin gender ages scope remove invite invitations cancel" aria-labelledby="settings-coaches-title" x-show="visibleSection === 'coaches'" x-cloak>
+  <div class="panel-head"><h2 id="settings-coaches-title">Coach accounts</h2>{% if pending_count %}<span class="status-pill">{{ pending_count }} pending</span>{% endif %}</div>
+  <form method="post" action="{{ url_for('invitation_create') }}" class="app-form invitation-form">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <div><label for="invite-email">Invite a coach</label><input id="invite-email" type="email" name="email" maxlength="254" placeholder="Email address" autocomplete="email" required></div>
+    <button type="submit" class="button-primary button-with-icon">{{ icon('mail') }}<span>Send invitation</span></button>
+    <p class="form-help">Any email domain is allowed. The link expires in seven days and grants full coach access when an account is created.</p>
+  </form>
+  {% if invitations %}
+  <details class="standards-deleted invitation-history" {% if invitations | selectattr('can_cancel') | list %}open{% endif %}><summary>Invitations <span>({{ invitations | length }})</span></summary>
+    <div class="standards-deleted-list table-wrap"><table aria-label="Coach invitations"><thead><tr><th>Email</th><th>Expires</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+    {% for item in invitations %}<tr><td>{{ item.email }}</td><td>{{ item.expires_at_display }}</td><td>{{ item.status }}</td><td>{% if item.can_cancel %}<form method="post" action="{{ url_for('invitation_cancel', invitation_id=item.invitation_id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button type="submit" class="button-secondary button-with-icon button-danger" aria-label="Cancel invitation to {{ item.email }}">{{ icon('trash') }}<span>Cancel</span></button></form>{% else %}—{% endif %}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </details>
+  {% endif %}
   <div class="table-wrap top-gap">
     <table>
       <thead>
@@ -57,7 +123,7 @@
             {% if account.role == 'owner' %}
             <span class="status-pill cutoff-regional">Owner</span>
             {% elif account.role == 'admin' %}
-            <span class="status-pill standard-aaaa">Admin</span>
+            <span class="status-pill status-accent">Admin</span>
             {% else %}
             <span class="status-pill">Coach</span>
             {% endif %}
@@ -160,5 +226,7 @@
   </div>
 </section>
 
+</div>
+</div>
 </div>
 {% endblock %}

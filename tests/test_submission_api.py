@@ -3,8 +3,8 @@ from uuid import uuid4
 
 from bs4 import BeautifulSoup
 
-from imports.worker import process_next
-from infra.database import connect_results_db
+from swimresults.imports.worker import process_next
+from swimresults.platform.database import connect_results_db
 from tests.test_cleanup_workflows import populated, source_file
 
 BASE='/club/fmc/api/v1/meet-results/submissions'
@@ -122,7 +122,7 @@ def test_malformed_commands_and_pagination_return_json_errors(populated):
 
 
 def test_batch_review_is_atomic_and_completed_files_leave_active_queue(populated):
-    from imports.repository import submission_page
+    from swimresults.imports.repository import submission_page
     fixture, app, client = populated
     ids = [upload(client, source_file(fixture, name=name).read_bytes()).json['data']['submissions'][0]['id']
            for name in ('First batch meet', 'Second batch meet')]
@@ -195,12 +195,12 @@ def test_worker_process_and_lease_recovery(populated):
     connection=connect_results_db(fixture.db_path,club_slug='fmc')
     connection.execute("UPDATE import_jobs SET status='parsing',lease_token='lost',lease_until=0 WHERE job_id=?",(job_id,))
     connection.commit()
-    completed=subprocess.run([sys.executable,'-m','imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
+    completed=subprocess.run([sys.executable,'-m','swimresults.imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
     assert completed.returncode==0
     assert client.get(f'{BASE}/{job_id}').json['data']['status']=='needs_review'
     review=client.get(f'{BASE}/{job_id}/review')
     assert client.post(f'{BASE}/{job_id}/confirm',json={},headers=headers(client,**{'If-Match':review.headers['ETag']})).status_code==202
-    completed=subprocess.run([sys.executable,'-m','imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
+    completed=subprocess.run([sys.executable,'-m','swimresults.imports.worker','--db',str(fixture.db_path),'--once'],capture_output=True,timeout=30)
     assert completed.returncode==0
     assert client.get(f'{BASE}/{job_id}').json['data']['status']=='completed'
     connection.close()
@@ -229,7 +229,8 @@ def test_source_and_result_history_survive_failed_reprocessing(populated):
 
 def test_api_migration_preserves_populated_results_and_translates_saved_commands(populated):
     import json
-    from infra.schema import migrate_database
+    from swimresults.platform.migrations import run_migrations
+    from swimresults.shared.paths import MIGRATIONS_DIR
     fixture,app,client=populated
     item=upload(client,source_file(fixture).read_bytes()).json['data']['submissions'][0]
     c=connect_results_db(fixture.db_path,club_slug='fmc')
@@ -238,19 +239,24 @@ def test_api_migration_preserves_populated_results_and_translates_saved_commands
     c.execute('UPDATE import_jobs SET decisions_json=? WHERE job_id=?',(json.dumps(legacy),item['id']))
     for table in ('api_commands','import_attempts','import_worker_status'):
         c.execute('DROP TABLE '+table)
-    c.execute('DELETE FROM schema_version WHERE version=30')
+    c.execute('DELETE FROM schema_version WHERE version>=30')
     c.commit()
-    assert migrate_database(c)==1
+    assert run_migrations(c, MIGRATIONS_DIR, through_version=32)==3
     assert [tuple(row) for row in c.execute('SELECT * FROM result_facts ORDER BY result_id')]==before
     decision=json.loads(c.execute('SELECT decisions_json FROM import_jobs WHERE job_id=?',(item['id'],)).fetchone()[0])
     assert decision=={'mode':'club','planned_meet_id':None,'create_meet':True,'decisions':{'FMC:42':'match:1'},'reviewed_by':'reviewer'}
+    assert c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_pb_baselines'").fetchone()
+    assert {'origin'} <= {row[1] for row in c.execute('PRAGMA table_info(result_facts)')}
+    assert {'created_at','created_by','updated_at','updated_by'} <= {
+        row[1] for row in c.execute('PRAGMA table_info(result_sources)')
+    }
     assert not c.execute('PRAGMA foreign_key_check').fetchall()
     c.close()
 
 
 def test_cancelled_parsed_upload_reuses_artifact_and_persists_visible_times(populated):
     from pathlib import Path
-    from imports.repository import fetch_job
+    from swimresults.imports.repository import fetch_job
 
     fixture, app, client = populated
     contents = source_file(fixture).read_bytes()

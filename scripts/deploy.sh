@@ -14,10 +14,14 @@ RSYNC_RETRIES="${RSYNC_RETRIES:-3}"
 REMOTE_MIN_FREE_KB="${REMOTE_MIN_FREE_KB:-262144}"
 SSH_TARGET="${REMOTE_USER:+${REMOTE_USER}@}${REMOTE_HOST}"
 DEPLOY=0
+ALLOW_INTENDED_DATA_CHANGES=0
+REFRESH_STANDARDS=0
 
 usage() {
-  echo "Usage: $(basename "$0") [--deploy] [remote-dir]"
+  echo "Usage: $(basename "$0") [--deploy] [--refresh-standards] [--allow-intended-data-changes] [remote-dir]"
   echo "  --deploy  Perform an offline, backed-up deployment. All pending migrations run automatically."
+  echo "  --allow-intended-data-changes  Skip protected row-count comparisons for reviewed data migrations. Requires --deploy."
+  echo "  --refresh-standards  Install the staged standards reference offline. Requires --deploy."
   echo "Environment: REMOTE_HOST REMOTE_USER REMOTE_DIR SERVICE_NAME LOCAL_HEALTH_URL PUBLIC_HEALTH_URL"
   echo "             SSH_CONNECT_TIMEOUT RSYNC_TIMEOUT RSYNC_RETRIES REMOTE_MIN_FREE_KB"
 }
@@ -26,6 +30,14 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     --deploy)
       DEPLOY=1
+      shift
+      ;;
+    --allow-intended-data-changes)
+      ALLOW_INTENDED_DATA_CHANGES=1
+      shift
+      ;;
+    --refresh-standards)
+      REFRESH_STANDARDS=1
       shift
       ;;
     -h|--help)
@@ -42,6 +54,15 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if [[ $DEPLOY -ne 1 && ( $ALLOW_INTENDED_DATA_CHANGES -eq 1 || $REFRESH_STANDARDS -eq 1 ) ]]; then
+  echo "--allow-intended-data-changes and --refresh-standards require --deploy." >&2
+  exit 2
+fi
+
+if [[ $ALLOW_INTENDED_DATA_CHANGES -eq 1 ]]; then
+  echo "WARNING: deployment will skip protected table row-count comparisons for this reviewed migration." >&2
+fi
 
 for value_name in SSH_CONNECT_TIMEOUT RSYNC_TIMEOUT RSYNC_RETRIES REMOTE_MIN_FREE_KB; do
   value="${!value_name}"
@@ -123,6 +144,9 @@ rsync_args=(
   --exclude=/results/*.sqlite
   --exclude=/results/*.sqlite-*
   --exclude=/results/hy3_uploads/
+  --include=/resources/standards.sqlite
+  --exclude=*.sqlite
+  --exclude=*.sqlite-*
   --exclude=/tests/
   --exclude=*.pyc
   --exclude=*.pyo
@@ -173,7 +197,8 @@ if [[ $DEPLOY -eq 0 ]]; then
 fi
 
 "${ssh_args[@]}" "$SSH_TARGET" bash -s -- \
-  "$REMOTE_DIR" "$stage_dir" "$SERVICE_NAME" "$LOCAL_HEALTH_URL" "$PUBLIC_HEALTH_URL" <<'REMOTE_DEPLOY'
+  "$REMOTE_DIR" "$stage_dir" "$SERVICE_NAME" "$LOCAL_HEALTH_URL" "$PUBLIC_HEALTH_URL" \
+  "$ALLOW_INTENDED_DATA_CHANGES" "$REFRESH_STANDARDS" <<'REMOTE_DEPLOY'
 set -euo pipefail
 
 project_dir="$1"
@@ -181,11 +206,20 @@ stage_dir="$2"
 service_name="$3"
 local_health_url="$4"
 public_health_url="$5"
+allow_intended_data_changes="$6"
+refresh_standards="$7"
 if [[ "$project_dir" == "~/"* ]]; then project_dir="$HOME/${project_dir:2}"; fi
 if [[ "$stage_dir" == "~/"* ]]; then stage_dir="$HOME/${stage_dir:2}"; fi
 if [[ -z "$project_dir" || "$project_dir" == "/" || "$stage_dir" != *".staging-"* || "$stage_dir" == "$project_dir" ]]; then
   echo "Unsafe remote project or staging path." >&2
   exit 1
+fi
+if [[ ( "$allow_intended_data_changes" != "0" && "$allow_intended_data_changes" != "1" ) || ( "$refresh_standards" != "0" && "$refresh_standards" != "1" ) ]]; then
+  echo "Invalid intended data change override." >&2
+  exit 1
+fi
+if [[ "$allow_intended_data_changes" == "1" ]]; then
+  echo "Protected table row-count comparisons are skipped for this deployment." >&2
 fi
 
 lock_dir="${XDG_RUNTIME_DIR:-/tmp}"
@@ -216,12 +250,24 @@ database_path="$project_dir/results/swimresults.sqlite"
 mkdir -p "$backup_dir/code" "$backup_dir/legacy"
 
 rollback_active=0
+stop_worker_if_active() {
+  if systemctl --user is-active --quiet "${service_name}-imports.service" 2>/dev/null; then
+    systemctl --user stop "${service_name}-imports.service"
+  fi
+}
+disable_worker_if_present() {
+  if [[ -f "$worker_unit_path" ]] \
+    || systemctl --user is-active --quiet "${service_name}-imports.service" 2>/dev/null \
+    || systemctl --user is-enabled --quiet "${service_name}-imports.service" 2>/dev/null; then
+    systemctl --user disable --now "${service_name}-imports.service" >/dev/null 2>&1 || true
+  fi
+}
 rollback() {
   status=$?
   trap - ERR
   if [[ $rollback_active -eq 1 ]]; then
     echo "Deployment failed; restoring $backup_dir" >&2
-    systemctl --user stop "${service_name}-imports.service" || true
+    stop_worker_if_active
     systemctl --user stop "${service_name}.service" || true
     rsync -a --delete \
       --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
@@ -264,7 +310,7 @@ PY
     if [[ -f "$backup_dir/${service_name}-imports.service" ]]; then
       cp "$backup_dir/${service_name}-imports.service" "$worker_unit_path"
     else
-      systemctl --user disable "${service_name}-imports.service" || true
+      disable_worker_if_present
       rm -f "$worker_unit_path"
     fi
     systemctl --user daemon-reload || true
@@ -275,7 +321,7 @@ PY
 }
 trap rollback ERR
 
-if [[ -f "$worker_unit_path" ]]; then systemctl --user stop "${service_name}-imports.service"; fi
+stop_worker_if_active
 systemctl --user stop "${service_name}.service"
 rsync -a \
   --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
@@ -309,16 +355,32 @@ connection.close()
 PY
 
 echo "Applying every pending database migration before promotion."
-"$stage_dir/.venv/bin/swimresults-migrate" --db "$database_path"
-python3 - "$database_path" "$backup_dir/counts-after.txt" "$stage_dir/migrations/results" "$backup_dir/counts-before.txt" <<'PY'
+migration_args=(--db "$database_path")
+if [[ "$refresh_standards" == "1" ]]; then
+  migration_args+=(--standards "$stage_dir/resources/standards.sqlite")
+fi
+"$stage_dir/.venv/bin/swimresults-migrate" "${migration_args[@]}"
+python3 - "$database_path" "$backup_dir/counts-after.txt" "$stage_dir/migrations/results" "$backup_dir/counts-before.txt" "$allow_intended_data_changes" "$refresh_standards" "$stage_dir/resources/standards.sqlite" <<'PY'
 import sqlite3
 import sys
+import re
 from pathlib import Path
 
 connection = sqlite3.connect(sys.argv[1])
+allow_intended_data_changes = sys.argv[5] == "1"
+refresh_standards = sys.argv[6] == "1"
+if refresh_standards:
+    connection.execute("ATTACH DATABASE ? AS reference", (sys.argv[7],))
+    columns = "family,source,source_url,source_season,age_group,gender,event,course,standard,meet_level,section,time,seconds"
+    for left, right in (("main", "reference"), ("reference", "main")):
+        if connection.execute(f"SELECT {columns} FROM {left}.time_standards EXCEPT SELECT {columns} FROM {right}.time_standards").fetchone():
+            raise SystemExit("installed standards differ from the staged reference")
+    if connection.execute("SELECT COUNT(*) FROM main.time_standards").fetchone() != connection.execute("SELECT COUNT(*) FROM reference.time_standards").fetchone():
+        raise SystemExit("installed standards count differs from the staged reference")
 version = connection.execute("SELECT MAX(version) FROM schema_version").fetchone()[0]
 migration_dir = Path(sys.argv[3])
-versions = [int(path.name.split("_", 1)[0]) for path in migration_dir.glob("[0-9][0-9][0-9]_*.sql")]
+pattern = re.compile(r"^\d+\.\d+\.\d+\+(\d{3})_.*\.sql$")
+versions = [int(match.group(1)) for path in migration_dir.glob("*.sql") if (match := pattern.match(path.name))]
 expected_version = max(versions) if versions else None
 if expected_version is None or version != expected_version:
     raise SystemExit(f"unexpected schema version: {version}; expected {expected_version}")
@@ -332,16 +394,32 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
         exists = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name = ?", (table,)
         ).fetchone()
+        if allow_intended_data_changes:
+            if exists is None:
+                output.write(f"{table}\tremoved (was {before_count})\n")
+                continue
+            count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
+            output.write(f"{table}\t{count} (was {before_count})\n")
+            continue
+        roster_table = table.endswith(("__team_rosters", "__team_roster_members"))
         if exists is None:
             inventory = connection.execute("SELECT original_rows,destination FROM migration_inventory WHERE table_name=?", (table,)).fetchone()
-            if inventory is None or inventory[0] != before_count:
+            if inventory is None:
+                # Schema 1.10.0 retires this empty obsolete relation; populated removals remain fatal.
+                if table == "meet_events" and before_count == 0:
+                    output.write(f"{table}\t0\n")
+                    continue
                 raise SystemExit(f"migration removed protected table without reconciliation: {table}")
-            if connection.execute('PRAGMA foreign_key_check').fetchone():
-                raise SystemExit('migration has broken foreign keys')
-            output.write(f"{table}\t{before_count}\n")
+            inventory_count = int(inventory[0])
+            # Roster migrations may add members from existing results/evidence; losses remain fatal.
+            if (roster_table and inventory_count < before_count) or (not roster_table and inventory_count != before_count):
+                if roster_table:
+                    raise SystemExit(f"migration removed roster data from {table}: {before_count} -> {inventory_count}")
+                raise SystemExit(f"migration removed protected table without reconciliation: {table}")
+            output.write(f"{table}\t{inventory_count}\n")
             continue
         count = connection.execute(f'SELECT COUNT(*) FROM "{table}"').fetchone()[0]
-        if table.endswith(("__team_rosters", "__team_roster_members")):
+        if roster_table:
             if count < before_count:
                 official_reconciliation = False
                 if table == "club_fmc__team_roster_members" and before_count - count in {4, 8}:
@@ -349,7 +427,7 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
                         """
                         SELECT status
                         FROM roster_data_migration_markers
-                        WHERE marker_name = 'official-fmc-2025-2026-long-roster-v3'
+                        WHERE marker_name = 'official-fmc-2025-2026-long-roster-v4'
                         """
                     ).fetchone()
                     long_count = connection.execute(
@@ -388,9 +466,11 @@ with open(sys.argv[2], "w", encoding="utf-8") as output:
                     )
                 if not official_reconciliation:
                     raise SystemExit(f"migration removed roster data from {table}: {before_count} -> {count}")
-        elif count != before_count:
+        elif count != before_count and not (refresh_standards and table == "time_standards"):
             raise SystemExit(f"migration changed protected row count for {table}: {before_count} -> {count}")
         output.write(f"{table}\t{count}\n")
+if connection.execute('PRAGMA foreign_key_check').fetchone():
+    raise SystemExit('migration has broken foreign keys')
 connection.close()
 PY
 
@@ -403,6 +483,7 @@ done
 rsync -a --delete \
   --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt \
   --exclude=/results/*.sqlite --exclude=/results/*.sqlite-* --exclude=/results/hy3_uploads/ \
+  --include=/resources/standards.sqlite --exclude=*.sqlite --exclude=*.sqlite-* \
   "$stage_dir/" "$project_dir/"
 cd "$project_dir"
 "$uv_bin" sync --frozen --no-dev --reinstall-package swimresults
@@ -425,10 +506,10 @@ curl -fsS http://127.0.0.1:5000/club/rise/login >/dev/null
 "$project_dir/.venv/bin/python" - "$project_dir" <<'PY'
 import sys
 from pathlib import Path
-sys.path.insert(0, sys.argv[1])
-from app.factory import create_app
-from auth.admin_login import admin_login_file_emails
-app = create_app(Path(sys.argv[1]) / "results/swimresults.sqlite", Path(sys.argv[1]) / "standards/standards.sqlite")
+sys.path.insert(0, str(Path(sys.argv[1]) / "src"))
+from swimresults.runtime.factory import create_app
+from swimresults.access.admin_login import admin_login_file_emails
+app = create_app(Path(sys.argv[1]) / "results/swimresults.sqlite", Path(sys.argv[1]) / "resources/standards.sqlite")
 app.config["TESTING"] = True
 client = app.test_client()
 owner_emails = admin_login_file_emails()

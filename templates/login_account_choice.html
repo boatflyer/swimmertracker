@@ -1,0 +1,27 @@
+{% from "_icons.html" import icon, icon_button %}
+{% extends "base.html" %}
+{% block title %}Choose Account{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+
+{% block content %}
+<section class="auth-panel login-panel" aria-labelledby="account-choice-title">
+  <header class="login-header">
+    <h1 id="account-choice-title">Choose an account</h1>
+  </header>
+  <div class="login-choice-list">
+    {% for account in account_choices %}
+    <form method="post" action="{{ url_for('login') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="account_id" value="{{ account.coach_account_id }}">
+      <button class="login-account-choice" type="submit">
+        <span>{{ account.club_display_name }}</span>
+        {{ icon('chevron-right') }}
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  <footer class="login-footer">
+    <a href="{{ url_for('login', restart='1') }}">Use another email</a>
+  </footer>
+</section>
+{% endblock %}

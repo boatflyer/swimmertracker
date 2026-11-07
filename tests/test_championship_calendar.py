@@ -4,17 +4,8 @@ import sqlite3
 import unittest
 from datetime import date
 
-from shared.championship_calendar import (
-    CHAMPIONSHIP_SOURCE_URL,
-    age_filter_sql,
-    age_for_context,
-    championship_date_for_age_group,
-    contexts_for_age_groups,
-    group_metadata,
-    resolve_age_group_context,
-    standards_age_for_contexts,
-)
-from shared.time_utils import age_on_date
+from swimresults.shared.championship_calendar import CHAMPIONSHIP_SOURCE_URL, age_filter_sql, age_for_context, championship_date_for_age_group, contexts_for_age_groups, group_metadata, resolve_age_group_context, standards_age_for_contexts
+from swimresults.shared.time_utils import age_on_date
 
 
 class ChampionshipCalendarTests(unittest.TestCase):

@@ -8,7 +8,7 @@ import tomllib
 import pytest
 from flask import Flask
 
-from app.server import waitress_server_options
+from swimresults.runtime.server import waitress_server_options
 
 
 def test_waitress_rejects_bodies_at_the_flask_upload_limit() -> None:
@@ -46,6 +46,8 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
 def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
     script = script_path.read_text(encoding="utf-8")
+    installer_path = script_path.with_name("install_systemd_service.sh")
+    installer = installer_path.read_text(encoding="utf-8")
 
     assert "--exclude=/results/*.sqlite" in script
     assert "--exclude=/results/*.sqlite-*" in script
@@ -56,11 +58,16 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert "version != 18" not in script
     assert 'migration_dir = Path(sys.argv[3])' in script
     assert 'migration_inventory' in script
+    assert 'table == "meet_events" and before_count == 0' in script
+    assert 'populated removals remain fatal' in script
     assert '${service_name}-imports.service' in script
+    assert 'stop_worker_if_active' in script
+    assert 'inventory_count < before_count' in script
+    assert 'output.write(f"{table}\\t{inventory_count}\\n")' in script
     assert 'with open(sys.argv[4], encoding="utf-8")' in script
     assert 'table.endswith(("__team_rosters", "__team_roster_members"))' in script
     assert 'migration removed roster data from' in script
-    assert 'official-fmc-2025-2026-long-roster-v3' in script
+    assert 'official-fmc-2025-2026-long-roster-v4' in script
     assert 'before_count - count in {4, 8}' in script
     assert 'expected_removed = 4 * (1 + len(current_counts))' in script
     assert 'long_count == 276' in script
@@ -69,21 +76,35 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert 'cmp "$backup_dir/counts-before.txt" "$backup_dir/counts-after.txt"' not in script
     assert "flock -n 9" in script
     assert "RSYNC_RETRIES" in script
+    assert '--standards "$stage_dir/resources/standards.sqlite"' in script
+    assert 'refresh_standards and table == "time_standards"' in script
+    assert 'installed standards differ from the staged reference' in script
+    result = subprocess.run(["bash", str(script_path), "--refresh-standards"], capture_output=True, text=True)
+    assert result.returncode == 2
+    assert "require --deploy" in result.stderr
     subprocess.run(["bash", "-n", str(script_path)], check=True)
+    assert 'src/swimresults/runtime/factory.py' in installer
+    assert 'app/factory.py' not in installer
+    subprocess.run(["bash", "-n", str(installer_path)], check=True)
 
 
-def test_all_top_level_python_packages_are_included_in_distribution() -> None:
+def test_all_source_python_packages_are_included_in_distribution() -> None:
     project_root = Path(__file__).resolve().parents[1]
     config = tomllib.loads((project_root / "pyproject.toml").read_text(encoding="utf-8"))
-    include_patterns = config["tool"]["setuptools"]["packages"]["find"]["include"]
-    top_level_packages = {
-        init_file.parent.name for init_file in project_root.glob("*/__init__.py")
+    discovery = config["tool"]["setuptools"]["packages"]["find"]
+    assert discovery["where"] == ["src"]
+    source_root = project_root / "src"
+    source_packages = {
+        ".".join(init_file.parent.relative_to(source_root).parts)
+        for init_file in source_root.rglob("__init__.py")
     }
+    assert "swimresults.runtime" in source_packages
+    assert "swimresults.imports" in source_packages
 
     omitted = {
         package
-        for package in top_level_packages
-        if not any(fnmatchcase(package, pattern) for pattern in include_patterns)
+        for package in source_packages
+        if not any(fnmatchcase(package, pattern) for pattern in discovery["include"])
     }
 
     assert omitted == set()

@@ -11,6 +11,7 @@ from __future__ import annotations
 from tests._query_helpers import response_data
 
 import os
+import sqlite3
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -21,7 +22,7 @@ os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
 from tests._test_auth_helpers import insert_coach_account
 from tests._test_data import connect_test_db
-from app.factory import create_app
+from swimresults.runtime.factory import create_app
 
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
@@ -73,9 +74,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         return html.split(marker, 1)[1].split('"', 1)[0]
 
     def _coach_login(self) -> None:
-        token = self._csrf_token("/club/fmc/login")
+        token = self._csrf_token("/login")
         response = self.client.post(
-            "/club/fmc/login",
+            "/login",
             data={"csrf_token": token, "email": "example@example.com", "password": "1234"},
             follow_redirects=False,
         )
@@ -280,21 +281,32 @@ class RealHy3PipelineTests(unittest.TestCase):
 
     # -- bug 5: relays return actual lineups ----------------------------
 
+    def _configure_relay_roster(self):
+        from datetime import date
+        from swimresults.shared.season import dashboard_season_id_for_date, course_type_for_date
+        from swimresults.athletes.rosters.repository import create_or_update_season_roster, upsert_roster_member
+        connection = connect_test_db(self.db_path)
+        connection.row_factory = sqlite3.Row
+        roster_id = create_or_update_season_roster(connection, season_id=dashboard_season_id_for_date(date.today()),
+            course_type=course_type_for_date(date.today()), timestamp="2026-09-07", actor="test")
+        for (swimmer_id,) in connection.execute("SELECT swimmer_id FROM swimmers").fetchall():
+            upsert_roster_member(connection, team_roster_id=roster_id, swimmer_id=swimmer_id, timestamp="2026-09-07", actor="test")
+        connection.commit()
+        connection.close()
+
     def test_relays_endpoint_returns_lineup(self) -> None:
         """Relay Manager should produce a non-empty lineup for at least
-        one season/gender/age combo after a real meet is imported."""
-        opts = response_data(self.client.get("/club/fmc/api/v1/reports/group-times/options"))
-        season_keys = list(dict.fromkeys(row["id"] for row in opts["seasons"]))
-        self.assertTrue(season_keys, "No seasons available after HY3 import.")
+        one course/gender/age combo after a real meet is imported."""
+        self._configure_relay_roster()
 
         found = None
         last_payload = None
-        for season_key in season_keys:
+        for course in ("Y", "S", "L"):
             for gender in ("F", "M"):
                 for age_group in ("15-16", "13-14", "17-18"):
                     for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
                         response = self.client.get(
-                            f"/club/fmc/api/v1/reports/relays?season={season_key}"
+                            f"/club/fmc/api/v1/reports/relays?course={course}"
                             f"&gender={gender}&age_group={age_group}&relay_type={relay_type}"
                         )
                         if response.status_code != 200:
@@ -302,7 +314,7 @@ class RealHy3PipelineTests(unittest.TestCase):
                         payload = response_data(response)
                         last_payload = (gender, age_group, relay_type, payload)
                         legs = payload.get("optimal", {}).get("legs") or payload.get("legs")
-                        if legs:
+                        if legs and payload["optimal"]["total_seconds"] is not None:
                             found = (gender, age_group, relay_type, legs)
                             break
                     if found:
@@ -344,9 +356,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         Exercises the builder directly to avoid depending on the imported
         HY3 file containing a swimmer in the 9-14 age range.
         """
-        from shared.time_utils import illinois_age_label
-        from spreadsheet.builder import build_top_cut_rows
-        from standards.service import spreadsheet_cut_rows
+        from swimresults.shared.time_utils import illinois_age_label
+        from swimresults.results.groups.builder import build_top_cut_rows
+        from swimresults.results.standards.service import spreadsheet_cut_rows
 
         rows = build_top_cut_rows(
             athletes=[
@@ -417,22 +429,19 @@ class RealHy3PipelineTests(unittest.TestCase):
         After importing real data, at least one combo should produce a
         full 4-leg optimal lineup — otherwise the page is empty cards.
         """
-        season_keys = list(dict.fromkeys(
-            row["id"]
-            for row in response_data(self.client.get("/club/fmc/api/v1/reports/group-times/options"))["seasons"]
-        ))
+        self._configure_relay_roster()
         last_payloads = []
-        for season_key in season_keys:
+        for course in ("Y", "S", "L"):
             for relay_type in ("200_free", "400_free", "200_medley", "400_medley"):
                 for gender in ("F", "M"):
                     for ag in ("15-16", "17-18", "13-14"):
                         payload = response_data(self.client.get(
-                            f"/club/fmc/api/v1/reports/relays?season={season_key}"
+                            f"/club/fmc/api/v1/reports/relays?course={course}"
                             f"&gender={gender}&age_group={ag}&relay_type={relay_type}"
                         ))
                         optimal = payload.get("optimal") or {}
                         legs = optimal.get("legs") or optimal.get("swimmers") or []
-                        if len(legs) == 4:
+                        if len(legs) == 4 and optimal.get("total_seconds") is not None:
                             return
                         last_payloads.append((relay_type, gender, ag, optimal))
 

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, icon_button %}
+{% block page_assets %}auth.js{% endblock %}
+{% block title %}Accept invitation{% endblock %}
+{% block shell_class %}auth-shell{% endblock %}
+
+{% block content %}
+      <section class="auth-panel login-panel registration-panel" aria-labelledby="registration-title">
+        <header class="login-header registration-header">
+          <p class="eyebrow">Club invitation</p>
+          <h1 id="registration-title">Create {{ current_club_name }} account</h1>
+          <p>Create a password to accept full coach access to this club.</p>
+        </header>
+
+        {% if error %}
+        <div class="callout" role="alert" tabindex="-1" data-focus-on-load>{{ error }}</div>
+        {% endif %}
+
+        {% if invitation %}
+        <form method="post" class="auth-form login-form registration-form" action="{{ url_for('invitation_accept', token=request.view_args.token) }}" x-data="passwordReveal">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+          <div class="login-field">
+            <label for="signup-email">Email</label>
+            <input id="signup-email" type="email" name="email" autocomplete="username" maxlength="254" value="{{ invitation.email }}" readonly required>
+            <small class="registration-help">This invitation is only valid for this email address.</small>
+          </div>
+          <div class="login-field">
+            <label for="signup-password">Password <small>8–128 characters</small></label>
+            <div class="password-field login-password-field">
+              <input id="signup-password" type="password" :type="visible ? 'text' : 'password'" name="password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="password-toggle" @click="visible = !visible" :aria-label="visible ? 'Hide password' : 'Show password'" :aria-pressed="visible.toString()" aria-controls="signup-password">
+                <span x-show="!visible">{{ icon('eye') }}</span>
+                <span x-show="visible" x-cloak>{{ icon('eye-off') }}</span>
+              </button>
+            </div>
+          </div>
+          <div class="login-field">
+            <label for="signup-confirm-password">Confirm password</label>
+            <div class="password-field login-password-field">
+              <input id="signup-confirm-password" type="password" :type="confirmVisible ? 'text' : 'password'" name="confirm_password" autocomplete="new-password" minlength="8" maxlength="128" required>
+              <button type="button" class="password-toggle" @click="confirmVisible = !confirmVisible" :aria-label="confirmVisible ? 'Hide password confirmation' : 'Show password confirmation'" :aria-pressed="confirmVisible.toString()" aria-controls="signup-confirm-password">
+                <span x-show="!confirmVisible">{{ icon('eye') }}</span>
+                <span x-show="confirmVisible" x-cloak>{{ icon('eye-off') }}</span>
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="button-primary auth-submit">Create account</button>
+        </form>
+        {% endif %}
+
+        <footer class="registration-footer">
+          <p>Already have an account? <a href="{{ url_for('login') }}">Sign in</a></p>
+          <a href="{{ url_for('entry_signup') }}">Choose another club</a>
+        </footer>
+      </section>
+{% endblock %}

@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   const relayTypes = [
     { key: "200_free", label: "4x50 Free Relay", kind: "free" },
     { key: "400_free", label: "4x100 Free Relay", kind: "free" },
@@ -69,7 +69,7 @@ document.addEventListener("alpine:init", () => {
 
   Alpine.data("relayApp", () => ({
     options: null,
-    season: "",
+    course: "Y",
     gender: "",
     ageGroup: "",
     relayType: "",
@@ -79,11 +79,9 @@ document.addEventListener("alpine:init", () => {
     selectedSwimmer: null,
     selectedSwimmerKey: "",
     editedLineup: null,
-    editorOpen: false,
     editorRows: [],
     editorError: "",
     pendingRequestId: 0,
-    initAbortController: null,
     requestAbortController: null,
     relayTypes,
 
@@ -103,7 +101,7 @@ document.addEventListener("alpine:init", () => {
     persistSelections() {
       try {
         window.localStorage.setItem(this.selectionStorageKey(), JSON.stringify({
-          season: this.season,
+          course: this.course,
           gender: this.gender,
           ageGroup: this.ageGroup,
           relayType: this.relayType,
@@ -113,37 +111,21 @@ document.addEventListener("alpine:init", () => {
       }
     },
 
-    async init() {
-      this.initAbortController = new AbortController();
-      try {
-        this.options = await SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/v1/reports/group-times/options"),
-          { signal: this.initAbortController.signal },
-        );
-      } catch (error) {
-        if (error?.name === "AbortError") return;
-        this.error = "We couldn't load the relay choices. Refresh the page and try again.";
-        return;
-      }
-      if (this.initAbortController.signal.aborted) return;
-
+    init() {
+      this.options = JSON.parse(this.$root.querySelector("#relay-options").textContent);
       const saved = this.savedSelections();
-      const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
       const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
       const validRelayTypes = new Set(this.relayTypes.map((row) => row.key));
-      const defaultSeason = validSeasons.has(String(this.options?.default_season || ""))
-        ? String(this.options.default_season)
-        : "";
-      this.season = validSeasons.has(String(saved.season || "")) ? String(saved.season) : defaultSeason;
+      this.course = ["Y", "S", "L"].includes(saved.course) ? saved.course : "Y";
       this.gender = validGenders.has(String(saved.gender || "")) ? String(saved.gender) : "";
       this.ageGroup = validAgeGroups.has(String(saved.ageGroup || "")) ? String(saved.ageGroup) : "";
       this.relayType = validRelayTypes.has(String(saved.relayType || "")) ? String(saved.relayType) : "";
-      if (this.hasFilters) await this.generateRelay();
+      if (this.hasFilters) this.generateRelay();
     },
 
     get hasFilters() {
-      return Boolean(this.season && this.gender && this.ageGroup && this.relayType);
+      return Boolean(this.course && this.gender && this.ageGroup && this.relayType);
     },
 
     get relayKind() {
@@ -158,9 +140,9 @@ document.addEventListener("alpine:init", () => {
       return this.editedLineup?.alternates || this.card?.payload?.alternates || [];
     },
 
-    async fetchRelayPayload(seasonId, gender, ageGroup, relayType, signal) {
+    async fetchRelayPayload(course, gender, ageGroup, relayType, signal) {
       const params = new URLSearchParams({
-        season: String(seasonId),
+        course: String(course),
         gender: String(gender),
         age_group: String(ageGroup),
         relay_type: String(relayType),
@@ -199,7 +181,7 @@ document.addEventListener("alpine:init", () => {
       this.error = null;
       try {
         const response = await this.fetchRelayPayload(
-          this.season,
+          this.course,
           this.gender,
           this.ageGroup,
           this.relayType,
@@ -220,7 +202,7 @@ document.addEventListener("alpine:init", () => {
     },
 
     destroy() {
-      this.initAbortController?.abort();
+      this.closeEditor();
       this.requestAbortController?.abort();
       this.pendingRequestId += 1;
     },
@@ -242,11 +224,11 @@ document.addEventListener("alpine:init", () => {
         customTime: "",
       }));
       this.editorError = "";
-      this.editorOpen = true;
+      this.$nextTick(() => this.$refs.editor.showModal());
     },
 
     closeEditor() {
-      this.editorOpen = false;
+      if (this.$refs.editor?.open) this.$refs.editor.close();
     },
 
     resetEditedLineup() {
@@ -285,7 +267,7 @@ document.addEventListener("alpine:init", () => {
       }
 
       this.editedLineup = result;
-      this.editorOpen = false;
+      this.closeEditor();
       this.editorError = "";
     },
 

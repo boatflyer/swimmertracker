@@ -1,13 +1,14 @@
 import sqlite3
 import pytest
-from athletes.service import transfer_athlete
-from infra.database import connect_results_db
-from infra.club_namespace import install_club_namespace
-from infra.schema import migrate_database
+from swimresults.athletes.transfers.service import transfer_athlete
+from swimresults.platform.database import connect_results_db
+from swimresults.platform.club_namespace import install_club_namespace
+from swimresults.platform.schema import migrate_database
+from swimresults.platform.schema import LATEST_SCHEMA_VERSION
 from tests.test_cleanup_workflows import populated
 from tests._test_data import connect_test_db
 from tests._legacy import legacy_database
-from infra.legacy_namespace import install_club_namespace as install_legacy
+from swimresults.platform.legacy_namespace import install_club_namespace as install_legacy
 
 
 def prepare_destination(fixture):
@@ -28,19 +29,26 @@ def test_transfer_keeps_single_identity_and_explicit_result_grants(populated,pol
     connection=connect_results_db(fixture.db_path,club_slug='fmc')
     before={t:connection.execute(f'SELECT count(*) FROM main.{t}').fetchone()[0] for t in ('athletes','result_facts')}
     origin=connection.execute('SELECT count(*) FROM results WHERE swimmer_id=1').fetchone()[0]
+    saved_origin = [tuple(row) for row in connection.execute('SELECT * FROM season_age_assignments WHERE swimmer_id=1 ORDER BY team_roster_id')]
     result=transfer_athlete(connection,values,actor='system-owner')
+    assert [tuple(row) for row in connection.execute('SELECT * FROM season_age_assignments WHERE swimmer_id=1 ORDER BY team_roster_id')] == saved_origin
     assert {t:connection.execute(f'SELECT count(*) FROM main.{t}').fetchone()[0] for t in before}==before
     assert connection.execute('SELECT count(*) FROM results WHERE swimmer_id=1').fetchone()[0]==origin
     install_club_namespace(connection,'rise',include_results_tables=True,include_hy3_tables=True)
     assert connection.execute('SELECT count(*) FROM swimmers').fetchone()[0]==1
+    from swimresults.shared.ages import SeasonAgeAssignment
+    from swimresults.shared.season import CourseSeason
+    evidence = connection.execute('SELECT p.birth_date,s.imported_age FROM swimmers s LEFT JOIN swimmer_identity_profiles p USING(swimmer_id)').fetchone()
+    assignment = connection.execute('SELECT assignment_json FROM season_age_assignments WHERE team_roster_id=? AND swimmer_id=?',(values['roster_id'],result['swimmer_id'])).fetchone()[0]
+    assert SeasonAgeAssignment.from_json(assignment) == SeasonAgeAssignment.resolve(CourseSeason(30,'short'),evidence[0],evidence[1])
     assert connection.execute('SELECT count(*) FROM results').fetchone()[0]==(origin if policy=='existing' else 0)
     if policy=='existing':
         assert all(r[0].startswith('transfer://') for r in connection.execute('SELECT source_url FROM results'))
         assert connection.execute('SELECT count(*) FROM swimmer_meets').fetchone()[0]>0
     assert connection.execute('SELECT count(*) FROM team_roster_members WHERE swimmer_id=?',(result['swimmer_id'],)).fetchone()[0]==1
     viewer=app.test_client()
-    token=fixture._csrf_token(viewer,'/club/rise/login')
-    assert viewer.post('/club/rise/login',data={'csrf_token':token,'email':'example@example.com','password':'1234'}).status_code==302
+    token=fixture._csrf_token(viewer,'/login')
+    assert viewer.post('/login',data={'csrf_token':token,'email':'example@example.com','password':'1234','next':'/club/rise/'}).status_code==302
     detail=viewer.get(f"/club/rise/api/v1/athletes/{result['swimmer_id']}?include=history,standards")
     assert detail.status_code==200
     assert len(detail.json['data']['results'])==(origin if policy=='existing' else 0)
@@ -109,12 +117,12 @@ def test_failed_cutover_retains_legacy_rows_and_can_be_retried(tmp_path):
     # Finish the missing relationship explicitly and retry the same real upgrade.
     connection.execute("INSERT INTO main.club_fmc__swimmers(swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (999,'Recovered Swimmer','F',0,'','','2026-01-01')")
     connection.commit()
-    assert migrate_database(connection)==2
+    assert migrate_database(connection)==LATEST_SCHEMA_VERSION - 28
     assert connection.execute('SELECT count(*) FROM main.result_facts').fetchone()[0]==1
     connection.close()
 
 
-def test_unlinked_source_review_is_on_owner_dashboard(populated):
+def test_unlinked_source_review_is_on_admin_console(populated):
     fixture,app,client=populated
     connection=connect_results_db(fixture.db_path,club_slug='fmc')
     connection.execute("UPDATE coach_accounts SET role='owner',is_active=1 WHERE email='example@example.com' AND club_slug='fmc'")
@@ -122,6 +130,24 @@ def test_unlinked_source_review_is_on_owner_dashboard(populated):
     connection.commit();connection.close()
     with client.session_transaction() as session:
         session.clear();session.update(auth_role='admin',admin_email='example@example.com',admin_account_role='owner',admin_auth_source='database',coach_account_id=account_id)
-    assert b'Review unlinked result sources' in client.get('/club/fmc/').data
+    admin_page = client.get('/admin/')
+    assert b'Unlinked Results' in admin_page.data
+    assert b'/club/fmc/meets/orphan-results' in admin_page.data
+    assert b'Unlinked Results' not in client.get('/club/fmc/').data
     assert b'Review unlinked result sources' not in client.get('/club/fmc/meets').data
     assert client.get('/club/fmc/meets/orphan-results').status_code==200
+
+
+def test_transfer_does_not_turn_dob_projection_into_imported_evidence(populated):
+    from swimresults.imports.repository import upsert_identity_profile
+    fixture, _, _ = populated
+    values = prepare_destination(fixture)
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        upsert_identity_profile(connection,1,first_name='Alice',last_name='Example',preferred_name='',birth_date='2010-01-17',updated_at='2026-10-17')
+        connection.execute('UPDATE swimmers SET imported_age=NULL WHERE swimmer_id=1')
+        current = tuple(connection.execute('SELECT swimmer_age,imported_age,age_source FROM swimmers WHERE swimmer_id=1').fetchone())
+        assert current[1:] == (None,'dob')
+        connection.commit()
+        transferred = transfer_athlete(connection,values,actor='system-owner')
+        install_club_namespace(connection,'rise',include_results_tables=True,include_hy3_tables=True)
+        assert tuple(connection.execute('SELECT swimmer_age,imported_age,age_source FROM swimmers WHERE swimmer_id=?',(transferred['swimmer_id'],)).fetchone()) == current

@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("apiMeetForm", () => ({
     error: "", saving: false, controller: null, key: null, fingerprint: null,
     destroy() { this.controller?.abort(); },
@@ -14,7 +14,7 @@ document.addEventListener("alpine:init", () => {
       try {
         const meet = await SwimLib.apiRequest(form.dataset.apiPath, { method: form.dataset.apiMethod || "POST", body: data,
           key: this.key, revision: form.dataset.revision, signal: this.controller.signal });
-        window.location.assign(SwimLib.clubUrl(`/meets/${meet.id}?message=Meet%20details%20saved.`));
+        await SwimNavigation.navigate(SwimLib.clubUrl(`/meets/${meet.public_id}?message=Meet%20details%20saved.`));
       } catch (error) { if (error.name !== "AbortError") this.error = error.message; }
       finally { this.saving = false; }
     },
@@ -114,24 +114,18 @@ document.addEventListener("alpine:init", () => {
     },
 
     get sortedMeets() {
-      const direction = this.sortDirection === "desc" ? -1 : 1;
-      return [...this.meets].sort((left, right) => {
-        const primary = this.sortValue(left, this.sortKey).localeCompare(
-          this.sortValue(right, this.sortKey),
-          undefined,
-          { numeric: true, sensitivity: "base" },
-        );
-        if (primary) return primary * direction;
-        return String(left.name || "").localeCompare(String(right.name || ""), undefined, { sensitivity: "base" });
-      });
+      return SwimLib.sortRows(
+        this.meets,
+        this.sortDirection,
+        (meet) => this.sortValue(meet, this.sortKey),
+        (meet) => meet.name || "",
+      );
     },
 
     get filteredMeets() {
-      const query = this.search.trim().toLowerCase();
       return this.sortedMeets.filter((meet) => {
         const seasonMatches = !this.selectedSeason || this.meetSeasonKey(meet) === this.selectedSeason;
-        const haystack = `${meet.name || ""} ${meet.venue || ""}`.toLowerCase();
-        const searchMatches = !query || haystack.includes(query);
+        const searchMatches = SwimLib.matchesSearch(this.search, [meet.name, meet.venue]);
         const isPast = String(meet.end_date || meet.start_date || "") < this.today;
         const rangeMatches = this.range === "all" || (this.range === "past" ? isPast : !isPast);
         return seasonMatches && searchMatches && rangeMatches;
@@ -139,23 +133,18 @@ document.addEventListener("alpine:init", () => {
     },
 
     toggleSort(key) {
-      if (this.sortKey === key) {
-        this.sortDirection = this.sortDirection === "asc" ? "desc" : "asc";
-      } else {
-        this.sortKey = key;
-        this.sortDirection = "asc";
-      }
+      const next = SwimLib.nextTableSort(this.sortKey, this.sortDirection, key);
+      this.sortKey = next.key;
+      this.sortDirection = next.direction;
       this.$nextTick(() => this.applyMeetOrder());
     },
 
     sortAria(key) {
-      if (this.sortKey !== key) return "none";
-      return this.sortDirection === "asc" ? "ascending" : "descending";
+      return SwimLib.tableSortAria(this.sortKey, this.sortDirection, key);
     },
 
     sortIndicator(key) {
-      if (this.sortKey !== key) return "";
-      return this.sortDirection === "asc" ? "↑" : "↓";
+      return SwimLib.tableSortIndicator(this.sortKey, this.sortDirection, key);
     },
 
     applyMeetOrder() {

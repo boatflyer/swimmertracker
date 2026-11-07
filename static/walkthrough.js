@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("quickTour", (stepCount) => ({
     step: 0,
     stepCount,
@@ -16,9 +16,9 @@ document.addEventListener("alpine:init", () => {
     },
 
     stepLabel(index) {
-      const coachLabels = ["Plan", "Import", "Review", "Share"];
+      const coachLabels = ["Roster", "Plan", "Import", "Review", "Share"];
       const parentLabels = ["Find", "Read", "Standards"];
-      return (this.stepCount === 4 ? coachLabels : parentLabels)[index] || "";
+      return (this.stepCount === 5 ? coachLabels : parentLabels)[index] || "";
     },
   }));
 });

@@ -6,8 +6,8 @@ from pathlib import Path
 from bs4 import BeautifulSoup
 import pytest
 
-from imports.worker import process_next
-from infra.database import connect_results_db
+from swimresults.imports.worker import process_next
+from swimresults.platform.database import connect_results_db
 from tests.test_cleanup_workflows import populated, source_file
 from tests.test_submission_api import BASE, headers
 
@@ -212,6 +212,31 @@ def test_cancelling_reprocess_preserves_previously_applied_history(populated):
     assert_history(fixture, client, [61.25])
 
 
+def test_reopen_uses_retained_artifact_and_remembers_decisions_without_source(populated):
+    fixture, _, client = populated
+    job_id = import_file(fixture, client, source_file(fixture).read_bytes())
+    original = saved(fixture, job_id)
+    original_artifact = original['artifact_json']
+    original_decisions = original['decisions_json']
+    Path(original['source_file']).unlink()
+
+    response = client.post(
+        f'{BASE}/{job_id}/reopen', json={}, headers=headers(client)
+    )
+
+    assert response.status_code == 202
+    assert response.json['data']['status'] == 'needs_review'
+    drain(fixture)
+    reopened = saved(fixture, job_id)
+    assert reopened['status'] == 'needs_review'
+    assert reopened['artifact_json'] == original_artifact
+    assert reopened['decisions_json'] == original_decisions
+    review = client.get(f'{BASE}/{job_id}/review').json['data']['review']
+    assert review['remembered_create_meet'] is True
+    assert all(row['default_decision'] for row in review['review_rows'])
+    assert_history(fixture, client, [61.25])
+
+
 def test_deleted_saved_review_does_not_claim_results_are_still_saved(populated):
     fixture, _, client = populated
     job_id = import_file(fixture, client, source_file(fixture).read_bytes())
@@ -263,7 +288,7 @@ def test_failed_application_retry_writes_exactly_one_time_and_one_meet(populated
         assert c.execute("SELECT count(*) FROM planned_meets WHERE name='Atomic Invite'").fetchone()[0] == 1
 
 
-@pytest.mark.parametrize('action', ['cancel', 'reprocess', 'confirm'])
+@pytest.mark.parametrize('action', ['cancel', 'reopen', 'reprocess', 'confirm'])
 def test_other_club_cannot_change_an_existing_submission(populated, action):
     fixture, _, client = populated
     job_id = import_file(fixture, client, source_file(fixture).read_bytes())

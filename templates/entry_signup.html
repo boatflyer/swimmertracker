@@ -1,6 +1,49 @@
 {% extends "base.html" %}
-{% block title %}Register{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
+{% block page_assets %}auth.js{% endblock %}
+{% block title %}{{ 'Reset password' if recovery else 'Register' }}{% endblock %}
 {% block shell_class %}auth-shell{% endblock %}
 {% block content %}
-<section class="panel auth-panel"><h1>Select your club to register</h1><p>Your club sets its allowed email domains and account approval process.</p><ul>{% for club in clubs %}<li><a href="{{ url_for('signup',club_slug=club.slug) }}">{{ club.display_name }}</a></li>{% endfor %}</ul><a href="{{ url_for('entry_login') }}">Sign in instead</a></section>
+<section class="auth-panel login-panel club-directory-panel" aria-labelledby="club-directory-title" x-data="clubRegistrationSearch">
+  <header class="login-header club-directory-header">
+    <p class="eyebrow">{{ 'Password recovery' if recovery else 'Coach registration' }}</p>
+    <h1 id="club-directory-title">Select your club {{ 'to reset your password' if recovery else 'to register' }}</h1>
+    <p>{{ 'Choose the club for the account you want to recover.' if recovery else 'Your club sets its allowed email domains and account approval process.' }}</p>
+  </header>
+
+  {% if clubs %}
+  <div class="club-search-field">
+    <label for="club-search">Search clubs</label>
+    <span class="club-search-control">{{ icon('search') }}<input id="club-search" type="search" placeholder="Search by club name" autocomplete="off" x-model.debounce.120ms="search"></span>
+  </div>
+  <div class="club-directory-table-wrap">
+    <table class="club-directory-table">
+      <thead>
+        <tr>
+          <th scope="col">Club</th>
+          <th scope="col"><span class="sr-only">Registration</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for club in clubs %}
+        <tr data-club-name="{{ club.display_name }}" x-show="matches($el.dataset.clubName)">
+          <td><strong>{{ club.display_name }}</strong></td>
+          <td><a href="{{ url_for('forgot_password' if recovery else 'signup', club_slug=club.slug) }}" aria-label="{{ 'Reset password' if recovery else 'Register' }} for {{ club.display_name }}">{{ 'Reset password' if recovery else 'Register' }} <span aria-hidden="true">→</span></a></td>
+        </tr>
+        {% endfor %}
+        <tr class="club-directory-empty" x-show="!hasMatches" x-cloak>
+          <td colspan="2">No clubs match your search.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="callout callout-info">No clubs are accepting registrations right now.</p>
+  {% endif %}
+
+  <footer class="login-footer">
+    <span>Already have an account?</span>
+    <a href="{{ url_for('login') }}">Sign in</a>
+  </footer>
+</section>
 {% endblock %}

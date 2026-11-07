@@ -1,6 +1,6 @@
 # Transactional email
 
-Swimresults sends coach signup verification and password-reset messages through Resend. Runtime code lives in `notifications/email.py`; auth token creation/consumption lives in `auth/`.
+Swimresults sends coach signup verification, password-reset, club invitation, and account email-change messages through Resend. Runtime code lives in `src/swimresults/access/email.py`; auth token creation/consumption lives in `src/swimresults/access/`.
 
 ## Configuration
 
@@ -11,13 +11,13 @@ SWIMRESULTS_FROM_EMAIL=noreply@example.invalid
 
 In production these values normally live in `~/.config/swimresults.env`, read by the user systemd service. Verify the sender domain in Resend and publish the provider's SPF/DKIM records.
 
-When `RESEND_API_KEY` is absent, email sending logs a warning and returns `False`; the application does not crash. When the Resend package/API call fails, the exception is logged and the send returns `False`. There is currently no queue, retry worker, webhook processing, or delivery-status table.
+When `RESEND_API_KEY` is absent, email sending logs a warning and returns `False`; the application does not crash. When the Resend package/API call fails, the exception is logged and the send returns `False`. There is currently no queue, retry worker, webhook processing, or provider delivery webhook table. Invitations record send acceptance/failure; this is not delivery confirmation.
 
 The public action URL is built from the current request host plus the club-specific route. Production must receive the correct HTTPS host/protocol through Caddy and the trusted loopback proxy configuration. A signup/reset initiated through localhost or an SSH-forwarded hostname produces a link for that host.
 
 ## Shared message layout
 
-Both messages include HTML and plain-text alternatives. The HTML uses inline CSS because email clients do not load the application's stylesheet and often strip modern layout rules. User-supplied club names and URLs are escaped before interpolation.
+All messages include HTML and plain-text alternatives. The HTML uses inline CSS because email clients do not load the application's stylesheet and often strip modern layout rules. User-supplied club names and URLs are escaped before interpolation.
 
 The layout contains:
 
@@ -97,3 +97,12 @@ Integration tests patch the send boundary and exercise real token/database behav
 - correct external club URL behind the intended proxy configuration.
 
 If reliable delivery becomes required, add an explicit queued/outbox model with idempotency, retries, and observability rather than retrying inside the request handler.
+
+## Club invitations
+
+Manage → Coach accounts → Invite a coach sends `send_invitation_email()` with a **Create account** button and plain-text fallback to `/club/<slug>/invite/<token>`. The message states seven-day expiry, one-time use, the bound email, and full coach access upon signup. Managers can invite addresses outside the normal domain rules and cancel pending invitations. Opening a link does not consume it; CSRF-protected successful signup does. Raw tokens exist only for URL construction/email sending. Missing configuration or send failure marks the invitation Not sent and invalidates it; the administrator sees an error and can invite again.
+
+
+## Account email changes
+
+Signed-in users verify their current password before requesting a new address, independent of club signup domains. `send_email_change_email()` uses the shared HTML/text layout and Confirm new email button. The existing address stays active until confirmation. The hashed account/club-bound link expires after 24 hours; GET only previews it and CSRF-protected POST confirms. A newer request, cancellation, provider failure, or credential change invalidates older links. Failure leaves the email unchanged and offers retry. Confirmation retains all permissions and requires a new sign-in. Integration tests patch the send boundary and verify exact account rows, expiry, duplicates, failure, revocation, cancellation and reuse.

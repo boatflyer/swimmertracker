@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from dashboard.service import build_dashboard_summary
+from swimresults.clubs.dashboard.service import build_dashboard_summary
 
 
 def _snapshot(**overrides):

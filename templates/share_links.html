@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block page_assets %}share.js{% endblock %}
 {% block title %}Family Access · {{ current_club_short_name }}{% endblock %}
 {% block nav_share %}active{% endblock %}
 
@@ -45,10 +46,7 @@
         <label>
           <span>How long?</span>
           <select name="expires_option">
-            <option value="24h">24 hours</option>
-            <option value="7d" selected>7 days</option>
-            <option value="30d">30 days</option>
-            <option value="never">No expiration</option>
+            {% for option in share_expiration_options %}<option value="{{ option.key }}"{% if option.key == 'never' %} selected{% endif %}>{{ option.label }}</option>{% endfor %}
           </select>
         </label>
       </div>
@@ -66,9 +64,9 @@
         <label>
           <span>Gender <small x-show="createScope === 'results_page'">Optional</small></span>
           <select name="allowed_gender" x-model="allowedGender" :required="createScope === 'spreadsheet_group'">
-            {% if not restricted_gender %}<option value="">{{ 'All genders' }}</option>{% endif %}
-            {% if not restricted_gender or restricted_gender == 'F' %}<option value="F">Female</option>{% endif %}
+            {% if not restricted_gender %}<option value="">All</option>{% endif %}
             {% if not restricted_gender or restricted_gender == 'M' %}<option value="M">Male</option>{% endif %}
+            {% if not restricted_gender or restricted_gender == 'F' %}<option value="F">Female</option>{% endif %}
           </select>
         </label>
         <label>
@@ -90,10 +88,10 @@
   {% if created_link_url %}
   <section class="callout callout-info share-created-link" role="status">
     <div><strong>Access link ready</strong><p>Copy this link and send it to the intended family.</p></div>
-    <a href="{{ created_link_url }}" target="_blank" rel="noreferrer">{{ created_link_url }}</a>
+    <a href="{{ created_link_url }}">{{ created_link_url }}</a>
     <div class="share-created-actions">
       <button class="button-primary" type="button" data-copy-text="{{ created_link_url }}">Copy Link</button>
-      <a class="button-secondary" href="{{ created_link_url }}" target="_blank" rel="noreferrer">Preview</a>
+      <a class="button-secondary" href="{{ created_link_url }}">Preview</a>
     </div>
   </section>
   {% endif %}
@@ -126,12 +124,12 @@
               {{ link.scope_label }}
               {% if link.share_scope == 'spreadsheet_group' %}<small>{{ link.season_label or link.allowed_season_id }} · {{ link.allowed_gender }} · {{ link.allowed_age_group }}</small>{% elif link.share_scope == 'results_page' and (link.allowed_gender or link.allowed_age_group) %}<small>{{ link.allowed_gender or 'All genders' }} · {{ link.allowed_age_group or 'All age groups' }}</small>{% endif %}
             </td>
-            <td><span class="status-pill {{ 'cutoff-age-group' if link.is_active else '' }}">{{ 'Active' if link.is_active else 'Inactive' }}</span></td>
+            <td><span class="status-pill {{ 'status-positive' if link.is_active else '' }}">{{ 'Active' if link.is_active else 'Inactive' }}</span></td>
             <td>{{ link.last_used_at_display }}</td>
             <td>{{ link.expires_at_display }}</td>
             <td>
               <div class="share-row-actions">
-                {% if link.share_link_url %}<button class="button-secondary" type="button" data-copy-text="{{ link.share_link_url }}">Copy</button><a class="button-secondary" href="{{ link.share_link_url }}" target="_blank" rel="noreferrer">Preview</a>{% endif %}
+                {% if link.share_link_url %}<button class="button-secondary" type="button" data-copy-text="{{ link.share_link_url }}">Copy</button><a class="button-secondary" href="{{ link.share_link_url }}">Preview</a>{% endif %}
                 {% if link.is_active %}<form method="post" action="{{ url_for('share_link_revoke', share_link_id=link.share_link_id) }}" data-dynamic-page-form><input type="hidden" name="csrf_token" value="{{ csrf_token }}"><button class="button-secondary" type="submit" data-confirm="Revoke access for {{ link.label }}?">Revoke</button></form>{% endif %}
               </div>
               {% if not link.share_link_url %}<small class="muted">Recreate to recover the URL.</small>{% endif %}

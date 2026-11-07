@@ -4,19 +4,19 @@ import sqlite3
 
 import pytest
 
-from app.factory import create_app
-from imports.models import ParsedMeet, ParsedResult
-from imports.normalization import build_meet_id
-from imports.repository import write_meet_results
-from imports.application import confirm_import
-from imports.commands import ReviewDecision
-from infra.club_namespace import install_club_namespace
-from infra.database import connect_results_db
-from infra.transactions import transaction
-from meets.repository import create_planned_meet, link_imported_meet
-from meets.service import delete_planned_meet, validate_meet_form
-from queries.registry import QUERY_SPECS, API_PATHS
-from queries.service import HANDLERS
+from swimresults.runtime.factory import create_app
+from swimresults.imports.models import ParsedMeet, ParsedResult
+from swimresults.imports.normalization import build_meet_id
+from swimresults.imports.repository import write_meet_results
+from swimresults.imports.application import confirm_import
+from swimresults.imports.commands import ReviewDecision
+from swimresults.platform.club_namespace import install_club_namespace
+from swimresults.platform.database import connect_results_db
+from swimresults.platform.transactions import transaction
+from swimresults.meets.repository import create_planned_meet, link_imported_meet
+from swimresults.meets.service import delete_planned_meet, validate_meet_form
+from swimresults.api.registry import QUERY_SPECS, API_PATHS
+from swimresults.api.query_service import HANDLERS
 from tests import test_webapp as fixtures
 
 
@@ -83,6 +83,7 @@ def test_completed_review_and_summary_survive_source_removal(populated):
     assert b"fieldset disabled" in review.data
     assert b"import-complete" not in review.data
     assert b"Review decisions again" not in review.data
+    assert b"Update decisions" not in review.data
     assert b"Saved import details." not in review.data
     summary = client.get(f"/club/fmc/upload/?completed={run_id}")
     assert summary.status_code == 200
@@ -149,7 +150,7 @@ def test_deletion_preserves_other_source_then_removes_all_derived_times(populate
     assert group.status_code == 200
     assert group.get_json()["data"]["athletes"]
     assert "Shared Invite" not in group.get_data(as_text=True)
-    relay = client.get("/club/fmc/api/v1/reports/relays", query_string={"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "400_free"})
+    relay = client.get("/club/fmc/api/v1/reports/relays", query_string={"course": "Y", "gender": "F", "age_group": "15-16", "relay_type": "400_free"})
     assert relay.status_code == 200
     assert "Shared Invite" not in relay.get_data(as_text=True)
     token = fixture._csrf_token(client, "/club/fmc/spreadsheet")
@@ -195,10 +196,10 @@ def test_every_registered_query_requires_authentication(populated, query_name):
 
 def test_all_query_specs_have_registered_handlers_and_scope_contracts(populated):
     fixture, app, client = populated
-    assert set(HANDLERS) | {"dashboard.summary", "import.status"} == set(QUERY_SPECS)
+    assert set(HANDLERS) == set(QUERY_SPECS)
     for spec in QUERY_SPECS.values():
         assert spec.row_scope and spec.capability and spec.maximum_rows > 0
-        assert spec.cache_policy == "private, no-store"
+        assert spec.cache_policy == ("private, no-cache" if spec.name == "standards.list" else "private, no-store")
     dashboard = client.get("/club/fmc/api/v1/reports/dashboard")
     assert dashboard.status_code == 200
     assert dashboard.get_json()["data"]["counts"]
@@ -210,6 +211,7 @@ def test_linked_delete_http_csrf_and_other_club_rows_are_preserved(populated):
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
     _, planned_id = confirm_import(connection, path, team_codes={"FMC"}, decision=ReviewDecision(create_meet=True), actor="test")
     meet = connection.execute("SELECT imported_meet_id FROM planned_meet_result_links WHERE planned_meet_id = ?", (planned_id,)).fetchone()[0]
+    public_id = connection.execute("SELECT public_id FROM planned_meets WHERE planned_meet_id=?", (planned_id,)).fetchone()[0]
     connection.close()
     other = connect_results_db(fixture.db_path, club_slug="rise")
     other.execute("INSERT INTO swimmers (swimmer_id,name,gender,roster_page,roster_url,swimmer_url,last_seen_at) VALUES (1,'Other club athlete','F',0,'','','now')")
@@ -217,7 +219,7 @@ def test_linked_delete_http_csrf_and_other_club_rows_are_preserved(populated):
     other.commit()
     before = counts(other)
     assert client.post(f"/club/fmc/meets/{planned_id}/delete").status_code == 400
-    token = fixture._csrf_token(client, f"/club/fmc/meets/{planned_id}")
+    token = fixture._csrf_token(client, f"/club/fmc/meets/{public_id}")
     assert client.post(f"/club/fmc/meets/{planned_id}/delete", data={"csrf_token":token}).status_code == 302
     assert counts(other) == before
     other.close()
@@ -268,8 +270,8 @@ def test_deleting_one_plan_preserves_a_source_linked_to_another_plan(populated):
 
 def test_populated_version_26_upgrade_preserves_rows_and_backfills_evidence(tmp_path):
     from tests._legacy import legacy_database
-    from infra.legacy_namespace import install_club_namespace as install_legacy
-    from infra.schema import migrate_database, LATEST_SCHEMA_VERSION
+    from swimresults.platform.legacy_namespace import install_club_namespace as install_legacy
+    from swimresults.platform.schema import migrate_database, LATEST_SCHEMA_VERSION
     connection = sqlite3.connect(tmp_path / 'legacy.sqlite')
     connection.row_factory = sqlite3.Row
     legacy_database(connection)

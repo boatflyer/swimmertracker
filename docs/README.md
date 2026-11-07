@@ -6,6 +6,20 @@ The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is ser
 
 ## Local setup
 
+Backend code lives in 11 API-oriented groups under `src/swimresults/`, with imports such as `from swimresults.runtime.factory import create_app`. See [source ownership](source-layout.md) for the group map and dependency rules. Console command names are unchanged. Run `uv sync --extra dev` after updating an existing checkout to refresh the installed package and entry points.
+
+```text
+src/swimresults/   Backend domains, shared rules, infrastructure, and runtime
+templates/        Jinja pages
+static/           JavaScript, CSS, and images
+migrations/       Offline SQL migrations
+resources/        Reference inputs and standards.sqlite
+tests/            Integration, unit, and browser tests
+scripts/          Development and deployment commands
+docs/             Active documentation and handoffs
+results/          Existing writable database and private uploads
+```
+
 ```bash
 uv sync --extra dev
 uv run swimresults-migrate
@@ -42,21 +56,29 @@ uv run pytest tests/ -q -k "not real_hy3 and not browser_workflows"
 # Browser runtime, needed only when Playwright Chromium is not installed
 uv run playwright install chromium
 
-# Rebuild standards/standards.sqlite from configured PDFs
+# Rebuild resources/standards.sqlite from configured PDFs
 uv run export-standards
 
 # Generate a Werkzeug scrypt password hash
-uv run python -m app.config --generate-hash
+uv run python -m swimresults.runtime.config --generate-hash
 ```
 
-Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository currently collects about 240 tests, including real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
+Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository covers real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
+
+## Dependency security
+
+Dependabot monitors the GitHub repository for known vulnerabilities. Enable the dependency graph, Dependabot alerts, and Dependabot security updates in the repository's security settings. `.github/dependabot.yml` configures uv dependencies and GitHub Actions with routine version-update PRs disabled (`open-pull-requests-limit: 0`); security-update PRs remain enabled. GitHub reads this configuration from the default branch.
+
+CI runs on pull requests and manual dispatch. It installs Python 3.12 dependencies from `uv.lock` using `uv sync --locked --extra dev`, installs Playwright Chromium, and runs the test suite once with the existing 70% coverage gate. Review security PRs and their checks before merging, then deploy through the normal process. Create a GitHub Issue when remediation needs investigation or application changes. Updates are not automatically merged or deployed.
+
+Dependabot covers supported dependency manifests and workflow actions; the vendored Alpine.js file and server-installed software require separate update tracking.
 
 ## Runtime files
 
 | Path | Purpose | Source-controlled? |
 | --- | --- | --- |
 | `results/swimresults.sqlite` | Writable application and control database | Runtime data; deployments exclude it |
-| `standards/standards.sqlite` | Read-mostly national/Illinois standards | Yes |
+| `resources/standards.sqlite` | Read-mostly national/Illinois standards | Yes |
 | `results/hy3_uploads/<namespace>/` | Private retained HY3/MDB source files | No |
 | `mylogin.txt` | Bootstrap owner hash(es), optional secret on line 4 | No |
 | `.env` or `SWIMRESULTS_ENV_FILE` | Local environment overrides | No |
@@ -67,7 +89,7 @@ Uploaded files are stored under the stable club namespace, not the editable publ
 ## Supported workflows
 
 - Create or copy Short Course and Long Course seasonal rosters from CSV/XLSX; edit swimmer identity; preserve historical membership.
-- Create planned meets, configure an optional event program, select entries, and export meet-entry CSV/XLSX.
+- Create planned meets, select entries from the full course-specific event catalog, and export meet-entry CSV/XLSX.
 - Upload direct `.hy3` or `.mdb` files, HY3 ZIPs, or Meet Manager backup ZIPs containing one MDB.
 - Preview team and swimmer identity matches, remember match/ignore decisions, import legal individual results, and link them to a planned meet.
 - Browse Individual Times, swimmer analysis, Group Times, time standards, current/previous bests, and experimental relay lineups.
@@ -113,7 +135,7 @@ Server path/bind settings are command-line arguments:
 ```bash
 uv run serve-swimresults-web \
   --db results/swimresults.sqlite \
-  --standards-db standards/standards.sqlite \
+  --standards-db resources/standards.sqlite \
   --host 127.0.0.1 \
   --port 5000 \
   --threads 8
@@ -132,8 +154,8 @@ uv run serve-swimresults-web \
 - [`design.md`](design.md) — current product language, navigation, interaction and responsive rules.
 - [`hosting.md`](hosting.md) — deployment host systemd/Caddy deployment and rollback.
 - [`email.md`](email.md) — Resend verification/reset behavior.
-- [`bugs.md`](bugs.md) — current user-reported backlog, not an architecture reference.
-- [`bug_plan.md`](bug_plan.md) — prioritized repair order and pinpoint regression criteria for the active backlog.
+- [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues) — active user-reported backlog and completion status; [`bugs.md`](bugs.md) is a pointer.
+- [`bug_plan.md`](bug_plan.md) — historical repair plans and pinpoint regression criteria.
 
 ## Deployment
 
@@ -145,4 +167,4 @@ scripts/rsync_deploy-host.sh --deploy
 
 See [`hosting.md`](hosting.md) before changing the unit, migration policy, database validation, or deploy exclusions.
 
-Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). The current [API V1 boundary](api-v1.md) requires schema 30; the web server owns import processing; production promotion remains separate. The [illustrated reform report](structural-reform.html) includes the current API boundary and schema-30 catalog.
+Implementation roadmap: [cleanup-roadmap.md](cleanup-roadmap.md). Registered browser query contract: [query-api.md](query-api.md). The current [API V1 boundary](api-v1.md) requires schema 1.11.1 (`+034` ledger); the web server owns import processing; production promotion remains separate. The [illustrated reform report](structural-reform.html) documents the `1.7.0+029` shared-fact cutover.

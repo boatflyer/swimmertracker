@@ -1,4 +1,4 @@
-document.addEventListener("alpine:init", () => {
+SwimLib.registerComponents(() => {
   Alpine.data("seasonSetupPage", () => ({
     seasonId: "",
     sourceRosterKey: "",

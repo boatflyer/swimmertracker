@@ -16,7 +16,7 @@ TRUST_PROXY_HEADERS=0
 
 is_project_root() {
   local dir="$1"
-  [[ -d "$dir" && -f "$dir/app/factory.py" && -f "$dir/pyproject.toml" ]]
+  [[ -d "$dir" && -f "$dir/src/swimresults/runtime/factory.py" && -f "$dir/pyproject.toml" ]]
 }
 
 usage() {
@@ -106,7 +106,7 @@ fi
 if ! is_project_root "$PROJECT_DIR"; then
   if [[ $PROJECT_DIR_EXPLICIT -eq 1 ]]; then
     echo "Invalid project directory: $PROJECT_DIR" >&2
-    echo "Expected files: app/factory.py and pyproject.toml" >&2
+    echo "Expected files: src/swimresults/runtime/factory.py and pyproject.toml" >&2
     exit 1
   fi
 
@@ -184,6 +184,7 @@ UMask=0077
 Environment=PYTHONUNBUFFERED=1
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
 Environment=SWIMRESULTS_TRUST_PROXY_HEADERS=$TRUST_PROXY_HEADERS
+Environment=SWIMRESULTS_APP_RESTART_ENABLED=1
 EnvironmentFile=-%h/.config/swimresults.env
 ExecStart=$SERVER_BIN --host $HOST --port $PORT
 Restart=always
@@ -196,10 +197,12 @@ MemoryMax=768M
 WantedBy=default.target
 EOF
 
-if [[ -f "$WORKER_UNIT_PATH" ]]; then
-  systemctl --user disable --now "${SERVICE_NAME}-imports.service"
-  rm "$WORKER_UNIT_PATH"
+if [[ -f "$WORKER_UNIT_PATH" ]] \
+  || systemctl --user is-active --quiet "${SERVICE_NAME}-imports.service" 2>/dev/null \
+  || systemctl --user is-enabled --quiet "${SERVICE_NAME}-imports.service" 2>/dev/null; then
+  systemctl --user disable --now "${SERVICE_NAME}-imports.service" >/dev/null 2>&1 || true
 fi
+rm -f "$WORKER_UNIT_PATH"
 chmod 600 "$UNIT_PATH"
 
 echo "Wrote: $UNIT_PATH"

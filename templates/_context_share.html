@@ -1,22 +1,22 @@
+{% from "_icons.html" import icon, icon_button %}
 {% if is_coach %}
 <div class="context-share" x-data="contextShare">
-  <button type="button" class="context-share-button" @click="openModal($event)" aria-label="Open share dialog">
-    <svg viewBox="0 0 20 20" fill="currentColor" width="16" height="16"><path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z"/></svg>
-  </button>
+  {{ icon_button('share', 'Open share dialog', 'context-share-button ui-icon-button-round', {'@click': 'openModal($event)'}) }}
 
-  <div class="context-share-backdrop" x-show="isOpen" x-transition.opacity @click="closeModal()" x-cloak></div>
-  <section class="context-share-modal panel" x-show="isOpen" :style="modalStyle" role="dialog" aria-modal="true" aria-label="Quick Share" @keydown.escape.prevent="closeModal()" x-cloak>
+  <dialog class="context-share-modal panel" x-ref="dialog" @close="closeModal()" aria-label="Quick Share">
     <div class="panel-head">
       <h2>Quick Share</h2>
       <button type="button" class="button-secondary" x-ref="closeButton" @click="closeModal()">Close</button>
     </div>
 
     <div class="context-share-scope">
-      <span class="context-share-scope-label">Scope</span>
+      <span class="context-share-scope-label">Recipient access preview</span>
       <strong class="context-share-scope-value" x-text="scopeLabel"></strong>
       <p class="muted" x-text="scopeDescription"></p>
     </div>
 
+    <p class="callout" x-show="blockedReason" x-text="blockedReason"></p>
+    <p x-show="blockedReason"><a href="{{ url_for('share_links') }}">Choose access in Family Access</a></p>
     <label>
       <span>Label (Optional)</span>
       <input type="text" x-model="label" placeholder="Parents">
@@ -25,15 +25,12 @@
     <label>
       <span>Expiration</span>
       <select x-model="expiresOption">
-        <option value="never">Never</option>
-        <option value="24h">24 hours</option>
-        <option value="7d">7 days</option>
-        <option value="30d">30 days</option>
+        {% for option in share_expiration_options %}<option value="{{ option.key }}">{{ option.label }}</option>{% endfor %}
       </select>
     </label>
 
     <div class="test-actions" x-show="!createdLinkUrl">
-      <button type="button" class="button-primary" :disabled="creating" @click="createLink()">Create Link</button>
+      <button type="button" class="button-primary" :disabled="creating || Boolean(blockedReason)" @click="createLink()">Create Link</button>
     </div>
 
     <div class="callout" x-show="error" x-text="error" x-cloak></div>
@@ -46,6 +43,6 @@
         <button type="button" class="button-primary" @click="closeModal()">Done</button>
       </div>
     </div>
-  </section>
+  </dialog>
 </div>
 {% endif %}

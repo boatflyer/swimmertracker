@@ -1,5 +1,6 @@
 {% extends "base.html" %}
-{% from "_icons.html" import icon %}
+{% block page_assets %}meets.js{% endblock %}
+{% from "_icons.html" import icon, icon_button %}
 {% block title %}{{ meet.name }} · Meets{% endblock %}
 {% block nav_meets %}active{% endblock %}
 
@@ -9,7 +10,7 @@
 <div class="content-page meets-page meet-workspace-page meet-detail-page" x-data="meetDetailPage" data-dynamic-page-root="meets" data-dynamic-page-history="follow">
   <header class="hero meet-workspace-hero meet-detail-hero">
     <div>
-      <a class="page-back-button meet-back-link" data-smart-back href="{{ url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>Back to meets</span></a>
+      <a class="page-back-button meet-back-link" href="{{ url_for('planned_meets') }}">{{ icon('arrow-left') }}<span>Back to meets</span></a>
       <div class="meet-detail-title-row">
         <h1>{{ meet.name }}</h1>
         {% if meet.status == 'cancelled' %}<span class="meet-table-status is-muted">{{ icon('x-circle') }}Cancelled</span>
@@ -23,11 +24,11 @@
       <a class="button-primary button-with-icon" href="{{ url_for('import_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>{{ 'Update results' if meet.imported_meet_count else 'Add results' }}</span></a>
       <a class="button-secondary button-with-icon meet-entry-action" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Mark entries</span></a>
       <button class="button-secondary button-with-icon" type="button" data-dialog-open="edit-meet-dialog">{{ icon('edit') }}<span>Edit meet</span></button>
-      {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ url_for('results_page') }}">Open results</a>{% endif %}
-      <button class="icon-menu-button" type="button" data-dialog-open="meet-action-dialog" aria-label="More actions for {{ meet.name }}">{{ icon('more') }}</button>
+      {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ results_url }}">Open results</a>{% endif %}
+      {{ icon_button('more', 'More actions for ' ~ meet.name, 'icon-menu-button', {'data-dialog-open': 'meet-action-dialog'}) }}
       <dialog id="meet-action-dialog" class="app-dialog action-dialog">
         <div class="app-dialog-card">
-          <div class="panel-head"><div><h2>{{ meet.name }}</h2></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+          <div class="panel-head"><div><h2>{{ meet.name }}</h2></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
           <div class="action-dialog-list">
           <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
@@ -43,9 +44,8 @@
 
   <section class="meet-detail-overview" aria-label="Meet overview">
     <article class="meet-detail-feature-card">
-      <span class="eyebrow">Meet readiness</span>
       <h2>{% if meet.status == 'cancelled' %}This meet is cancelled{% elif meet.imported_meet_count %}Results are connected{% elif meet_is_past %}Results are ready to be added{% else %}Prepare entries before the deadline{% endif %}</h2>
-      <p>{% if meet.status == 'cancelled' %}The meet remains available for reference and can be edited from the actions menu.{% elif meet.imported_meet_count %}You can update the source file, review Individual Times, or adjust saved entries.{% elif meet_is_past %}Upload the HY3 result file to connect swims and complete the meet record.{% else %}Mark swimmer events now, then return after the meet to add the HY3 result file.{% endif %}</p>
+      <p>{% if meet.status == 'cancelled' %}The meet remains available for reference and can be edited from the actions menu.{% elif meet.imported_meet_count %}You can update the source file, review Individual Times, or adjust saved entries.{% elif meet_is_past %}Upload the meet results file to connect swims and complete the meet record.{% else %}Mark swimmer events now, then return after the meet to add the meet results file.{% endif %}</p>
       <div class="meet-detail-feature-actions">
         {% if meet.status != 'cancelled' %}<a class="button-primary button-with-icon" href="{{ url_for('import_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>{{ 'Update result file' if meet.imported_meet_count else 'Upload result file' }}</span></a>{% endif %}
         <a class="button-secondary button-with-icon" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Open entries</span></a>
@@ -54,7 +54,7 @@
 
     <div class="meet-detail-stat-grid">
       <article><span>Course</span><strong>{{ meet_course_label }}</strong><small>{{ 'Meet course' if meet.course else 'Choose when known' }}</small></article>
-      <article><span>Entries</span><strong>{{ meet.entry_count }}</strong><small>{{ meet.entered_swimmer_count }} swimmer{{ '' if meet.entered_swimmer_count == 1 else 's' }}</small></article>
+      <article title="Includes imported swims"><span>Entries</span><strong>{{ meet.entry_count }}</strong><small>{{ meet.entered_swimmer_count }} swimmer{{ '' if meet.entered_swimmer_count == 1 else 's' }}</small></article>
       <article><span>Results</span><strong>{{ meet.imported_meet_count }}</strong><small>{{ 'file connected' if meet.imported_meet_count == 1 else 'files connected' }}</small></article>
       <article><span>Deadline</span><strong>{{ meet.entry_deadline or 'Not set' }}</strong><small>Entry deadline</small></article>
     </div>
@@ -79,7 +79,7 @@
     <div class="meet-result-file-list">
       {% for file in result_files %}
       <article>
-        <div><strong>{{ file.source_file }}</strong><span>{{ file.created_at[:10] }} · {{ file.results_written }} result{{ '' if file.results_written == 1 else 's' }}</span></div>
+        <div><strong>{{ file.source_file | original_upload_name }}</strong><details><summary>Storage details</summary><small>{{ file.source_file }}</small></details><span>{{ file.created_at[:10] }} · {{ file.results_written }} result{{ '' if file.results_written == 1 else 's' }}</span></div>
         <a class="button-secondary" href="{{ url_for('import_upload_review', filename=file.source_file, planned_meet_id=meet.planned_meet_id) }}">Review upload</a>
       </article>
       {% endfor %}
@@ -89,7 +89,7 @@
 
   <dialog id="edit-meet-dialog" class="app-dialog" x-ref="editDialog">
     <div class="app-dialog-card">
-    <div class="panel-head"><div><h2>Edit meet</h2><p class="muted">Update the schedule and meet details.</p></div><button class="dialog-close" type="button" data-dialog-close aria-label="Close">×</button></div>
+    <div class="panel-head"><div><h2>Edit meet</h2><p class="muted">Update the schedule and meet details.</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
     <form class="meet-detail-form app-form" method="post" action="{{ url_for('planned_meet_update', planned_meet_id=meet.planned_meet_id) }}" x-data="apiMeetForm" @submit="save($event)" data-api-method="PATCH" data-api-path="/api/v1/meets/{{ meet.planned_meet_id }}" data-revision="{{ meet_revision }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <p role="alert" x-text="error" x-show="error"></p>

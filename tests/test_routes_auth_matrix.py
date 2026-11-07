@@ -12,7 +12,7 @@ from werkzeug.security import generate_password_hash
 os.environ.setdefault("SWIMRESULTS_LOCAL_DEV", "1")
 
 from tests._test_auth_helpers import insert_coach_account
-from app.factory import create_app
+from swimresults.runtime.factory import create_app
 
 _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
@@ -139,10 +139,10 @@ class AuthMatrixTests(unittest.TestCase):
         return match.group(1)
 
     def _coach_login(self, client: Any) -> None:
-        csrf_token = self._csrf_token(client, "/club/fmc/login")
+        csrf_token = self._csrf_token(client, "/login")
         response = client.post(
-            "/club/fmc/login",
-            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234"},
+            "/login",
+            data={"csrf_token": csrf_token, "email": "example@example.com", "password": "1234", "next": "/club/fmc/"},
             follow_redirects=False,
         )
         self.assertEqual(response.status_code, 302)
@@ -215,11 +215,22 @@ class AuthMatrixTests(unittest.TestCase):
         if case_id == "spreadsheet_data_get":
             return client.get("/club/fmc/api/v1/reports/group-times?season_id=29&gender=F&age_group=15-16")
         if case_id == "relays_data_get":
-            return client.get("/club/fmc/api/v1/reports/relays?season=29:Y&gender=F&age_group=15-16&relay_type=200_medley")
+            return client.get("/club/fmc/api/v1/reports/relays?course=Y&gender=F&age_group=15-16&relay_type=200_medley")
         if case_id == "spreadsheet_options_get":
             return client.get("/club/fmc/api/v1/reports/group-times/options")
         if case_id == "national_standards_get":
             return client.get("/club/fmc/api/v1/standards")
+        if case_id == "manual_personal_best_post":
+            headers = {"Idempotency-Key": __import__("uuid").uuid4().hex}
+            if role == "coach":
+                headers["X-CSRF-Token"] = self._csrf_token(
+                    client, "/club/fmc/team-results/group-sheet"
+                )
+            return client.post(
+                "/club/fmc/api/v1/personal-bests",
+                json={},
+                headers=headers,
+            )
         if case_id == "upload_get":
             return client.get("/club/fmc/upload/")
         if case_id == "upload_post":
@@ -261,9 +272,9 @@ class AuthMatrixTests(unittest.TestCase):
             return client.post("/club/fmc/share-links/1/revoke", follow_redirects=False)
         if case_id == "login_post":
             if role == "coach":
-                return client.post("/club/fmc/login", data={}, follow_redirects=False)
-            csrf_token = self._csrf_token(client, "/club/fmc/login")
-            return client.post("/club/fmc/login", data={"csrf_token": csrf_token}, follow_redirects=False)
+                return client.post("/login", data={}, follow_redirects=False)
+            csrf_token = self._csrf_token(client, "/login")
+            return client.post("/login", data={"csrf_token": csrf_token}, follow_redirects=False)
         if case_id == "logout_get":
             return client.get("/club/fmc/logout", follow_redirects=False)
         raise AssertionError(f"Unknown case id: {case_id}")
@@ -379,6 +390,16 @@ class AuthMatrixTests(unittest.TestCase):
                 },
             },
             {
+                "id": "manual_personal_best_post",
+                "expected": {
+                    "anonymous": 401,
+                    "coach": 400,
+                    "parent_results": 403,
+                    "parent_spreadsheet_all": 403,
+                    "parent_spreadsheet_group": 403,
+                },
+            },
+            {
                 "id": "upload_get",
                 "expected": {
                     "anonymous": 302,
@@ -469,13 +490,13 @@ class AuthMatrixTests(unittest.TestCase):
 
 
     def test_registered_query_family_matrix(self) -> None:
-        from queries.registry import API_PATHS, QUERY_SPECS
+        from swimresults.api.registry import API_PATHS, QUERY_SPECS
 
         inputs = {
             "swimmer.detail": {"swimmer_id": "1", "include": "history,standards"},
             "group-times.results": {"season": "29:Y", "gender": "F", "age_group": "15-16"},
             "meet.entry-sheet": {"planned_meet_id": "999999"},
-            "relay.recommendations": {"season": "29:Y", "gender": "F", "age_group": "15-16", "relay_type": "200_medley"},
+            "relay.recommendations": {"course": "Y", "gender": "F", "age_group": "15-16", "relay_type": "200_medley"},
             "import.status": {"import_run_id": "999999"},
         }
         for role, scope in (("parent_results", "results_page"), ("parent_spreadsheet_all", "spreadsheet_all"), ("parent_spreadsheet_group", "spreadsheet_group")):

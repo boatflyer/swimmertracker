@@ -4,14 +4,22 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from infra.club_namespace import provision_club_namespace
-from infra.legacy_namespace import provision_club_namespace as provision_legacy
+from swimresults.platform.legacy_namespace import provision_club_namespace as provision_legacy
 from tests._test_data import init_db
-from infra.database import connect_results_db, configure_sqlite_runtime
-from infra.migrations import get_schema_version, latest_migration_version, set_schema_version
-from infra.schema import (
+from swimresults.platform.database import connect_results_db, configure_sqlite_runtime
+from swimresults.platform.migrations import (
+    get_schema_version,
+    latest_migration_label,
+    latest_migration_version,
+    migration_files,
+    migration_label_for_version,
+    set_schema_version,
+)
+from swimresults.platform.schema import (
+    LATEST_SCHEMA_LABEL,
     LATEST_SCHEMA_VERSION,
     TENANT_TABLES,
+    assert_schema_current,
     _backfill_tenant_meet_event_eligibility,
     initialize_control_schema,
     migrate_database,
@@ -19,6 +27,24 @@ from infra.schema import (
 
 
 class InfraDatabaseTests(unittest.TestCase):
+    def test_runtime_uses_memory_temps_and_normal_sync_only_for_wal(self) -> None:
+        with TemporaryDirectory() as temporary:
+            with sqlite3.connect(Path(temporary) / "runtime.sqlite") as connection:
+                configure_sqlite_runtime(connection)
+                self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "wal")
+                self.assertEqual(connection.execute("PRAGMA synchronous").fetchone()[0], 1)
+                self.assertEqual(connection.execute("PRAGMA temp_store").fetchone()[0], 2)
+                self.assertEqual(connection.execute("PRAGMA foreign_keys").fetchone()[0], 1)
+                connection.execute("CREATE TEMP TABLE work (value INTEGER)")
+                connection.execute("INSERT INTO work VALUES (1)")
+                self.assertEqual(connection.execute("SELECT value FROM work").fetchone()[0], 1)
+        with sqlite3.connect(":memory:") as connection:
+            connection.execute("PRAGMA synchronous=FULL")
+            configure_sqlite_runtime(connection)
+            self.assertEqual(connection.execute("PRAGMA journal_mode").fetchone()[0], "memory")
+            self.assertEqual(connection.execute("PRAGMA synchronous").fetchone()[0], 2)
+            self.assertEqual(connection.execute("PRAGMA temp_store").fetchone()[0], 2)
+
     def test_fresh_database_installs_current_control_schema(self) -> None:
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
@@ -32,6 +58,283 @@ class InfraDatabaseTests(unittest.TestCase):
         self.assertTrue({"clubs", "coach_accounts", "audit_logs"}.issubset(tables))
         self.assertFalse(set(TENANT_TABLES).intersection(tables))
         self.assertEqual(migrate_database(connection), 0)
+
+    def test_current_club_schema_has_full_catalog_entries_and_nullable_share_expiry(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        init_db(connection)
+        self.assertIsNone(
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meet_events'"
+            ).fetchone()
+        )
+        expires_column = next(
+            row for row in connection.execute("PRAGMA main.table_info(family_links)")
+            if row["name"] == "expires_at"
+        )
+        self.assertEqual(expires_column["notnull"], 0)
+        connection.close()
+
+    def test_current_schema_rejects_a_missing_migration_ledger_row(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        init_db(connection)
+        connection.execute("DELETE FROM schema_version WHERE version = 33")
+        connection.commit()
+        with self.assertRaisesRegex(RuntimeError, "ledger is incomplete"):
+            assert_schema_current(connection)
+        with self.assertRaisesRegex(RuntimeError, "ledger is incomplete"):
+            migrate_database(connection)
+        connection.close()
+
+    def test_result_source_must_match_fact_athlete_and_meet(self) -> None:
+        from tests.test_webapp import WebAppTests
+
+        fixture = WebAppTests(methodName="runTest")
+        fixture.setUp()
+        try:
+            connection = sqlite3.connect(fixture.db_path)
+            configure_sqlite_runtime(connection)
+            source = connection.execute(
+                "SELECT club_id, swimmer_id, meet_id, result_id, source_url "
+                "FROM result_sources WHERE meet_id IS NOT NULL LIMIT 1"
+            ).fetchone()
+            self.assertIsNotNone(source)
+            club_id, swimmer_id, meet_id, result_id, source_url = source
+            other = connection.execute(
+                "SELECT swimmer_id, athlete_id FROM club_athletes "
+                "WHERE club_id=? AND athlete_id != "
+                "(SELECT athlete_id FROM result_facts WHERE result_id=?) LIMIT 1",
+                (club_id, result_id),
+            ).fetchone()
+            self.assertIsNotNone(other)
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "does not match fact"):
+                connection.execute(
+                    "INSERT INTO result_sources "
+                    "(club_id, swimmer_id, meet_id, result_id, source_url, source_key) "
+                    "VALUES (?,?,?,?,?,?)",
+                    (club_id, other[0], meet_id, result_id, source_url, "audit-mismatched-athlete"),
+                )
+            with self.assertRaisesRegex(sqlite3.IntegrityError, "immutable"):
+                connection.execute(
+                    "UPDATE result_facts SET athlete_id=? WHERE result_id=?",
+                    (other[1], result_id),
+                )
+            connection.rollback()
+            connection.close()
+        finally:
+            fixture.tearDown()
+
+    def test_manual_pb_migration_backfills_unlinked_results_and_drops_parallel_table(self) -> None:
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        configure_sqlite_runtime(connection)
+        initialize_control_schema(connection)
+        connection.executescript(
+            """
+            ALTER TABLE clubs ADD COLUMN retired_at TEXT;
+            INSERT INTO clubs (
+                club_id, slug, namespace_slug, display_name, created_at,
+                updated_at, created_by, retired_at
+            ) VALUES (1, 'fmc', 'fmc', 'FMC', 'now', 'now', 'test', NULL);
+            CREATE TABLE athletes (
+                athlete_id INTEGER PRIMARY KEY,
+                identity_key TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                gender TEXT NOT NULL,
+                birth_date TEXT
+            );
+            CREATE TABLE canonical_meets (
+                canonical_meet_id INTEGER PRIMARY KEY,
+                identity_key TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                start_date TEXT,
+                end_date TEXT,
+                venue TEXT,
+                course TEXT
+            );
+            CREATE TABLE club_athletes (
+                club_id INTEGER NOT NULL REFERENCES clubs,
+                swimmer_id INTEGER NOT NULL,
+                athlete_id INTEGER NOT NULL REFERENCES athletes,
+                PRIMARY KEY (club_id, swimmer_id)
+            );
+            CREATE TABLE meet_keys (
+                club_id INTEGER NOT NULL REFERENCES clubs,
+                meet_id INTEGER NOT NULL,
+                canonical_meet_id INTEGER NOT NULL REFERENCES canonical_meets,
+                PRIMARY KEY (club_id, meet_id)
+            );
+            CREATE TABLE athlete_transfers (
+                transfer_id INTEGER PRIMARY KEY,
+                athlete_id INTEGER NOT NULL REFERENCES athletes,
+                source_club_id INTEGER NOT NULL REFERENCES clubs,
+                destination_club_id INTEGER NOT NULL REFERENCES clubs,
+                effective_date TEXT NOT NULL,
+                history_policy TEXT NOT NULL,
+                actor TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            CREATE TABLE result_facts (
+                result_id INTEGER PRIMARY KEY,
+                athlete_id INTEGER NOT NULL REFERENCES athletes,
+                canonical_meet_id INTEGER NOT NULL REFERENCES canonical_meets,
+                fact_key TEXT NOT NULL UNIQUE,
+                season_id INTEGER,
+                swimmer_age INTEGER,
+                event_age TEXT,
+                event_id TEXT NOT NULL,
+                event_name TEXT NOT NULL,
+                event_course TEXT,
+                event_distance INTEGER,
+                event_stroke TEXT,
+                num_legs INTEGER,
+                round_name TEXT,
+                time_text TEXT NOT NULL,
+                time_seconds REAL,
+                place_text TEXT,
+                improvement_text TEXT,
+                flags TEXT
+            );
+            CREATE TABLE result_sources (
+                club_id INTEGER NOT NULL REFERENCES clubs,
+                swimmer_id INTEGER NOT NULL,
+                meet_id INTEGER NOT NULL,
+                result_id INTEGER NOT NULL REFERENCES result_facts,
+                source_url TEXT NOT NULL,
+                result_url TEXT,
+                source_key TEXT NOT NULL,
+                PRIMARY KEY (club_id, source_key),
+                FOREIGN KEY (club_id, swimmer_id)
+                    REFERENCES club_athletes(club_id, swimmer_id),
+                FOREIGN KEY (club_id, meet_id)
+                    REFERENCES meet_keys(club_id, meet_id)
+            );
+            CREATE TABLE result_grants (
+                club_id INTEGER NOT NULL REFERENCES clubs,
+                result_id INTEGER NOT NULL REFERENCES result_facts,
+                transfer_id INTEGER NOT NULL REFERENCES athlete_transfers,
+                PRIMARY KEY (club_id, result_id)
+            );
+            CREATE TABLE manual_pb_baselines (
+                club_id INTEGER NOT NULL REFERENCES clubs,
+                swimmer_id INTEGER NOT NULL,
+                season_id INTEGER NOT NULL,
+                event_course TEXT NOT NULL,
+                event_distance INTEGER NOT NULL,
+                event_stroke TEXT NOT NULL,
+                time_text TEXT NOT NULL,
+                time_seconds REAL NOT NULL,
+                created_at TEXT NOT NULL,
+                created_by TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                updated_by TEXT NOT NULL,
+                PRIMARY KEY (
+                    club_id, swimmer_id, season_id, event_course,
+                    event_distance, event_stroke
+                )
+            );
+            INSERT INTO athletes VALUES (1, 'athlete:1', 'Migration Swimmer', 'F', NULL);
+            INSERT INTO canonical_meets VALUES (1, 'meet:1', 'Official Meet', '2026-01-01', NULL, NULL, 'Y');
+            INSERT INTO club_athletes VALUES (1, 7, 1);
+            INSERT INTO meet_keys VALUES (1, 9, 1);
+            INSERT INTO result_facts VALUES (
+                1, 1, 1, 'official-fact', 29, 15, '15-16', 'official-event',
+                '50 Y Free', 'Y', 50, '1', 1, 'FIN', '24.00', 24.0,
+                '1', NULL, NULL
+            );
+            INSERT INTO result_sources VALUES (
+                1, 7, 9, 1, 'official.hy3', 'result://1', 'official-source'
+            );
+            INSERT INTO manual_pb_baselines VALUES (
+                1, 7, 28, 'Y', 50, '1', '25.50', 25.5,
+                '2025-08-01T00:00:00+00:00', 'first@example.com',
+                '2026-08-01T00:00:00+00:00', 'editor@example.com'
+            );
+            """
+        )
+        from swimresults.platform.shared_schema import SPECS, _table_sql
+        from swimresults.results.standards.repository import create_schema
+
+        for name in ("planned_meets", "planned_meet_result_links", "swimmer_meets", "swimmer_identity_profiles", "team_rosters", "team_roster_members"):
+            connection.execute(_table_sql(next(spec for spec in SPECS if spec.base_name == name)))
+        create_schema(connection)
+        connection.execute("ALTER TABLE club_athletes ADD COLUMN swimmer_age INTEGER")
+        connection.execute("ALTER TABLE club_athletes ADD COLUMN swimmer_url TEXT NOT NULL DEFAULT 'import://migration-fixture'")
+        set_schema_version(connection, 32)
+
+        self.assertEqual(migrate_database(connection), LATEST_SCHEMA_VERSION - 32)
+
+        self.assertIsNone(
+            connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='manual_pb_baselines'"
+            ).fetchone()
+        )
+        manual = connection.execute(
+            """
+            SELECT source.club_id, source.swimmer_id, source.meet_id,
+                   source.source_url, source.result_url, source.created_at,
+                   source.created_by, source.updated_at, source.updated_by,
+                   fact.canonical_meet_id, fact.season_id, fact.event_course,
+                   fact.event_distance, fact.event_stroke, fact.time_text,
+                   fact.time_seconds, fact.flags, fact.origin
+            FROM result_sources source
+            JOIN result_facts fact USING (result_id)
+            WHERE fact.origin = 'manual'
+            """
+        ).fetchone()
+        self.assertEqual(
+            dict(manual),
+            {
+                "club_id": 1,
+                "swimmer_id": 7,
+                "meet_id": None,
+                "source_url": None,
+                "result_url": None,
+                "created_at": "2025-08-01T00:00:00+00:00",
+                "created_by": "first@example.com",
+                "updated_at": "2026-08-01T00:00:00+00:00",
+                "updated_by": "editor@example.com",
+                "canonical_meet_id": None,
+                "season_id": 28,
+                "event_course": "Y",
+                "event_distance": 50,
+                "event_stroke": "1",
+                "time_text": "25.50",
+                "time_seconds": 25.5,
+                "flags": None,
+                "origin": "manual",
+            },
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT COUNT(*) FROM result_facts WHERE origin='official'"
+            ).fetchone()[0],
+            1,
+        )
+        manual_result_id = connection.execute(
+            "SELECT result_id FROM result_facts WHERE origin='manual'"
+        ).fetchone()[0]
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "exactly one club owner"
+        ):
+            connection.execute(
+                """
+                INSERT INTO result_sources (
+                    club_id, swimmer_id, meet_id, result_id, source_url,
+                    result_url, source_key
+                ) VALUES (1, 7, NULL, ?, NULL, NULL, 'second-owner')
+                """,
+                (manual_result_id,),
+            )
+        with self.assertRaisesRegex(
+            sqlite3.IntegrityError, "cannot be transferred"
+        ):
+            connection.execute(
+                "INSERT INTO result_grants VALUES (1, ?, 1)",
+                (manual_result_id,),
+            )
+        self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
+        connection.close()
 
     def test_version_17_migration_preserves_tenant_rows_and_drops_empty_bare_tables(self) -> None:
         with TemporaryDirectory() as tmpdir:
@@ -143,7 +446,7 @@ class InfraDatabaseTests(unittest.TestCase):
         )
         connection.commit()
 
-        from infra.schema import _upgrade_tenant_course_season_rosters, _upgrade_tenant_roster_member_ages
+        from swimresults.platform.schema import _upgrade_tenant_course_season_rosters, _upgrade_tenant_roster_member_ages
         _upgrade_tenant_course_season_rosters(connection)
         _upgrade_tenant_roster_member_ages(connection)
         rosters = connection.execute(
@@ -297,7 +600,7 @@ class InfraDatabaseTests(unittest.TestCase):
     def test_failed_version_18_migration_rolls_back(self) -> None:
         with TemporaryDirectory() as tmpdir:
             migrations_dir = Path(tmpdir)
-            (migrations_dir / "018_failure.sql").write_text(
+            (migrations_dir / "1.0.1+018_failure.sql").write_text(
                 "DROP TABLE swimmers;\nTHIS IS NOT SQL;\n",
                 encoding="utf-8",
             )
@@ -307,7 +610,7 @@ class InfraDatabaseTests(unittest.TestCase):
             connection.execute("CREATE TABLE swimmers (swimmer_id INTEGER)")
             connection.commit()
 
-            with patch("infra.schema.MIGRATIONS_DIR", migrations_dir):
+            with patch("swimresults.platform.schema.MIGRATIONS_DIR", migrations_dir):
                 with self.assertRaises(sqlite3.OperationalError):
                     migrate_database(connection)
 
@@ -317,6 +620,32 @@ class InfraDatabaseTests(unittest.TestCase):
                     "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'swimmers'"
                 ).fetchone()
             )
+
+    def test_migration_and_ledger_roll_back_together(self) -> None:
+        from swimresults.platform.migrations import run_migrations
+
+        with TemporaryDirectory() as tmpdir:
+            migrations_dir = Path(tmpdir)
+            (migrations_dir / "1.0.1+018_probe.sql").write_text(
+                "CREATE TABLE migration_probe (id INTEGER);\n", encoding="utf-8"
+            )
+            connection = sqlite3.connect(":memory:")
+            set_schema_version(connection, 17)
+            with patch(
+                "swimresults.platform.migrations._insert_schema_version",
+                side_effect=RuntimeError("interrupted ledger write"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "interrupted ledger write"):
+                    run_migrations(connection, migrations_dir)
+            self.assertEqual(get_schema_version(connection), 17)
+            self.assertIsNone(
+                connection.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='migration_probe'"
+                ).fetchone()
+            )
+            self.assertEqual(run_migrations(connection, migrations_dir), 1)
+            self.assertEqual(get_schema_version(connection), 18)
+            connection.close()
 
     def test_connect_results_db_requires_current_schema_and_installs_tenant_aliases(self) -> None:
         with TemporaryDirectory() as tmpdir:
@@ -362,8 +691,8 @@ class InfraDatabaseTests(unittest.TestCase):
         source_file = Path("resources/Meet Results-2025 SC Illinois Senior Championships-06Mar2025-001.hy3").resolve()
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
-        from infra.migrations import run_migrations
-        from infra.schema import MIGRATIONS_DIR
+        from swimresults.platform.migrations import run_migrations
+        from swimresults.platform.schema import MIGRATIONS_DIR
         initialize_control_schema(connection)
         run_migrations(connection, MIGRATIONS_DIR, through_version=28)
         connection.execute(
@@ -424,7 +753,26 @@ class InfraDatabaseTests(unittest.TestCase):
         connection.close()
 
     def test_latest_schema_version_is_detected_from_migration_files(self) -> None:
-        self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(Path("migrations/results")))
+        migrations_dir = Path("migrations/results")
+        self.assertEqual(LATEST_SCHEMA_VERSION, latest_migration_version(migrations_dir))
+        self.assertEqual(LATEST_SCHEMA_LABEL, latest_migration_label(migrations_dir))
+        self.assertEqual(LATEST_SCHEMA_LABEL, "1.17.0")
+        self.assertEqual(
+            migration_label_for_version(migrations_dir, 29), "1.7.0"
+        )
+        self.assertEqual(
+            [version for version, _path in migration_files(migrations_dir)],
+            list(range(17, LATEST_SCHEMA_VERSION + 1)),
+        )
+
+    def test_semantic_rename_does_not_replay_an_applied_ledger(self) -> None:
+        from swimresults.platform.migrations import run_migrations
+
+        connection = sqlite3.connect(":memory:")
+        set_schema_version(connection, LATEST_SCHEMA_VERSION)
+        self.assertEqual(run_migrations(connection, Path("migrations/results")), 0)
+        self.assertEqual(get_schema_version(connection), LATEST_SCHEMA_VERSION)
+        connection.close()
 
     def test_connect_results_db_rejects_unmigrated_database(self) -> None:
         with TemporaryDirectory() as tmpdir:
