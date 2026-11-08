@@ -156,18 +156,24 @@ def brand_form(client, **values):
     return {"csrf_token": csrf(client), "revision": "0", "display_name": "Club Renamed", "short_name": "Club", "theme_key": "ocean", **values}
 
 
-def test_branding_logo_theme_tenant_isolation_revision_and_reset(settings_app):
+@pytest.mark.parametrize("image_format", ["PNG", "JPEG", "WEBP"])
+def test_branding_logo_theme_tenant_isolation_revision_and_reset(settings_app, image_format):
     fixture, _, client = settings_app
     image = BytesIO()
-    Image.new("RGB", (512, 200), "blue").save(image, format="JPEG")
+    Image.new("RGB", (512, 200), "blue").save(image, format=image_format)
     image.seek(0)
-    assert client.post("/club/fmc/manage/branding", data=brand_form(client, logo=(image, "logo.jpg"))).status_code == 302
+    assert client.post("/club/fmc/manage/branding", data=brand_form(client, logo=(image, f"logo.{image_format.lower()}"))).status_code == 302
     page = client.get("/club/fmc/manage?section=branding")
     assert b'content="Club Renamed"' in page.data and b'content="Club"' in page.data
     assert b'/club/fmc/branding/logo?v=1' in page.data
     logo = client.get("/club/fmc/branding/logo")
     assert logo.mimetype == "image/png"
-    assert Image.open(BytesIO(logo.data)).size == (256, 100)
+    with Image.open(BytesIO(logo.data)) as normalized:
+        assert normalized.format == "PNG"
+        assert normalized.mode == "RGBA"
+        assert normalized.size == (256, 100)
+        assert normalized.getpixel((128, 50))[3] == 255
+        assert not normalized.getexif()
     assert client.get("/club/rise/branding/logo").status_code == 404
     assert client.get("/club/fmc/branding/logo", headers={"If-None-Match": logo.headers["ETag"]}).status_code == 304
     client.post("/club/fmc/manage/branding", data=brand_form(client, display_name="Stale"))
@@ -189,6 +195,26 @@ def test_branding_rejects_forged_color_invalid_upload_and_missing_csrf(settings_
     connection = settings_connection(fixture.db_path)
     assert connection.execute("SELECT COUNT(*) FROM branding_settings").fetchone()[0] == 0
     connection.close()
+
+
+@pytest.mark.parametrize("image_format,size,pixel_limit", [
+    ("GIF", (16, 16), None),
+    ("PNG", (2049, 1), None),
+    ("PNG", (16, 16), 200),
+    ("PNG", (16, 16), 100),
+])
+def test_branding_rejects_unsupported_dimensions_and_decompression_bombs(settings_app, monkeypatch, image_format, size, pixel_limit):
+    _, _, client = settings_app
+    image = BytesIO()
+    Image.new("RGB", size, "blue").save(image, format=image_format)
+    image.seek(0)
+    if pixel_limit is not None:
+        monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", pixel_limit)
+    response = client.post("/club/fmc/manage/branding", data=brand_form(client, logo=(image, "logo.png")))
+    assert response.status_code == 302
+    assert client.get("/club/fmc/branding/logo").status_code == 404
+    page = client.get("/club/fmc/manage?section=branding")
+    assert b'content="Club Renamed"' not in page.data
 
 
 def test_preset_themes_remain_readable_on_all_surfaces():

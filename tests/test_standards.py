@@ -1,11 +1,12 @@
 import unittest
+from io import BytesIO
 from pathlib import Path
 import sqlite3
 
 import pytest
 
 from swimresults.results.standards.importer import (
-    ILLINOIS_SOURCES, ILLINOIS_SENIOR_SOURCES,
+    ILLINOIS_SOURCES, ILLINOIS_SENIOR_SOURCES, fetch_pdf_text,
     normalize_illinois_event_for_lookup,
     parse_illinois_senior_text, parse_illinois_text, parse_national_text,
 )
@@ -167,3 +168,24 @@ def test_invalid_pdf_table_row_fails_before_reference_replacement():
         parse_illinois_text("LCM SCM SCY 13&14\n:31.79 50 Free :26.39", "regional", "https://example.com", "regional")
     with pytest.raises(ValueError, match="Invalid"):
         parse_illinois_senior_text("28.49 27.39 50 Freestyle 22.19 24.79 25.99", source_name="winter", source_url="https://example.com", season="winter")
+
+
+@pytest.mark.parametrize("layout", [False, True])
+def test_pdf_extraction_preserves_exact_national_cuts(monkeypatch, layout):
+    payload = (Path(__file__).parent / "fixtures" / "standards_extraction.pdf").read_bytes()
+    monkeypatch.setattr("swimresults.results.standards.importer.urlopen", lambda *args, **kwargs: BytesIO(payload))
+    rows = parse_national_text(fetch_pdf_text("https://example.test/standards.pdf", layout=layout))
+    assert [(row["age_group"], row["gender"], row["event"], row["course"], row["standard"], row["time"], row["seconds"]) for row in rows] == [
+        ("11-12", "Female", "50 FR", "SCY", "B", "33.99", "33.99"),
+        ("11-12", "Female", "50 FR", "SCY", "BB", "31.69", "31.69"),
+        ("11-12", "Female", "50 FR", "SCY", "A", "29.29", "29.29"),
+        ("11-12", "Female", "50 FR", "SCY", "AA", "28.09", "28.09"),
+        ("11-12", "Female", "50 FR", "SCY", "AAA", "26.99", "26.99"),
+        ("11-12", "Female", "50 FR", "SCY", "AAAA", "25.79", "25.79"),
+        ("11-12", "Male", "50 FR", "SCY", "AAAA", "24.59", "24.59"),
+        ("11-12", "Male", "50 FR", "SCY", "AAA", "25.79", "25.79"),
+        ("11-12", "Male", "50 FR", "SCY", "AA", "26.99", "26.99"),
+        ("11-12", "Male", "50 FR", "SCY", "A", "28.09", "28.09"),
+        ("11-12", "Male", "50 FR", "SCY", "BB", "30.49", "30.49"),
+        ("11-12", "Male", "50 FR", "SCY", "B", "32.79", "32.79"),
+    ]
