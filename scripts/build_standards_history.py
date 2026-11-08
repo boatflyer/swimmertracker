@@ -12,6 +12,7 @@ from swimresults.results.standards.importer import (
     parse_illinois_senior_text, parse_illinois_text, parse_legacy_national_text,
     TIME_FINDER, time_to_seconds,
 )
+from swimresults.shared.season import SEASON_EPOCH_YEAR
 from swimresults.shared.paths import DEFAULT_STANDARDS_DB_PATH, HISTORICAL_STANDARDS_PATH
 
 
@@ -51,7 +52,7 @@ def combined_illinois(text):
 def build_archive(source_dir=None):
     editions = []
 
-    def append(source, family, season, url, starts, ends, rows, expected_count=None):
+    def append(source, family, season, url, first_season, last_season, rows, expected_count=None):
         if expected_count is not None and len(rows) != expected_count:
             raise ValueError(f"Incomplete historical edition {source}: expected {expected_count} cuts, got {len(rows)}")
         encoded = sorted(
@@ -62,7 +63,7 @@ def build_archive(source_dir=None):
         if not encoded or len(set(keys)) != len(keys):
             raise ValueError(f"Empty or duplicate edition: {source}")
         editions.append({"source": source, "family": family, "source_season": season,
-                         "source_url": url, "starts_on": starts, "ends_before": ends,
+                         "source_url": url, "applies_from_season": first_season, "applies_through_season": last_season,
                          "sha256": hashlib.sha256(json.dumps(encoded).encode()).hexdigest(), "rows": encoded})
 
     def text(name, url):
@@ -81,7 +82,7 @@ def build_archive(source_dir=None):
             source_text = source_text.split("Traditional Age Groups", 1)[1].split("2013-2016 National Age Group Motivational Times — Single Year", 1)[0]
         else:
             source_text = text(name, url)
-        append(name, "national", f"{start + 1}-{end}", url, f"{start}-09-01", f"{end}-09-01",
+        append(name, "national", f"{start + 1}-{end}", url, start - SEASON_EPOCH_YEAR, end - SEASON_EPOCH_YEAR - 1,
                parse_legacy_national_text(source_text), expected_count=2568)
 
     for start, urls in (
@@ -110,12 +111,12 @@ def build_archive(source_dir=None):
                 rows = parse_illinois_text(source_text, **args, meet_level="regional" if kind == "regional" else "age_group_champs")
             for row in rows:
                 row["event"] = normalize_illinois_event_for_lookup(row["event"])
-            append(name, "illinois", args["source_season"], url, f"{start}-09-01", f"{start+1}-09-01", rows,
+            append(name, "illinois", args["source_season"], url, start - SEASON_EPOCH_YEAR, start - SEASON_EPOCH_YEAR, rows,
                    expected_count={"age_group": 508, "regional": 520, "winter": 168, "summer": 168}[kind])
 
     url = "https://www.gomotionapp.com/ilscs/UserFiles/Image/QuickUpload/2023-scst-speedo-fall-classic-psych-sheet-ver-1-101223_029040.pdf"
     rows = combined_illinois(text("illinois_2023_2024_combined", url))
-    append("illinois_2023_2024_youth", "illinois", "2023-2024", url, "2023-09-01", "2024-09-01", rows, expected_count=508)
+    append("illinois_2023_2024_youth", "illinois", "2023-2024", url, 27, 27, rows, expected_count=508)
 
     connection = sqlite3.connect(DEFAULT_STANDARDS_DB_PATH.resolve().as_uri() + "?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
@@ -125,8 +126,7 @@ def build_archive(source_dir=None):
     connection.close()
     for source, rows in current.items():
         row = rows[0]
-        start, end = row["source_season"].split("-")
-        append(source, row["family"], row["source_season"], row["source_url"], f"{start}-09-01", f"{end}-09-01", rows)
+        append(source, row["family"], row["source_season"], row["source_url"], row["applies_from_season"], row["applies_through_season"], rows)
     return {"columns": ROW_COLUMNS, "editions": editions}
 
 

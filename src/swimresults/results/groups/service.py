@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.results.standards.cache import StandardsSnapshot, with_standards_connection
 from swimresults.shared.ages import assignment_metadata
 from swimresults.shared.season_age_scope import assignment_allows
 from swimresults.shared.championship_calendar import AgeContextResolver
@@ -60,6 +61,7 @@ class GroupTimesSelection:
     columns: tuple[str, ...]
     swimmer_ids: tuple[int, ...]
     roster_rows: tuple[dict[str, object], ...]
+    standards: StandardsSnapshot | None = field(default=None, compare=False, repr=False)
 
 
 @dataclass(frozen=True)
@@ -73,7 +75,20 @@ class GroupTimesData:
     age_resolver: AgeContextResolver = field(default_factory=AgeContextResolver, compare=False)
 
 
-def normalize_group_times_selection(
+@with_standards_connection
+def normalize_group_times_selection(connection, *, season_id="", gender="", age_group="", age_groups=(), course=SPREADSHEET_COURSE_CODE, roster_rows=None):
+    from swimresults.shared.standard_applicability import standards_for_season
+
+    try:
+        selected_season = int(season_id) if season_id != "" else None
+    except (TypeError, ValueError):
+        selected_season = None
+    with standards_for_season(selected_season):
+        return _normalize_group_times_selection(connection, season_id=season_id, gender=gender, age_group=age_group,
+            age_groups=age_groups, course=course, roster_rows=roster_rows)
+
+
+def _normalize_group_times_selection(
     connection: sqlite3.Connection,
     *,
     season_id: str = "",
@@ -151,13 +166,15 @@ def normalize_group_times_selection(
                 if (not gender or row["gender"] == gender)
                 and assignment_allows(row.get("_season_assignment"), selected_age_groups)
             )
+    from swimresults.results.standards.cache import request_collection
+    standards = request_collection() if columns else None
     return GroupTimesSelection(
         season_id=season_id_value, roster_course_type=roster_course_type,
         course_code=course_code, course_label=course_label, course_aliases=course_aliases,
         gender=gender, age_groups=selected_age_groups, age_contexts=age_contexts,
         standards_age_groups=standards_age_groups, columns=tuple(columns),
         swimmer_ids=tuple(int(row["swimmer_id"]) for row in selected_roster),
-        roster_rows=selected_roster,
+        roster_rows=selected_roster, standards=standards,
     )
 
 
@@ -193,6 +210,14 @@ def load_group_times_data(
 
 
 def project_group_times_payload(data: GroupTimesData, selection: GroupTimesSelection) -> dict:
+    from swimresults.shared.standard_applicability import standards_for_season
+
+    from swimresults.results.standards.cache import standards_collection
+    with standards_collection(selection.standards), standards_for_season(selection.season_id):
+        return _project_group_times_payload(data, selection)
+
+
+def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSelection) -> dict:
     if (selection.season_id, selection.course_code) != (
         data.selection.season_id, data.selection.course_code,
     ):
@@ -315,6 +340,7 @@ def project_group_times_payload(data: GroupTimesData, selection: GroupTimesSelec
     return payload
 
 
+@with_standards_connection
 def build_spreadsheet_payload(
     connection: sqlite3.Connection,
     *,

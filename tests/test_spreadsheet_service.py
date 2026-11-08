@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlite3
 import unittest
 from dataclasses import replace
 from datetime import timedelta
@@ -67,21 +66,6 @@ class SpreadsheetServiceTests(unittest.TestCase):
             [[meet["meet_name"] for meet in athlete["meets"]] for athlete in filtered_group],
             [["13-14 Meet", "Legacy attended"], ["13-14 Meet", "Legacy attended"]],
         )
-
-    def test_build_spreadsheet_payload_returns_empty_without_required_filters(self) -> None:
-        connection = sqlite3.connect(":memory:")
-        try:
-            payload = build_spreadsheet_payload(
-                connection,
-                season_id="",
-                gender="",
-                age_group="",
-            )
-        finally:
-            connection.close()
-
-        self.assertEqual(payload["athletes"], [])
-        self.assertEqual(payload["top_cut_rows"], [])
 
     def test_spreadsheet_and_exports_sort_swimmers_by_last_name(self) -> None:
         swimmers = [
@@ -333,3 +317,11 @@ def test_previous_best_ties_keep_meet_round_order_and_actual_summer_date(populat
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_build_spreadsheet_payload_returns_empty_without_required_filters(populated):
+    fixture, _, _ = populated
+    with connect_results_db(fixture.db_path, club_slug="fmc") as connection:
+        payload=build_spreadsheet_payload(connection, season_id="", gender="", age_group="")
+    assert payload["athletes"] == []
+    assert payload["top_cut_rows"] == []

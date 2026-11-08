@@ -1,0 +1,7 @@
+# Season versions and explicit club corrections
+
+A recorded swim is immutable evidence, but a classification can be wrong because its applicable cuts were entered incorrectly. Keep published editions intact and let club-owned season versions override them for recorded-date classification; retain every saved revision instead of overwriting provenance or persisting ratings on result facts.
+
+Each collection row represents one season version, related to its series through its original source ID. Applied sibling versions have disjoint inclusive season ranges. Creating a later version closes the earlier range and writes both revisions atomically; correcting a version re-evaluates that range. Published reference settings remain available as a fallback outside correction ranges. Undated manual times use the selected comparison season. This chooses compact current-state tables plus an append-only revision ledger over event-sourcing every read or copying entire swimmer histories. The existing durable standards epoch invalidates bounded compiled season/event lookups; revision history is read only by the editor.
+
+Global and club scope use the same stored `applies_from_season` and `applies_through_season` values and `StandardApplicability` filtering. Global ownership controls edit permission; publisher names, family and display season text never determine applicability. Published archive metadata uses those same columns, retaining the original cuts and equivalent season boundaries.

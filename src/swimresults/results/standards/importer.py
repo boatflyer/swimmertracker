@@ -14,6 +14,8 @@ from pypdf import PdfReader
 NATIONAL_SOURCE = {
     "name": "usa_motivational_standards_2024_2028",
     "source_season": "2024-2028",
+    "applies_from_season": 28,
+    "applies_through_season": 31,
     "url": "https://www.usaswimming.org/docs/default-source/timesdocuments/time-standards/2025/2028-motivational-standards-age-group.pdf",
 }
 
@@ -21,12 +23,16 @@ ILLINOIS_SOURCES = (
     {
         "name": "illinois_regional_standards_2026_2027",
         "source_season": "2026-2027",
+        "applies_from_season": 30,
+        "applies_through_season": 30,
         "meet_level": "regional",
         "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/time-standards-14u---reg_040828.pdf",
     },
     {
         "name": "illinois_age_group_champs_standards_2026_2027",
         "source_season": "2026-2027",
+        "applies_from_season": 30,
+        "applies_through_season": 30,
         "meet_level": "age_group_champs",
         "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/time-standards-14u---chmp_048952.pdf",
     },
@@ -36,12 +42,16 @@ ILLINOIS_SENIOR_SOURCES = (
     {
         "name": "illinois_winter_senior_standards_2026_2027",
         "source_season": "2026-2027",
+        "applies_from_season": 30,
+        "applies_through_season": 30,
         "season": "winter",
         "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2026-2027-senior-time-standards---winter_023135.pdf",
     },
     {
         "name": "illinois_summer_senior_standards_2026_2027",
         "source_season": "2026-2027",
+        "applies_from_season": 30,
+        "applies_through_season": 30,
         "season": "summer",
         "url": "https://www.gomotionapp.com/ilslsc/UserFiles/File/Times/Time%20Standards/2026-2027-senior-time-standards---summer_018394.pdf",
     },
@@ -351,6 +361,8 @@ def parse_national_text(text: str) -> list[dict[str, str]]:
                     "source": NATIONAL_SOURCE["name"],
                     "source_url": NATIONAL_SOURCE["url"],
                     "source_season": NATIONAL_SOURCE["source_season"],
+                    "applies_from_season": NATIONAL_SOURCE["applies_from_season"],
+                    "applies_through_season": NATIONAL_SOURCE["applies_through_season"],
                     "age_group": current_age_group,
                     "gender": "Female",
                     "event": event,
@@ -367,6 +379,8 @@ def parse_national_text(text: str) -> list[dict[str, str]]:
                     "source": NATIONAL_SOURCE["name"],
                     "source_url": NATIONAL_SOURCE["url"],
                     "source_season": NATIONAL_SOURCE["source_season"],
+                    "applies_from_season": NATIONAL_SOURCE["applies_from_season"],
+                    "applies_through_season": NATIONAL_SOURCE["applies_through_season"],
                     "age_group": current_age_group,
                     "gender": "Male",
                     "event": event,
@@ -386,6 +400,8 @@ def parse_illinois_text(
     source_url: str,
     meet_level: str,
     source_season: str = "",
+    applies_from_season: int | None = None,
+    applies_through_season: int | None = None,
 ) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     current_section: str | None = None
@@ -430,6 +446,8 @@ def parse_illinois_text(
                     "source": source_name,
                     "source_url": source_url,
                     "source_season": source_season,
+                    "applies_from_season": applies_from_season,
+                    "applies_through_season": applies_through_season,
                     "meet_level": meet_level,
                     "gender": "Female",
                     "section": current_section,
@@ -447,6 +465,8 @@ def parse_illinois_text(
                     "source": source_name,
                     "source_url": source_url,
                     "source_season": source_season,
+                    "applies_from_season": applies_from_season,
+                    "applies_through_season": applies_through_season,
                     "meet_level": meet_level,
                     "gender": "Male",
                     "section": current_section,
@@ -491,6 +511,8 @@ def parse_illinois_senior_text(
     source_url: str,
     season: str,
     source_season: str = "",
+    applies_from_season: int | None = None,
+    applies_through_season: int | None = None,
 ) -> list[dict[str, str]]:
     rows: list[dict[str, str]] = []
     level = "champs"
@@ -519,6 +541,8 @@ def parse_illinois_senior_text(
                         "source": source_name,
                         "source_url": source_url,
                         "source_season": source_season,
+                        "applies_from_season": applies_from_season,
+                        "applies_through_season": applies_through_season,
                         "meet_level": f"{season}_senior_{level}",
                         "gender": gender,
                         "section": f"{season.title()} Senior"
@@ -623,6 +647,8 @@ def export_standards(output_dir: Path) -> Path:
                 source_url=source["url"],
                 meet_level=source["meet_level"],
                 source_season=source["source_season"],
+                applies_from_season=source["applies_from_season"],
+                applies_through_season=source["applies_through_season"],
             )
         )
 
@@ -634,6 +660,8 @@ def export_standards(output_dir: Path) -> Path:
                 source_url=source["url"],
                 season=source["season"],
                 source_season=source["source_season"],
+                applies_from_season=source["applies_from_season"],
+                applies_through_season=source["applies_through_season"],
             )
         )
 

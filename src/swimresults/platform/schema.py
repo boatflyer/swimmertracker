@@ -284,9 +284,14 @@ def migrate_database(
         str(restore_namespace_row[0]) if restore_namespace_row else None
     )
     cutover(connection, standards_path or DEFAULT_STANDARDS_DB_PATH)
-    return applied + 1 + _run_schema_migrations(
-        connection, restore_namespace=restore_namespace
-    )
+    applied += 1 + _run_schema_migrations(connection, restore_namespace=restore_namespace)
+    if standards_path is not None:
+        from swimresults.results.standards.repository import copy_reference
+        from swimresults.platform.transactions import transaction
+
+        with transaction(connection):
+            copy_reference(connection, standards_path)
+    return applied
 
 
 def _materialize_tenant_rosters(connection: sqlite3.Connection) -> None:

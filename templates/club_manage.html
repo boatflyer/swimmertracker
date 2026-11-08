@@ -43,20 +43,21 @@
 <section class="panel detail" data-settings-section="standards" data-settings-keywords="times achievements colors palette motivational usa swimming illinois regional state age groups copy reference apply delete recover" aria-labelledby="settings-standards-title" x-show="visibleSection === 'standards'" x-cloak x-data="standardManager">
   <script type="application/json" data-standard-sets>{{ standard_sets | tojson }}</script>
   <div class="panel-head">
-    <div><h2 id="settings-standards-title">Your standards</h2><p class="muted">Choose the standards used for this club's results, analysis, and exports.</p></div>
+    <div><h2 id="settings-standards-title">Your standards</h2><p class="muted">Choose standards for results, analysis, and exports. Club corrections override their reference within the seasons shown.</p></div>
     <a class="button-primary button-with-icon" href="{{ url_for('standard_set_new') }}">{{ icon('plus') }}<span>New standard</span></a>
   </div>
   <p class="form-error" role="alert" x-show="error" x-text="error" x-cloak></p>
   <div class="table-wrap top-gap">
     <table class="standards-manage-table" aria-label="Your standards">
-      <thead><tr><th>Apply</th><th>Standard</th><th>Source</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Apply</th><th>Standard</th><th>Source</th><th>Applicable seasons</th><th>Actions</th></tr></thead>
       <tbody>
         <template x-for="item in visibleStandards" :key="item.standard_set_id">
           <tr>
             <td><input type="checkbox" :checked="item.enabled" :disabled="busy" :aria-label="`Apply ${item.name}`" @change="apply(item, $event.target.checked)"></td>
             <td x-text="item.name"></td>
-            <td x-text="item.reference_source ? `Reference · ${item.source_season}` : 'Club standard'"></td>
-            <td><div class="standards-actions"><a class="button-secondary" :href="viewUrl(item)" x-text="item.reference_source ? 'View' : 'View / edit'"></a><a class="button-secondary" :href="copyUrl(item)">Copy and edit</a>{{ icon_button('trash', 'Delete standard', 'ui-icon-button-danger standard-trash', {':disabled': 'busy', '@click': 'confirmDelete(item)', ':aria-label': '`Delete ${item.name}`', ':title': '`Delete ${item.name}`'}) }}</div></td>
+            <td x-text="item.scope === 'global' ? 'Global standard' : 'Club standard'"></td>
+            <td x-text="item.applicability_label"></td>
+            <td><div class="standards-actions"><a class="button-secondary" :href="viewUrl(item)" x-text="item.scope === 'global' ? 'View' : 'View / edit'"></a><a class="button-secondary" :href="copyUrl(item)" x-text="item.scope === 'global' ? 'Copy and edit' : 'New season version'"></a>{{ icon_button('trash', 'Delete standard', 'ui-icon-button-danger standard-trash', {':disabled': 'busy', '@click': 'confirmDelete(item)', ':aria-label': '`Delete ${item.name}`', ':title': '`Delete ${item.name}`'}) }}</div></td>
           </tr>
         </template>
       </tbody>
@@ -71,7 +72,7 @@
     <div class="app-dialog-card">
     <div class="panel-head"><h2 id="standard-delete-title">Delete standard</h2>{{ icon_button('x', 'Close delete dialog', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {':disabled': 'busy', '@click': 'cancelDelete()'}) }}</div>
     <p>Delete <strong x-text="deleteTarget?.name"></strong> from your club's standards?</p>
-    <p class="muted" x-text="deleteTarget?.reference_source ? 'This hides the reference for this club. You can restore it later.' : 'This permanently deletes the standard and all its tables.'"></p>
+    <p class="muted" x-text="deleteTarget?.scope === 'global' ? 'This hides the reference for this club. You can restore it later.' : 'This permanently deletes the standard and all its tables.'"></p>
     <p class="form-error" role="alert" x-show="error" x-text="error" x-cloak></p>
     <div class="app-dialog-actions"><button type="button" class="button-secondary" :disabled="busy" @click="cancelDelete()">Cancel</button><button type="button" class="button-secondary button-danger button-with-icon" :disabled="busy" @click="remove()">{{ icon('trash') }}<span x-text="busy ? 'Deleting…' : 'Delete standard'"></span></button></div>
     </div>

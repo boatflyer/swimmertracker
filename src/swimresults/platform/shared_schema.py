@@ -18,6 +18,7 @@ STORAGE = {
     "coach_invitations": "club_invitations",
     "standard_sets": "club_standard_sets",
     "standard_tables": "club_standard_tables",
+    "standard_revisions": "club_standard_revisions",
     "swimmers": "club_athletes",
     "swimmer_meets": "meet_participants",
     "results": "result_sources",
@@ -56,6 +57,8 @@ def _table_sql(spec):
     # Cutover creates ledger 29 storage; subsequent migrations add these fields.
     sql = sql.replace("theme_key TEXT NOT NULL DEFAULT 'warm'", "accent_color TEXT")
     sql = sql.replace("            replaces_standard_set_id TEXT,\n", "")
+    if spec.base_name == "standard_sets":
+        sql = "\n".join(line for line in sql.split("\n") if "applies_from_season" not in line and "applies_through_season" not in line)
     sql = sql.replace("                public_id TEXT NOT NULL DEFAULT '',\n", "")
     if spec.base_name == "swimmers":
         sql = "\n".join(line for line in sql.split("\n") if not any(
@@ -145,7 +148,7 @@ def create_shared_schema(connection):
     for statement in statements:
         connection.execute(statement)
     for spec in SPECS:
-        if spec.base_name != "results":
+        if spec.base_name not in {"results", "standard_revisions"}:
             connection.execute(_table_sql(spec))
     result_spec = next(s for s in SPECS if s.base_name == "results")
     definitions = []
@@ -215,7 +218,7 @@ def cutover(connection, standards_path):
             copy_reference,
         )
 
-        create_schema(connection)
+        create_schema(connection, include_applicability=False)
         copy_reference(connection, standards_path)
         connection.execute("ALTER TABLE clubs ADD COLUMN retired_at TEXT")
         clubs = list(

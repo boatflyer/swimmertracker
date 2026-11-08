@@ -1,4 +1,9 @@
 from flask import render_template, request
+from datetime import date
+
+from swimresults.results.standards import repository
+from swimresults.shared.season import meet_season_id_for_date, season_year_label
+from swimresults.shared.standard_applicability import MAX_STANDARD_SEASON, MIN_STANDARD_SEASON, StandardApplicability
 
 from swimresults.admin.audit.service import record_audit_event
 from swimresults.api.access import AccessContext
@@ -32,10 +37,19 @@ def register_standard_routes(app, *, csrf_enabled=True):
         return editor(standard_set_detail(get_results_db(), standard_set_id))
 
     def editor(item, *, source=None):
+        current_season = meet_season_id_for_date(date.today())
+        history = []
+        if item:
+            for revision in repository.revision_summaries(get_results_db(), item["standard_set_id"]):
+                history.append({**revision, "applicability_label": StandardApplicability.from_value(revision).label})
         return render_template(
             "standards.html",
+            season_options=[{"value": value, "label": season_year_label(value)} for value in range(MIN_STANDARD_SEASON, MAX_STANDARD_SEASON + 1)],
             standard_editor={
                 "standard": item,
+                "new_version": bool(source and request.args.get("new_version") == "1"),
+                "current_season": current_season,
+                "history": history,
                 "copy_source": source,
                 "age_groups": sorted(
                     {
@@ -103,6 +117,7 @@ def register_standard_routes(app, *, csrf_enabled=True):
                 payload,
                 standard_set_id=standard_set_id,
                 action=action,
+                actor=f"{access.role}:{access.principal_id}",
             ),
         )
         record_audit_event(

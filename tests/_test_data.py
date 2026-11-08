@@ -234,7 +234,37 @@ def replace_swimmer_results(
     connection.commit()
 
 
+def restore_pre_global_standard_seasons_schema(connection):
+    connection.executescript("""
+        DROP TRIGGER reference_standard_range_insert;
+        DROP TRIGGER reference_standard_range_update;
+        ALTER TABLE time_standards DROP COLUMN applies_from_season;
+        ALTER TABLE time_standards DROP COLUMN applies_through_season;
+        DELETE FROM schema_version WHERE version>=43;
+    """)
+
+
+def restore_pre_standard_versions_schema(connection):
+    restore_pre_global_standard_seasons_schema(connection)
+    from swimresults.platform.club_namespace import clear_club_namespace
+    scoped = connection.execute("SELECT 1 FROM sqlite_temp_master WHERE name='current_club'").fetchone()
+    club_id = connection.execute("SELECT club_id FROM current_club").fetchone()[0] if scoped else None
+    clear_club_namespace(connection)
+    if club_id is not None:
+        connection.execute(f"CREATE TEMP VIEW current_club AS SELECT {int(club_id)} AS club_id")
+    connection.executescript("""
+        DROP TABLE club_standard_revisions;
+        DROP TRIGGER standard_version_range_insert;
+        DROP TRIGGER standard_version_range_update;
+        DROP INDEX standard_version_ranges;
+        ALTER TABLE club_standard_sets DROP COLUMN applies_from_season;
+        ALTER TABLE club_standard_sets DROP COLUMN applies_through_season;
+        DELETE FROM schema_version WHERE version>=42;
+    """)
+
+
 def restore_pre_standards_cache_schema(connection):
+    restore_pre_standard_versions_schema(connection)
     from swimresults.platform.club_namespace import clear_club_namespace
     scoped = connection.execute("SELECT 1 FROM sqlite_temp_master WHERE name='current_club'").fetchone()
     club_id = connection.execute("SELECT club_id FROM current_club").fetchone()[0] if scoped else None

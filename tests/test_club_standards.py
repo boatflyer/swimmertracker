@@ -459,6 +459,7 @@ def test_standards_migration_preserves_existing_facts_and_enforces_ownership(man
         "rosters",
         "roster_members",
     )
+    old_columns = {name: ",".join(row[1] for row in connection.execute(f"PRAGMA table_info({name})")) for name in ("time_standards", "result_facts", "result_sources", "clubs", "rosters", "roster_members")}
     before = {
         name: [tuple(row) for row in connection.execute(f"SELECT * FROM {name}")]
         for name in tables
@@ -469,7 +470,7 @@ def test_standards_migration_preserves_existing_facts_and_enforces_ownership(man
     assert read_schema_version(connection) == LATEST_SCHEMA_VERSION
     for name in tables:
         assert [
-            tuple(row) for row in connection.execute(f"SELECT * FROM {name}")
+            tuple(row) for row in connection.execute(f"SELECT {old_columns[name]} FROM {name}")
         ] == before[name]
     club_ids = {
         row["slug"]: row["club_id"]
@@ -588,7 +589,9 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
     ).json["data"]
     free = next(row for row in detail["results"] if row["event_name"] == "100 Y Free")
     assert free["time_seconds"] == 52.1
-    assert free["standard_label"] == "AAA"
+    assert free["standard_label"] == "Club State"
+    assert free["standard_appearance"] == appearance
+    assert free["standards_basis"]["club_versions"][0]["standard_set_id"] == created["standard_set_id"]
     assert free["current_comparison"]["standard_label"] == "Club State"
     assert free["current_comparison"]["standard_appearance"] == appearance
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
@@ -616,7 +619,7 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
     )
     alice = next(row for row in group["athletes"] if row["swimmer_id"] == 1)
     assert any(
-        meet["cells"].get("100 FR", {}).get("standard_label") == "AAA"
+        meet["cells"].get("100 FR", {}).get("standard_label") == "Club State"
         and meet["cells"]["100 FR"]["current_comparison"]["standard_label"] == "Club State"
         and meet["cells"]["100 FR"]["current_comparison"]["standard_appearance"] == appearance
         for meet in alice["meets"]
@@ -665,7 +668,7 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
         )
     historic_cells = [cell for sheet in workbook for row in sheet for cell in row if str(cell.value) == "52.10"]
     assert historic_cells
-    assert all(cell.fill.fgColor.rgb == "00d9d2e9" for cell in historic_cells)
+    assert all(cell.fill.fgColor.rgb == "00177e89" for cell in historic_cells)
     assert (
         command(
             client,
@@ -824,7 +827,9 @@ def test_copy_reference_preserves_all_cuts_scope_and_qualifications(
     copied = standard_set_detail(connection, created.json["data"]["standard_set_id"])
     assert copied["tables"] == original["tables"]
     assert copied["replaces_standard_set_id"] == original["standard_set_id"]
-    assert not standard_set_detail(connection, original["standard_set_id"])["enabled"]
+    assert standard_set_detail(connection, original["standard_set_id"])["enabled"]
+    assert copied["applies_from_season"] == original["applies_from_season"]
+    assert copied["applies_through_season"] == original["applies_through_season"]
     assert [
         tuple(row)
         for row in connection.execute(
@@ -836,11 +841,11 @@ def test_copy_reference_preserves_all_cuts_scope_and_qualifications(
         token,
         "PATCH",
         "/" + original["standard_set_id"],
-        {"revision": 1, "enabled": True},
+        {"revision": original["revision"], "enabled": True},
     )
     assert reapply.status_code == 200
     assert standard_set_detail(connection, original["standard_set_id"])["enabled"]
-    assert not standard_set_detail(connection, copied["standard_set_id"])["enabled"]
+    assert standard_set_detail(connection, copied["standard_set_id"])["enabled"]
     connection.close()
 
 
@@ -996,6 +1001,7 @@ def test_grouped_reference_migration_preserves_preferences_and_shared_facts(
             (club_id, sources[1], "Other Illinois", sources[1], *other_preference),
         )
     connection.commit()
+    old_columns = {name: ",".join(row[1] for row in connection.execute(f"PRAGMA table_info({name})")) for name in ("time_standards", "result_facts", "result_sources", "clubs", "rosters", "roster_members")}
     before = {
         name: [tuple(row) for row in connection.execute(f"SELECT * FROM {name}")]
         for name in ("time_standards", "result_facts", "result_sources", "clubs")
@@ -1015,7 +1021,7 @@ def test_grouped_reference_migration_preserves_preferences_and_shared_facts(
     assert preference["reference_source"] == youth["reference_source"]
     for name, rows in before.items():
         assert [
-            tuple(row) for row in connection.execute(f"SELECT * FROM {name}")
+            tuple(row) for row in connection.execute(f"SELECT {old_columns[name]} FROM {name}")
         ] == rows
     assert connection.execute("PRAGMA foreign_key_check").fetchall() == []
     assert migrate_database(connection) == 0
@@ -1257,6 +1263,7 @@ def test_offline_reference_refresh_applies_during_upgrade_and_preserves_club_dat
     tables = ["result_facts", "result_sources", "clubs", "rosters", "roster_members"]
     if version == 36:
         tables += ["club_standard_sets", "club_standard_tables"]
+    old_columns = {table: ",".join(row[1] for row in connection.execute(f"PRAGMA table_info({table})")) for table in tables}
     before = {table: [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")] for table in tables}
     reference = tmp_path / "new-reference.sqlite"
     with sqlite3.connect(DEFAULT_STANDARDS_DB_PATH) as seed, sqlite3.connect(reference) as target:
@@ -1265,7 +1272,8 @@ def test_offline_reference_refresh_applies_during_upgrade_and_preserves_club_dat
         target.commit()
     assert migrate_database(connection, standards_path=reference) == LATEST_SCHEMA_VERSION - version
     for table in tables:
-        assert [tuple(row) for row in connection.execute(f"SELECT * FROM {table}")] == before[table]
+        assert [tuple(row) for row in connection.execute(f"SELECT {old_columns[table]} FROM {table}")] == before[table]
+    assert not connection.execute("SELECT 1 FROM club_standard_sets WHERE applies_from_season IS NOT NULL OR applies_through_season IS NOT NULL").fetchall()
     with sqlite3.connect(reference) as seed:
         expected = [tuple(row) for row in seed.execute("SELECT family,source,source_season,event,seconds FROM time_standards ORDER BY standard_id")]
     assert [tuple(row) for row in connection.execute("SELECT family,source,source_season,event,seconds FROM time_standards ORDER BY standard_id")] == expected
@@ -1428,7 +1436,11 @@ def test_standards_cache_reads_one_snapshot_during_concurrent_commit(manager, mo
     reader = connect_results_db(fixture.db_path, club_slug="fmc")
     writer = connect_results_db(fixture.db_path, club_slug="fmc")
     reference_rows = repository.reference_rows
-    before = reference_rows(reader)
+    from swimresults.shared.standard_applicability import comparison_season
+    from swimresults.results.standards.service import list_standard_sets
+    from swimresults.shared.standard_applicability import StandardApplicability
+    enabled_sources = {source for item in list_standard_sets(reader) if item["enabled"] and StandardApplicability.from_value(item).contains(comparison_season()) for source in item.get("sources", [])}
+    before = [row for row in reference_rows(reader) if row["source"] in enabled_sources]
     changed = False
 
     def interleave(connection, source=None):
@@ -1443,9 +1455,9 @@ def test_standards_cache_reads_one_snapshot_during_concurrent_commit(manager, mo
     try:
         cache = StandardsCache()
         initial = cache.resolve(reader)
-        assert [dict(row) for row in initial.rows] == before
+        assert [{key: value for key, value in row.items() if not key.startswith("_")} for row in initial.rows] == before
         updated = cache.resolve(reader)
-        assert [dict(row) for row in updated.rows] == reference_rows(writer)
+        assert [{key: value for key, value in row.items() if not key.startswith("_")} for row in updated.rows] == [row for row in reference_rows(writer) if row["source"] in enabled_sources]
         assert updated is not initial
     finally:
         reader.close()
@@ -1504,9 +1516,9 @@ def test_standards_epoch_upgrade_is_additive_atomic_and_new_club_safe(manager):
     assert len(state[1]) == 32 and state[2] == 0
     assert [row[1] for row in connection.execute("PRAGMA table_info(standards_state)")] == list(GLOBAL_SPECS[0].columns)
     assert len(connection.execute("SELECT name FROM main.sqlite_master WHERE type='trigger' AND name LIKE 'standards_epoch_%'").fetchall()) == 9
-    assert migrate_database(connection) == 1
+    assert migrate_database(connection) == LATEST_SCHEMA_VERSION - 40
     provision_club_namespace(connection, "rise", include_results_tables=True, include_hy3_tables=True)
-    assert tuple(connection.execute("SELECT * FROM standards_state").fetchone()) == state
+    assert tuple(connection.execute("SELECT * FROM standards_state").fetchone()) == (*state[:2], connection.execute("SELECT count(*) FROM time_standards").fetchone()[0])
     assert migrate_database(connection) == 0
     assert not connection.execute("PRAGMA foreign_key_check").fetchall()
     connection.close()
@@ -1618,3 +1630,17 @@ def test_reference_catalog_and_custom_validation_refresh_in_each_worker(manager)
     finally:
         cache._cache = original_cache
         connection.close()
+
+
+@pytest.mark.parametrize('method', ['PUT', 'PATCH'])
+def test_global_scope_rejects_season_edits_through_direct_api(manager, method):
+    fixture, _, client, token = manager
+    connection = connect_results_db(fixture.db_path, club_slug='fmc')
+    item = next(item for item in list_standard_sets(connection) if item['scope'] == 'global')
+    before = connection.execute('SELECT * FROM main.time_standards ORDER BY standard_id').fetchall()
+    response = command(client, token, method, '/' + item['standard_set_id'],
+                       {'revision': item['revision'], 'enabled': True, 'scope': 'club', 'applies_from_season': 1})
+    assert response.status_code == 403
+    assert response.json['error']['code'] == 'read_only'
+    assert connection.execute('SELECT * FROM main.time_standards ORDER BY standard_id').fetchall() == before
+    connection.close()

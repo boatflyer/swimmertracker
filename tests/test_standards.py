@@ -138,7 +138,7 @@ class StandardsParsingTests(unittest.TestCase):
 ])
 def test_published_2026_2027_tables_match_complete_packaged_reference(name, source, count):
     text = (Path(__file__).parent / "fixtures" / "standards_2026_2027" / f"{name}.txt").read_text()
-    args = {"source_name": source["name"], "source_url": source["url"], "source_season": source["source_season"]}
+    args = {"source_name": source["name"], "source_url": source["url"], "source_season": source["source_season"], "applies_from_season": source["applies_from_season"], "applies_through_season": source["applies_through_season"]}
     rows = (parse_illinois_text(text, **args, meet_level=source["meet_level"])
             if "meet_level" in source else parse_illinois_senior_text(text, **args, season=source["season"]))
     assert len(rows) == count
@@ -152,7 +152,7 @@ def test_published_2026_2027_tables_match_complete_packaged_reference(name, sour
             for course in ("SCY", "SCM", "LCM"):
                 for stroke in ("Back", "Breast", "Fly"):
                     assert any(row["age_group"] == age and row["gender"] == gender and row["course"] == course and row["event"] == f"50 {stroke}" for row in rows)
-    expected = {tuple({**row, "family": "illinois", "event": normalize_illinois_event_for_lookup(row["event"])}.get(col) for col in COLUMNS[:-1]) + (float(row["seconds"]),) for row in rows}
+    expected = {tuple(float(row["seconds"]) if col == "seconds" else {**row, "family": "illinois", "event": normalize_illinois_event_for_lookup(row["event"])}.get(col) for col in COLUMNS) for row in rows}
     with sqlite3.connect(DEFAULT_STANDARDS_DB_PATH) as connection:
         actual = set(connection.execute(f"SELECT {','.join(COLUMNS)} FROM time_standards WHERE source=?", (source["name"],)))
     assert actual == expected

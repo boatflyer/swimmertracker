@@ -6,7 +6,7 @@ import pytest
 from openpyxl import load_workbook
 
 from swimresults.platform.database import connect_results_db
-from swimresults.platform.schema import migrate_database
+from swimresults.platform.schema import LATEST_SCHEMA_VERSION, migrate_database
 from swimresults.results.groups.service import build_spreadsheet_payload
 from swimresults.shared.meet_filters import resolve_standard_rule
 from tests.test_cleanup_workflows import populated
@@ -317,7 +317,7 @@ def test_migration_39_repairs_only_the_verified_fmc_meet_and_preserves_all_facts
     tables = [r[0] for r in c.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT IN ('schema_version','club_meets') AND name NOT LIKE 'sqlite_%'")]
     columns = {table: ','.join('"' + row[1] + '"' for row in c.execute(f'PRAGMA main.table_info("{table}")')) for table in tables}
     before = {table: [tuple(r) for r in c.execute(f'SELECT * FROM main."{table}" ORDER BY rowid')] for table in tables}
-    assert migrate_database(c) == 3
+    assert migrate_database(c) == LATEST_SCHEMA_VERSION - 38
     assert c.execute('SELECT name FROM planned_meets WHERE planned_meet_id=11').fetchone()[0] == expected
     assert c.execute("SELECT name FROM main.club_meets WHERE club_id=(SELECT club_id FROM main.clubs WHERE namespace_slug='rise') AND planned_meet_id=11").fetchone()[0] == 'FMC Time Trial'
     assert c.execute('SELECT meet_name FROM swimmer_meets WHERE meet_id=4135973059').fetchone()[0] == TITLE

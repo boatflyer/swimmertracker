@@ -285,11 +285,50 @@ def admin_browser_app(*, configure_current=False, deleted_reference_count=0, ath
         fixture.tearDown()
 
 
-def launch_browser(playwright):
+_session_browser = None
+
+
+@pytest.fixture(scope="session", autouse=True)
+def warm_chromium():
+    global _session_browser
+    with sync_playwright() as playwright:
+        try:
+            _session_browser = playwright.chromium.launch()
+        except PlaywrightError as error:
+            pytest.skip(f"Chromium is not installed for Playwright: {error}")
+        try:
+            yield _session_browser
+        finally:
+            _session_browser.close()
+            _session_browser = None
+
+
+class BrowserPages:
+    def __init__(self, browser):
+        self.browser = browser
+        self.contexts = []
+
+    def new_page(self, **options):
+        context = self.browser.new_context(**options)
+        self.contexts.append(context)
+        return context.new_page()
+
+    def close(self):
+        for context in reversed(self.contexts):
+            context.unroute_all(behavior="wait")
+            for page in context.pages:
+                page.unroute_all(behavior="wait")
+            context.close()
+        self.contexts.clear()
+
+
+@contextmanager
+def browser_pages():
+    pages = BrowserPages(_session_browser)
     try:
-        return playwright.chromium.launch()
-    except PlaywrightError as error:
-        pytest.skip(f"Chromium is not installed for Playwright: {error}")
+        yield pages
+    finally:
+        pages.close()
 
 
 def login(page, base_url: str) -> None:
@@ -302,8 +341,7 @@ def login(page, base_url: str) -> None:
 
 
 def test_manage_standard_tables_persist_apply_and_delete_with_csp() -> None:
-    with admin_browser_app() as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app() as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors, violations, mutations = [], [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -426,7 +464,8 @@ def test_manage_standard_tables_persist_apply_and_delete_with_csp() -> None:
         page.screenshot(path="/tmp/swimresults-standards-editor-mobile.png", full_page=True)
         page.get_by_role("link", name="Back to Manage", exact=True).click()
         standards_url = f"{base_url}/club/fmc/api/v1/standards"
-        page.route(standards_url, lambda route: None)
+        held_standards = []
+        page.route(standards_url, lambda route: held_standards.append(route))
         with page.expect_request(standards_url):
             page.evaluate("""() => {
                 SwimLib.invalidateStandards();
@@ -436,6 +475,8 @@ def test_manage_standard_tables_persist_apply_and_delete_with_csp() -> None:
         expect(row.get_by_role("checkbox")).not_to_be_checked()
         expect(row.get_by_role("checkbox")).to_be_enabled()
         assert page.evaluate("window.__oldStandards") == "AbortError"
+        for route in held_standards:
+            route.abort()
         page.unroute(standards_url)
         rows = page.evaluate("window.SwimLib.fetchStandards().then(data => data.standards)")
         assert all(not (item["age_group"] == "11" and item["gender"] == "Female") for item in rows)
@@ -466,12 +507,10 @@ def test_manage_standard_tables_persist_apply_and_delete_with_csp() -> None:
         expect(row).to_have_count(0)
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_manage_settings_search_sections_history_and_mobile_with_csp() -> None:
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations, requests = [], [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -571,12 +610,10 @@ def test_manage_settings_search_sections_history_and_mobile_with_csp() -> None:
         page.screenshot(path="/tmp/swimresults-settings-mobile.png", full_page=True)
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_standard_age_tab_actions_preserve_course_drafts_and_confirm_discard() -> None:
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors, violations, mutations = [], [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -665,12 +702,10 @@ def test_standard_age_tab_actions_preserve_course_drafts_and_confirm_discard() -
         expect(page.get_by_role("heading", name="Edit standard", exact=True)).to_be_visible()
         assert page.evaluate("JSON.parse(document.querySelector('[data-standard-editor]').textContent).standard.tables") == saved
         assert len(mutations) == 1 and errors == [] and violations == []
-        browser.close()
 
 
 def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() -> None:
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -690,7 +725,8 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
             page.locator(".swimmer-card").filter(has_text="Alice Example").click()
         free = next(row for row in detail_response.value.json()["data"]["results"] if row["event_name"] == "100 Y Free")
         assert {cut["style"] for cut in free["current_comparison"]["senior_cuts"] if cut["qualified"]} == {"cutoff-regional", "cutoff-age-group"}
-        assert free["standard_label"] == "AAA"
+        assert free["standard_label"] == "Club State"
+        assert free["standards_basis"]["club_versions"][0]["standard_set_id"] == created["standard_set_id"]
         free_row = page.locator(".results-desktop-table tbody tr").filter(has_text="100 Y Free").first
         expect(free_row.locator(".cutoff-regional")).to_have_count(0)
         expect(free_row.locator(".cutoff-age-group")).to_contain_text("Championships")
@@ -729,7 +765,7 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
         page.locator('.sheet-age-filter label:has(input[value="15-16"]) span').click()
         cell = page.locator(".sheet-meet-row td[data-col-index]").filter(has_text="52.10").first
         expect(cell).to_have_text("52.10")
-        expect(cell).to_have_css("background-color", "rgb(217, 210, 233)")
+        expect(cell).to_have_css("background-color", "rgb(23, 126, 137)")
         if page.locator(".sheet-standards-toggle").get_attribute("aria-expanded") == "false":
             page.locator(".sheet-standards-toggle").click()
         reference = page.locator(".sheet-standards-table th").filter(has_text="Club State")
@@ -750,12 +786,10 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
         assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -> None:
-    with admin_browser_app(configure_current=True, athlete_age=11) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True, athlete_age=11) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -769,6 +803,8 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         page.goto(f"{base_url}/club/fmc/manage?section=standards")
         reference = page.get_by_role("table", name="Your standards", exact=True).get_by_role("row").filter(has_text="Illinois Age Groups and Regionals")
         reference.get_by_role("link", name="Copy and edit", exact=True).click()
+        page.get_by_label("First season", exact=True).select_option("29")
+        page.get_by_label("Last season", exact=True).select_option("30")
         page.get_by_role("tab", name="Female 11", exact=True).click()
         panel = page.get_by_role("tabpanel", name="Female 11", exact=True)
         panel.get_by_role("textbox", name="Regional 100 Free", exact=True).fill("55.00")
@@ -783,7 +819,7 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         page.goto(f"{base_url}/club/fmc/team-results/swimmers")
         page.locator(".swimmer-card").filter(has_text="Alice Example").click()
         free_row = page.locator(".results-desktop-table tbody tr").filter(has_text="100 Y Free").first
-        expect(free_row.locator(".cutoff-age-group").filter(has_text="Age Groups")).to_be_visible()
+        expect(free_row.locator(".cutoff-age-group").filter(has_text=re.compile("^State$"))).to_be_visible()
         badge = free_row.locator(".status-pill").filter(has_text="Current: State")
         expect(badge).to_have_text("Current: State")
         def assert_appearance(locator):
@@ -798,7 +834,7 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         page.locator('.sheet-age-filter label:has(input[value="11"]) span').click()
         cell = page.locator(".sheet-meet-row td[data-col-index]").filter(has_text="52.10").first
         expect(cell).to_have_text("52.10")
-        expect(cell).to_have_css("background-color", "rgb(204, 204, 204)")
+        expect(cell).to_have_css("background-color", "rgb(69, 129, 142)")
         if page.locator(".sheet-standards-toggle").get_attribute("aria-expanded") == "false":
             page.locator(".sheet-standards-toggle").click()
         assert_appearance(page.locator(".sheet-cut-label").filter(has_text="State 11").first)
@@ -807,17 +843,15 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="Current: State")
         expect(inspector_badge).to_have_text("Current: State")
         assert_appearance(inspector_badge)
-        expect(page.locator(".cell-inspector-meta")).to_contain_text("Age Groups Qualifier ✓")
+        expect(page.locator(".cell-inspector-meta")).to_contain_text("State Qualifier ✓")
         page.set_viewport_size({"width": 390, "height": 844})
         expect(inspector_badge).to_be_visible()
         assert_appearance(inspector_badge)
         assert errors == [] and violations == []
-        browser.close()
 
 
 def test_login_password_toggle_survives_dynamic_navigation_and_csp() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page_errors: list[str] = []
         data_requests: list[str] = []
@@ -900,12 +934,10 @@ def test_login_password_toggle_survives_dynamic_navigation_and_csp() -> None:
 
         assert page_errors == []
         assert page.evaluate("window.__loginCspViolations") == []
-        browser.close()
 
 
 def test_mobile_navigation_keeps_focus_and_club_context() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         login(page, base_url)
 
@@ -926,12 +958,10 @@ def test_mobile_navigation_keeps_focus_and_club_context() -> None:
         expect(page.get_by_role("heading", name="Roster", exact=True)).to_be_visible()
         assert page.url.endswith("/club/fmc/roster")
         expect(drawer).not_to_be_visible()
-        browser.close()
 
 
 def test_relay_editor_applies_a_custom_lineup() -> None:
-    with browser_app(include_relay_results=True, configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(include_relay_results=True, configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/relays")
@@ -960,12 +990,10 @@ def test_relay_editor_applies_a_custom_lineup() -> None:
         expect(editor).not_to_be_visible()
         expect(relay_card).to_contain_text("Coach Custom")
         expect(relay_card.get_by_role("button", name="Reset")).to_be_visible()
-        browser.close()
 
 
 def test_relay_loading_preserves_recommendations_across_dynamic_navigation_and_scope_changes() -> None:
-    with browser_app(include_relay_results=True, configure_current=True) as (base_url,_), sync_playwright() as playwright:
-        browser=launch_browser(playwright)
+    with browser_app(include_relay_results=True, configure_current=True) as (base_url,_), browser_pages() as browser:
         page=browser.new_page(viewport={'width':1440,'height':1000})
         errors=[];reads=[]
         page.on('pageerror',lambda error:errors.append(str(error)))
@@ -993,12 +1021,10 @@ def test_relay_loading_preserves_recommendations_across_dynamic_navigation_and_s
         assert len(reads)==3
         assert page.evaluate('relayDocument')==document
         assert errors==[] and page.evaluate('relayCsp')==[]
-        browser.close()
 
 
 def test_diagnostics_automatically_samples_response_time_without_refresh() -> None:
-    with admin_browser_app() as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app() as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         metric_responses: list[str] = []
         page.on(
@@ -1032,12 +1058,10 @@ def test_diagnostics_automatically_samples_response_time_without_refresh() -> No
         assert sample_state["count"] >= 2
         assert len(sample_state["times"]) >= 2
         assert all(value > 0 for value in sample_state["times"])
-        browser.close()
 
 
 def test_home_and_season_setup_are_boxed_and_interactive() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1092,12 +1116,10 @@ def test_home_and_season_setup_are_boxed_and_interactive() -> None:
         page.screenshot(path="/tmp/swimresults-season-setup-mobile.png", full_page=True)
         assert page_errors == []
         assert page.evaluate("window.__seasonCspViolations") == []
-        browser.close()
 
 
 def test_edit_season_has_large_filtered_preview_and_correction_upload() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 950})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1151,12 +1173,10 @@ def test_edit_season_has_large_filtered_preview_and_correction_upload() -> None:
         expect(correction.get_by_role("button", name="Review replacement")).to_be_visible()
         assert page_errors == []
         assert page.evaluate("window.__seasonCspViolations") == []
-        browser.close()
 
 
 def test_mobile_meet_and_roster_interactions() -> None:
-    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         login(page, base_url)
 
@@ -1191,12 +1211,10 @@ def test_mobile_meet_and_roster_interactions() -> None:
         assert action_box is not None
         assert action_box["x"] >= 0 and action_box["x"] + action_box["width"] <= 390
         page.screenshot(path="/tmp/swimresults-meet-detail-mobile.png", full_page=True)
-        browser.close()
 
 
 def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1256,12 +1274,10 @@ def test_meet_list_workspace_filters_status_and_creation_paths() -> None:
         expect(page.locator("#create-meet-dialog")).not_to_be_visible()
         page.screenshot(path="/tmp/swimresults-meets-renovated.png", full_page=True)
         assert page_errors == []
-        browser.close()
 
 
 def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
-    with browser_app(configure_current=True, include_summer_scy=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True, include_summer_scy=True) as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1332,12 +1348,10 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         expect(page.get_by_role("heading", name="Browser Future Meet")).to_be_visible()
 
         assert page_errors == []
-        browser.close()
 
 
 def test_individual_times_zero_result_swimmer_and_roster_navigation_are_isolated() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
 
@@ -1351,12 +1365,10 @@ def test_individual_times_zero_result_swimmer_and_roster_navigation_are_isolated
         expect(page).to_have_url(re.compile(r"/roster(?:\?|$)"))
         expect(page.locator(".profile-dialog")).not_to_be_visible()
         assert "swimmer_id=" not in page.url
-        browser.close()
 
 
 def test_switching_team_result_views_resets_page_filters() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/team-results/swimmers")
@@ -1377,12 +1389,10 @@ def test_switching_team_result_views_resets_page_filters() -> None:
         expect(page.locator('.filters select[name="gender"]')).to_have_value("")
         expect(page.locator(".results-age-filter input:checked")).to_have_count(0)
         assert "gender=" not in page.url and "age_group=" not in page.url and "swimmer_id=" not in page.url
-        browser.close()
 
 
 def test_individual_times_all_seasons_applies_on_first_change() -> None:
-    with browser_app(configure_current=True, include_summer_scy=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True, include_summer_scy=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/team-results/swimmers?roster_key=29:long&result_season_key=29:short&swimmer_id=1")
@@ -1398,12 +1408,10 @@ def test_individual_times_all_seasons_applies_on_first_change() -> None:
         expect(page.locator(".swimmer-card-name").filter(has_text="Alice Example")).to_have_count(1)
         assert "roster_key=29%3Along" in page.url
 
-        browser.close()
 
 
 def test_individual_times_roster_selector_changes_exact_membership() -> None:
-    with browser_app(configure_current=True, split_rosters=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True, split_rosters=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/team-results/swimmers")
@@ -1414,12 +1422,10 @@ def test_individual_times_roster_selector_changes_exact_membership() -> None:
         roster_select.select_option("29:long")
         expect(page.locator(".swimmer-card-name")).to_have_text(["Browser Swimmer 03"])
         assert "roster_key=29%3Along" in page.url
-        browser.close()
 
 
 def test_roster_page_upload_posts_to_registered_import_route() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         import_requests: list[tuple[str, str]] = []
         page.on(
@@ -1468,13 +1474,11 @@ def test_roster_page_upload_posts_to_registered_import_route() -> None:
             ("POST", f"{base_url}/roster/import"),
             ("POST", f"{base_url}/roster/import"),
         ]
-        browser.close()
 
 
 @pytest.mark.parametrize("reduced_motion", [False, True])
 def test_meet_entry_filters_have_layout_and_no_csp_violations(reduced_motion) -> None:
-    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900}, reduced_motion="reduce" if reduced_motion else "no-preference")
         page.add_init_script(
             """
@@ -1555,12 +1559,10 @@ def test_meet_entry_filters_have_layout_and_no_csp_violations(reduced_motion) ->
         assert page.evaluate("window.__entryLifecycleProbe") is True
         assert page.evaluate("window.__entryCspViolations") == []
         assert page_errors == []
-        browser.close()
 
 
 def test_successful_meet_edit_clears_edit_intent_but_validation_keeps_it() -> None:
-    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/meets/{planned_meet_id}?edit=1")
@@ -1585,12 +1587,10 @@ def test_successful_meet_edit_clears_edit_intent_but_validation_keeps_it() -> No
         expect(page.locator("#edit-meet-dialog")).to_be_visible()
         assert "edit=1" in page.url
         expect(dialog.get_by_role("alert")).to_contain_text("cannot be before")
-        browser.close()
 
 
 def test_group_times_export_is_available_before_generating_a_sheet() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/team-results/group-sheet")
@@ -1611,7 +1611,6 @@ def test_group_times_export_is_available_before_generating_a_sheet() -> None:
             page.get_by_role("button", name="Excel workbook", exact=True).click()
         assert download_info.value.suggested_filename.endswith(".xlsx")
 
-        browser.close()
 
 
 def test_selected_group_exports_preserve_downloads_after_dynamic_navigation() -> None:
@@ -1620,8 +1619,7 @@ def test_selected_group_exports_preserve_downloads_after_dynamic_navigation() ->
     from zipfile import ZipFile
     from openpyxl import load_workbook
 
-    with browser_app(configure_current=True, include_relay_results=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True, include_relay_results=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -1654,12 +1652,10 @@ def test_selected_group_exports_preserve_downloads_after_dynamic_navigation() ->
             assert archive.namelist() == ["Girls 15.csv", "Girls 16.csv"]
             assert "52.10" in archive.read("Girls 15.csv").decode("utf-8-sig")
         assert errors == [] and page.evaluate("exportCsp") == []
-        browser.close()
 
 
 def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1728,12 +1724,10 @@ def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
         expect(page.get_by_text("49.99", exact=True)).to_have_count(0)
         assert page_errors == []
         assert page.evaluate("window.auditCsp") == []
-        browser.close()
 
 
 def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1803,12 +1797,10 @@ def test_roster_table_filters_continuous_scroll_and_bulk_confirmation() -> None:
         confirmation.get_by_role("button", name="Cancel").click()
         expect(confirmation).not_to_be_visible()
         assert page_errors == []
-        browser.close()
 
 
 def test_mobile_team_results_switch_hides_previous_view() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         login(page, base_url)
 
@@ -1828,12 +1820,10 @@ def test_mobile_team_results_switch_hides_previous_view() -> None:
         results_box = page.locator(".results-root").bounding_box()
         assert results_box is not None
         assert results_box["y"] < 100
-        browser.close()
 
 
 def test_filters_accessibility_and_mobile_results_reset_across_cached_views() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         page_errors: list[str] = []
         page.on("pageerror", lambda error: page_errors.append(str(error)))
@@ -1866,12 +1856,10 @@ def test_filters_accessibility_and_mobile_results_reset_across_cached_views() ->
         expect(page.locator(".app-topnav")).to_have_attribute("inert", "inert")
         page.get_by_role("button", name="Close navigation").click()
         assert page_errors == []
-        browser.close()
 
 
 def test_linked_meet_entry_counts_and_marks_survive_dynamic_save_with_csp() -> None:
-    with browser_app(configure_current=True,include_linked_meet=True) as (base_url,_), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True,include_linked_meet=True) as (base_url,_), browser_pages() as browser:
         page = browser.new_page(viewport={'width':1440,'height':1000})
         errors, entry_reads = [], []
         page.on('pageerror',lambda error:errors.append(str(error)))
@@ -1901,12 +1889,10 @@ def test_linked_meet_entry_counts_and_marks_survive_dynamic_save_with_csp() -> N
         assert len(entry_reads)==2
         assert page.evaluate('entryDocument')==document
         assert errors==[] and page.evaluate('entryCsp')==[]
-        browser.close()
 
 
 def test_entry_changes_warn_before_cancel_and_return_to_meet_context() -> None:
-    with browser_app(configure_current=True) as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/meets/{planned_meet_id}")
@@ -1938,7 +1924,6 @@ def test_entry_changes_warn_before_cancel_and_return_to_meet_context() -> None:
         first_focusable.focus()
         page.keyboard.press("Shift+Tab")
         assert action_dialog.evaluate("dialog => dialog.contains(document.activeElement)")
-        browser.close()
 
 
 def test_import_job_transitions_preserve_document_history_and_stop_polling() -> None:
@@ -1951,8 +1936,7 @@ def test_import_job_transitions_preserve_document_history_and_stop_polling() -> 
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        with sync_playwright() as playwright:
-            browser = launch_browser(playwright)
+        with browser_pages() as browser:
             page = browser.new_page()
             errors, violations = [], []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2022,7 +2006,6 @@ def test_import_job_transitions_preserve_document_history_and_stop_polling() -> 
             page.goto(f"{base_url}/upload/jobs")
             expect(page.locator('.import-upload-form')).to_be_visible()
             assert errors == [] and violations == []
-            browser.close()
     finally:
         server.shutdown()
         thread.join(timeout=5)
@@ -2030,8 +2013,7 @@ def test_import_job_transitions_preserve_document_history_and_stop_polling() -> 
 
 
 def test_programmatic_navigation_aborts_superseded_pages_without_reloading() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2041,7 +2023,8 @@ def test_programmatic_navigation_aborts_superseded_pages_without_reloading() -> 
         page.goto(f"{base_url}/meets")
         original_document = page.evaluate("window.__navigationDocument = crypto.randomUUID()")
         upload_url = f"{base_url}/upload/"
-        page.route(upload_url, lambda route: None)
+        held_uploads = []
+        page.route(upload_url, lambda route: held_uploads.append(route))
         with page.expect_request(upload_url):
             page.evaluate("url => { window.__slowNavigation = SwimNavigation.navigate(url).catch(error => error.name); }", upload_url)
         assert page.evaluate("url => SwimNavigation.navigate(url, {background: true})", f"{base_url}/meets") == {"skipped": True}
@@ -2050,6 +2033,8 @@ def test_programmatic_navigation_aborts_superseded_pages_without_reloading() -> 
         assert page.evaluate("window.__slowNavigation") == "AbortError"
         assert page.evaluate("window.__navigationDocument") == original_document
         assert not page.locator('html').evaluate("node => node.classList.contains('app-navigating')")
+        for route in held_uploads:
+            route.abort()
         page.unroute(upload_url)
         page.go_back()
         expect(page.get_by_role("heading", name="Meets", exact=True)).to_be_visible()
@@ -2058,12 +2043,10 @@ def test_programmatic_navigation_aborts_superseded_pages_without_reloading() -> 
         expect(page.get_by_role("heading", name="Roster", exact=True)).to_be_visible()
         assert page.evaluate("window.__navigationDocument") == original_document
         assert errors == [] and violations == []
-        browser.close()
 
 
 def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
-    with browser_app() as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -2170,12 +2153,10 @@ def test_multi_meet_import_review_navigation_and_leave_confirmation() -> None:
         assert page.locator('.page-back-button').get_attribute('data-confirm-leave')
         assert not page.evaluate('window.__importCspViolations')
         assert not errors
-        browser.close()
 
 
 def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -2194,6 +2175,7 @@ def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> No
         page.get_by_role('button', name='Continue', exact=True).click()
         expect(page.locator('.import-preview')).to_have_count(2)
         first_id = page.locator('.import-preview').first.get_attribute('data-submission-id')
+        stale_revision = page.locator('.import-preview[data-review-index="1"]').get_attribute('data-revision')
         expect(page.locator('.import-preview').first.locator('[data-source-key]')).to_have_value('create')
         page.get_by_role('button', name='Add only this meet').click()
         expect(page.locator('.import-preview[data-review-index="1"]')).to_be_visible()
@@ -2201,12 +2183,15 @@ def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> No
             const response = await fetch(url);
             return (await response.json()).data.status === 'completed';
         }''', arg=f'{base_url}/api/v1/meet-results/submissions/{first_id}', timeout=20000)
-        page.wait_for_function('''async () => {
-            const panel = document.querySelector('.import-preview[data-review-index="1"]');
+        page.wait_for_function('''async revision => {
             const response = await fetch(SwimLib.clubUrl('/api/v1/meet-results/submissions/2/review'));
-            return (await response.json()).data.revision !== panel.dataset.revision;
-        }''', timeout=20000)
-        page.get_by_role('button', name='Add only this meet').click()
+            return (await response.json()).data.revision !== revision;
+        }''', arg=stale_revision, timeout=20000)
+        # Keep the stale-client case even if background job refresh replaces its panel.
+        page.get_by_role('button', name='Add only this meet').evaluate('''(button, revision) => {
+            document.querySelector('.import-preview[data-review-index="1"]').dataset.revision = revision;
+            button.click();
+        }''', stale_revision)
         alert = page.locator('[x-ref="reviewError"]')
         expect(alert).to_contain_text('Swimmer information changed')
         expect(alert).to_be_in_viewport()
@@ -2214,12 +2199,10 @@ def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> No
         page.get_by_role('button', name='Add only this meet').click()
         expect(page.locator('.import-upload-form')).to_be_visible(timeout=20000)
         assert not errors
-        browser.close()
 
 
 def test_group_times_multi_age_entry_editing_and_export() -> None:
-    with browser_app() as (base_url, planned_meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         login(page, base_url)
 
@@ -2301,12 +2284,10 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
         expect(page.locator(".export-menu")).not_to_have_attribute("open", "")
         page.get_by_role("button", name="Cancel", exact=True).click()
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-        browser.close()
 
 
 def test_group_times_inspector_layout_colors_and_mobile_dismissal() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/spreadsheet")
@@ -2388,12 +2369,10 @@ def test_group_times_inspector_layout_colors_and_mobile_dismissal() -> None:
 
         page.set_viewport_size({"width": 390, "height": 844})
         assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
-        browser.close()
 
 
 def test_group_times_all_gender_filter_retains_individual_classification() -> None:
-    with browser_app(include_relay_results=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(include_relay_results=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2421,12 +2400,10 @@ def test_group_times_all_gender_filter_retains_individual_classification() -> No
         expect(page.locator('.group-export-dialog input[value="M|15-16"]')).to_be_checked()
         expect(page.locator('.group-export-dialog input[value="F|15-16"]')).to_be_checked()
         assert errors == []
-        browser.close()
 
 
 def test_group_times_clearing_required_filter_aborts_stale_results() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1024, "height": 800})
         login(page, base_url)
         page.goto(f"{base_url}/spreadsheet")
@@ -2447,12 +2424,10 @@ def test_group_times_clearing_required_filter_aborts_stale_results() -> None:
         page.wait_for_timeout(600)
         expect(page.locator(".sheet-meet-row")).to_have_count(0)
         expect(page.get_by_role("heading", name="Choose a group")).to_be_visible()
-        browser.close()
 
 
 def test_group_times_large_grid_virtualizes_and_keeps_keyboard_rows_reachable() -> None:
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/spreadsheet")
@@ -2501,12 +2476,10 @@ def test_group_times_large_grid_virtualizes_and_keeps_keyboard_rows_reachable() 
           return app.spreadsheetCell(500, 0)?.classList.contains('sheet-selected-cell') || false;
         }""")
         assert selected
-        browser.close()
 
 
 def test_analysis_uses_populated_swimmer_query_and_brackets_standard_times() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2550,12 +2523,10 @@ def test_analysis_uses_populated_swimmer_query_and_brackets_standard_times() -> 
         assert not page.evaluate("window.cspErrors")
         pane.get_by_role("button", name="Close", exact=True).click()
         expect(pane).not_to_be_visible()
-        browser.close()
 
 
 def test_results_reuse_nodes_and_selection_only_updates_active_cards() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
@@ -2584,12 +2555,10 @@ def test_results_reuse_nodes_and_selection_only_updates_active_cards() -> None:
         assert page.evaluate("rosterNodes.every((node, index) => node === document.querySelectorAll('.swimmer-card')[index])")
         changes = page.evaluate("rosterObserver.disconnect(); rosterChanges")
         assert changes and all(change == {"type": "attributes", "attribute": "class"} for change in changes)
-        browser.close()
 
 
 def test_roster_batches_cancel_on_search_and_keep_every_authorized_swimmer() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         errors, requests = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2642,15 +2611,13 @@ def test_roster_batches_cancel_on_search_and_keep_every_authorized_swimmer() -> 
         expect(root).to_have_count(0)
         assert not errors
         assert not page.evaluate("window.cspErrors")
-        browser.close()
 
 
 def test_linked_meet_rename_updates_results_analysis_and_downloads_with_csp() -> None:
     import io
     from openpyxl import load_workbook
 
-    with browser_app(configure_current=True, include_linked_meet=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True, include_linked_meet=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -2692,7 +2659,6 @@ def test_linked_meet_rename_updates_results_analysis_and_downloads_with_csp() ->
         page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&swimmer_id=1')
         expect(page.locator('.results-desktop-table tbody')).to_contain_text('Red White Blue')
         assert errors == [] and page.evaluate('window.cspErrors') == []
-        browser.close()
 
 
 @pytest.mark.parametrize("navigation,width", [("direct", 1440), ("dynamic", 390)])
@@ -2717,10 +2683,9 @@ def test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts(na
         connection.commit()
         connection.close()
 
-    with browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), sync_playwright() as playwright:
+    with browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), browser_pages() as browser:
         fixture = fixture_holder[0]
         before = stored_facts(fixture.db_path)
-        browser = launch_browser(playwright)
         page = browser.new_page(viewport={"width": width, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2754,13 +2719,11 @@ def test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts(na
         }""")
         expect(page.locator(".analysis-hover-achievement")).to_have_text("AAA achieved")
         assert errors == [] and page.evaluate("window.historyCspErrors") == []
-        browser.close()
         assert stored_facts(fixture.db_path) == before
 
 
 def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -2812,14 +2775,12 @@ def test_analysis_standard_boundaries_and_missing_reference_paths() -> None:
         expect(page.locator("svg.analysis-chart")).to_have_count(0)
         assert not errors
         assert not page.evaluate("window.cspErrors")
-        browser.close()
 
 
 def test_25_file_review_returns_after_meet_deletion() -> None:
     from uuid import uuid4
 
-    with browser_app() as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app() as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -2868,13 +2829,11 @@ def test_25_file_review_returns_after_meet_deletion() -> None:
         expect(page.get_by_role('button', name='Next meet', exact=True)).to_be_disabled()
         assert not page.evaluate('window.cspErrors')
         assert not errors
-        browser.close()
 
 
 @pytest.mark.parametrize("width", [1280, 390])
 def test_individual_local_search_preserves_selection_and_row_insights(width) -> None:
-    with browser_app(configure_current=True, include_summer_scy=True, include_insight_results=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True, include_summer_scy=True, include_insight_results=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": width, "height": 900})
         errors, requests = [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -2922,12 +2881,10 @@ def test_individual_local_search_preserves_selection_and_row_insights(width) -> 
         assert len(requests) == 2
         assert errors == []
         assert page.evaluate('window.cspErrors || []') == []
-        browser.close()
 
 
 def test_individual_replacement_requests_and_closed_detail_ignore_late_responses() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -2962,12 +2919,10 @@ def test_individual_replacement_requests_and_closed_detail_ignore_late_responses
         page.wait_for_timeout(100)
         assert root.evaluate("node => { const app = Alpine.$data(node); return [app.selectedId, app.detail, app.detailLoading, app.detailError]; }") == [None, None, False, None]
         assert errors == [] and page.evaluate('window.cspErrors || []') == []
-        browser.close()
 
 
 def test_first_dynamic_selected_swimmer_loads_once_and_history_reuses_scope() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f'{base_url}/team-results/group-sheet')
@@ -2988,12 +2943,10 @@ def test_first_dynamic_selected_swimmer_loads_once_and_history_reuses_scope() ->
         page.wait_for_timeout(200)
         assert len(requests) == 2
         assert errors == []
-        browser.close()
 
 
 def test_closing_detail_during_first_dynamic_initialization_stays_closed() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f'{base_url}/team-results/group-sheet')
@@ -3021,12 +2974,10 @@ def test_closing_detail_during_first_dynamic_initialization_stays_closed() -> No
         page.wait_for_timeout(250)
         assert page.locator('.results-root').evaluate('node => Alpine.$data(node).selectedId') is None
         assert len(requests) == 2
-        browser.close()
 
 
 def test_pending_team_results_initialization_applies_a_new_requested_swimmer() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.goto(f"{base_url}/team-results/group-sheet")
@@ -3057,12 +3008,10 @@ def test_pending_team_results_initialization_applies_a_new_requested_swimmer() -
         expect(root.locator(".detail-header h2")).to_have_text("Browser Swimmer 03")
         assert root.evaluate("node => Alpine.$data(node).selectedId") == 3
         expect(root.locator(".results-desktop-table")).to_contain_text("No results match")
-        browser.close()
 
 
 def test_initial_roster_response_cannot_reset_early_scope_choices() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         login(page, base_url)
         page.add_init_script("""const originalFetch = window.fetch;
@@ -3084,12 +3033,10 @@ def test_initial_roster_response_cannot_reset_early_scope_choices() -> None:
         expect(page.locator('.results-age-filter input:checked')).to_have_count(2)
         page.wait_for_function("!Alpine.$data(document.querySelector('.results-root')).swimmersLoading")
         assert page.locator('.results-root').evaluate("node => Alpine.$data(node).swimmers.every(s => s.current_groups.some(g => ['10', '12'].includes(g)))")
-        browser.close()
 
 
 def test_audit_mobile_group_times_share_scope_and_reference_cache():
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         errors, standards_requests, writes = [], [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -3140,12 +3087,10 @@ def test_audit_mobile_group_times_share_scope_and_reference_cache():
         page.keyboard.press('Escape')
         expect(analysis).not_to_be_visible()
         assert errors == [] and page.evaluate('window.auditCsp') == []
-        browser.close()
 
 
 def test_meet_entries_use_full_course_catalog_without_program_editor():
-    with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, meet_id), browser_pages() as browser:
         page = browser.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -3161,12 +3106,10 @@ def test_meet_entries_use_full_course_catalog_without_program_editor():
         )
         assert response.status == 404
         assert errors == []
-        browser.close()
 
 
 def test_meet_results_context_lists_only_participants_and_hides_general_controls():
-    with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, meet_id), browser_pages() as browser:
         page = browser.new_page()
         errors = []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -3195,23 +3138,19 @@ def test_meet_results_context_lists_only_participants_and_hides_general_controls
         expect(page.locator('.meet-list-page')).to_be_visible()
         assert page.url.endswith('/club/fmc/meets')
         assert errors == []
-        browser.close()
 
 
 def test_meet_results_context_with_no_participants_is_empty():
-    with browser_app(configure_current=True) as (base_url, meet_id), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, meet_id), browser_pages() as browser:
         page = browser.new_page()
         login(page, base_url)
         page.goto(f'{base_url}/team-results/swimmers?roster_key=29:short&result_season_key=29:short&planned_meet_id={meet_id}&meet_id=999999')
         expect(page.locator('.swimmer-card')).to_have_count(0)
         expect(page.get_by_role('heading', name='No swimmers found')).to_be_visible()
-        browser.close()
 
 
 def test_outdated_open_tab_blocks_api_mutation_before_post():
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         page_errors = []
         page.on('pageerror', lambda error: page_errors.append(str(error)))
@@ -3240,12 +3179,10 @@ def test_outdated_open_tab_blocks_api_mutation_before_post():
         expect(page.locator('[data-build-notice]')).to_contain_text('Reload this page')
         assert page_errors == []
         assert page.evaluate('window.buildGateViolations || []') == []
-        browser.close()
 
 
 def test_reference_copy_palette_no_color_and_deleted_recovery_with_csp() -> None:
-    with admin_browser_app(configure_current=True, deleted_reference_count=30) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True, deleted_reference_count=30) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3297,7 +3234,7 @@ def test_reference_copy_palette_no_color_and_deleted_recovery_with_csp() -> None
         page.get_by_role("button", name="Save standard", exact=True).click()
         expect(page.get_by_role("heading", name="Your standards", exact=True)).to_be_visible()
         originals = page.get_by_role("table", name="Your standards", exact=True).get_by_role("row").filter(has_text="USA Swimming Motivational Standards")
-        expect(originals.filter(has_text="Reference").get_by_role("checkbox")).not_to_be_checked()
+        expect(originals.get_by_role("checkbox", name="Apply USA Swimming Motivational Standards", exact=True)).to_be_checked()
         expect(originals.filter(has_text="Club standard").get_by_role("checkbox")).to_be_checked()
         page.goto(f"{base_url}/club/fmc/team-results/swimmers")
         page.locator(".swimmer-card").filter(has_text="Alice Example").click()
@@ -3342,12 +3279,10 @@ def test_reference_copy_palette_no_color_and_deleted_recovery_with_csp() -> None
         page.screenshot(path="/tmp/swimresults-standards-recovery-mobile.png", full_page=True)
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_reference_copy_keeps_badge_and_cell_style_with_shared_icons() -> None:
-    with admin_browser_app(configure_current=True, include_analysis_spread=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True, include_analysis_spread=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3477,12 +3412,10 @@ def test_reference_copy_keeps_badge_and_cell_style_with_shared_icons() -> None:
         upload_icon.screenshot(path="/tmp/swimresults-rounded-controls-upload-icon.png")
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_shared_table_headings_and_light_badge_contrast_with_csp() -> None:
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3581,7 +3514,6 @@ def test_shared_table_headings_and_light_badge_contrast_with_csp() -> None:
         assert_headings(coach_accounts=False)
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_club_branding_preview_save_logo_reset_and_invitation_signup_with_csp():
@@ -3590,8 +3522,7 @@ def test_club_branding_preview_save_logo_reset_and_invitation_signup_with_csp():
     from unittest.mock import patch
     from PIL import Image
 
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3676,12 +3607,10 @@ def test_club_branding_preview_save_logo_reset_and_invitation_signup_with_csp():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.screenshot(path="/tmp/swimresults-branding-mobile.png", full_page=True)
         assert errors == [] and violations == []
-        browser.close()
 
 
 def test_family_preview_scoped_results_return_to_coach_direct_and_dynamic_with_csp():
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3719,15 +3648,13 @@ def test_family_preview_scoped_results_return_to_coach_direct_and_dynamic_with_c
         page.locator(".mobile-drawer").get_by_role("button", name="Return to coach", exact=True).click()
         expect(page.get_by_role("heading", name="Home", exact=True)).to_be_visible()
         assert errors == [] and violations == []
-        browser.close()
 
 
 def test_account_settings_and_club_details_direct_dynamic_mobile_with_csp():
     from urllib.parse import urlsplit
     from unittest.mock import patch
 
-    with admin_browser_app(configure_current=True) as (base_url, email, password), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1440, "height": 900})
         errors, violations = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3813,12 +3740,10 @@ def test_account_settings_and_club_details_direct_dynamic_mobile_with_csp():
         page.screenshot(path="/tmp/swimresults-account-settings-mobile.png", full_page=True)
         assert errors == []
         assert violations == []
-        browser.close()
 
 
 def test_results_use_classified_detail_without_fetching_standards_and_load_only_page_assets() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         errors = []
         requests = []
@@ -3859,13 +3784,11 @@ def test_results_use_classified_detail_without_fetching_standards_and_load_only_
         assert page.evaluate('window.__assetDocument') == document_id
         assert not errors
         assert not page.evaluate('window.cspErrors')
-        browser.close()
 
 
 @pytest.mark.parametrize("entry", ["direct", "navigation", "tabs"])
 def test_results_bootstrap_fetches_before_features_and_reuses_scoped_requests(entry) -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         errors, requests, held = [], [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3904,12 +3827,10 @@ def test_results_bootstrap_fetches_before_features_and_reuses_scoped_requests(en
         assert len([url for url in requests if "/api/v1/athletes" in url]) == 2
         assert not errors
         assert not page.evaluate("window.cspErrors")
-        browser.close()
 
 
 def test_results_bootstrap_cancels_data_when_navigation_is_superseded() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         errors, held_assets, held_data = [], [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3928,18 +3849,18 @@ def test_results_bootstrap_cancels_data_when_navigation_is_superseded() -> None:
         page.evaluate("window.bootstrapNavigation")
         assert page.evaluate("window.bootstrapError") == "AbortError"
         assert not page.locator(".results-root").count()
+        for route in held_data:
+            route.abort()
         page.unroute("**/api/v1/athletes**")
         page.evaluate("url => SwimNavigation.navigate(url)", f"{base_url}/team-results/swimmers?swimmer_id=1")
         expect(page.locator(".results-desktop-table tbody tr")).to_have_count(2)
         assert page.locator(".results-root").evaluate("node => Alpine.$data(node).results.map(row => row.time_seconds).sort((a,b) => a-b)") == [52.1, 57.1]
         assert not errors
         assert not page.evaluate("window.cspErrors")
-        browser.close()
 
 
 def test_results_escape_rendered_fields_and_resize_without_requests() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 1280, "height": 900})
         errors, requests = [], []
         page.on("pageerror", lambda error: errors.append(str(error)))
@@ -3997,12 +3918,10 @@ def test_results_escape_rendered_fields_and_resize_without_requests() -> None:
         expect(page.get_by_role("dialog", name="Swimmer analysis")).not_to_be_visible()
         assert not errors
         assert not page.evaluate("window.cspErrors")
-        browser.close()
 
 
 def test_navigation_while_a_page_asset_is_loading_keeps_the_latest_destination() -> None:
-    with browser_app(configure_current=True) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+    with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page()
         errors, requests, held = [], [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -4027,7 +3946,6 @@ def test_navigation_while_a_page_asset_is_loading_keeps_the_latest_destination()
         assert page.evaluate('window.__assetDocument') == document_id
         assert not errors
         assert not page.evaluate('window.cspErrors')
-        browser.close()
 
 
 @pytest.mark.parametrize('navigation', ['direct', 'dynamic', 'foreground_retry'])
@@ -4051,8 +3969,7 @@ def test_birthday_profile_refresh_and_individual_groups_stay_stable(navigation):
     with patch('swimresults.platform.age_functions.age_day', side_effect=lambda: current_day[0]), \
          patch('swimresults.athletes.profiles.service.age_day', side_effect=lambda: current_day[0]), \
          patch('swimresults.shared.ages.age_day', side_effect=lambda *_: current_day[0]), \
-         browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), sync_playwright() as playwright:
-        browser = launch_browser(playwright)
+         browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={'width': 1440, 'height': 900})
         errors, requests = [], []
         page.on('pageerror', lambda error: errors.append(str(error)))
@@ -4114,4 +4031,117 @@ def test_birthday_profile_refresh_and_individual_groups_stay_stable(navigation):
         expect(card_groups).to_have_text(', '.join(saved_groups))
         assert not errors
         assert page.evaluate('window.ageCspViolations || []') == []
-        browser.close()
+
+
+def test_warm_chromium_keeps_test_contexts_isolated():
+    with browser_app() as (base_url, _):
+        with browser_pages() as first:
+            page=first.new_page()
+            assert page.context.browser is _session_browser
+            page.goto(base_url)
+            page.evaluate("localStorage.setItem('isolation-check','private')")
+            page.context.add_cookies([{'name':'isolation-check','value':'private','url':base_url}])
+        assert _session_browser.contexts == []
+        with browser_pages() as second:
+            page=second.new_page()
+            assert page.context.browser is _session_browser
+            page.goto(base_url)
+            assert page.evaluate("localStorage.getItem('isolation-check')") is None
+            assert all(cookie['name']!='isolation-check' for cookie in page.context.cookies())
+        assert _session_browser.contexts == []
+
+
+def test_standard_season_versions_correct_results_and_reject_overlapping_edits():
+    with admin_browser_app(configure_current=True) as (base_url,email,password), browser_pages() as browser:
+        page=browser.new_page(viewport={'width':1440,'height':1000})
+        errors,violations=[],[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.expose_function('reportSeasonViolation',lambda value:violations.append(value))
+        page.add_init_script("document.addEventListener('securitypolicyviolation',event=>window.reportSeasonViolation(event.violatedDirective))")
+        page.goto(base_url+'/admin/login')
+        page.get_by_label('Email').fill(email)
+        page.locator('input[name="password"]').fill(password)
+        page.locator('button[type="submit"]').click()
+        page.goto(base_url+'/club/fmc/manage?section=standards')
+        reference=page.get_by_role('table',name='Your standards',exact=True).get_by_role('row').filter(has_text='USA Swimming Motivational Standards')
+        reference.get_by_role('link',name='Copy and edit',exact=True).click()
+        page.get_by_label('Standard name',exact=True).fill('Season correction')
+        page.get_by_label('First season',exact=True).select_option('29')
+        page.get_by_label('Last season',exact=True).select_option('29')
+        page.get_by_role('tab',name='Female 15-16',exact=True).click()
+        panel=page.get_by_role('tabpanel',name='Female 15-16',exact=True)
+        panel.get_by_role('textbox',name='AAAA 100 Free',exact=True).fill('39.00')
+        panel.get_by_role('textbox',name='AAA 100 Free',exact=True).fill('40.00')
+        panel.get_by_role('textbox',name='AA 100 Free',exact=True).fill('55.00')
+        page.get_by_role('button',name='Save standard',exact=True).click()
+        saved=page.get_by_role('table',name='Your standards',exact=True).get_by_role('row').filter(has_text='Season correction')
+        expect(saved).to_contain_text('2025-2026')
+        saved.get_by_role('link',name='View / edit',exact=True).click()
+        expect(page.get_by_role('heading',name='Edit standard',exact=True)).to_be_visible()
+        correction_url=page.url
+        expect(page.get_by_label('First season',exact=True)).to_have_value('29')
+        expect(page.get_by_label('Last season',exact=True)).to_have_value('29')
+        page.goto(correction_url)
+        expect(page.get_by_label('First season',exact=True)).to_have_value('29')
+        expect(page.get_by_label('Last season',exact=True)).to_have_value('29')
+        page.locator('.standard-history summary').click()
+        expect(page.locator('.standard-history')).to_contain_text('Revision 1')
+        page.get_by_role('link',name='New season version',exact=True).click()
+        expect(page.get_by_role('heading',name='New season version',exact=True)).to_be_visible()
+        expect(page.get_by_label('First season',exact=True)).to_have_value('30')
+        page.get_by_role('button',name='Save standard',exact=True).click()
+        versions=page.get_by_role('table',name='Your standards',exact=True).get_by_role('row').filter(has_text='Season correction')
+        expect(versions).to_have_count(2)
+        expect(versions.filter(has_text='2026-2027 onward')).to_have_count(1)
+        page.goto(correction_url)
+        page.get_by_label('Last season',exact=True).select_option('30')
+        page.get_by_role('button',name='Save standard',exact=True).click()
+        expect(page.get_by_role('alert')).to_contain_text('overlap')
+        page.get_by_label('Last season',exact=True).select_option('29')
+        page.set_viewport_size({'width':390,'height':844})
+        expect(page.get_by_label('First season',exact=True)).to_be_visible()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert errors==[] and violations==[]
+
+
+def test_global_standard_seasons_are_readonly_and_club_copy_uses_same_controls():
+    with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
+        page = browser.new_page(viewport={'width': 1280, 'height': 900})
+        errors, violations = [], []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.expose_function('reportSharedSeasonViolation', lambda value: violations.append(value))
+        page.add_init_script("document.addEventListener('securitypolicyviolation', event => window.reportSharedSeasonViolation(event.violatedDirective));")
+        page.goto(f'{base_url}/admin/login')
+        page.fill('input[name="email"]', email)
+        page.fill('input[name="password"]', password)
+        page.click('button[type="submit"]')
+        page.goto(f'{base_url}/club/fmc/manage?section=standards')
+        row = page.get_by_role('table', name='Your standards', exact=True).get_by_role('row').filter(has_text='USA Swimming Motivational Standards')
+        expect(row).to_contain_text('Global standard')
+        row.get_by_role('link', name='View', exact=True).click()
+        first = page.get_by_label('First season', exact=True)
+        last = page.get_by_label('Last season', exact=True)
+        expect(first).to_have_value('28')
+        expect(last).to_have_value('31')
+        expect(first).to_be_disabled()
+        expect(last).to_be_disabled()
+        page.screenshot(path='/home/boatflyer/.codex/visualizations/2026/11/07/01a1b782-1e32-7750-b167-2143c34b7cdf/standards-global-common-seasons.png', full_page=True)
+        page.get_by_role('link', name='Copy and edit', exact=True).click()
+        first = page.get_by_label('First season', exact=True)
+        last = page.get_by_label('Last season', exact=True)
+        expect(first).to_have_value('28')
+        expect(last).to_have_value('31')
+        expect(first).to_be_enabled()
+        expect(last).to_be_enabled()
+        first.select_option('29')
+        last.select_option('30')
+        page.get_by_role('button', name='Save standard', exact=True).click()
+        saved_row = page.get_by_role('table', name='Your standards', exact=True).get_by_role('row').filter(has_text='USA Swimming Motivational Standards (club copy)')
+        expect(saved_row).to_contain_text('Club standard')
+        saved_row.get_by_role('link', name='View / edit', exact=True).click()
+        expect(page.get_by_role('heading', name='Edit standard', exact=True)).to_be_visible()
+        expect(page.get_by_label('First season', exact=True)).to_have_value('29')
+        expect(page.get_by_label('Last season', exact=True)).to_have_value('30')
+        data = page.evaluate("JSON.parse(document.querySelector('[data-standard-editor]').textContent).standard")
+        assert (data['scope'], data['applies_from_season'], data['applies_through_season']) == ('club', 29, 30)
+        assert errors == [] and violations == []

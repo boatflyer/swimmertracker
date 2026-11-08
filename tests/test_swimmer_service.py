@@ -1,6 +1,6 @@
 from __future__ import annotations
-from swimresults.shared.ages import SeasonAgeAssignment
-from swimresults.shared.season import CourseSeason
+from swimresults.platform.database import connect_results_db
+from tests.test_cleanup_workflows import populated
 
 import unittest
 from unittest.mock import patch
@@ -56,83 +56,34 @@ class SwimmerServiceTests(unittest.TestCase):
 
         self.assertEqual([row["name"] for row in results], ["Zoe Adams", "John Doe Jr.", "Amy Zebra"])
 
-    @patch("swimresults.athletes.service.fetch_swimmer_detail_swimmer_row")
-    @patch("swimresults.athletes.service.fetch_swimmer_detail_results")
-    @patch("swimresults.athletes.service.fetch_swimmer_result_seasons")
-    @patch("swimresults.athletes.service.fetch_swimmer_result_meets")
-    def test_fetch_swimmer_detail_returns_none_when_not_ready(
-        self,
-        mock_meets,
-        mock_seasons,
-        mock_results,
-        mock_swimmer,
-    ) -> None:
-        mock_swimmer.return_value = {
-            "swimmer_id": 1,
-            "name": "Alice",
-            "gender": "F",
-            "swimmer_age": 15,
-            "result_count": 0,
-            "last_error": "err",
-        }
-        mock_results.return_value = []
-        mock_seasons.return_value = []
-        mock_meets.return_value = []
 
+
+def test_fetch_swimmer_detail_returns_none_when_not_ready(populated):
+    fixture, _, _ = populated
+    with connect_results_db(fixture.db_path, club_slug="fmc") as connection:
+        connection.execute("UPDATE swimmers SET last_error='err' WHERE swimmer_id=1")
+        assert fetch_swimmer_detail(connection, 1, compute_status_fn=lambda **_: "error") is None
+
+
+def test_fetch_swimmer_detail_applies_classification_fields(populated):
+    fixture, _, _ = populated
+    fixture._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
+    with connect_results_db(fixture.db_path, club_slug="fmc") as connection:
+        connection.execute("UPDATE results SET swimmer_age=NULL WHERE swimmer_id=1")
         payload = fetch_swimmer_detail(
-            connection=None,
-            swimmer_id=1,
-            compute_status_fn=lambda *, result_count, last_error: "error",
-            age_group_for_age_fn=lambda age: "15-16" if age == 15 else None,
-            classify_standard_fn=lambda result, gender: {},
-            classify_illinois_qualifiers_fn=lambda result, gender: {},
-        )
-
-        self.assertIsNone(payload)
-
-    @patch("swimresults.athletes.service.fetch_swimmer_detail_swimmer_row")
-    @patch("swimresults.athletes.service.fetch_swimmer_detail_results")
-    @patch("swimresults.athletes.service.fetch_swimmer_result_seasons")
-    @patch("swimresults.athletes.service.fetch_swimmer_result_meets")
-    def test_fetch_swimmer_detail_applies_classification_fields(
-        self,
-        mock_meets,
-        mock_seasons,
-        mock_results,
-        mock_swimmer,
-    ) -> None:
-        mock_swimmer.return_value = {
-            "swimmer_id": 1,
-            "name": "Alice",
-            "gender": "F",
-            "swimmer_age": 15,
-            "_season_assignment": SeasonAgeAssignment.resolve(CourseSeason(29, "short"), None, 15).to_json(),
-            "result_count": 1,
-            "last_error": None,
-        }
-        mock_results.return_value = [{"event_name": "100 Y Free", "time_seconds": 52.1}]
-        mock_seasons.return_value = [{"season_id": 29, "course_type": "short"}]
-        mock_meets.return_value = [{"meet_id": 10, "name": "Test Meet", "start_date": "2026-01-01"}]
-
-        payload = fetch_swimmer_detail(
-            connection=None,
-            swimmer_id=1,
-            compute_status_fn=lambda *, result_count, last_error: "ready",
+            connection, 1, roster_key="29:short",
+            compute_status_fn=lambda **_: "ready",
             age_group_for_age_fn=lambda age: "15-16" if age == 15 else None,
             classify_standard_fn=lambda result, gender: {"standard_label": "AAA"},
             classify_illinois_qualifiers_fn=lambda result, gender: {"regional_qualified": True},
         )
-
         assert payload is not None
-        self.assertEqual(payload["swimmer"]["status"], "ready")
-        self.assertEqual(payload["swimmer"]["age_group"], "15-16")
-        self.assertEqual(payload["results"][0]["current_comparison"]["standard_label"], "AAA")
-        self.assertTrue(payload["results"][0]["current_comparison"]["regional_qualified"])
-        self.assertIsNone(payload["results"][0]["standard_label"])
-        self.assertFalse(payload["results"][0]["regional_qualified"])
-        self.assertEqual(payload["available_season_options"][0]["value"], "29:short")
-        self.assertEqual(payload["available_meets"][0]["meet_id"], 10)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        assert payload["swimmer"]["status"] == "ready"
+        assert payload["swimmer"]["age_group"] == "15-16"
+        swim = next(row for row in payload["results"] if row["time_text"] == "52.10")
+        assert swim["current_comparison"]["standard_label"] == "AAA"
+        assert swim["current_comparison"]["regional_qualified"] is True
+        assert swim["standard_label"] is None
+        assert swim["regional_qualified"] is False
+        assert any(row["value"] == "29:short" for row in payload["available_season_options"])
+        assert payload["available_meets"][0]["meet_id"] == 10
