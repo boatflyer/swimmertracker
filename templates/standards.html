@@ -11,12 +11,12 @@
     <div>
       <a class="page-back-button" href="{{ url_for('club_manage', section='standards') }}">{{ icon('arrow-left') }}<span>Back to Manage</span></a>
       <div class="standards-title-row">
-        <h1 x-text="readOnly ? name : (standardId ? 'Edit standard' : 'New standard')"></h1>
+        <h1 x-text="readOnly ? name : (newVersion ? 'New season version' : (standardId ? 'Edit standard' : 'New standard'))"></h1>
         <button class="button-primary button-with-icon" type="button" x-show="!readOnly && step === 'tables'" :disabled="busy || !tables.length" @click="save()">{{ icon('save') }}<span x-text="busy ? 'Saving…' : 'Save standard'"></span></button>
       </div>
     </div>
     <div class="standards-actions" x-cloak>
-      <a :class="readOnly ? 'button-primary' : 'button-secondary'" x-show="standardId" :href="copyUrl()">Copy and edit</a>
+      <a :class="readOnly ? 'button-primary' : 'button-secondary'" x-show="standardId" :href="copyUrl()" x-text="readOnly ? 'Copy and edit' : 'New season version'"></a>
       <template x-if="!readOnly"><div class="standards-actions">
       <button class="button-secondary button-danger button-with-icon" type="button" :disabled="busy" @click="confirmDiscard()">{{ icon('trash') }}<span>Discard changes</span></button>
       </div></template>
@@ -28,9 +28,18 @@
       <label x-show="!readOnly">Standard name<input type="text" maxlength="100" x-model="name" placeholder="e.g. Club achievement standards"></label>
       <div class="standards-actions" x-show="step === 'tables'">
         <template x-for="(url, index) in readOnly ? sourceUrls : []" :key="url"><a class="button-secondary button-with-icon" :href="url" target="_blank" rel="noopener">{{ icon('external') }}<span x-text="sourceUrls.length > 1 ? `Source PDF ${index + 1}` : 'Source PDF'"></span></a></template>
-        <span x-show="copySource">Club copy. Saving applies this copy in place of its source.</span>
+        <span x-show="copySource">Club copy. Replaces its source only in the applicable seasons.</span>
       </div>
     </div>
+    <section class="standard-applicability app-form" aria-labelledby="standard-applicability-title">
+      <div><h2 id="standard-applicability-title">Applicable seasons</h2><p class="muted">September–August result seasons, independent of the selected roster.</p></div>
+      <div class="standard-season-fields">
+        <label>First season<select aria-label="First season" x-model="appliesFrom" :disabled="readOnly"><option value="">All earlier seasons</option>{% for season in season_options %}<option value="{{ season.value }}">{{ season.label }}</option>{% endfor %}</select></label>
+        <label>Last season<select aria-label="Last season" x-model="appliesThrough" :disabled="readOnly"><option value="">No end season</option>{% for season in season_options %}<option value="{{ season.value }}">{{ season.label }}</option>{% endfor %}</select></label>
+      </div>
+      <p x-show="!readOnly && !newVersion" class="muted">Saving recalculates classifications in these seasons. Recorded times, ages, and dates stay unchanged.</p>
+      <p x-show="newVersion" class="muted">The earlier version ends before this one starts. Earlier seasons keep their cuts.</p>
+    </section>
     <section class="panel detail standards-selection" x-show="step === 'selection' && !readOnly">
       <h2>Which ages should this standard apply to?</h2>
       <p class="muted">Choose ages and genders. Each selection gets a table for SCY, SCM, and LCM.</p>
@@ -110,6 +119,10 @@
       </div>
     </div>
   </fieldset>
+  <details class="standard-history" x-show="history.length" x-cloak>
+    <summary>Revision history <span x-text="`(${history.length})`"></span></summary>
+    <ol><template x-for="entry in history" :key="entry.revision"><li><strong x-text="`Revision ${entry.revision}`"></strong><span x-text="entry.applicability_label"></span><span class="muted" x-text="`${entry.action === 'split' ? 'Earlier version closed' : entry.action === 'baseline' ? 'Existing version preserved' : entry.action === 'save' ? 'Cuts or seasons saved' : entry.action === 'apply' ? 'Application changed' : 'Deleted'} · ${entry.created_at.slice(0, 10)}`"></span></li></template></ol>
+  </details>
   <dialog class="app-dialog standard-color-dialog" aria-labelledby="standard-color-title" x-ref="colorDialog" @cancel="colorTarget = null">
     <div class="app-dialog-card">
       <div class="panel-head"><h2 id="standard-color-title" x-text="`Color for ${colorTarget?.label || 'achievement'}`"></h2>{{ icon_button('x', 'Close color choices', 'button-secondary dialog-close ui-icon-button-quiet ui-icon-button-round', {'@click': 'closeColor()'}) }}</div>

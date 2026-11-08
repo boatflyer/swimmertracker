@@ -518,6 +518,9 @@ def catalog_standards():
 
 def standard_candidates(age, gender, event, course):
     from flask import g, has_request_context
+    if has_request_context():
+        from swimresults.results.standards.cache import request_snapshot
+        request_snapshot()
 
     gender_value = standards_gender(gender)
     key = (age, gender_value, event, course)
@@ -553,7 +556,8 @@ def standard_candidates(age, gender, event, course):
 def custom_standard_rows(age_groups, gender, columns, course):
     from flask import has_request_context
 
-    if not has_request_context():
+    from swimresults.results.standards.cache import active_collection
+    if not has_request_context() and active_collection() is None:
         return []
     rows = {}
     for item in effective_standard_rows():
@@ -595,6 +599,15 @@ REFERENCE_NAMES = {
 }
 
 
+def standard_series_key(row):
+    if row["family"] == "national":
+        return "national"
+    level = row.get("meet_level") or ""
+    if level in {"regional", "age_group_champs"}:
+        return "illinois_age_group"
+    return "winter_senior" if level.startswith("winter_senior") else "summer_senior" if level.startswith("summer_senior") else row["source"]
+
+
 def reference_key(row):
     if row["family"] == "illinois" and row.get("meet_level") in {
         "regional",
@@ -605,6 +618,7 @@ def reference_key(row):
 
 
 def list_standard_sets(connection, *, include_removed=False):
+    from swimresults.shared.standard_applicability import StandardApplicability, StandardScope
     references = {}
     for row in repository.reference_sets(connection):
         key = reference_key(row)
@@ -621,12 +635,14 @@ def list_standard_sets(connection, *, include_removed=False):
                     category, row["source"].replace("_", " ").title()
                 ),
                 "reference_source": key,
+                "scope": StandardScope.GLOBAL,
                 "replaces_standard_set_id": None,
                 "enabled": True,
                 "removed": False,
                 "revision": 0,
                 "source_season": row["source_season"],
                 "source_url": row["source_url"],
+                **StandardApplicability.from_value(row).as_dict(),
                 "sources": [],
                 "source_urls": [],
             }
@@ -638,11 +654,11 @@ def list_standard_sets(connection, *, include_removed=False):
         if row["reference_source"]:
             item = references.get(row["reference_source"])
             if item is not None:
-                item.update(row)
+                item.update({key: value for key, value in row.items() if key not in {"applies_from_season", "applies_through_season"}})
         else:
-            custom.append(row)
+            custom.append({**row, "scope": StandardScope.CLUB})
     return [
-        item
+        {**item, "applicability_label": StandardApplicability.from_value(item).label}
         for item in [*references.values(), *custom]
         if include_removed or not item["removed"]
     ]
@@ -832,141 +848,97 @@ def validate_standard_tables(tables, *, event_catalog=None):
     return normalized
 
 
-def save_standard_set(connection, payload, *, standard_set_id=None, action="save"):
+def save_standard_set(connection, payload, *, standard_set_id=None, action="save", actor="system"):
     from flask import g, has_request_context
+    from swimresults.shared.standard_applicability import MIN_STANDARD_SEASON, StandardApplicability, StandardScope
 
     if has_request_context():
-        for key in (
-            "standards_snapshot",
-            "effective_standard_rows",
-            "national_standard_lookup",
-            "national_standard_row_groups",
-            "illinois_standard_lookup",
-            "standard_candidates",
-        ):
+        for key in ("standards_snapshot", "standards_collection", "effective_standard_rows", "national_standard_lookup",
+                    "national_standard_row_groups", "illinois_standard_lookup", "standard_candidates"):
             g.pop(key, None)
-    affected_sets = []
     with transaction(connection):
-        item = (
-            standard_set_detail(
-                connection, standard_set_id, include_removed=action == "apply"
-            )
-            if standard_set_id
-            else None
-        )
-        if item and (
-            type(payload.get("revision")) is not int
-            or payload["revision"] != item["revision"]
+        item = standard_set_detail(connection, standard_set_id, include_removed=action == "apply") if standard_set_id else None
+        if item and (type(payload.get("revision")) is not int or payload["revision"] != item["revision"]):
+            raise CommandError("revision_conflict", "This standard changed. Reload it before saving.", 409)
+        if item and not StandardScope(item["scope"]).editable and (
+            action == "save" or any(key in payload for key in ("applies_from_season", "applies_through_season", "tables", "name"))
         ):
-            raise CommandError(
-                "revision_conflict",
-                "This standard changed. Reload it before saving.",
-                409,
-            )
+            raise CommandError("read_only", "Global standards are read-only. Copy and edit to make a club correction.", 403)
         if action == "delete":
-            if item["reference_source"]:
+            if item["scope"] == StandardScope.GLOBAL:
                 item.update(enabled=False, removed=True)
             else:
+                item["revision"] += 1
+                repository.record_revision(connection, item, "delete", actor)
                 repository.delete_set(connection, standard_set_id)
                 return {"standard_set_id": standard_set_id, "deleted": True}
         elif action == "apply":
             if type(payload.get("enabled")) is not bool:
-                raise CommandError(
-                    "invalid_command", "Choose whether to apply this standard."
-                )
+                raise CommandError("invalid_command", "Choose whether to apply this standard.")
             item["enabled"] = payload["enabled"]
             if item["enabled"]:
                 item["removed"] = False
         else:
-            if item and item["reference_source"]:
-                raise CommandError(
-                    "read_only",
-                    "Reference standards are read-only. Create your own standard to enter different times.",
-                    403,
-                )
             name = payload.get("name")
-            if (
-                not isinstance(name, str)
-                or not 1 <= len(name.strip()) <= 100
-                or any(ord(c) < 32 for c in name)
-            ):
-                raise CommandError(
-                    "invalid_name", "Name your standard using 1–100 characters."
-                )
+            if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100 or any(ord(c) < 32 for c in name):
+                raise CommandError("invalid_name", "Name your standard using 1–100 characters.")
             tables = validate_standard_tables(payload.get("tables"))
-            if item is None:
-                item = {
-                    "standard_set_id": uuid4().hex,
-                    "reference_source": None,
-                    "replaces_standard_set_id": None,
-                    "enabled": True,
-                    "removed": False,
-                    "revision": 0,
-                }
-            item["name"] = name.strip()
+            original = None
             if not standard_set_id and payload.get("copy_from"):
                 original = standard_set_detail(connection, payload["copy_from"])
-                if (
-                    type(payload.get("copy_revision")) is not int
-                    or payload["copy_revision"] != original["revision"]
-                ):
-                    raise CommandError(
-                        "revision_conflict",
-                        "The source standard changed. Copy it again before saving.",
-                        409,
-                    )
-                item["replaces_standard_set_id"] = (
-                    original.get("replaces_standard_set_id")
-                    or original["standard_set_id"]
-                )
-        if action != "delete" and item["enabled"]:
+                if type(payload.get("copy_revision")) is not int or payload["copy_revision"] != original["revision"]:
+                    raise CommandError("revision_conflict", "The source standard changed. Copy it again before saving.", 409)
+            defaults = item or original or {}
+            try:
+                applicability = StandardApplicability.from_value({
+                    key: payload.get(key, defaults.get(key))
+                    for key in ("applies_from_season", "applies_through_season")
+                })
+            except ValueError as exc:
+                raise CommandError("invalid_seasons", str(exc)) from exc
+            if item is None:
+                item = {"standard_set_id": uuid4().hex, "reference_source": None, "scope": StandardScope.CLUB,
+                        "replaces_standard_set_id": (original.get("replaces_standard_set_id") or original["standard_set_id"]) if original else None,
+                        "enabled": True, "removed": False, "revision": 0}
+            item.update(name=name.strip(), **applicability.as_dict())
+            if payload.get("new_version"):
+                if payload["new_version"] is not True or not original or original["scope"] == StandardScope.GLOBAL or standard_set_id:
+                    raise CommandError("invalid_version", "Choose a club standard to create a season version.")
+                first = applicability.applies_from_season
+                previous = StandardApplicability.from_value(original)
+                if first is None or first <= MIN_STANDARD_SEASON or (previous.applies_from_season is not None and first <= previous.applies_from_season):
+                    raise CommandError("invalid_seasons", "A new version must start after the earlier version's first season.")
+                if previous.contains(first):
+                    original.update(applies_through_season=first-1, revision=original["revision"]+1)
+                    repository.update_set(connection, original)
+                    repository.record_revision(connection, original, "split", actor)
+        if item["enabled"] and item["scope"] == StandardScope.CLUB:
+            applicability = StandardApplicability.from_value(item)
+            lineage = item.get("replaces_standard_set_id") or item["standard_set_id"]
             for other in list_standard_sets(connection):
-                if (
-                    other["standard_set_id"] != item["standard_set_id"]
-                    and (
-                        other["standard_set_id"] == item.get("replaces_standard_set_id")
-                        or other.get("replaces_standard_set_id")
-                        == item["standard_set_id"]
-                        or (
-                            item.get("replaces_standard_set_id")
-                            and other.get("replaces_standard_set_id")
-                            == item["replaces_standard_set_id"]
-                        )
-                    )
-                    and other["enabled"]
-                ):
-                    other.update(enabled=False, revision=other["revision"] + 1)
-                    (
-                        repository.update_set
-                        if other["revision"] > 1
-                        else repository.insert_set
-                    )(connection, other)
-                    affected_sets.append(
-                        {
-                            key: other[key]
-                            for key in ("standard_set_id", "enabled", "revision")
-                        }
-                    )
+                if (other["enabled"] and other["scope"] == StandardScope.CLUB and other["standard_set_id"] != item["standard_set_id"]
+                        and (other.get("replaces_standard_set_id") or other["standard_set_id"]) == lineage
+                        and applicability.overlaps(StandardApplicability.from_value(other))):
+                    raise CommandError("overlapping_seasons", f"These seasons overlap {other['name']} ({other['applicability_label']}). Choose a separate range or edit that version.", 409)
         existed = bool(item["revision"])
         item["revision"] += 1
         (repository.update_set if existed else repository.insert_set)(connection, item)
         if action == "save":
             repository.replace_tables(connection, item["standard_set_id"], tables)
-        return {
-            **({"affected_sets": affected_sets} if affected_sets else {}),
-            **{
-                key: item[key]
-                for key in ("standard_set_id", "name", "enabled", "removed", "revision")
-            },
-        }
+            item["tables"] = tables
+        repository.record_revision(connection, item, action, actor)
+        return {key: item[key] for key in ("standard_set_id", "name", "enabled", "removed", "revision", "applies_from_season", "applies_through_season")}
 
 
 def effective_standard_rows():
-    from flask import g
+    from flask import g, has_request_context
     from swimresults.results.standards.cache import request_snapshot, copy_rows
 
+    snapshot = request_snapshot()
+    if not has_request_context():
+        return copy_rows(snapshot.rows)
     if "effective_standard_rows" not in g:
-        g.effective_standard_rows = copy_rows(request_snapshot().rows)
+        g.effective_standard_rows = copy_rows(snapshot.rows)
     return g.effective_standard_rows
 
 
@@ -977,9 +949,14 @@ def _effective_standard_rows(connection, reference_rows, event_catalog):
         if item["enabled"]
     }
     sources = {source for item in sets.values() for source in item.get("sources", [])}
-    rows = [
-        row for row in reference_rows if row["source"] in sources
-    ]
+    from swimresults.results.standards.history import published_editions
+    series_keys = {reference_key(row): standard_series_key(row)
+                   for edition, dimensions in published_editions()
+                   for values in dimensions.values() for row in values}
+    series_keys.update({reference_key(row): standard_series_key(row) for row in reference_rows})
+    reference_series = {stable_public_id("standard", key): series for key, series in series_keys.items()}
+    rows = [{**row, "_series": standard_series_key(row)}
+            for row in reference_rows if row["source"] in sources]
     for tab in repository.standard_tables(connection):
         item = sets.get(tab["standard_set_id"])
         if item is None or item["reference_source"]:
@@ -1000,6 +977,9 @@ def _effective_standard_rows(connection, reference_rows, event_catalog):
                         else "national",
                         "meet_level": achievement.get("meet_level"),
                         "custom": True,
+                        **{key: item.get(key) for key in ("applies_from_season", "applies_through_season")},
+                        "_version": {key: item.get(key) for key in ("standard_set_id", "name", "revision", "applies_from_season", "applies_through_season")},
+                        "_replaces": (reference_series[item["replaces_standard_set_id"]],) if item.get("replaces_standard_set_id") in reference_series else (),
                         "source": item["standard_set_id"],
                         "source_name": item["name"],
                         "age_group": "9&U"
@@ -1018,3 +998,11 @@ def _effective_standard_rows(connection, reference_rows, event_catalog):
                     }
                 )
     return rows
+
+
+def rows_for_season(rows, season_id):
+    from swimresults.shared.standard_applicability import StandardApplicability
+
+    selected = [row for row in rows if StandardApplicability.from_value(row).contains(season_id)]
+    replacements = {source for row in selected for source in row.get("_replaces", ())}
+    return [row for row in selected if row.get("custom") or row.get("_series") not in replacements]

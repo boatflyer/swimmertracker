@@ -35,7 +35,22 @@ The recorded age, swim date, event, actual pool course, elapsed time, and result
 A published set of time thresholds with its original age scopes and a defined period of applicability. Annual championship editions and four-year motivational editions have independent periods.
 
 **Historical achievement**:
-The threshold achieved by an official swim using its recorded age and the published standards edition in force on its swim date. Later birthdays, roster selections, club benchmark edits, and new standards editions do not change it. An unavailable historical edition means the achievement is unknown, not that a newer edition applies.
+The threshold achieved by an official swim using its recorded age and the published standards edition in force on its swim date. Later birthdays, roster selections, and new standards editions do not change it. An explicitly applicable club correction can recalculate it without changing the swim facts. An unavailable historical edition means the achievement is unknown, not that a newer edition applies.
 
 **Current comparison**:
 An evaluation of a saved time against the club's currently applied benchmarks and selected competition-age context. This comparison can change and is separate from the swim's historical achievement.
+
+**Standards scope**:
+The ownership of a standards collection: global collections are shared and read-only to clubs; club collections belong to one club and can be edited there. Both have the same applicable-season rules.
+
+**Applicable seasons**:
+The inclusive September–August result seasons in which a standards collection applies. An empty first or last season leaves that side of the range open, regardless of the collection's scope.
+
+**Standards season version**:
+A club-owned set of cuts with an inclusive range of September–August result seasons. Versions of the same standards series cannot overlap while applied.
+
+**Standards correction**:
+An edit to cuts or their applicability that recalculates classifications for affected seasons while preserving recorded swim facts and the earlier revision.
+
+**Standards revision**:
+A retained record of a standards version before or after a correction, application change, deletion, or season split.

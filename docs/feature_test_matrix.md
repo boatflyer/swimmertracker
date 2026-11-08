@@ -1,6 +1,6 @@
 # Feature acceptance matrix
 
-Historical immutability: `tests/test_historical_standards.py` asserts exact persisted rows and ratings across birthday refresh, roster changes, club-standard edits, reference refresh, API/analysis reads and exports; it also pins editions and tests annual/quad date boundaries and missing evidence. `test_browser_workflows.py::test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts` verifies direct desktop/dynamic mobile historical badges and analysis ratings with current-only lines under real CSP. See [rules and archive coverage](historical-standards.md).
+Historical evidence: `tests/test_historical_standards.py` asserts exact persisted rows and published-edition ratings across birthday refresh, roster changes, unrelated benchmark edits, reference refresh, API/analysis reads and exports; it also pins editions and tests annual/quad date boundaries and missing evidence. `test_browser_workflows.py::test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts` verifies direct desktop/dynamic mobile historical badges and analysis ratings with current-only lines under real CSP. See [rules and archive coverage](historical-standards.md).
 
 This matrix maps every logic contract in `docs/features.md` to tests that prove an observable result. Primary proofs use the real Flask app, SQLite, generated exports, or Playwright. Helper-level tests are supporting evidence only.
 
@@ -184,3 +184,9 @@ See [the migration and performance audit](audits/seasonal-current-ages-2026-10-1
 ### API response processing (#62)
 
 `tests/test_api_serialization.py` covers nested private redaction, tuple normalization, public-only row budgets at/below/above the limit, and registered response validation. `tests/test_api_contracts.py` covers zero response decode for trusted successes, unmarked/HEAD normalization, one standards data encoding, live request metadata, matching/stale/weak/multiple validators, 304 before body construction, gzip, changed standards, structured limits and live coach/family revocation. Existing UI compression/private-cache contracts remain covered by `tests/test_ui_audit.py`. See [the response-processing audit](audits/api-response-processing-2026-10-18.md) for alternating handler and separate uncached browser measurements.
+
+## Season-applicable standards corrections
+
+`tests/test_standard_versions.py` covers the exact 52.10 regression, recorded-date season boundaries, correction revisions, preserved facts/publications, atomic version splits and rollback, API/service/SQLite overlap rejection, cross-club history isolation, exact migration baselines, and zero revision-history reads in result requests. Browser workflows cover direct/dynamic editing, new season versions, mobile controls, overlap feedback, real CSP and page errors, plus isolated contexts in one session-owned Chromium process. Existing CSV/XLSX checks assert corrected recorded-swim styles and selected-season reference cuts.
+
+Shared global/club season fields, scope-based edit restrictions and additive migration 43 are covered by the global-scope and migration cases in `tests/test_standard_versions.py`, direct API mutation coverage in `tests/test_club_standards.py`, and the global-to-club-copy browser workflow.

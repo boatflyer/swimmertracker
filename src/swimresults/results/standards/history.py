@@ -1,4 +1,3 @@
-from datetime import date
 from copy import deepcopy
 from functools import lru_cache
 import hashlib
@@ -20,29 +19,38 @@ def published_editions():
             raise ValueError(f"Historical standards edition checksum mismatch: {item['source']}")
         edition = StandardsEdition(
             item["source"], item["family"], item["source_season"], item["source_url"],
-            date.fromisoformat(item["starts_on"]), date.fromisoformat(item["ends_before"]),
+            item["applies_from_season"], item["applies_through_season"],
         )
-        if edition.starts_on >= edition.ends_before:
-            raise ValueError(f"Invalid historical standards period: {edition.source}")
-        for existing, _ in editions:
+        for existing, existing_dimensions in editions:
             if existing.source == edition.source:
                 raise ValueError(f"Duplicate historical edition: {edition.source}")
-            if (existing.family == edition.family == "national"
-                    and existing.starts_on < edition.ends_before and edition.starts_on < existing.ends_before):
-                raise ValueError(f"Overlapping national editions: {existing.source}, {edition.source}")
+            if existing.applicability.overlaps(edition.applicability):
+                existing_keys = {(row["age_group"], row["gender"], row["event"], row["course"], row.get("standard"), row.get("meet_level"))
+                                 for rows in existing_dimensions.values() for row in rows}
+                if existing.family == edition.family and any(tuple(values[:6]) in existing_keys for values in item["rows"]):
+                    raise ValueError(f"Overlapping standards editions: {existing.source}, {edition.source}")
         dimensions = {}
         for values in item["rows"]:
-            row = MappingProxyType(dict(zip(archive["columns"], values)))
+            row = MappingProxyType({**dict(zip(archive["columns"], values)), "family": edition.family, "source": edition.source, "source_season": edition.source_season, "source_url": edition.source_url, "scope": "global", **edition.applicability.as_dict()})
             dimensions.setdefault((row["gender"], row["event"], row["course"]), []).append(row)
         editions.append((edition, MappingProxyType({key: tuple(rows) for key, rows in dimensions.items()})))
     return tuple(editions)
 
 
-@lru_cache(maxsize=1024)
-def historical_lookups(context, gender, event, course):
-    from swimresults.results.standards.loader import _national_rows, _illinois_rows
+@lru_cache(maxsize=32)
+def published_season_rows(season_id):
+    from swimresults.results.standards.service import standard_series_key
 
-    national_rows, illinois_rows = [], []
+    return tuple(MappingProxyType({**row, "_series": standard_series_key(row)})
+                 for edition, dimensions in published_editions() if edition.applicability.contains(season_id)
+                 for rows in dimensions.values() for row in rows)
+
+
+@lru_cache(maxsize=1024)
+def published_context_rows(context, gender, event, course):
+    from swimresults.results.standards.service import standard_series_key
+
+    rows = []
     basis = {"national": None, "illinois": []}
     if context.swim_date is not None and context.recorded_age is not None:
         for edition, dimensions in published_editions():
@@ -51,22 +59,37 @@ def historical_lookups(context, gender, event, course):
             matching = [dict(row) for row in dimensions.get((gender, event, course), ())
                         if age_matches_group(context.recorded_age, row["age_group"])]
             if edition.family == "national":
-                national_rows.extend(matching)
                 basis["national"] = edition.metadata()
-            else:
-                if matching:
-                    basis["illinois"].append(edition.metadata())
-                for row in matching:
+            elif matching:
+                basis["illinois"].append(edition.metadata())
+            for row in matching:
+                if edition.family != "national":
                     row["age_group"] = illinois_age_label(context.recorded_age)
-                illinois_rows.extend(matching)
-    return _national_rows(national_rows), _illinois_rows(illinois_rows), basis
+                row["_series"] = standard_series_key(row)
+                rows.append(row)
+    return tuple(rows), basis
+
+
+@lru_cache(maxsize=1024)
+def historical_lookups(context, gender, event, course):
+    from swimresults.results.standards.loader import _national_rows, _illinois_rows
+
+    rows, basis = published_context_rows(context, gender, event, course)
+    return (_national_rows(row for row in rows if row["family"] == "national"),
+            _illinois_rows(row for row in rows if row["family"] == "illinois"), basis)
 
 
 def classify_historical_swim(result, gender):
     from swimresults.results.standards.service import apply_qualification_appearance, classify_standard, classify_illinois_qualifiers
 
     context = HistoricalSwimContext.from_result(result)
-    national, illinois, basis = historical_lookups(
+    from flask import has_request_context
+    lookup = historical_lookups
+    from swimresults.results.standards.cache import active_collection
+    if has_request_context() or active_collection() is not None:
+        from swimresults.results.standards.cache import request_collection
+        lookup = request_collection().historical_lookups
+    national, illinois, basis = lookup(
         context, standards_gender(gender), standards_event_name(result), standards_course(result.get("event_course")),
     )
     historical = {key: value for key, value in result.items()

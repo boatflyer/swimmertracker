@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.results.standards.cache import with_standards_connection
 from swimresults.shared.ages import SeasonAgeAssignment
 from swimresults.shared.championship_calendar import AgeContextResolver
 from swimresults.shared.season_age_scope import assignment_allows
@@ -134,7 +135,20 @@ class ExportSelection:
     age_resolver: AgeContextResolver = field(default_factory=AgeContextResolver, compare=False)
 
 
-def normalize_export_selection(
+@with_standards_connection
+def normalize_export_selection(connection, *, season_id, course, gender="", age_groups=(), requested_groups=None, coach_scope=None, format_name="xlsx"):
+    from swimresults.shared.standard_applicability import standards_for_season
+
+    try:
+        selected_season = int(season_id)
+    except (TypeError, ValueError):
+        selected_season = None
+    with standards_for_season(selected_season):
+        return _normalize_export_selection(connection, season_id=season_id, course=course, gender=gender,
+            age_groups=age_groups, requested_groups=requested_groups, coach_scope=coach_scope, format_name=format_name)
+
+
+def _normalize_export_selection(
     connection: sqlite3.Connection,
     *,
     season_id: str,
@@ -239,7 +253,16 @@ def normalize_export_selection(
     return ExportSelection(union, pairs, allowed_gender, allowed_age_group, selected_tabs, projections, resolver)
 
 
-def build_export_sheets(
+@with_standards_connection
+def build_export_sheets(connection, *, season_id=None, course_code="", selection=None):
+    from swimresults.shared.standard_applicability import standards_for_season
+
+    selected_season = selection.group.season_id if selection else season_id
+    with standards_for_season(selected_season):
+        return _build_export_sheets(connection, season_id=season_id, course_code=course_code, selection=selection)
+
+
+def _build_export_sheets(
     connection: sqlite3.Connection,
     *,
     season_id: int | None = None,

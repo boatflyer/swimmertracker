@@ -3,6 +3,7 @@ from datetime import date
 from typing import Mapping
 
 from swimresults.shared.ages import RecordedSwimAge
+from swimresults.shared.standard_applicability import StandardApplicability
 
 
 @dataclass(frozen=True, slots=True)
@@ -11,17 +12,23 @@ class StandardsEdition:
     family: str
     source_season: str
     source_url: str
-    starts_on: date
-    ends_before: date
+    applies_from_season: int | None
+    applies_through_season: int | None
+
+    def __post_init__(self):
+        StandardApplicability(self.applies_from_season, self.applies_through_season)
+
+    @property
+    def applicability(self):
+        return StandardApplicability(self.applies_from_season, self.applies_through_season)
 
     def applies_on(self, swim_date: date) -> bool:
-        return self.starts_on <= swim_date < self.ends_before
+        return self.applicability.contains_date(swim_date)
 
     def metadata(self) -> dict:
         return {
             "source": self.source, "source_season": self.source_season,
-            "source_url": self.source_url, "starts_on": self.starts_on.isoformat(),
-            "ends_before": self.ends_before.isoformat(),
+            "source_url": self.source_url, **self.applicability.as_dict(),
         }
 
 

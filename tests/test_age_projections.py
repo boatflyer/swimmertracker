@@ -624,7 +624,7 @@ def test_offline_age_migration_failure_rolls_back_schema_and_facts(tmp_path):
         SeasonAgeAssignment, "resolve", side_effect=ValueError("invalid assignment")
     ):
         with pytest.raises(sqlite3.OperationalError, match="user-defined function"):
-            run_migrations(c, MIGRATIONS_DIR)
+            run_migrations(c, MIGRATIONS_DIR, through_version=41)
     assert [
         tuple(row)
         for row in c.execute(
@@ -633,7 +633,7 @@ def test_offline_age_migration_failure_rolls_back_schema_and_facts(tmp_path):
     ] == schema
     assert [tuple(row) for row in c.execute("SELECT * FROM club_athletes")] == athletes
     assert [tuple(row) for row in c.execute("SELECT * FROM roster_members")] == members
-    assert run_migrations(c, MIGRATIONS_DIR) == 1
+    assert run_migrations(c, MIGRATIONS_DIR, through_version=41) == 1
     assert c.execute("SELECT count(*) FROM roster_age_assignments").fetchone()[0] == 1
     assert not c.execute("PRAGMA foreign_key_check").fetchall()
     c.close()

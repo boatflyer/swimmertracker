@@ -371,7 +371,7 @@ allow_intended_data_changes = sys.argv[5] == "1"
 refresh_standards = sys.argv[6] == "1"
 if refresh_standards:
     connection.execute("ATTACH DATABASE ? AS reference", (sys.argv[7],))
-    columns = "family,source,source_url,source_season,age_group,gender,event,course,standard,meet_level,section,time,seconds"
+    columns = "family,source,source_url,source_season,age_group,gender,event,course,standard,meet_level,section,time,seconds,applies_from_season,applies_through_season"
     for left, right in (("main", "reference"), ("reference", "main")):
         if connection.execute(f"SELECT {columns} FROM {left}.time_standards EXCEPT SELECT {columns} FROM {right}.time_standards").fetchone():
             raise SystemExit("installed standards differ from the staged reference")

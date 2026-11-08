@@ -93,7 +93,7 @@ def test_historical_rating_uses_actual_pool_course_and_retains_equal_cuts(course
     assert result["standard_label"] == "AAA"
 
 
-@pytest.mark.parametrize("change", ["cut", "overlapping_edition"])
+@pytest.mark.parametrize("change", ["cut", "overlapping_edition", "overlapping_illinois_edition"])
 def test_runtime_rejects_corrupted_or_overlapping_historical_editions(change, tmp_path, monkeypatch):
     from swimresults.results.standards import history
 
@@ -101,14 +101,15 @@ def test_runtime_rejects_corrupted_or_overlapping_historical_editions(change, tm
     if change == "cut":
         archive["editions"][0]["rows"][0][-1] = 1.0
     else:
-        duplicate = dict(archive["editions"][0], source="overlapping_national_edition")
+        original = next(edition for edition in archive["editions"] if edition["family"] == ("illinois" if change == "overlapping_illinois_edition" else "national"))
+        duplicate = dict(original, source="overlapping_edition")
         archive["editions"].append(duplicate)
     path = tmp_path / "changed-history.json"
     path.write_text(json.dumps(archive))
     monkeypatch.setattr(history, "HISTORICAL_STANDARDS_PATH", path)
     history.published_editions.cache_clear()
     try:
-        with pytest.raises(ValueError, match="checksum mismatch|Overlapping national editions"):
+        with pytest.raises(ValueError, match="checksum mismatch|Overlapping standards editions"):
             history.published_editions()
     finally:
         history.published_editions.cache_clear()
@@ -153,9 +154,9 @@ def test_unavailable_or_ineligible_history_never_uses_current_fallback(changes):
 
 
 def test_edition_and_returned_metadata_cannot_rewrite_historical_lookup():
-    edition = StandardsEdition("source", "national", "2021-2024", "https://example.test", date(2020, 9, 1), date(2024, 9, 1))
+    edition = StandardsEdition("source", "national", "2021-2024", "https://example.test", 24, 27)
     with pytest.raises(FrozenInstanceError):
-        edition.ends_before = date(2030, 1, 1)
+        edition.applies_through_season = 33
     result = classify_historical_swim(historical_row(), "F")
     result["standards_basis"]["national"]["source_season"] = "changed"
     result["age_group_appearance"]["color"] = "#ffffff"

@@ -1,4 +1,5 @@
 from __future__ import annotations
+from swimresults.results.standards.cache import with_standards_connection
 from swimresults.shared.ages import assignment_metadata
 from swimresults.shared.championship_calendar import AgeContextResolver
 
@@ -132,6 +133,7 @@ def fetch_swimmer_summaries(
     return summaries
 
 
+@with_standards_connection
 def fetch_swimmer_detail(
     connection: sqlite3.Connection,
     swimmer_id: int,

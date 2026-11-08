@@ -16,6 +16,22 @@ class TableSpec:
     insert_expressions: tuple[str, ...] | None = None
 
 
+TIME_STANDARDS = TableSpec(
+    base_name="time_standards",
+    columns=("standard_id", "family", "source", "source_url", "source_season", "age_group", "gender", "event", "course",
+             "standard", "meet_level", "section", "time", "seconds", "applies_from_season", "applies_through_season"),
+    create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+        standard_id INTEGER PRIMARY KEY, family TEXT NOT NULL CHECK(family IN ('national','illinois')),
+        source TEXT NOT NULL, source_url TEXT NOT NULL, source_season TEXT NOT NULL DEFAULT '',
+        age_group TEXT NOT NULL, gender TEXT NOT NULL, event TEXT NOT NULL, course TEXT NOT NULL,
+        standard TEXT, meet_level TEXT, section TEXT, time TEXT NOT NULL, seconds REAL NOT NULL CHECK(seconds>0),
+        applies_from_season INTEGER CHECK(applies_from_season IS NULL OR (typeof(applies_from_season)='integer' AND applies_from_season BETWEEN -96 AND 203)),
+        applies_through_season INTEGER CHECK(applies_through_season IS NULL OR (typeof(applies_through_season)='integer' AND applies_through_season BETWEEN -96 AND 203)),
+        CHECK(applies_from_season IS NULL OR applies_through_season IS NULL OR applies_from_season<=applies_through_season))""",
+    pk_columns=("standard_id",),
+)
+
+
 STANDARDS_STATE = TableSpec(
     base_name="standards_state",
     columns=("singleton", "database_uuid", "epoch"),
@@ -55,6 +71,8 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
             "name",
             "reference_source",
             "replaces_standard_set_id",
+            "applies_from_season",
+            "applies_through_season",
             "enabled",
             "removed",
             "revision",
@@ -62,12 +80,26 @@ _RESULTS_TABLES: tuple[TableSpec, ...] = (
         create_sql="""CREATE TABLE IF NOT EXISTS {table} (
             standard_set_id TEXT PRIMARY KEY, name TEXT NOT NULL, reference_source TEXT,
             replaces_standard_set_id TEXT,
+            applies_from_season INTEGER CHECK(applies_from_season IS NULL OR (typeof(applies_from_season)='integer' AND applies_from_season BETWEEN -96 AND 203)),
+            applies_through_season INTEGER CHECK(applies_through_season IS NULL OR (typeof(applies_through_season)='integer' AND applies_through_season BETWEEN -96 AND 203)),
             enabled INTEGER NOT NULL DEFAULT 1 CHECK(enabled IN (0,1)),
             removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0,1)),
             revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>0),
+            CHECK(applies_from_season IS NULL OR applies_through_season IS NULL OR applies_from_season<=applies_through_season),
             UNIQUE (reference_source),
             CHECK(removed=0 OR (reference_source IS NOT NULL AND enabled=0)))""",
         pk_columns=("standard_set_id",),
+    ),
+    TableSpec(
+        base_name="standard_revisions",
+        columns=("standard_set_id", "revision", "action", "actor", "created_at", "snapshot_json"),
+        create_sql="""CREATE TABLE IF NOT EXISTS {table} (
+            standard_set_id TEXT NOT NULL, revision INTEGER NOT NULL CHECK(revision>0),
+            action TEXT NOT NULL CHECK(action IN ('baseline','save','apply','delete','split')),
+            actor TEXT NOT NULL, created_at TEXT NOT NULL,
+            snapshot_json TEXT NOT NULL CHECK(json_valid(snapshot_json) AND json_type(snapshot_json)='object'),
+            PRIMARY KEY(standard_set_id,revision))""",
+        pk_columns=("standard_set_id", "revision"),
     ),
     TableSpec(
         base_name="standard_tables",

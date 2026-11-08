@@ -1,8 +1,8 @@
 # Database schema
 
-Historical achievement reads immutable published cuts from `resources/standards_history.json`, independently of the live `time_standards` table. No historical classification is written into result facts, and a live reference refresh cannot replace archived cuts. Recorded swim facts remain unchanged by birthdays, roster changes, standards edits or reads. See [historical standards](historical-standards.md).
+Historical achievement reads immutable published cuts from `resources/standards_history.json`, independently of the live `time_standards` table. No classification is written into result facts. Explicit club season corrections can reclassify matching swims; a live reference refresh cannot replace archived cuts. Recorded swim facts remain unchanged by birthdays, roster changes, standards edits or reads. See [historical standards](historical-standards.md).
 
-Current head: **1.17.0** (compatibility ledger **41**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
+Current head: **1.19.0** (compatibility ledger **43**). Apply schema changes offline with `uv run swimresults-migrate`. Runtime connections reject older heads. See [the illustrated schema](structural-reform.html#schema) for the `1.7.0+029` shared-fact cutover and [architecture](architecture.md) for application boundaries.
 
 ## Physical model
 
@@ -84,6 +84,8 @@ Migration files use `MAJOR.MINOR.PATCH+NNN_description.sql`.
 | **1.15.1** | 39 | Resolve linked meet display names and correct the verified FMC Red White Blue title. |
 | **1.16.0** | 40 | Add transactional standards epoch and cross-worker cache invalidation. |
 | **1.17.0** | 41 | Persist current-age freshness and retained seasonal assignments; schedule indexed birthday refresh. |
+| **1.18.0** | 42 | Club standard season ranges, overlap constraints and append-only revision snapshots. |
+| **1.19.0** | 43 | Global standards use the same stored season applicability columns as club standards. |
 
 Before cutover, supported older roster/eligibility repairs run offline. The cutover inventories columns and counts, copies through the runtime scoped constraints, verifies counts and foreign keys, then removes the old physical tenant tables in the same transaction as the `1.7.0+029` ledger entry. Unmodeled tables/columns are archived losslessly as private JSON in `legacy_archive`; their original inventory remains queryable. A failed cutover leaves the database at `1.6.0+028` with its legacy tables intact, ready for correction/retry. Earlier applied migrations are not rolled back across the entire upgrade program.
 
@@ -131,3 +133,13 @@ The global control-plane `account_email_changes` table stores only a SHA-256 bea
 `club_age_refresh_state`, exposed as `age_refresh_state`, stores one durable completion date per club. The managed birthday worker catches up before READY, acquires `BEGIN IMMEDIATE`, rechecks the marker, recomputes only due rows, and commits projections and marker together. Requests remain read-only. Existing `roster_members.eligibility_age` and every historical result age remain unchanged.
 
 The offline migration backfills each saved seasonal roster using the same explicit `CourseSeason` resolver as new membership writes. Verified DOB or saved eligibility evidence determines groups; missing/invalid evidence remains unknown. New clubs receive an initial incomplete marker and use the same physical write triggers. See [the age audit](audits/seasonal-current-ages-2026-10-17.md) for private-backup integrity evidence.
+
+## Standards season versions (ledger 42)
+
+`club_standard_sets` adds nullable integer `applies_from_season` and `applies_through_season`, with inclusive ordering/type constraints. `replaces_standard_set_id` identifies the original series for sibling club versions; published IDs remain virtual until a club stores application preferences. The club/series/range expression index and insert/update triggers reject overlapping enabled siblings. Reference baselines can coexist with corrections, whose ranges determine precedence.
+
+`club_standard_revisions` stores full JSON snapshots, actions (`baseline`, `save`, `apply`, `delete`, `split`), actor and timestamp. Its primary key is `(club_id,standard_set_id,revision)`. It references the club but deliberately does not cascade from the current collection; immutable triggers retain revisions after deletion. Migration seeds exact baseline snapshots of existing stored versions without changing old column values, shared cuts or result facts. Both relations have tenant-scoped aliases; ordinary requests still do no persistent DDL. Existing standards mutation triggers cover bound changes and version splits through the same durable epoch.
+
+## Shared standards applicability (ledger 43)
+
+`time_standards` stores the same nullable inclusive integer `applies_from_season` and `applies_through_season` columns as `club_standard_sets`. Migration 43 backfills packaged reference ranges without changing existing cuts, IDs or row counts. Type, domain and range-order constraints match the club model. Scope determines edit permission; reference application preferences cannot override a global collection's range. Archived editions use the same fields and preserve equivalent original boundaries.

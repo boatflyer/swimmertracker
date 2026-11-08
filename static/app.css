@@ -4462,3 +4462,13 @@ dialog.context-share-modal, dialog.relay-editor-modal { inset: 0; margin: auto; 
 .group-export-grid-row + .group-export-grid-row { border-top: 1px solid var(--rule); }
 .group-export-grid-row label { display: grid; place-items: center; cursor: pointer; }
 .group-export-grid-row input { width: 1.05rem; height: 1.05rem; accent-color: var(--accent); }
+
+.standard-applicability { display: grid; gap: 0.75rem; padding: 1rem 0; border-block: 1px solid var(--rule); margin-bottom: 1rem; }
+.standard-applicability h2 { margin: 0; }
+.standard-applicability p { margin: 0.25rem 0 0; }
+.standard-season-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 16rem)); gap: 1rem; }
+.standard-history { margin: 1rem 0; }
+.standard-history summary { cursor: pointer; }
+.standard-history ol { display: grid; gap: 0.75rem; padding-left: 1.25rem; }
+.standard-history li > span { display: block; }
+@media (max-width: 540px) { .standard-season-fields { grid-template-columns: minmax(0, 1fr); } }

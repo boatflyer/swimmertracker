@@ -271,3 +271,7 @@ Public static assets bypass authenticated-session refresh and cookie renewal, in
 ## API envelope trust and public-row limits
 
 Envelope trust is a private Python response attribute, never a client header. Recursive public serialization excludes private subtrees before counting the query row budget. Conditional references still resolve live account/family access and public data before returning 304; only public data determines the ETag, and request metadata is never reused.
+
+Standards season corrections and revisions are club-owned. Existing CSRF, role, idempotency and optimistic-revision checks apply to saves, range changes, splits, application toggles and deletes. SQLite also rejects overlapping enabled siblings and mutation/deletion of revision snapshots. History survives collection deletion and is never read by ordinary result endpoints. Shared published cuts and immutable swim facts are not rewritten by a club correction.
+
+Standards collection ownership is exposed as global or club scope. The same season bounds apply to both. Club mutations reject global names, cuts and bounds even when submitted through an application command or with a forged scope; club-owned application/hide preferences remain mutable.

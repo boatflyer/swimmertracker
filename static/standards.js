@@ -3,7 +3,7 @@ SwimLib.registerComponents(() => {
     standards: [], error: "", busy: false, deleteTarget: null, controller: null,
     init() { this.standards = JSON.parse(this.$root.querySelector("[data-standard-sets]").textContent); },
     destroy() { this.controller?.abort(); },
-    copyUrl(item) { return SwimLib.clubUrl(`/manage/standards/new?copy_from=${encodeURIComponent(item.standard_set_id)}`); },
+    copyUrl(item) { return SwimLib.clubUrl(`/manage/standards/new?copy_from=${encodeURIComponent(item.standard_set_id)}${item.scope === "global" ? "" : "&new_version=1"}`); },
     viewUrl(item) { return SwimLib.clubUrl(`/manage/standards/${encodeURIComponent(item.standard_set_id)}`); },
     get visibleStandards() { return this.standards.filter(item => !item.removed); },
     get removedStandards() { return this.standards.filter(item => item.removed); },
@@ -30,10 +30,6 @@ SwimLib.registerComponents(() => {
       const data = await this.mutate(item, "PATCH", {enabled});
       if (data) {
         Object.assign(item, data);
-        for (const update of data.affected_sets || []) {
-          const other = this.standards.find(row => row.standard_set_id === update.standard_set_id);
-          if (other) Object.assign(other, update);
-        }
       }
       else item.enabled = previous;
     },
@@ -53,6 +49,7 @@ SwimLib.registerComponents(() => {
   Alpine.data("standardEditor", () => ({
     palette: [], colorGrid: [], colorTarget: null, colorFocus: 0, copySource: null, sourceUrls: [],
     ageDraft: [], removeAgeTarget: null,
+    appliesFrom: "", appliesThrough: "", history: [], newVersion: false,
     name: "", standardId: null, revision: 0, readOnly: false,
     ageGroups: [], courses: [], events: {}, groups: [], tables: [], course: "SCY", activeKey: "",
     step: "selection", busy: false, error: "", controller: null, removeTarget: null,
@@ -64,11 +61,22 @@ SwimLib.registerComponents(() => {
       this.palette = data.palette;
       this.colorGrid = data.color_grid;
       this.copySource = data.copy_source;
+      this.newVersion = data.new_version;
+      this.history = data.history;
+      this.appliesFrom = String(data.current_season);
       const item = data.standard || data.copy_source;
       if (item) {
-        this.name = data.copy_source ? `${item.name} (club copy)` : item.name;
+        this.name = data.copy_source && !this.newVersion ? `${item.name} (club copy)` : item.name;
+        this.appliesFrom = item.applies_from_season == null ? "" : String(item.applies_from_season);
+        this.appliesThrough = item.applies_through_season == null ? "" : String(item.applies_through_season);
+        if (this.newVersion) {
+          this.appliesFrom = String(item.applies_through_season == null
+            ? Math.max(data.current_season, item.applies_from_season ?? data.current_season) + 1
+            : item.applies_through_season + 1);
+          this.appliesThrough = "";
+        }
         this.standardId = data.standard ? item.standard_set_id : null; this.revision = item.revision;
-        this.readOnly = !!data.standard?.reference_source;
+        this.readOnly = data.standard?.scope === "global";
         this.sourceUrls = item.source_urls || [];
         this.tables = item.tables;
         this.tables.forEach(tab => tab.rows.forEach(row => { row._key = crypto.randomUUID(); }));
@@ -97,7 +105,7 @@ SwimLib.registerComponents(() => {
         label: row.label, times: row.times, ...(row.meet_level ? {meet_level: row.meet_level} : {}), ...(row.appearance ? {appearance: row.appearance} : {}),
       }))}));
     },
-    serializeState() { return JSON.stringify({name: this.name, groups: this.groups, tables: this.tablePayload()}); },
+    serializeState() { return JSON.stringify({name: this.name, appliesFrom: this.appliesFrom, appliesThrough: this.appliesThrough, groups: this.groups, tables: this.tablePayload()}); },
     get dirty() { return !this.readOnly && this.savedState !== this.serializeState(); },
     tableKey(tab) { return `${tab.gender}|${tab.age_group}|${tab.course}`; },
     tabId(tab) { return `standard-age-${this.tableKey(tab).replace(/[^a-z0-9]/gi, '-')}`; },
@@ -117,7 +125,7 @@ SwimLib.registerComponents(() => {
       else this.activeKey = this.tableKey(this.visibleTables[next]);
       this.$nextTick(() => tabs[next].focus());
     },
-    copyUrl() { return SwimLib.clubUrl(`/manage/standards/new?copy_from=${encodeURIComponent(this.standardId)}`); },
+    copyUrl() { return SwimLib.clubUrl(`/manage/standards/new?copy_from=${encodeURIComponent(this.standardId)}${this.readOnly ? "" : "&new_version=1"}`); },
     colorName(row) {
       const color = this.appearanceFor(row).color;
       return color ? this.palette.find(item => item.color === color)?.label
@@ -202,6 +210,9 @@ SwimLib.registerComponents(() => {
       try {
         const saved = await SwimLib.apiRequest(`/api/v1/standard-sets${this.standardId ? '/' + encodeURIComponent(this.standardId) : ''}`, {
           method: this.standardId ? "PUT" : "POST", body: {name: this.name, revision: this.revision, tables: this.tablePayload(),
+            applies_from_season: this.appliesFrom === "" ? null : Number(this.appliesFrom),
+            applies_through_season: this.appliesThrough === "" ? null : Number(this.appliesThrough),
+            ...(this.newVersion ? {new_version: true} : {}),
             ...(this.copySource ? {copy_from: this.copySource.standard_set_id, copy_revision: this.copySource.revision} : {})},
           key: crypto.randomUUID(), signal: this.controller.signal,
         });

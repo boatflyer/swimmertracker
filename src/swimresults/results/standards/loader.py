@@ -82,7 +82,8 @@ def load_national_standards(*, gender=None, event=None, course=None):
         if "national_standard_lookup" not in g:
             g.national_standard_lookup = copy_national(snapshot.national)
         return g.national_standard_lookup
-    lookup = _national(_active_path())
+    from swimresults.results.standards.cache import active_collection, copy_national, request_snapshot
+    lookup = copy_national(request_snapshot().national) if active_collection() is not None else _national(_active_path())
     if (gender, event, course) != (None, None, None):
         return {key: rows for key, rows in lookup.items() if key[1:] == (gender, event, course)}
     return lookup
@@ -92,12 +93,14 @@ def load_illinois_standards():
     from flask import has_request_context, g
 
     if has_request_context():
+        from swimresults.results.standards.cache import request_snapshot, copy_illinois
+        snapshot = request_snapshot()
         if "illinois_standard_lookup" not in g:
-            from swimresults.results.standards.cache import request_snapshot, copy_illinois
 
-            g.illinois_standard_lookup = copy_illinois(request_snapshot().illinois)
+            g.illinois_standard_lookup = copy_illinois(snapshot.illinois)
         return g.illinois_standard_lookup
-    return _illinois(_active_path())
+    from swimresults.results.standards.cache import active_collection, copy_illinois, request_snapshot
+    return copy_illinois(request_snapshot().illinois) if active_collection() is not None else _illinois(_active_path())
 
 
 def load_catalog_standards():
@@ -107,7 +110,8 @@ def load_catalog_standards():
         from swimresults.results.standards.cache import request_snapshot
 
         return request_snapshot().catalog
-    return _national(_active_path())
+    from swimresults.results.standards.cache import active_collection, request_snapshot
+    return request_snapshot().catalog if active_collection() is not None else _national(_active_path())
 
 
 @lru_cache(maxsize=8)
@@ -136,7 +140,7 @@ def _national_rows(rows):
 
 def _row_appearance(row, label, defaults):
     if row.get("appearance") is not None:
-        return AchievementAppearance.from_value(row["appearance"], label).as_dict()
+        return AchievementAppearance.from_value(dict(row["appearance"]), label).as_dict()
     if label not in defaults:
         defaults[label] = AchievementAppearance.for_label(label).as_dict()
     return defaults[label].copy()

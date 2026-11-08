@@ -2,44 +2,36 @@ import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 
-
-COLUMNS = (
-    "family",
-    "source",
-    "source_url",
-    "source_season",
-    "age_group",
-    "gender",
-    "event",
-    "course",
-    "standard",
-    "meet_level",
-    "section",
-    "time",
-    "seconds",
-)
-SCHEMA = """CREATE TABLE IF NOT EXISTS time_standards (
-    standard_id INTEGER PRIMARY KEY, family TEXT NOT NULL CHECK(family IN ('national','illinois')),
-    source TEXT NOT NULL, source_url TEXT NOT NULL, source_season TEXT NOT NULL DEFAULT '',
-    age_group TEXT NOT NULL, gender TEXT NOT NULL, event TEXT NOT NULL, course TEXT NOT NULL,
-    standard TEXT, meet_level TEXT, section TEXT, time TEXT NOT NULL, seconds REAL NOT NULL CHECK(seconds>0))"""
+from swimresults.platform.table_specs import TIME_STANDARDS
+from swimresults.shared.standard_applicability import StandardApplicability
 
 
-def create_schema(connection):
-    connection.execute(SCHEMA)
+COLUMNS = tuple(column for column in TIME_STANDARDS.columns if column != "standard_id")
+
+
+def create_schema(connection, *, include_applicability=True):
+    sql = TIME_STANDARDS.create_sql.format(table="time_standards")
+    if not include_applicability:
+        sql = "\n".join(line for line in sql.splitlines() if "applies_" not in line).rstrip().removesuffix(",") + ")"
+    connection.execute(sql)
     connection.execute(
         "CREATE INDEX IF NOT EXISTS standards_lookup ON time_standards(family,age_group,gender,event,course,seconds)"
     )
 
 
 def insert_rows(connection, rows):
+    rows = list(rows)
+    for row in rows:
+        StandardApplicability.from_value(row)
+    available = {row[1] for row in connection.execute("PRAGMA table_info(time_standards)")}
+    columns = tuple(column for column in COLUMNS if column in available)
     connection.executemany(
         "INSERT INTO time_standards ("
-        + ",".join(COLUMNS)
+        + ",".join(columns)
         + ") VALUES ("
-        + ",".join("?" for _ in COLUMNS)
+        + ",".join("?" for _ in columns)
         + ")",
-        [tuple(row.get(c) for c in COLUMNS) for row in rows],
+        [tuple(row.get(c) for c in columns) for row in rows],
     )
 
 
@@ -117,7 +109,7 @@ def reference_sets(connection):
     return [
         dict(row)
         for row in connection.execute(
-            "SELECT family,source,source_season,source_url,MIN(meet_level) AS meet_level FROM main.time_standards GROUP BY source,source_season,source_url ORDER BY family,source"
+            "SELECT family,source,source_season,source_url,applies_from_season,applies_through_season,MIN(meet_level) AS meet_level FROM main.time_standards GROUP BY source,source_season,source_url,applies_from_season,applies_through_season ORDER BY family,source"
         )
     ]
 
@@ -145,7 +137,7 @@ def standard_tables(connection, standard_set_id=None):
 
 def insert_set(connection, item):
     connection.execute(
-        "INSERT INTO standard_sets(standard_set_id,name,reference_source,replaces_standard_set_id,enabled,removed,revision) VALUES(?,?,?,?,?,?,?)",
+        "INSERT INTO standard_sets(standard_set_id,name,reference_source,replaces_standard_set_id,enabled,removed,revision,applies_from_season,applies_through_season) VALUES(?,?,?,?,?,?,?,?,?)",
         tuple(
             item[key]
             for key in (
@@ -156,6 +148,8 @@ def insert_set(connection, item):
                 "enabled",
                 "removed",
                 "revision",
+                "applies_from_season",
+                "applies_through_season",
             )
         ),
     )
@@ -163,10 +157,10 @@ def insert_set(connection, item):
 
 def update_set(connection, item):
     connection.execute(
-        "UPDATE standard_sets SET name=?,enabled=?,removed=?,revision=? WHERE standard_set_id=?",
+        "UPDATE standard_sets SET name=?,enabled=?,removed=?,revision=?,applies_from_season=?,applies_through_season=? WHERE standard_set_id=?",
         tuple(
             item[key]
-            for key in ("name", "enabled", "removed", "revision", "standard_set_id")
+            for key in ("name", "enabled", "removed", "revision", "applies_from_season", "applies_through_season", "standard_set_id")
         ),
     )
 
@@ -219,3 +213,36 @@ def standards_identity(connection):
     ).fetchone()
     path = next(row[2] for row in connection.execute("PRAGMA database_list") if row[1] == "main")
     return (*row, path)
+
+
+def record_revision(connection, item, action, actor):
+    import json
+    from datetime import UTC, datetime
+
+    snapshot = {key: item[key] for key in (
+        "standard_set_id", "name", "reference_source", "replaces_standard_set_id", "enabled", "removed",
+        "revision", "applies_from_season", "applies_through_season",
+    )}
+    snapshot["tables"] = item.get("tables", [])
+    connection.execute(
+        "INSERT INTO standard_revisions(standard_set_id,revision,action,actor,created_at,snapshot_json) VALUES(?,?,?,?,?,?)",
+        (item["standard_set_id"], item["revision"], action, actor,
+         datetime.now(UTC).isoformat(), json.dumps(snapshot)),
+    )
+
+
+def revision_history(connection, standard_set_id):
+    return [dict(row) for row in connection.execute(
+        "SELECT revision,action,actor,created_at,snapshot_json FROM standard_revisions WHERE standard_set_id=? ORDER BY revision DESC",
+        (standard_set_id,),
+    )]
+
+
+def revision_summaries(connection, standard_set_id):
+    return [dict(row) for row in connection.execute(
+        "SELECT revision,action,actor,created_at,"
+        "json_extract(snapshot_json,'$.applies_from_season') AS applies_from_season,"
+        "json_extract(snapshot_json,'$.applies_through_season') AS applies_through_season "
+        "FROM standard_revisions WHERE standard_set_id=? ORDER BY revision DESC",
+        (standard_set_id,),
+    )]

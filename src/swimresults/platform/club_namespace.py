@@ -36,10 +36,14 @@ def _generic_alias(connection, spec, club_id, access_mode):
     info = {
         r[1]: r for r in connection.execute(f"PRAGMA main.table_info({quote(table)})")
     }
+    _drop(connection, name)
+    if not info and name == "standard_revisions":
+        from swimresults.platform.migrations import get_schema_version
+        if get_schema_version(connection) < 42:
+            return
     spec = replace(
         spec, columns=tuple(column for column in spec.columns if column in info)
     )
-    _drop(connection, name)
     columns = ", ".join(map(quote, spec.columns))
     select = f"SELECT {columns} FROM main.{quote(table)} WHERE club_id={club_id}"
     if name == "swimmer_meets":
