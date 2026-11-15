@@ -2233,7 +2233,9 @@ class WebAppTests(unittest.TestCase):
         self.assertIsNotNone(results_soup.select_one('select[x-model="resultSeasonKey"]'))
         self.assertIsNone(results_soup.select_one('select[x-model="courseFilter"]'))
         self.assertIsNotNone(results_soup.select_one(".results-meet-filter"))
-        self.assertIsNotNone(results_soup.select_one('.results-meet-options input[type="checkbox"]'))
+        meet_template = results_soup.select_one('.results-meet-options template[x-for="meet in filteredAvailableMeets"]')
+        self.assertIsNotNone(meet_template)
+        self.assertIsNotNone(meet_template.select_one('input[type="checkbox"][x-model="selectedMeetIds"]'))
         self.assertEqual(len(results_soup.select("main")), 1)
         self.assertIsNotNone(results_soup.select_one("h1"))
         self.assertIsNotNone(results_soup.select_one('.sidebar[aria-label="Swimmer list and filters"]'))
@@ -2523,7 +2525,7 @@ class WebAppTests(unittest.TestCase):
             response = client.get(page_path)
             self.assertEqual(response.status_code, 200, page_path)
             soup = BeautifulSoup(response.data, "html.parser")
-            for anchor in soup.select("a[href]"):
+            for anchor in soup.find_all("a", href=True):
                 href = str(anchor.get("href") or "").split("#", 1)[0]
                 if not href or not href.startswith("/") or "logout" in href or href in checked:
                     continue
@@ -2868,7 +2870,7 @@ class WebAppTests(unittest.TestCase):
             read_only_soup = BeautifulSoup(results_resp.data, "html.parser")
             read_only_hrefs = {
                 str(anchor.get("href"))
-                for anchor in read_only_soup.select("a[href]")
+                for anchor in read_only_soup.find_all("a", href=True)
             }
             self.assertIn("/club/fmc/team-results/swimmers", read_only_hrefs)
             self.assertNotIn("/club/fmc/upload/", read_only_hrefs)

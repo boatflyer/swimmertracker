@@ -4104,7 +4104,7 @@ def test_standard_season_versions_correct_results_and_reject_overlapping_edits()
         assert errors==[] and violations==[]
 
 
-def test_global_standard_seasons_are_readonly_and_club_copy_uses_same_controls():
+def test_global_standard_seasons_are_readonly_and_club_copy_uses_same_controls(tmp_path):
     with admin_browser_app(configure_current=True) as (base_url, email, password), browser_pages() as browser:
         page = browser.new_page(viewport={'width': 1280, 'height': 900})
         errors, violations = [], []
@@ -4125,7 +4125,7 @@ def test_global_standard_seasons_are_readonly_and_club_copy_uses_same_controls()
         expect(last).to_have_value('31')
         expect(first).to_be_disabled()
         expect(last).to_be_disabled()
-        page.screenshot(path='/home/boatflyer/.codex/visualizations/2026/11/07/01a1b782-1e32-7750-b167-2143c34b7cdf/standards-global-common-seasons.png', full_page=True)
+        page.screenshot(path=str(tmp_path / 'standards-global-common-seasons.png'), full_page=True)
         page.get_by_role('link', name='Copy and edit', exact=True).click()
         first = page.get_by_label('First season', exact=True)
         last = page.get_by_label('Last season', exact=True)
@@ -4205,7 +4205,12 @@ def test_static_demo_stays_under_one_frontend_entry_point(tmp_path) -> None:
             else:
                 assert response.data == asset.read_bytes(), asset
         document = BeautifulSoup(shell.data, 'html.parser')
-        for node in document.select('[href], [src], meta[name="swimresults-icons"]'):
+        asset_nodes = (
+            document.find_all(href=True)
+            + document.find_all(src=True)
+            + document.find_all('meta', attrs={'name': 'swimresults-icons'})
+        )
+        for node in asset_nodes:
             value = node.get('href') or node.get('src') or node.get('content')
             if value.startswith('/demo/assets/'):
                 assert value.startswith(prefix), value

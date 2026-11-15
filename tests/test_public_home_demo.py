@@ -1,12 +1,52 @@
 import gzip
 import hashlib
 import json
+from pathlib import Path
 import shutil
 
 from bs4 import BeautifulSoup
 import pytest
 
 from tests.test_cleanup_workflows import populated
+
+
+def test_demo_export_sanitizes_links_and_actions_inside_nested_templates(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[1] / 'scripts/demo'))
+    from scripts.demo.build import public_page
+
+    page = public_page('''
+        <meta name="swimresults-club-prefix" content="/club/fmc">
+        <meta name="swimresults-club-name" content="FMC">
+        <meta name="swimresults-club-short-name" content="FMC">
+        <meta name="swimresults-csrf-token" content="sample-token">
+        <main>
+          <template id="outer">
+            <a href="/club/fmc/roster">Open Roster</a>
+            <template id="inner">
+              <a href="/club/fmc/team-results/swimmers">Individual Times</a>
+              <a href="/club/fmc/upload?planned_meet_id=sample">Import</a>
+              <a href="/club/fmc/meets/sample">Sample meet</a>
+              <div class="action-dialog">Edit private data</div>
+              <form><template><input name="csrf_token" value="sample-token"></template></form>
+              <script src="/static/share.js"></script>
+            </template>
+          </template>
+        </main>
+    ''')
+
+    assert '/club/' not in str(page)
+    assert 'sample-token' not in str(page)
+    assert page.find('template', id='outer') is not None
+    inner = page.find('template', id='inner')
+    assert inner is not None
+    assert [(a.string, a['href']) for a in inner.find_all('a', href=True)] == [
+        ('Individual Times', '/demo/'),
+    ]
+    assert inner.find('button', attrs={'data-demo-import': 'sample'})['type'] == 'button'
+    assert inner.find('span', string='Sample meet') is not None
+    assert page.find(class_='action-dialog') is None
+    assert page.find('input', attrs={'name': 'csrf_token'}) is None
+    assert page.find('script', src='/static/share.js') is None
 
 
 def test_published_asset_bundles_remain_consistent_after_replacement(populated, tmp_path):

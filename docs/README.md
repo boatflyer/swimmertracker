@@ -81,7 +81,7 @@ The output directory must be empty. `SWIMRESULTS_DEMO_DIR` points to the generat
 
 Dependabot monitors the GitHub repository for known vulnerabilities. Enable the dependency graph, Dependabot alerts, and Dependabot security updates in the repository's security settings. `.github/dependabot.yml` configures uv dependencies and GitHub Actions with routine version-update PRs disabled (`open-pull-requests-limit: 0`); security-update PRs remain enabled. GitHub reads this configuration from the default branch.
 
-CI runs on pull requests and manual dispatch. It installs Python 3.12 dependencies from `uv.lock` using `uv sync --locked --extra dev`, installs Playwright Chromium, and runs the test suite once with the existing 70% coverage gate. Review security PRs and their checks before merging, then deploy through the normal process. Create a GitHub Issue when remediation needs investigation or application changes. Updates are not automatically merged or deployed.
+CI runs on pull requests and manual dispatch. It uses Ubuntu 24.04, supported by the locked Playwright version; changing the runner requires checking that version's browser support. It installs Python 3.12 dependencies from `uv.lock` using `uv sync --locked --extra dev`, installs Playwright Chromium, and runs the test suite once with the existing 70% coverage gate. Review security PRs and their checks before merging, then deploy through the normal process. Create a GitHub Issue when remediation needs investigation or application changes. Updates are not automatically merged or deployed.
 
 Dependabot covers supported dependency manifests and workflow actions; the vendored Alpine.js file and server-installed software require separate update tracking.
 

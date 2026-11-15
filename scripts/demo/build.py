@@ -158,25 +158,29 @@ def copy_database(source: Path, target: Path) -> None:
         original.backup(duplicate)
 
 
+def select_including_templates(document, selector: str):
+    return [node for root in [document, *document.find_all('template')] for node in root.select(selector)]
+
+
 def public_page(html: str):
     page = BeautifulSoup(html, 'html.parser')
     page.select_one('meta[name="swimresults-club-prefix"]')['content'] = '/demo'
     page.select_one('meta[name="swimresults-club-name"]')['content'] = 'Sample club'
     page.select_one('meta[name="swimresults-club-short-name"]')['content'] = 'Demo'
-    for meta in page.select('meta[name="swimresults-csrf-token"]'):
+    for meta in select_including_templates(page, 'meta[name="swimresults-csrf-token"]'):
         meta['content'] = ''
-    for node in page.select(REMOVED):
+    for node in select_including_templates(page, REMOVED):
         node.decompose()
-    for form in page.select('form'):
-        for field in form.select('input[name="csrf_token"]'):
+    for form in select_including_templates(page, 'form'):
+        for field in select_including_templates(form, 'input[name="csrf_token"]'):
             field.decompose()
-    for script in page.select('script[src]'):
+    for script in select_including_templates(page, 'script[src]'):
         if script['src'].split('?', 1)[0].endswith(('/share.js', '/dynamic_pages.js', '/team_results.js')):
             script.decompose()
     targets = {'/club/fmc/meets': '/demo/?view=meets', '/club/fmc/team-results/swimmers': '/demo/',
                '/club/fmc/team-results/group-sheet': '/demo/?view=group',
                '/club/fmc/': '/', '/club/fmc/dashboard': '/'}
-    for link in list(page.select('a[href]')):
+    for link in select_including_templates(page, 'a[href]'):
         href = link['href']
         if href.startswith('/club/fmc/upload'):
             # The static import dialog replaces the upload pages.
@@ -196,7 +200,7 @@ def public_page(html: str):
             del link['href']
         elif href.startswith('/club/'):
             link.decompose()
-    for node in page.select('.topnav-more, .drawer-section-label, .mobile-drawer > form, .drawer-logout'):
+    for node in select_including_templates(page, '.topnav-more, .drawer-section-label, .mobile-drawer > form, .drawer-logout'):
         node.decompose()
     actions = page.select_one('.topnav-actions')
     if actions:

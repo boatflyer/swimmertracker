@@ -11,6 +11,8 @@ Point the normal Flask app's `SWIMRESULTS_DEMO_DIR` at `$PWD/results/demo-export
 
 These are offline commands in `scripts/`, because they compose multiple domains and Flask without becoming runtime feature dependencies. Schema, club provisioning and account creation reuse the application's production functions; there are no imports from `tests/` or duplicated schema/account helpers. BeautifulSoup and Playwright remain development-only dependencies.
 
+Publication cleanup traverses nested HTML templates as well as the document, so cloned views retain demo navigation without private club links, edit controls, sharing scripts or CSRF fields. Soup Sieve 4 treats template contents as separate selector scopes.
+
 The app owns the public homepage and `/demo/` server. To refresh the tour screenshots against that server:
 
 ```bash
