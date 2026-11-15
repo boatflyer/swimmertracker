@@ -4205,7 +4205,12 @@ def test_static_demo_stays_under_one_frontend_entry_point(tmp_path) -> None:
             else:
                 assert response.data == asset.read_bytes(), asset
         document = BeautifulSoup(shell.data, 'html.parser')
-        for node in document.select('[href], [src], meta[name="swimresults-icons"]'):
+        asset_nodes = (
+            document.find_all(href=True)
+            + document.find_all(src=True)
+            + document.find_all('meta', attrs={'name': 'swimresults-icons'})
+        )
+        for node in asset_nodes:
             value = node.get('href') or node.get('src') or node.get('content')
             if value.startswith('/demo/assets/'):
                 assert value.startswith(prefix), value

@@ -2525,7 +2525,7 @@ class WebAppTests(unittest.TestCase):
             response = client.get(page_path)
             self.assertEqual(response.status_code, 200, page_path)
             soup = BeautifulSoup(response.data, "html.parser")
-            for anchor in soup.select("a[href]"):
+            for anchor in soup.find_all("a", href=True):
                 href = str(anchor.get("href") or "").split("#", 1)[0]
                 if not href or not href.startswith("/") or "logout" in href or href in checked:
                     continue
@@ -2870,7 +2870,7 @@ class WebAppTests(unittest.TestCase):
             read_only_soup = BeautifulSoup(results_resp.data, "html.parser")
             read_only_hrefs = {
                 str(anchor.get("href"))
-                for anchor in read_only_soup.select("a[href]")
+                for anchor in read_only_soup.find_all("a", href=True)
             }
             self.assertIn("/club/fmc/team-results/swimmers", read_only_hrefs)
             self.assertNotIn("/club/fmc/upload/", read_only_hrefs)
