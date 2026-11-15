@@ -30,7 +30,7 @@ Never pass `--timeout` to pytest.
 | Auth/CSRF/CSP/uploads | `docs/security.md` |
 | Club isolation/routing | `docs/multi-club.md` |
 | UX/copy/responsive behavior | `docs/design.md` |
-| systemd/Caddy/deploy | `docs/hosting.md` |
+| systemd/Caddy/deploy, Cloudflare Tunnel (`cloudflared` on `ssh deploy-host`) | `docs/hosting.md` |
 | Resend | `docs/email.md` |
 | User backlog and historical fix plans | `docs/agents/issue-tracker.md`, `docs/bug_plan.md` |
 
