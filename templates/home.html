@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}SwimmerTracker{% endblock %}
+{% block html_attrs %}class="public-home"{% endblock %}
+{% block shell_class %}home-shell{% endblock %}
+{% block page_assets %}home.css home.js{% endblock %}
+{% block content %}
+  <div class="homepage">
+
+      <section class="home-first" aria-labelledby="homepage-title">
+        <a class="home-wordmark" href="/">SwimmerTracker</a>
+        <div class="home-intro">
+          <h1 id="homepage-title">From meet file to every swimmer’s times.</h1>
+          <p>Meet results, personal bests, and standards for your whole club.</p>
+          <div class="home-buttons">
+            <a class="button-primary" href="{{ url_for('login') }}">Sign in</a>
+            <div class="home-secondary-actions">
+              <a class="button-secondary" href="{{ url_for('entry_signup') }}">Sign up</a>
+              {% if demo_available %}<a class="button-secondary" href="{{ url_for('demo', view='meets') }}">Try the demo</a>{% endif %}
+            </div>
+          </div>
+        </div>
+        {% if demo_available %}<a class="home-more" href="#how-it-works"><span>How it works</span>{{ icon('chevron-down') }}</a>{% endif %}
+      </section>
+
+      {% if demo_available %}
+      <section class="home-tour" id="how-it-works" aria-labelledby="tour-title" data-home-tour>
+        <div class="home-tour-head">
+          <h2 id="tour-title">One meet, start to finish</h2>
+          <p>Sample data<a href="#fiction-note" aria-label="Note about sample data">*</a></p>
+        </div>
+        <div class="home-tour-tabs" role="tablist" aria-labelledby="tour-title">
+          <button type="button" role="tab" id="tour-tab-meets" aria-controls="tour-meets" aria-selected="true"><span>1</span>Plan the meet</button>
+          <button type="button" role="tab" id="tour-tab-import" aria-controls="tour-import" aria-selected="false" tabindex="-1"><span>2</span>Import the file</button>
+          <button type="button" role="tab" id="tour-tab-individual" aria-controls="tour-individual" aria-selected="false" tabindex="-1"><span>3</span>Each swimmer</button>
+          <button type="button" role="tab" id="tour-tab-group" aria-controls="tour-group" aria-selected="false" tabindex="-1"><span>4</span>Each age group</button>
+          <button type="button" role="tab" id="tour-tab-analysis" aria-controls="tour-analysis" aria-selected="false" tabindex="-1"><span>5</span>Progress</button>
+        </div>
+        <div class="home-tour-panel" role="tabpanel" id="tour-meets" aria-labelledby="tour-tab-meets">
+          <a href="{{ url_for('demo', view='meets') }}"><img src="{{ url_for('static', filename='home/shots/meets.png', v=config.APP_BUILD_ID) }}" width="2560" height="1440" alt="Meets"></a>
+        </div>
+        <div class="home-tour-panel" role="tabpanel" id="tour-import" aria-labelledby="tour-tab-import">
+          <a href="{{ url_for('demo', view='meets') }}"><img loading="lazy" src="{{ url_for('static', filename='home/shots/import.png', v=config.APP_BUILD_ID) }}" width="2560" height="1440" alt="Import review"></a>
+        </div>
+        <div class="home-tour-panel" role="tabpanel" id="tour-individual" aria-labelledby="tour-tab-individual">
+          <a href="{{ url_for('demo') }}"><img loading="lazy" src="{{ url_for('static', filename='home/shots/individual.png', v=config.APP_BUILD_ID) }}" width="2560" height="1440" alt="Individual Times"></a>
+        </div>
+        <div class="home-tour-panel" role="tabpanel" id="tour-group" aria-labelledby="tour-tab-group">
+          <a href="{{ url_for('demo', view='group') }}"><img loading="lazy" src="{{ url_for('static', filename='home/shots/group.png', v=config.APP_BUILD_ID) }}" width="2560" height="1440" alt="Group Times"></a>
+        </div>
+        <div class="home-tour-panel" role="tabpanel" id="tour-analysis" aria-labelledby="tour-tab-analysis">
+          <a href="{{ url_for('demo') }}"><img loading="lazy" src="{{ url_for('static', filename='home/shots/analysis.png', v=config.APP_BUILD_ID) }}" width="2560" height="1440" alt="Analysis"></a>
+        </div>
+      </section>
+      {% endif %}
+
+    <footer class="home-footer">
+      <strong>SwimmerTracker</strong>
+      {% if demo_available %}<p id="fiction-note">*All data shown is fabricated. Names, clubs, meets, and results are fictitious, and any resemblance to actual persons, living or dead, is entirely coincidental.</p>{% endif %}
+    </footer>
+  </div>
+{% endblock %}

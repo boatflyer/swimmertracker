@@ -8,7 +8,9 @@ from swimresults.shared.web_security import is_valid_csrf_request
 
 
 def is_api_request():
-    return "/api/v1/" in request.path or request.path.endswith("/api/v1")
+    return request.endpoint != "demo" and (
+        "/api/v1/" in request.path or request.path.endswith("/api/v1")
+    )
 
 
 class _PreparedData:

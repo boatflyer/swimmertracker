@@ -1033,6 +1033,28 @@
       null
     ],
     [
+      "/demo/",
+      "demo",
+      [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      {
+        "filename": "index.html"
+      }
+    ],
+    [
+      "/demo/<path:filename>",
+      "demo",
+      [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      null
+    ],
+    [
       "/forgot-password",
       "entry_recovery",
       [

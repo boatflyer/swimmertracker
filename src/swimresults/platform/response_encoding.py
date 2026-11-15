@@ -19,12 +19,15 @@ def register_response_encoding(app):
         static_text = request.endpoint == "static" and response.mimetype in {
             "text/css", "text/javascript", "application/javascript", "image/svg+xml"
         }
+        demo_text = request.endpoint == "demo" and response.mimetype in {
+            "text/html", "text/css", "text/javascript", "application/javascript", "image/svg+xml"
+        }
         report = request.method == "GET" and response.is_json and (
             "/api/v1/reports/" in request.path
             or "/api/v1/athletes" in request.path
             or request.path.endswith("/api/v1/standards")
         )
-        if not (static_text or report):
+        if not (static_text or demo_text or report):
             return response
         response.vary.add("Accept-Encoding")
         if response.status_code != 200:

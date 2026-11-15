@@ -31,7 +31,7 @@ class FeatureAcceptanceTests(unittest.TestCase):
         self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 401)
         club_page = client.get("/club/fmc/", follow_redirects=False)
         self.assertEqual(club_page.status_code, 200)
-        self.assertIn(b"Your swim team workspace", club_page.data)
+        self.assertIn("From meet file to every swimmer’s times.".encode(), club_page.data)
         self.assertNotIn(b"<table", club_page.data)
         self.assertNotIn(b"Log out", club_page.data)
 

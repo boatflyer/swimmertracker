@@ -21,7 +21,7 @@ Every feature specifies:
 
 | Actor | Exact access |
 | --- | --- |
-| Visitor | Public access gateway, registration club selection, coach signup, email verification, coach login, owner login, password-reset request, and password reset. |
+| Visitor | Public homepage and optional fabricated demo, registration club selection, coach signup, email verification, coach login, owner login, password-reset request, and password reset. |
 | Verified coach awaiting approval | Authenticated read-only access to the selected club. State-changing club routes remain forbidden. |
 | Coach | Read and write access allowed by the account's club, gender scope, and age-group scope. |
 | Club admin | Coach access plus approval, denial, role assignment, removal, and scope assignment for accounts in the same club. |
@@ -39,14 +39,14 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Preconditions:** An active club is required only to begin registration.
 - **Inputs:** Sign-in, registration, an optional club-name search, and one active registration club.
 - **Logic:**
-  1. The public root offers global sign-in and registration without displaying a club table.
+  1. The public SwimmerTracker homepage offers primary Sign in, secondary Sign up, and Try the demo when an export is configured. Valid coach, owner and family sessions retain their existing redirects.
   2. `/signup` lists active registration clubs in a semantic table and filters the complete authorized list locally by club name.
   3. IF the visitor selects a registration club, THEN navigation continues to `/club/<slug>/signup`.
   4. IF a club is inactive or unknown, THEN it is not a valid tenant destination.
   5. The selected URL slug resolves to one stable database namespace; changing a public slug does not change numeric ownership or source storage.
-- **Observable result:** Sign-in remains club-neutral; registration shows a searchable club directory and the selected club's account form.
+- **Observable result:** Sign-in remains club-neutral; registration shows a searchable club directory and the selected club's account form. The optional tour stays below How it works, with short image labels and the fiction notice. `/demo/` uses the real Meets, Individual Times, Group Times and Analysis frontends over static fabricated snapshots; sample uploads replay two build-time imports, and Reset demo clears that replay. Demo Home returns to `/`; Back/Forward preserve the navigation joins. Missing exports hide the demo action/tour and fiction notice. On narrow screens Sign in occupies its own row above paired secondary actions.
 - **State change:** None.
-- **Key files:** `src/swimresults/clubs/dashboard/web.py`, `src/swimresults/access/web.py`, `src/swimresults/clubs/repository.py`, `src/swimresults/platform/tenants.py`, `src/swimresults/platform/club_routing.py`, `templates/club_select.html`, `templates/entry_signup.html`, `static/auth.js`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
+- **Key files:** `src/swimresults/clubs/dashboard/web.py`, `src/swimresults/access/web.py`, `src/swimresults/clubs/repository.py`, `src/swimresults/platform/tenants.py`, `src/swimresults/platform/club_routing.py`, `templates/home.html`, `static/home.css`, `static/home.js`, `src/swimresults/platform/public_demo.py`, `scripts/demo/`, `static/demo.js`, `templates/entry_signup.html`, `static/auth.js`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
 
 ### F02 — Create and verify a coach account
 

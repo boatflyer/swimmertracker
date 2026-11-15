@@ -31,7 +31,7 @@ Bootstrap owner credentials come from `mylogin.txt` or `SWIMRESULTS_ADMIN_EMAIL`
 
 `src/swimresults/access/web.py:enforce_authentication` is the single authorization chokepoint. It distinguishes:
 
-- public endpoints (club chooser/auth/token activation/health/static/robots/logout);
+- public endpoints (homepage/auth/token activation/health/static/demo/robots/logout);
 - global owner endpoints;
 - club manager endpoints;
 - owner-only Archive endpoints;
@@ -275,3 +275,9 @@ Envelope trust is a private Python response attribute, never a client header. Re
 Standards season corrections and revisions are club-owned. Existing CSRF, role, idempotency and optimistic-revision checks apply to saves, range changes, splits, application toggles and deletes. SQLite also rejects overlapping enabled siblings and mutation/deletion of revision snapshots. History survives collection deletion and is never read by ordinary result endpoints. Shared published cuts and immutable swim facts are not rewritten by a club correction.
 
 Standards collection ownership is exposed as global or club scope. The same season bounds apply to both. Club mutations reject global names, cuts and bounds even when submitted through an application command or with a forged scope; club-owned application/hide preferences remain mutable.
+
+## Public demo
+
+`/demo/` is a public static endpoint, including for authenticated and family-preview sessions. It bypasses authentication refresh, never opens the results database, and neither sets nor renews the session cookie. Its HTML has an empty CSRF token, no account controls or club links. The adapter rejects mutations and resolves virtual demo reads exclusively to exported JSON; it makes no club/API requests. Sample uploads replay prebuilt imports, never accept user files. The exporter omits scratch source-file URLs while preserving published standards provenance. Meets and Group Times storage keys use the `/demo` club prefix; the adapter assigns demo-only keyboard hint and replay keys without changing production component behavior. Real club storage and sessions remain intact.
+
+Only the configured export's index and allowed public asset types are served. Dot segments, backslashes, hidden files, private file types, direct gzip siblings and resolved paths/symlinks outside the export are rejected. Missing exports and assets return a plain 404 without rendering tenant context. The app's unchanged CSP and security headers apply to all demo responses. Only public assets inside a fingerprinted demo bundle receive public immutable caching; private API responses retain their existing cache policy. See [publication and compression](hosting.md#public-demo-artifact).

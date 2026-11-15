@@ -2,7 +2,7 @@
 
 Swimresults is a Flask multi-tenant application for swim clubs. Coaches maintain course-season rosters and planned meets, import Hy-Tek HY3 or Meet Manager results, review individual and group time histories, export sheets, and create scoped read-only links for families.
 
-The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is server-rendered Jinja plus Alpine.js 3.14.8 and vanilla JavaScript/CSS. There is no Node dependency or build step.
+The backend is Python 3.12, Flask 3.1, Waitress, and SQLite. The frontend is server-rendered Jinja plus Alpine.js 3.14.8 and vanilla JavaScript/CSS. There is no Node dependency or frontend compilation. The optional public demo is exported offline with existing development dependencies.
 
 ## Local setup
 
@@ -26,7 +26,7 @@ uv run swimresults-migrate
 SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
 ```
 
-Open `http://127.0.0.1:5000/`. The root page selects a club or resumes a valid session; global `/login` finds club accounts by email and `/signup` selects a registration club; club workspaces live under `/club/<slug>/...`.
+Open `http://127.0.0.1:5000/`. Signed-out visitors see the SwimmerTracker homepage with Sign in and Sign up; valid sessions resume their existing workspace; global `/login` finds club accounts by email and `/signup` selects a registration club; club workspaces live under `/club/<slug>/...`.
 
 Existing-club startup never upgrades schema; initial bootstrap and explicit new-club provisioning create the current tenant shape. Normal requests create only temporary aliases. If the database is behind the highest migration in `migrations/results/`, startup fails and tells the operator to run `swimresults-migrate` offline.
 
@@ -64,6 +64,18 @@ uv run python -m swimresults.runtime.config --generate-hash
 ```
 
 Do not pass `--timeout` to pytest; no timeout plugin/configuration is present. The repository covers real SQLite, real HY3/MDB fixtures, route/auth matrices, API contracts, and Playwright browser workflows.
+
+## Optional public demo
+
+`/demo/` serves a fabricated, read-only export on the app's origin, without a session or database reads. Build it separately from the serving process:
+
+```bash
+uv sync --extra dev
+uv run python scripts/demo/build.py --output results/demo-export
+SWIMRESULTS_DEMO_DIR="$PWD/results/demo-export/demo" SWIMRESULTS_LOCAL_DEV=1 uv run serve-swimresults-web --host 127.0.0.1 --port 5000
+```
+
+The output directory must be empty. `SWIMRESULTS_DEMO_DIR` points to the generated **demo subdirectory**, containing `index.html` and `assets/`. It is optional: an unset path or missing index hides Try the demo and the homepage tour, and `/demo/` returns 404. Sign in and Sign up remain available. No export or database belongs in Git; `results/` is ignored. See [demo tooling](../scripts/demo/README.md) and [production publication](hosting.md#public-demo-artifact).
 
 ## Dependency security
 

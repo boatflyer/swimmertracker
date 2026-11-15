@@ -34,4 +34,4 @@ class BrowserSessionInterface(SecureCookieSessionInterface):
         return super().get_expiration_time(app, session)
 
     def should_set_cookie(self, app, session):
-        return request.endpoint != "static" and super().should_set_cookie(app, session)
+        return request.endpoint not in {"static", "demo"} and super().should_set_cookie(app, session)

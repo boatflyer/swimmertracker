@@ -117,6 +117,10 @@ class AuthMatrixTests(unittest.TestCase):
         connection.close()
 
         self.app = create_app(self.db_path)
+        demo = Path(self.tmpdir.name) / "demo"
+        demo.mkdir()
+        (demo / "index.html").write_text("<!doctype html><title>Demo</title>")
+        self.app.config["DEMO_DIR"] = str(demo)
         # Coach login now requires a real DB account (the env override was removed).
         for slug in ("fmc", "rise"):
             insert_coach_account(
@@ -200,6 +204,10 @@ class AuthMatrixTests(unittest.TestCase):
         return client
 
     def _request_case(self, *, client: Any, role: str, case_id: str) -> Any:
+        if case_id == "demo_get":
+            return client.get("/demo/")
+        if case_id == "public_root_get":
+            return client.get("/")
         if case_id == "health_get":
             return client.get("/health")
         if case_id == "index_get":
@@ -289,6 +297,11 @@ class AuthMatrixTests(unittest.TestCase):
         ]
 
         cases = [
+            {"id": "demo_get", "expected": dict.fromkeys(roles, 200)},
+            {"id": "public_root_get", "expected": {
+                "anonymous": 200, "coach": 302, "parent_results": 302,
+                "parent_spreadsheet_all": 302, "parent_spreadsheet_group": 302,
+            }},
             {
                 "id": "health_get",
                 "expected": {

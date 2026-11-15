@@ -1,0 +1,30 @@
+.demo-banner {
+  flex: 0 0 auto;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px var(--shell-pad-x);
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.demo-banner a { white-space: nowrap; color: var(--ink-2); }
+.demo-banner-actions { display: flex; gap: 16px; align-items: center; }
+.demo-reset { background: none; border: 0; padding: 0; font-size: inherit; color: var(--ink-2); text-decoration: underline; cursor: pointer; }
+.demo-import .app-dialog-card { display: grid; gap: 16px; max-width: 520px; }
+.demo-import-file { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 14px 16px; border: 1px solid var(--rule-strong); border-radius: var(--radius); background: var(--paper-2); }
+.demo-import-file div { display: grid; gap: 2px; min-width: 0; }
+.demo-import-file strong { font-family: var(--font-mono, ui-monospace, monospace); font-size: 13px; overflow-wrap: anywhere; }
+.demo-import-file span { font-size: 12px; color: var(--ink-3); }
+.demo-import-facts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; }
+.demo-import-facts div { border-top: 1px solid var(--rule); padding-top: 10px; }
+.demo-import-facts dt { font-size: 26px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.demo-import-facts dd { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+.demo-import p { margin: 0; }
+.meet-table-name span { font-weight: 600; }
+
+@media (max-width: 800px) {
+  .demo-banner { flex-wrap: wrap; gap: 4px; font-size: 11px; }
+  .demo-import-facts dt { font-size: 22px; }
+}

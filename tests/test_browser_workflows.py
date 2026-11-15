@@ -4145,3 +4145,207 @@ def test_global_standard_seasons_are_readonly_and_club_copy_uses_same_controls()
         data = page.evaluate("JSON.parse(document.querySelector('[data-standard-editor]').textContent).standard")
         assert (data['scope'], data['applies_from_season'], data['applies_through_season']) == ('club', 29, 30)
         assert errors == [] and violations == []
+
+def test_static_demo_stays_under_one_frontend_entry_point(tmp_path) -> None:
+    import subprocess
+    import sys
+    from pathlib import Path
+    from urllib.parse import urlsplit
+    from urllib.request import urlopen
+    from swimresults.runtime.factory import create_app
+
+    site = tmp_path / 'static-demo'
+    exporter = Path(__file__).resolve().parents[1] / 'scripts/demo/build.py'
+    subprocess.run([sys.executable, str(exporter), '--output', str(site)], check=True, capture_output=True, text=True)
+    assert not (site / 'club').exists()
+    for path in site.rglob('*'):
+        if path.suffix in {'.html', '.js', '.json'}:
+            assert '/club/' not in path.read_text(), path
+            assert 'swimresults-fabricated-demo-' not in path.read_text(), path
+    db = tmp_path / 'public.sqlite'
+    connection = connect_test_db(db)
+    connection.close()
+    app = create_app(db)
+    app.config['DEMO_DIR'] = str(site / 'demo')
+    server = make_server('127.0.0.1', 0, app, threaded=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    origin = f'http://127.0.0.1:{server.server_port}'
+    try:
+        import json
+        summary = json.loads((site / 'summary.json').read_text())
+        sample = summary['imports'][0]
+        assert summary['swimmers'] >= 60 and summary['results'] >= 1200 and summary['meets'] == 6
+        hy3 = urlopen(f"{origin}{summary['asset_prefix']}files/{sample['filename']}").read().decode('latin-1')
+        assert hy3.startswith('B1' + sample['name']) and hy3.count('\nE2') == sample['results']
+        import gzip
+        import re
+        from bs4 import BeautifulSoup
+        prefix = summary['asset_prefix']
+        assert re.fullmatch(r'/demo/assets/[0-9a-f]{20}/', prefix)
+        asset_directory = site / prefix.removeprefix('/')
+        assert sorted((site / 'demo/assets').iterdir()) == [asset_directory]
+        client = app.test_client()
+        shell = client.get('/demo/')
+        assert shell.cache_control.no_cache and not shell.cache_control.immutable
+        for asset in asset_directory.rglob('*'):
+            if not asset.is_file() or asset.suffix == '.gz':
+                continue
+            response = client.get('/demo/' + asset.relative_to(site / 'demo').as_posix(),
+                                  headers={'Accept-Encoding': 'gzip'})
+            assert response.status_code == 200, asset
+            assert response.cache_control.public and response.cache_control.immutable, asset
+            assert response.cache_control.max_age == 31536000, asset
+            assert not response.cache_control.no_cache, asset
+            assert 'Set-Cookie' not in response.headers
+            assert response.headers['Content-Security-Policy'] == shell.headers['Content-Security-Policy']
+            if asset.with_suffix(asset.suffix + '.gz').is_file():
+                assert response.headers['Content-Encoding'] == 'gzip', asset
+                assert gzip.decompress(response.data) == asset.read_bytes(), asset
+            else:
+                assert response.data == asset.read_bytes(), asset
+        document = BeautifulSoup(shell.data, 'html.parser')
+        for node in document.select('[href], [src], meta[name="swimresults-icons"]'):
+            value = node.get('href') or node.get('src') or node.get('content')
+            if value.startswith('/demo/assets/'):
+                assert value.startswith(prefix), value
+                assert (site / urlsplit(value).path.removeprefix('/')).is_file(), value
+        css = (asset_directory / 'app.css').read_text()
+        for value in re.findall(r'url\(([^)]+)\)', css):
+            assert value.startswith(prefix), value
+            assert (site / urlsplit(value).path.removeprefix('/')).is_file(), value
+        adapter = (asset_directory / 'demo.js').read_text()
+        assert prefix + 'data/' in adapter and prefix + 'files/' in adapter
+        assert '/static/' not in shell.get_data(as_text=True)
+        with browser_pages() as browser:
+            page = browser.new_page(viewport={'width': 1440, 'height': 900})
+            errors, violations, requests = [], [], []
+            page.on('pageerror', lambda error: errors.append(str(error)))
+            page.on('request', lambda request: requests.append((request.method, request.resource_type, request.url)))
+            page.expose_function('reportDemoViolation', lambda value: violations.append(value))
+            page.add_init_script("document.addEventListener('securitypolicyviolation', e => window.reportDemoViolation(e.violatedDirective));")
+            page.add_init_script("""
+              localStorage.setItem('swimresults.sheetKeyboardHintDismissed', 'real-hint');
+              localStorage.setItem('swimresults.meetFilters:/club/fmc', 'real-meets');
+              localStorage.setItem('swimresults.sheetSelections:/club/fmc', 'real-sheet');
+            """)
+            page.goto(origin)
+            cookie_before = page.context.cookies()
+            buttons = page.locator('.home-buttons a')
+            expect(buttons).to_have_text(['Sign in', 'Sign up', 'Try the demo'])
+            expect(page.get_by_role('link', name='Sign in', exact=True)).to_have_attribute('href', '/login')
+            expect(page.get_by_role('link', name='Sign up', exact=True)).to_have_attribute('href', '/signup')
+            expect(buttons.first).to_be_in_viewport()
+            expect(page.locator('.home-tour')).not_to_be_in_viewport()
+            expect(page.locator('#fiction-note')).to_contain_text('any resemblance to actual persons, living or dead, is entirely coincidental')
+            page.get_by_role('link', name='How it works').click()
+            expect(page.locator('.home-tour')).to_be_in_viewport()
+            expect(page.locator('.home-tour-panel:visible')).to_have_count(1)
+            page.get_by_role('tab', name='Import the file').click()
+            expect(page.locator('.home-tour-panel:visible img')).to_have_attribute('alt', 'Import review')
+            page.get_by_role('link', name='Try the demo', exact=True).click()
+            assert urlsplit(page.url).path == '/demo/'
+            page.evaluate('window.demoDocumentSentinel = true')
+            document_requests = [request for request in requests if request[1] == 'document']
+            expect(page.locator('.meet-table-status.is-needed:visible')).to_have_count(2)
+            expect(page.locator('.meet-table-status.is-complete:visible')).to_have_count(4)
+            page.get_by_role('link', name='Team Results', exact=True).click()
+            expect(page.locator('.swimmer-card')).to_have_count(summary['swimmers'])
+            before = int(page.locator('.detail-header').get_by_text('Results', exact=True).locator('xpath=following-sibling::*').inner_text())
+            page.get_by_role('link', name='Meets', exact=True).click()
+            row = page.locator('.meet-table tbody tr', has_text=sample['name'])
+            row.get_by_role('button', name='Upload results').click()
+            expect(page.locator('#demo-import')).to_contain_text(sample['filename'])
+            page.get_by_role('button', name='Upload sample file').click()
+            expect(page.locator('#demo-import')).to_contain_text(f"{sample['results']}results in the file")
+            page.get_by_role('button', name='Add results').click()
+            expect(page.locator('#demo-import')).to_contain_text(f"{sample['bests']}personal bests set")
+            expect(row.locator('.meet-table-status.is-complete')).to_be_visible()
+            expect(page.locator('.meet-table-status.is-needed:visible')).to_have_count(1)
+            page.get_by_role('link', name='Open Individual Times').click()
+            expect(page.locator('.results-desktop-table tbody')).to_contain_text(sample['name'])
+            after = int(page.locator('.detail-header').get_by_text('Results', exact=True).locator('xpath=following-sibling::*').inner_text())
+            assert after > before
+            page.get_by_role('link', name='Group Times', exact=True).click()
+            page.locator('.sheet-age-filter label', has=page.locator('input[value="13"]')).click()
+            expect(page.locator('.sheet-table tbody')).to_contain_text(sample['name'])
+            page.locator('.sheet-keyboard-hint').get_by_role('button', name='Dismiss', exact=True).click()
+            assert page.evaluate("localStorage.getItem('swimresults.demo.sheetKeyboardHintDismissed')") == '1'
+            assert page.evaluate("localStorage.getItem('swimresults.sheetKeyboardHintDismissed')") == 'real-hint'
+            single = page.locator('.sheet-table tbody tr').count()
+            page.locator('.sheet-age-filter label', has=page.locator('input[value="14"]')).click()
+            expect(page.locator('.sheet-table tbody tr')).not_to_have_count(single)
+            assert page.locator('.sheet-table tbody tr').count() > single
+            page.get_by_role('link', name='Individual Times', exact=True).click()
+            page.get_by_role('button', name='Analyze', exact=True).click()
+            expect(page.locator('.analysis-pane svg')).to_be_visible()
+            page.locator('.analysis-pane').get_by_role('button', name='Close', exact=True).click()
+            page.go_back()
+            expect(page.locator('.sheet-root')).to_be_visible()
+            page.get_by_role('button', name='Reset demo').click()
+            page.get_by_role('link', name='Meets', exact=True).click()
+            expect(page.locator('.meet-table-status.is-needed:visible')).to_have_count(2)
+            assert page.evaluate('window.demoDocumentSentinel') is True
+            assert document_requests == [request for request in requests if request[1] == 'document']
+            assert all('/club/' not in request[2] and '/api/' not in request[2] for request in requests)
+            assert page.context.cookies() == cookie_before
+            assert page.evaluate("localStorage.getItem('swimresults.sheetKeyboardHintDismissed')") == 'real-hint'
+            assert page.evaluate("localStorage.getItem('swimresults.meetFilters:/club/fmc')") == 'real-meets'
+            assert page.evaluate("localStorage.getItem('swimresults.sheetSelections:/club/fmc')") == 'real-sheet'
+            page.get_by_role('link', name='Back to home', exact=True).click()
+            expect(page.locator('#homepage-title')).to_be_visible()
+            page.go_back()
+            expect(page.locator('.meet-table')).to_be_visible()
+            page.go_forward()
+            expect(page.locator('#homepage-title')).to_be_visible()
+            page.get_by_role('link', name='Sign in', exact=True).click()
+            expect(page.get_by_label('Password', exact=True)).to_be_visible()
+            assert urlsplit(page.url).path == '/login'
+            page.go_back()
+            expect(page.locator('#homepage-title')).to_be_visible()
+            page.go_forward()
+            expect(page.get_by_label('Password', exact=True)).to_be_visible()
+            for width in (320, 390, 768, 1280):
+                page.set_viewport_size({'width': width, 'height': 844})
+                page.goto(origin)
+                actions = page.locator('.home-buttons a')
+                expect(actions).to_have_text(['Sign in', 'Sign up', 'Try the demo'])
+                bounds = [actions.nth(index).bounding_box() for index in range(3)]
+                assert all(bound['height'] >= 44 for bound in bounds)
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+                assert bounds[1]['y'] == bounds[2]['y']
+                if width <= 390:
+                    assert bounds[0]['y'] + bounds[0]['height'] <= bounds[1]['y']
+                    assert bounds[0]['width'] > bounds[1]['width']
+                else:
+                    assert bounds[0]['y'] == bounds[1]['y']
+                expect(page.get_by_role('link', name='Sign in', exact=True)).to_be_in_viewport()
+                expect(page.get_by_role('link', name='Sign up', exact=True)).to_be_in_viewport()
+                expect(page.get_by_role('link', name='Try the demo', exact=True)).to_be_in_viewport()
+                page.screenshot(path=str(tmp_path / f'homepage-{width}.png'))
+            page.set_viewport_size({'width': 390, 'height': 844})
+            page.goto(origin)
+            expect(page.get_by_role('link', name='Sign in', exact=True)).to_be_in_viewport()
+            expect(page.get_by_role('link', name='Sign up', exact=True)).to_be_in_viewport()
+            expect(page.locator('.home-tour')).not_to_be_in_viewport()
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            page.get_by_role('link', name='How it works').click()
+            page.get_by_role('tab', name='Plan the meet').focus()
+            page.keyboard.press('End')
+            expect(page.get_by_role('tab', name='Progress')).to_be_focused()
+            page.keyboard.press('Home')
+            expect(page.get_by_role('tab', name='Plan the meet')).to_be_focused()
+            page.get_by_role('link', name='Try the demo', exact=True).click()
+            expect(page.locator('.meet-table-status.is-needed:visible')).to_have_count(2)
+            page.get_by_role('button', name='Open navigation', exact=True).click()
+            page.locator('.mobile-drawer').get_by_role('link', name='Home', exact=True).click()
+            expect(page.locator('#homepage-title')).to_be_visible()
+            page.goto(origin + '/demo/?view=group')
+            expect(page.locator('.sheet-root')).to_be_visible()
+            page.get_by_role('link', name='Back to home', exact=True).click()
+            expect(page.locator('#homepage-title')).to_be_visible()
+            assert errors == [] and violations == []
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
+        server.server_close()

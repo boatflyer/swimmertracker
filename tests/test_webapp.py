@@ -2611,7 +2611,7 @@ class WebAppTests(unittest.TestCase):
         self.assertIn("/login?", rise_login_response.headers["Location"])
         rise_root_response = client.get("/club/rise/")
         self.assertEqual(rise_root_response.status_code, 200)
-        self.assertIn(b"Your swim team workspace", rise_root_response.data)
+        self.assertIn("From meet file to every swimmer’s times.".encode(), rise_root_response.data)
         self.assertNotIn(b"<table", rise_root_response.data)
         self.assertEqual(client.get("/club/fmc/api/v1/athletes").status_code, 200)
 
@@ -2622,7 +2622,7 @@ class WebAppTests(unittest.TestCase):
         response = client.get("/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn(b"Your swim team workspace", response.data)
+        self.assertIn("From meet file to every swimmer’s times.".encode(), response.data)
         self.assertEqual(response.data.count(b'href="/login"'), 1)
         self.assertEqual(response.data.count(b'href="/signup"'), 1)
         self.assertNotIn(b"<table", response.data)

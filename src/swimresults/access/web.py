@@ -78,6 +78,7 @@ def register_auth_routes(
     parent_share_scope_spreadsheet_group = PARENT_SHARE_SCOPE_SPREADSHEET_GROUP
     scope_age_groups = tuple(dict.fromkeys((*age_groups, *NATIONAL_AGE_GROUPS)))
     public_endpoints = {
+        "demo",
         "entry_signup",
         "entry_recovery",
         "index",
@@ -97,6 +98,7 @@ def register_auth_routes(
         "robots_txt",
     }
     club_optional_endpoints = {
+        "demo",
         "entry_signup",
         "entry_recovery",
         "athlete_transfers",
@@ -480,7 +482,7 @@ def register_auth_routes(
         endpoint = request.endpoint or ""
         if endpoint not in club_optional_endpoints and not has_explicit_club_slug():
             return club_specific_url_required_response()
-        if endpoint == "static":
+        if endpoint in {"static", "demo"}:
             return None
         if is_family_preview():
             if not refresh_authenticated_session():

@@ -35,6 +35,7 @@ from swimresults.platform.club_routing import TenantRoutes, register_tenant_rout
 from swimresults.platform.database import connect_results_db
 from swimresults.platform.health import register_health_routes
 from swimresults.platform.request_db import register_db_teardown
+from swimresults.platform.public_demo import register_demo_routes
 from swimresults.platform.release import build_id
 from swimresults.platform.upload_throttle import UploadThrottleMiddleware
 from swimresults.shared.web_security import request_client_ip, safe_request_path
@@ -340,6 +341,7 @@ def _register_request_logging(app: Flask) -> None:
 
 
 def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
+    register_demo_routes(app)
     tenant_routes = TenantRoutes(app)
     auth_routes = TenantRoutes(app, global_paths=("/admin",), dual_paths=("/logout",))
     dashboard_routes = TenantRoutes(app, dual_paths=("/",))
@@ -438,6 +440,7 @@ def create_app(
         static_folder=str(STATIC_DIR),
     )
     app.config["APP_BUILD_ID"] = build_id()
+    app.config["DEMO_DIR"] = os.getenv("SWIMRESULTS_DEMO_DIR", "").strip()
     from swimresults.platform.browser_session import BrowserSessionInterface
 
     app.session_interface = BrowserSessionInterface()
