@@ -18,7 +18,10 @@
               {% if demo_available %}<a class="button-secondary" href="{{ url_for('demo', view='meets') }}">Try the demo</a>{% endif %}
             </div>
           </div>
+          {% if demo_available %}<p class="home-demo-note">Browser-only demo · Fabricated data<a href="#fiction-note" aria-label="Note about sample data">*</a> · No account needed</p>{% endif %}
         </div>
+        {% set shot %}<img src="{{ url_for('static', filename='home/shots/individual.png', v=config.APP_BUILD_ID) }}" width="2560" height="1440" alt="Individual Times">{% endset %}
+        <div class="home-shot">{% if demo_available %}<a href="{{ url_for('demo') }}">{{ shot }}</a>{% else %}{{ shot }}{% endif %}</div>
         {% if demo_available %}<a class="home-more" href="#how-it-works"><span>How it works</span>{{ icon('chevron-down') }}</a>{% endif %}
       </section>
 

@@ -39,7 +39,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Preconditions:** An active club is required only to begin registration.
 - **Inputs:** Sign-in, registration, an optional club-name search, and one active registration club.
 - **Logic:**
-  1. The public SwimmerTracker homepage offers primary Sign in, secondary Sign up, and Try the demo when an export is configured. Valid coach, owner and family sessions retain their existing redirects.
+  1. The public SwimmerTracker homepage offers primary Sign in, secondary Sign up, and Try the demo when an export is configured. The first screen also shows a framed Individual Times capture, and the demo action carries a fabricated-data note. Valid coach, owner and family sessions retain their existing redirects.
   2. `/signup` lists active registration clubs in a semantic table and filters the complete authorized list locally by club name.
   3. IF the visitor selects a registration club, THEN navigation continues to `/club/<slug>/signup`.
   4. IF a club is inactive or unknown, THEN it is not a valid tenant destination.

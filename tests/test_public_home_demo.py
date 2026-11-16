@@ -122,6 +122,14 @@ def test_homepage_auth_actions_assets_and_graceful_demo_absence(populated, expor
         assert bool(soup.select_one('.home-tour')) == available
         assert bool(soup.select_one('.home-more')) == available
         assert bool(soup.select_one('#fiction-note')) == available
+        shot = soup.select_one('.home-first .home-shot img')
+        assert shot['src'].startswith('/static/home/shots/individual.png?v=') and shot['alt'] == 'Individual Times'
+        assert (shot.parent.name == 'a' and shot.parent['href'] == '/demo/') == available
+        note = soup.select_one('.home-intro .home-demo-note')
+        assert bool(note) == available
+        if available:
+            assert note.get_text() == 'Browser-only demo · Fabricated data* · No account needed'
+            assert note.a['href'] == '#fiction-note'
         assert client.get('/demo/').status_code == (200 if available else 404)
         if available:
             assert soup.select_one('.home-more use')['href'].startswith('/static/icons.svg?')
