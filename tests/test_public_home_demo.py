@@ -118,7 +118,9 @@ def test_homepage_auth_actions_assets_and_graceful_demo_absence(populated, expor
         assert b'/demo/assets/' not in page.data
         assert soup.select_one('.app-topnav') is None
         available = configured == str(directory)
-        assert bool(soup.find('a', string='Try the demo')) == available
+        demo_link = soup.find(lambda tag: tag.name == 'a' and tag.get_text(strip=True) == 'Try the demo')
+        assert bool(demo_link) == available
+        assert not available or demo_link['href'] == '/demo/?view=meets'
         assert bool(soup.select_one('.home-tour')) == available
         assert bool(soup.select_one('.home-more')) == available
         assert bool(soup.select_one('#fiction-note')) == available
