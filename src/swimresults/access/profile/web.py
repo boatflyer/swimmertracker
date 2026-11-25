@@ -52,6 +52,7 @@ def register_profile_routes(app, *, limiter=None):
     def account_profile_save():
         def operation(own):
             service.update_name(get_results_db(), account_id=own["coach_account_id"], club_slug=own["club_slug"], expected_revision=own["auth_revision"], name=request.form.get("display_name", ""))
+            record_audit_event("account.profile_updated", "Account profile updated.", category="authentication")
             flash("Profile saved.", "success")
         return save("profile", operation)
 
@@ -87,8 +88,10 @@ def register_profile_routes(app, *, limiter=None):
     @app.post("/account/email/cancel")
     def account_email_cancel():
         def operation(own):
-            repository.cancel_email_changes(get_results_db(), own["coach_account_id"])
+            removed = repository.cancel_email_changes(get_results_db(), own["coach_account_id"])
             get_results_db().commit()
+            if removed:
+                record_audit_event("auth.email_change_cancelled", "Account email change cancelled.", category="authentication")
             flash("Email change cancelled.", "success")
         return save("email", operation)
 

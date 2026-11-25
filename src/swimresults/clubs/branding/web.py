@@ -4,6 +4,7 @@ from io import BytesIO
 from flask import Response, current_app, flash, redirect, request, send_file, url_for
 
 from swimresults.access.context import is_valid_csrf
+from swimresults.admin.audit.service import record_audit_event
 from swimresults.clubs.branding.repository import fetch_branding
 from swimresults.clubs.branding.service import update_branding
 from swimresults.clubs.service import refresh_tenant_configuration
@@ -25,6 +26,11 @@ def register_branding_routes(app):
         try:
             connection = get_results_db()
             update_branding(connection, request.form, upload=request.files.get("logo"), reset=reset)
+            record_audit_event(
+                "club.branding_reset" if reset else "club.branding_updated",
+                "Club appearance reset." if reset else "Club appearance updated.",
+                category="administration",
+            )
             refresh_tenant_configuration(current_app, connection)
         except ValueError as error:
             flash(str(error), "error")

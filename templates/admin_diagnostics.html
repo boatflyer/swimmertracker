@@ -1,25 +1,10 @@
-{% extends "base.html" %}
-{% block page_assets %}diagnostics.js{% endblock %}
+{% extends "_admin_workspace.html" %}
+{% block page_assets %}{{ super() }} diagnostics.js admin_audit.js{% endblock %}
 {% block title %}Diagnostics · Swimresults{% endblock %}
-{% block nav_admin %}active{% endblock %}
-{% block shell_class %}admin-shell{% endblock %}
 
-{% block content %}
-<div
-  class="admin-page diagnostics-page"
-  x-data="diagnosticsMetrics"
-  data-metrics-url="{{ url_for('admin_diagnostics_metrics') }}"
->
-  <header class="hero">
-    <div>
-      <p class="eyebrow">Admin Console</p>
-      <h1>Diagnostics</h1>
-      <div class="top-gap admin-action-row">
-        <a class="button-secondary" href="{{ url_for('admin_diagnostics') }}">Refresh</a>
-      </div>
-    </div>
-  </header>
-
+{% block admin_content %}
+<div class="diagnostics-page" x-data="diagnosticsMetrics" data-metrics-url="{{ url_for('admin_diagnostics_metrics') }}">
+  <h2>Diagnostics</h2>
   <section class="diagnostics-cards">
     <div class="panel detail"><span class="eyebrow">Uptime</span><strong>{{ uptime }}</strong></div>
     <div class="panel detail"><span class="eyebrow">Events, 24h</span><strong>{{ audit_summary.recent }}</strong></div>
@@ -66,19 +51,33 @@
   </section>
 
   <section class="panel detail top-gap">
-    <div class="panel-head"><h2>Audit &amp; Crash Log</h2><span class="muted">Most recent 200 entries · retained {{ config.AUDIT_RETENTION_DAYS }} days</span></div>
+    <div class="panel-head"><h2>Flagged requests</h2><span class="muted">Past 24 hours · up to 50 IPs</span></div>
+    <div class="table-wrap top-gap">
+      <table>
+        <thead><tr><th>IP</th><th>Rate limited</th><th>Environment file probes</th><th>Last seen</th></tr></thead>
+        <tbody>
+          {% for item in flagged_ips %}
+          <tr><td><code>{{ item.ip_address }}</code></td><td>{{ item.rate_limited }}</td><td>{{ item.env_probes }}</td><td>{{ item.last_seen }}</td></tr>
+          {% else %}<tr><td colspan="4" class="muted">No flagged requests.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel detail top-gap" x-data="adminAudit" data-audit-stream>
+    <div class="panel-head"><h2>Audit &amp; Crash Log</h2><span class="muted">Retained {{ config.AUDIT_RETENTION_DAYS }} days</span></div>
     <form class="admin-form top-gap" method="get" action="{{ url_for('admin_diagnostics') }}">
       <label><span>Level</span><select name="level"><option value="">All levels</option><option value="info" {% if filters.level == 'info' %}selected{% endif %}>Info</option><option value="warning" {% if filters.level == 'warning' %}selected{% endif %}>Warning</option><option value="error" {% if filters.level == 'error' %}selected{% endif %}>Error</option></select></label>
       <label><span>Club</span><select name="club"><option value="">All clubs</option>{% for slug in audit_club_slugs %}<option value="{{ slug }}" {% if filters.club_slug == slug %}selected{% endif %}>{{ slug }}</option>{% endfor %}</select></label>
       <label><span>Action</span><select name="action"><option value="">All actions</option>{% for item in actions %}<option value="{{ item }}" {% if filters.action == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
       <button class="button-primary" type="submit">Apply Filters</button>
     </form>
-    <div class="table-wrap top-gap diagnostics-log-wrap">
+    <div class="table-wrap top-gap diagnostics-log-wrap" x-ref="scroller">
       <table class="diagnostics-log-table">
         <thead><tr><th>Time</th><th>Level</th><th>Action</th><th>Description</th><th>Club</th><th>User</th><th>IP</th><th>Request</th><th>Details</th></tr></thead>
-        <tbody>
+        <tbody data-audit-rows x-ref="rows">
           {% for item in logs %}
-          <tr>
+          <tr data-audit-entry>
             <td>{{ item.occurred_at_display }}</td>
             <td><span class="status-pill {{ 'status-danger' if item.level == 'error' else 'status-warning' if item.level == 'warning' else 'status-positive' }}">{{ item.level }}</span></td>
             <td><code>{{ item.action }}</code></td>
@@ -97,7 +96,12 @@
           {% if not logs %}<tr><td colspan="9" class="muted">No matching log entries.</td></tr>{% endif %}
         </tbody>
       </table>
+      {% if next_before %}
+      <a class="button-secondary" x-ref="more" data-audit-next href="{{ url_for('admin_diagnostics', before=next_before, level=filters.level, club=filters.club_slug, action=filters.action) }}" @click.prevent="loadMore()">Older log entries</a>
+      {% endif %}
     </div>
+    {% include "_admin_audit_status.html" %}
+    {% if before_id %}<div class="top-gap"><a class="button-secondary" href="{{ url_for('admin_diagnostics', level=filters.level, club=filters.club_slug, action=filters.action) }}">Newest</a></div>{% endif %}
   </section>
 </div>
 {% endblock %}

@@ -329,6 +329,7 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
         payload["standards_basis"] = {"kind": "current_comparison"}
     else:
         from swimresults.results.standards.history import classify_historical_swim
+        from swimresults.shared.historical_standards import HistoricalSwimContext
 
         payload["current_comparison"] = {
             **classification, **qualifiers,
@@ -336,7 +337,8 @@ def spreadsheet_cell_payload(row: dict[str, Any], gender: str) -> dict[str, Any]
         payload["current_comparison"]["club_achievements"] = current_club_achievements(payload["current_comparison"])
         for key in ("regional_appearance", "regional_label", "age_group_appearance", "age_group_label"):
             payload.pop(key, None)
-        payload.update(classify_historical_swim(row, gender))
+        context = row.get("_historical_context") or HistoricalSwimContext.from_result(row)
+        payload.update(classify_historical_swim(row, gender, context=context))
     return payload
 
 

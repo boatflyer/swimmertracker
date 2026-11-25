@@ -1,5 +1,6 @@
 from datetime import date
 from flask import abort, render_template, request, session
+from swimresults.admin.audit.service import record_audit_event
 from swimresults.platform.request_db import get_results_db
 from swimresults.shared.web_security import is_valid_csrf_request
 from .repository import transfer_choices, transfer_preview
@@ -21,6 +22,11 @@ def register_athlete_routes(app):
                 if request.form.get("action") == "confirm":
                     result = transfer_athlete(
                         get_results_db(), request.form, actor=session["admin_email"]
+                    )
+                    record_audit_event(
+                        "athlete.transferred", "Athlete membership transferred.",
+                        category="administration",
+                        club_slug=result["destination_club"], metadata=result,
                     )
                 else:
                     preview = transfer_preview(

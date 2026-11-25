@@ -7,7 +7,7 @@ from swimresults.shared.commands import CommandError
 from swimresults.api.repository import saved_command, save_command
 
 
-def execute_once(connection, *, club_id, principal, command, key, payload, execute):
+def execute_once(connection, *, club_id, principal, command, key, payload, execute, after_commit=None):
     fingerprint = sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -32,4 +32,6 @@ def execute_once(connection, *, club_id, principal, command, key, payload, execu
             result,
             datetime.now(UTC).isoformat(),
         )
-        return result
+    if after_commit is not None:
+        after_commit(result)
+    return result

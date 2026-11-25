@@ -1,5 +1,6 @@
 from __future__ import annotations
 from swimresults.results.standards.cache import StandardsSnapshot, with_standards_connection
+from swimresults.results.standards.history import add_historical_swim_contexts
 from swimresults.shared.ages import assignment_metadata
 from swimresults.shared.season_age_scope import assignment_allows
 from swimresults.shared.championship_calendar import AgeContextResolver
@@ -190,6 +191,10 @@ def load_group_times_data(
     previous_best_rows = fetch_previous_best_rows(
         connection, season_id=selection.season_id, course_aliases=selection.course_aliases,
         swimmer_ids=selection.swimmer_ids,
+    )
+    add_historical_swim_contexts(
+        connection, (*rows, *previous_best_rows),
+        {row["swimmer_id"]: row.get("_birth_date") for row in selection.roster_rows},
     )
     planned_meets = fetch_spreadsheet_planned_meets(
         connection, season_id=selection.season_id, course_type=selection.roster_course_type,

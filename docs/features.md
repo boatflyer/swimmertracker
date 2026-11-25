@@ -477,7 +477,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
 - **Logic:**
   1. Standard lookup uses exact course, gender, age band, distance, and stroke dimensions.
   2. Championship qualification uses the configured championship calendar and age basis.
-     Historical achievement instead uses the official swim's recorded age and actual date against the published edition valid on that date. Individual Times, analysis points, Group Times result cells and exports retain that historical grade; current applied-club comparisons are separate. Birthdays, roster changes and reference refreshes do not regrade history. Explicit club corrections, edits and application changes re-evaluate only swims within their applicable result seasons, preserving every stored swim fact. Missing historical age/date/edition leaves the achievement unavailable rather than borrowing a newer cut. Coach-entered undated previous bests remain current comparisons.
+     Historical achievement uses the championship-based age group for the official swim date and the published edition applicable on that date. Individual Times, analysis points, Group Times cells and workbook styling share that grade. The saved assignment takes precedence when present. Older swims can derive the group from birth date and the season’s championship cutoff. Missing group or cut evidence leaves the achievement unavailable. Explicit club corrections re-evaluate only swims within their applicable result seasons, preserving every stored swim fact. Coach-entered undated previous bests remain current comparisons.
   3. The relay solver and display consumers read classifications; they do not rewrite result times.
   4. Missing standard rows produce an unclassified result rather than a fabricated cut.
   5. Manage lists the shared reference collections and club-owned collections with Apply, View, and trash actions with confirmed deletion. New standard asks for a name and export-style age/gender selections before opening attached SCY/SCM/LCM and age/gender tabs. A plus beside age tabs adds unselected scopes without losing drafts; separate close controls confirm removing all three course tables for an age/gender. Save sits beside the title; Add achievement sits beside course tabs. Achievement rows have custom names, optional event times, and color plus combinable bold/italic/underline styling. Named visual choices include the app presets, No color, and the exact 80-color Sheets grid; saves validate all tables atomically and reject stale revisions. Keyboard tab/color navigation and confirmed discard protect drafts; deletion stays beside achievement names during scrolling.
@@ -594,6 +594,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   4. Delete follows service safeguards and removes only the selected non-protected club.
   5. Owner coach actions apply to the selected account and club.
   6. Each club row links the owner-only unlinked-result-source review from the global control plane.
+  7. The searchable Admin sidebar groups Clubs, Coach accounts, Activity, and Diagnostics.
 - **Observable result:** Owner console lists updated clubs/accounts while normal club pages continue to resolve to isolated data.
 - **State change:** Club registry/configuration, account state, and audit events.
 - **Key files:** `src/swimresults/admin/members_web.py`, `src/swimresults/admin/web.py`, `src/swimresults/admin/service.py`, `src/swimresults/clubs/service.py`, `src/swimresults/clubs/repository.py`, `src/swimresults/platform/tenants.py`, `templates/admin_dashboard.html`, `templates/admin_club_form.html`, `tests/test_routes_auth_matrix.py`, `tests/test_shared_athletes.py`, `tests/test_webapp.py`, `tests/test_infra_database.py`.
@@ -606,25 +607,28 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
 - **Inputs:** Optional browser sampling action for response-time metrics.
 - **Logic:**
   1. Detailed diagnostics read runtime measurements, database sizes, tenant counts, and failure information.
-  2. Metrics sampling updates the displayed measurements without a full page refresh.
+  2. Metrics sampling updates while Diagnostics is visible and stops when the owner leaves.
   3. Public health response exposes readiness only and omits owner diagnostic details.
+  4. Diagnostics summarizes recent rate limits and environment-file probes by IP. Scrolling the audit and crash log loads older retained records.
 - **Observable result:** Owner sees current diagnostic values; non-owner sessions cannot access the page.
 - **State change:** Runtime metrics/crash records where configured; health probe itself does not migrate or mutate schema.
 - **Key files:** `src/swimresults/admin/web.py`, `src/swimresults/admin/service.py`, `src/swimresults/platform/runtime_metrics.py`, `src/swimresults/platform/health.py`, `templates/admin_diagnostics.html`, `static/diagnostics.js`, `tests/test_runtime_metrics.py`, `tests/test_health.py`, `tests/test_browser_workflows.py`.
 
-### F36 — Record security-relevant activity
+### F36 — Review application activity
 
 - **Actor:** System; owner is the operational consumer.
-- **Entry point:** State-changing domain routes.
+- **Entry point:** Admin → Activity. Committed domain changes, spreadsheet downloads, and import outcomes supply entries.
 - **Preconditions:** An audited action succeeds or reaches the explicitly logged security outcome.
 - **Inputs:** Trusted actor identity, club, action, category, request metadata, and action-specific metadata.
 - **Logic:**
   1. Audit actor and client address come from trusted session/request handling, not arbitrary form fields.
   2. Events remain associated with the action's club or global owner context.
   3. Audit logging does not replace the domain transaction's authorization checks.
-- **Observable result:** Important account, sharing, roster, import, and administration actions have traceable records without appearing in normal coach result views.
+  4. The owner filters by actor, club, action, and UTC date range. Scrolling loads older retained entries.
+  5. Audit writes run after the change and use a separate connection. Audit failures go to the backend log and the original action keeps its outcome.
+- **Observable result:** The owner can trace changes, spreadsheet generation, and import outcomes. Routine page views are absent from Activity.
 - **State change:** Audit-log row.
-- **Key files:** `src/swimresults/admin/audit/service.py`, `src/swimresults/admin/audit/repository.py`, domain `web.py` files, `src/swimresults/platform/club_namespace.py`, `migrations/results/`, `tests/test_webapp.py`, `tests/test_auth_service.py`.
+- **Key files:** `src/swimresults/admin/audit/`, `templates/admin_activity.html`, `static/admin_audit.js`, domain web adapters, `src/swimresults/imports/worker.py`, `tests/test_admin_activity.py`, `tests/test_submission_api.py`.
 
 ## Safety, errors, and accessibility
 

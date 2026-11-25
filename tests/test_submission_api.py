@@ -48,6 +48,11 @@ def test_stopped_worker_upload_review_confirmation_and_replay(populated):
     assert client.get(BASE).json['data']['worker']['available'] is True
     c=connect_results_db(fixture.db_path,club_slug='fmc')
     assert c.execute('SELECT count(*) FROM import_attempts WHERE finished_at IS NOT NULL').fetchone()[0]==2
+    assert [tuple(row) for row in c.execute(
+        "SELECT action, club_slug, actor_email FROM audit_logs WHERE category='data_import' ORDER BY audit_log_id"
+    )] == [(action, "fmc", "example@example.com") for action in (
+        "meet_file.queued", "meet_file.needs_review", "meet_file.confirmed", "meet_file.completed",
+    )]
     c.close()
 
 
@@ -224,6 +229,10 @@ def test_source_and_result_history_survive_failed_reprocessing(populated):
     process_next(fixture.db_path)
     assert client.get(f'{BASE}/{job_id}').json['data']['status']=='failed'
     assert c.execute('SELECT count(*) FROM results').fetchone()[0]==before
+    failed = c.execute(
+        "SELECT club_slug, actor_email, level, json_extract(metadata_json, '$.submission_id') FROM audit_logs WHERE action='meet_file.failed'"
+    ).fetchall()
+    assert [tuple(row) for row in failed] == [("fmc", "example@example.com", "error", job_id)]
     c.close()
 
 

@@ -1,13 +1,37 @@
 from copy import deepcopy
+from dataclasses import replace
 from functools import lru_cache
 import hashlib
 import json
 from types import MappingProxyType
 
-from swimresults.shared.historical_standards import HistoricalSwimContext, StandardsEdition
+from swimresults.athletes.profiles.ages.repository import fetch_season_age_assignments
+from swimresults.shared.historical_standards import HistoricalAgeGroup, HistoricalSwimContext, StandardsEdition
 from swimresults.shared.paths import HISTORICAL_STANDARDS_PATH
 from swimresults.shared.result_flags import is_disqualified
 from swimresults.shared.time_utils import age_matches_group, illinois_age_label, standards_course, standards_event_name, standards_gender
+
+
+def add_historical_swim_contexts(connection, rows, birth_dates, *, swimmer_id=None):
+    contexts, keys = [], set()
+    for row in rows:
+        if row.get("is_manual_pb"):
+            continue
+        context = HistoricalSwimContext.from_result(row)
+        season = context.course_season
+        key = (swimmer_id if swimmer_id is not None else row["swimmer_id"], season) if season else None
+        if key is not None:
+            keys.add(key)
+        contexts.append((row, context, key))
+    saved = fetch_season_age_assignments(connection, keys)
+    groups = {
+        (athlete_id, season): HistoricalAgeGroup.resolve(
+            season, saved.get((athlete_id, season)), birth_dates.get(athlete_id),
+        )
+        for athlete_id, season in keys
+    }
+    for row, context, key in contexts:
+        row["_historical_context"] = replace(context, age_group=groups.get(key))
 
 
 @lru_cache(maxsize=1)
@@ -47,42 +71,41 @@ def published_season_rows(season_id):
 
 
 @lru_cache(maxsize=1024)
-def published_context_rows(context, gender, event, course):
+def published_context_rows(swim_date, age, gender, event, course):
     from swimresults.results.standards.service import standard_series_key
 
     rows = []
     basis = {"national": None, "illinois": []}
-    if context.swim_date is not None and context.recorded_age is not None:
+    if swim_date is not None and age is not None:
         for edition, dimensions in published_editions():
-            if not edition.applies_on(context.swim_date):
+            if not edition.applies_on(swim_date):
                 continue
             matching = [dict(row) for row in dimensions.get((gender, event, course), ())
-                        if age_matches_group(context.recorded_age, row["age_group"])]
+                        if age_matches_group(age, row["age_group"])]
             if edition.family == "national":
                 basis["national"] = edition.metadata()
             elif matching:
                 basis["illinois"].append(edition.metadata())
             for row in matching:
                 if edition.family != "national":
-                    row["age_group"] = illinois_age_label(context.recorded_age)
+                    row["age_group"] = illinois_age_label(age)
                 row["_series"] = standard_series_key(row)
                 rows.append(row)
     return tuple(rows), basis
 
 
 @lru_cache(maxsize=1024)
-def historical_lookups(context, gender, event, course):
+def historical_lookups(swim_date, age, gender, event, course):
     from swimresults.results.standards.loader import _national_rows, _illinois_rows
 
-    rows, basis = published_context_rows(context, gender, event, course)
+    rows, basis = published_context_rows(swim_date, age, gender, event, course)
     return (_national_rows(row for row in rows if row["family"] == "national"),
             _illinois_rows(row for row in rows if row["family"] == "illinois"), basis)
 
 
-def classify_historical_swim(result, gender):
+def classify_historical_swim(result, gender, *, context: HistoricalSwimContext):
     from swimresults.results.standards.service import apply_qualification_appearance, classify_standard, classify_illinois_qualifiers
 
-    context = HistoricalSwimContext.from_result(result)
     from flask import has_request_context
     lookup = historical_lookups
     from swimresults.results.standards.cache import active_collection
@@ -90,11 +113,16 @@ def classify_historical_swim(result, gender):
         from swimresults.results.standards.cache import request_collection
         lookup = request_collection().historical_lookups
     national, illinois, basis = lookup(
-        context, standards_gender(gender), standards_event_name(result), standards_course(result.get("event_course")),
+        context.swim_date, context.standards_age, standards_gender(gender),
+        standards_event_name(result), standards_course(result.get("event_course")),
     )
-    historical = {key: value for key, value in result.items()
-                  if key not in {"competition_age", "group_age", "current_swimmer_age"}}
-    historical["swimmer_age"] = context.recorded_age
+    historical = {
+        "event_course": result.get("event_course"),
+        "event_distance": result.get("event_distance"),
+        "event_stroke": result.get("event_stroke"),
+        "time_seconds": result.get("time_seconds"),
+        "group_age": context.standards_age,
+    }
     if is_disqualified(result.get("flags")) or not result.get("time_seconds") or float(result["time_seconds"]) <= 0:
         historical["time_seconds"] = None
     candidates = sorted((cut for rows in national.values() for cut in rows), key=lambda cut: (cut["seconds"], cut["label"]))
@@ -102,6 +130,5 @@ def classify_historical_swim(result, gender):
     return {
         **apply_qualification_appearance(classify_standard(historical, gender, candidates=candidates), qualifiers),
         **qualifiers,
-        "standards_basis": {"kind": "historical", "swim_date": context.swim_date.isoformat() if context.swim_date else None,
-                            "recorded_age": context.recorded_age, **deepcopy(basis)},
+        "standards_basis": {**context.metadata(), **deepcopy(basis)},
     }

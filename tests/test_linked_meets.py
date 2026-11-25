@@ -248,10 +248,12 @@ def test_hy3_link_rename_reimport_and_exports_keep_one_coach_owned_title(populat
     swim = next(r for r in projected if r['meet_id'] == raw['meet_id'] and r['time_seconds'] == 51.23)
     assert {key: swim['current_comparison'][key] for key in expected_qualification} == expected_qualification
     assert swim['standards_basis']['recorded_age'] == 14
-    assert swim['illinois_age_label'] == '14'
-    assert swim['regional_cut'] == '1:00.29'
-    assert swim['age_group_cut'] == '0:55.79'
-    assert swim['regional_qualified'] and swim['age_group_qualified']
+    assert swim['standards_basis']['age_group'] == '15-16'
+    assert swim['standards_basis']['roster_key'] == '30:short'
+    assert swim['illinois_age_label'] == '15-18'
+    assert [(cut['meet_level'], cut['time'], cut['qualified']) for cut in swim['senior_cuts']] == [
+        ('winter_senior_regional', '59.09', True), ('winter_senior_champs', '53.29', True),
+    ]
     connection.close()
 
 

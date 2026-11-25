@@ -13,7 +13,7 @@ def email_change(connection, *, token_hash=None, account_id=None, club_slug):
 
 
 def cancel_email_changes(connection, account_id):
-    connection.execute("DELETE FROM account_email_changes WHERE coach_account_id = ?", (account_id,))
+    return connection.execute("DELETE FROM account_email_changes WHERE coach_account_id = ?", (account_id,)).rowcount
 
 
 def remove_email_change(connection, token_hash):

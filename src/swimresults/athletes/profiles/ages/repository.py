@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import date
 
-from swimresults.shared.ages import CurrentAge
+from swimresults.shared.ages import CurrentAge, SeasonAgeAssignment
+from swimresults.shared.season import CourseSeason
 
 
 def save_imported_age(
@@ -15,11 +17,11 @@ def save_imported_age(
         )
 
 
-def active_club_ids(connection: sqlite3.Connection) -> list[int]:
+def active_clubs(connection: sqlite3.Connection) -> list[tuple[int, str]]:
     return [
-        int(row[0])
+        (row["club_id"], row["slug"])
         for row in connection.execute(
-            "SELECT club_id FROM clubs WHERE retired_at IS NULL ORDER BY club_id"
+            "SELECT club_id,slug FROM clubs WHERE retired_at IS NULL ORDER BY club_id"
         )
     ]
 
@@ -83,6 +85,33 @@ def season_assignment_evidence(
     ).fetchone()
 
 
+def fetch_season_age_assignments(
+    connection: sqlite3.Connection, keys: set[tuple[int, CourseSeason]],
+) -> dict[tuple[int, CourseSeason], SeasonAgeAssignment]:
+    if not keys:
+        return {}
+    wanted = [(swimmer_id, season.season_id, season.course_type) for swimmer_id, season in keys]
+    rows = connection.execute(
+        """SELECT a.swimmer_id, r.season_id, r.course_type, a.assignment_json
+        FROM json_each(?) AS wanted
+        JOIN team_rosters r ON r.roster_kind='seasonal'
+            AND r.season_id=json_extract(wanted.value, '$[1]')
+            AND r.course_type=json_extract(wanted.value, '$[2]')
+        JOIN season_age_assignments a ON a.team_roster_id=r.team_roster_id
+            AND a.swimmer_id=json_extract(wanted.value, '$[0]')""",
+        (json.dumps(wanted),),
+    )
+    assignments = {}
+    for swimmer_id, season_id, course_type, value in rows:
+        try:
+            assignments[swimmer_id, CourseSeason(season_id, course_type)] = (
+                SeasonAgeAssignment.from_json(value)
+            )
+        except (TypeError, KeyError, ValueError):
+            continue
+    return assignments
+
+
 def replace_season_assignment(
     connection: sqlite3.Connection,
     roster_id: int,
@@ -93,7 +122,6 @@ def replace_season_assignment(
     reason: str,
     timestamp: str,
 ) -> None:
-    import json
     from swimresults.admin.audit.repository import insert_audit_log
 
     previous = connection.execute(

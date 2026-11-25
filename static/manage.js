@@ -10,9 +10,10 @@ SwimLib.registerComponents(() => {
       this.pathname = location.pathname;
       this.sections = Array.from(this.$root.querySelectorAll("[data-settings-section]"), node => ({
         id: node.dataset.settingsSection,
-        label: node.querySelector("h2").textContent.trim(),
+        label: node.dataset.settingsLabel || node.querySelector("h2").textContent.trim(),
         keywords: node.dataset.settingsKeywords || "",
       }));
+      if (this.$root.hasAttribute("data-settings-server")) return;
       this.applyNavigationUrl(location.href);
       this.localNavigation = event => {
         const url = new URL(event.detail.url, location.href);
@@ -28,7 +29,9 @@ SwimLib.registerComponents(() => {
     },
 
     destroy() {
-      document.removeEventListener("swimresults:local-navigation", this.localNavigation);
+      if (this.localNavigation) {
+        document.removeEventListener("swimresults:local-navigation", this.localNavigation);
+      }
     },
 
     applyNavigationUrl(value) {

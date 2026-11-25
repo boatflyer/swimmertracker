@@ -36,17 +36,15 @@ def register_personal_best_routes(app: Flask, *, csrf_enabled: bool = True) -> N
                     get_results_db(), access, payload, actor=actor
                 )
             ),
-        )
-        record_audit_event(
-            "personal_best.updated",
-            "Coach-entered personal best saved.",
-            category="results",
-            metadata={
-                "updated_count": data.get("updated_count", 1),
-                "swimmer_id": data.get("swimmer_id"),
-                "season_id": data.get("season_id", payload.get("season_id")),
-                "course": data.get("course", payload.get("course")),
-                "event": data.get("event"),
-            },
+            after_commit=lambda result: record_audit_event(
+                "personal_best.updated", "Coach-entered personal best saved.", category="results",
+                metadata={
+                    "updated_count": result.get("updated_count", 1),
+                    "swimmer_id": result.get("swimmer_id"),
+                    "season_id": result.get("season_id", payload.get("season_id")),
+                    "course": result.get("course", payload.get("course")),
+                    "event": result.get("event"),
+                },
+            ),
         )
         return success(data)

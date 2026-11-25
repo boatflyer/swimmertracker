@@ -9,6 +9,7 @@ import threading
 import time
 from uuid import uuid4
 
+from swimresults.admin.audit.service import record_audit_event
 from swimresults.platform.database import connect_results_db
 from swimresults.platform.club_namespace import install_club_namespace
 from swimresults.platform.transactions import transaction
@@ -52,7 +53,8 @@ def _heartbeat(db_path, job, stop):
 
 
 def process_next(db_path):
-    connection = connect_results_db(Path(db_path))
+    db_path = Path(db_path)
+    connection = connect_results_db(db_path)
     try:
         with transaction(connection):
             worker_heartbeat(connection, "primary", time.time())
@@ -61,6 +63,10 @@ def process_next(db_path):
             )
         if job is None:
             return False
+        audit_actor = job["created_by"]
+        audit_request_id = None
+        outcome = None
+        run_id = None
         stop = threading.Event()
         heartbeat = threading.Thread(
             target=_heartbeat, args=(db_path, job, stop), daemon=True
@@ -74,6 +80,7 @@ def process_next(db_path):
                 include_hy3_tables=True,
             )
             context = json.loads(job["context_json"])
+            audit_request_id = context.get("request_id")
             path = Path(job["source_file"])
             timings = {**context.get("timings", {}), **json.loads(job["timings_json"])}
             started = time.perf_counter()
@@ -112,18 +119,19 @@ def process_next(db_path):
                 timings["artifact_encode_ms"] = round(
                     (time.perf_counter() - started) * 1000, 2
                 )
+                review_status = "ready" if context.get("auto_confirm") else "needs_review"
                 with transaction(connection):
                     finish_job(
                         connection,
                         job,
-                        status="ready"
-                        if context.get("auto_confirm")
-                        else "needs_review",
+                        status=review_status,
                         timestamp=timestamp(),
                         artifact=artifact,
                         preview=review,
                         timings=timings,
                     )
+                if review_status == "needs_review":
+                    outcome = "needs_review"
             else:
                 bundle = ParsedMeetBundle.loads(job["artifact_json"])
                 wait_started = time.perf_counter()
@@ -133,6 +141,7 @@ def process_next(db_path):
                     )
                     started = time.perf_counter()
                     decisions = json.loads(job["decisions_json"])
+                    audit_actor = decisions.get("reviewed_by", job["created_by"])
                     run_id, _ = confirm_import(
                         connection,
                         path,
@@ -140,7 +149,7 @@ def process_next(db_path):
                         decision=ReviewDecision.parse(
                             {k: v for k, v in decisions.items() if k != "reviewed_by"}
                         ),
-                        actor=decisions.get("reviewed_by", job["created_by"]),
+                        actor=audit_actor,
                         parsed=bundle.unpack(),
                         source_hash=job["source_hash"],
                         initial_timings=timings,
@@ -156,6 +165,7 @@ def process_next(db_path):
                         run_id=run_id,
                         timings=timings,
                     )
+                outcome = "completed"
         except (
             ValueError,
             OSError,
@@ -170,7 +180,7 @@ def process_next(db_path):
                 "Submission %s failed: %s request_id=%s",
                 job["job_id"],
                 type(error).__name__,
-                json.loads(job["context_json"]).get("request_id", ""),
+                audit_request_id or "",
             )
             with transaction(connection):
                 # Cancellation wins over any late parser result.
@@ -182,9 +192,23 @@ def process_next(db_path):
                         timestamp=timestamp(),
                         error="We could not finish this file. No partial results were saved. Try again or upload a fresh copy.",
                     )
+                    outcome = "failed"
         finally:
             stop.set()
             heartbeat.join()
+        if outcome:
+            description, outcome_label = {
+                "needs_review": ("Meet result file is ready for review.", "Needs review"),
+                "completed": ("Meet result import completed.", "Completed"),
+                "failed": ("Meet result import failed.", "Failed"),
+            }[outcome]
+            record_audit_event(
+                f"meet_file.{outcome}", description,
+                category="data_import", level="error" if outcome == "failed" else "info",
+                club_slug=job["club_slug"] or job["club_namespace"],
+                actor_type="system", actor_email=audit_actor, request_id=audit_request_id,
+                db_path=db_path, metadata={"submission_id": job["job_id"], "run_id": run_id if outcome == "completed" else None, "outcome": outcome_label},
+            )
         return True
     finally:
         connection.close()

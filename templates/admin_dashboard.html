@@ -1,22 +1,8 @@
-{% from "_icons.html" import icon, icon_button %}
-{% extends "base.html" %}
-{% block title %}Admin · Swimresults{% endblock %}
-{% block nav_admin %}active{% endblock %}
-{% block shell_class %}admin-shell{% endblock %}
+{% extends "_admin_workspace.html" %}
+{% from "_icons.html" import icon_button %}
 
-{% block content %}
-<div class="admin-page">
-<header class="hero">
-  <div>
-    <h1>Admin Console</h1>
-    <div class="top-gap admin-action-row">
-      <a class="button-secondary" href="{{ url_for('admin_diagnostics') }}">Diagnostics</a>
-      {% if is_owner %}<a class="button-secondary" href="{{ url_for('athlete_transfers') }}">Athlete transfers</a>{% endif %}
-      {% if is_owner %}<a class="button-primary" href="{{ url_for('admin_club_new') }}">New Club</a>{% endif %}
-    </div>
-  </div>
-</header>
-
+{% block admin_content %}
+{% if admin_section == "clubs" %}
 {% if preferred_club %}
 <section class="panel admin-primary-club">
   <div><span class="eyebrow">Your club workspace</span><h2>{{ preferred_club.name }}</h2><p>Open the normal coach dashboard for meet planning, roster work, and team results.</p></div>
@@ -25,7 +11,13 @@
 {% endif %}
 
 <section class="panel detail">
-  <h2>Clubs</h2>
+  <div class="panel-head">
+    <h2>Clubs</h2>
+    <div class="admin-action-row">
+      <a class="button-secondary" href="{{ url_for('athlete_transfers') }}">Athlete transfers</a>
+      <a class="button-primary" href="{{ url_for('admin_club_new') }}">New Club</a>
+    </div>
+  </div>
   <div class="table-wrap top-gap">
     <table>
       <thead>
@@ -68,7 +60,8 @@
 </dialog>
 {% endif %}
 
-<section class="panel detail top-gap">
+{% else %}
+<section class="panel detail">
   <h2>Coach accounts</h2>
   <div class="table-wrap top-gap">
     <table>
@@ -114,5 +107,5 @@
     </table>
   </div>
 </section>
-</div>
+{% endif %}
 {% endblock %}

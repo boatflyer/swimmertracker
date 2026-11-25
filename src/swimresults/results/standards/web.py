@@ -119,11 +119,8 @@ def register_standard_routes(app, *, csrf_enabled=True):
                 action=action,
                 actor=f"{access.role}:{access.principal_id}",
             ),
-        )
-        record_audit_event(
-            f"standards.{action}",
-            "Club standards updated.",
-            category="results",
-            metadata=data,
+            after_commit=lambda result: record_audit_event(
+                f"standards.{action}", "Club standards updated.", category="results", metadata=result,
+            ),
         )
         return success(data, 201 if standard_set_id is None else 200)

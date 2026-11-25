@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "_icons.html" import icon, icon_button %}
+{% block title %}Admin · Swimresults{% endblock %}
+{% block page_assets %}manage.js{% endblock %}
+{% block nav_admin %}active{% endblock %}
+{% block shell_class %}settings-shell{% endblock %}
+
+{% block content %}
+<div class="admin-page settings-page" x-data="settingsWorkspace" data-settings-server>
+  <header class="hero"><div><h1>Admin Console</h1></div></header>
+  <div class="settings-layout">
+    {% set settings_label = "Admin settings" %}
+    {% set settings_links = [
+      {'id': 'clubs', 'label': 'Clubs', 'url': url_for('admin_dashboard'), 'keywords': 'manage teams transfers'},
+      {'id': 'coaches', 'label': 'Coach accounts', 'url': url_for('admin_dashboard', section='coaches'), 'keywords': 'users access roles'},
+      {'id': 'activity', 'label': 'Activity', 'url': url_for('admin_dashboard', section='activity'), 'keywords': 'audit actions exports imports changes'},
+      {'id': 'diagnostics', 'label': 'Diagnostics', 'url': url_for('admin_diagnostics'), 'keywords': 'runtime metrics errors security request rate limits'}
+    ] %}
+    {% include "_settings_sidebar.html" %}
+    <div class="settings-content">
+      {% block admin_content %}{% endblock %}
+    </div>
+  </div>
+</div>
+{% endblock %}

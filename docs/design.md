@@ -1,6 +1,6 @@
 # Product and interaction design
 
-Historic swim badges and analysis points use recorded age/date and published cuts, with explicit club corrections limited to their applicable result seasons. Your standards shows season ranges, a New season version action, and a revision-history disclosure. Saving a correction can reclassify affected historical swims; ordinary roster changes cannot. Analysis draws only current standard lines and labels its next-current-standard guidance. Current editable club comparisons use a separate `Current:` badge. Group Times recorded-swim cells and workbook fills retain historical grades; its reference rows and explicitly labeled current-cut gaps remain comparisons. See [historical standards](historical-standards.md).
+Historic swim badges and analysis points use the swim date’s championship-based seasonal group and published cuts. Your standards shows season ranges, a New season version action, and a revision-history disclosure. Saving a correction can reclassify historical swims within its applicable seasons. Analysis draws current standard lines and labels its next-current-standard guidance. Current editable club comparisons use a separate `Current:` badge. Group Times swim cells and workbook fills show historical grades. Its reference rows and labeled current-cut gaps show comparisons. See [historical standards](historical-standards.md).
 
 This document is the canonical product, visual, and interaction contract implemented by the active templates, shared CSS, and JavaScript maintainers. It is a reference for consistent changes, not a historical design diary. Current requested changes and known mismatches live in [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues); when one is implemented, update this baseline instead of adding a page-local style exception.
 
@@ -243,8 +243,9 @@ Family access persists across browser restarts until its link expires or is revo
 ### Admin and diagnostics
 
 - Club admins manage only their selected club.
-- Global owners see all clubs, owner-safe account controls, club configuration, and Diagnostics.
-- Diagnostics metrics update without a full refresh and clearly separate process/runtime data, database summaries, and audit entries.
+- Global owners use the shared searchable settings sidebar to switch between Clubs, Coach accounts, Activity, and Diagnostics.
+- Activity shows meaningful changes and generated downloads. Filters cover club, actor, action, and UTC dates. Scrolling to the end fetches older records. The Older actions link also supports keyboard use and retry.
+- Diagnostics shows process metrics, database summaries, flagged requests by IP in the past 24 hours, and the Audit & Crash Log. Metrics refresh in place while the page is visible. Activity and diagnostic log filters remain in the URL.
 - Never expose diagnostics to ordinary coaches or families.
 - The owner-only restart control requires CSRF, exact confirmation, and current-password reauthentication. It can signal only the current managed app process; it never accepts a command or controls another service.
 

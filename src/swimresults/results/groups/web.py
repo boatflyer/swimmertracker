@@ -106,6 +106,13 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
                 render_current_view_csv(payload),
                 filename=f"{label}.csv",
                 mimetype="text/csv",
+                audit_action="spreadsheet.results_exported",
+                audit_description="Group Times export generated.",
+                audit_metadata={
+                    "format": "csv", "season_id": effective_filters["season_id"],
+                    "course": effective_filters["course_code"], "gender": effective_filters["gender"],
+                    "age_groups": effective_filters["age_groups"],
+                },
             )
         try:
             selection = normalize_export_selection(
@@ -133,14 +140,16 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
             )
             or "spreadsheet"
         )
-        if format_name == "xlsx":
-            return download_response(
-                render_xlsx_export(export_sheets),
-                filename=f"{workbook_label}.xlsx",
-                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
+        workbook = format_name == "xlsx"
         return download_response(
-            render_csv_zip_export(export_sheets),
-            filename=f"{workbook_label}-csv.zip",
-            mimetype="application/zip",
+            (render_xlsx_export if workbook else render_csv_zip_export)(export_sheets),
+            filename=f"{workbook_label}.xlsx" if workbook else f"{workbook_label}-csv.zip",
+            mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if workbook else "application/zip",
+            audit_action="spreadsheet.results_exported",
+            audit_description="Group Times export generated.",
+            audit_metadata={
+                "format": "xlsx" if workbook else "csv-zip", "season_id": selection.group.season_id,
+                "course": selection.group.course_code, "sheet_count": len(export_sheets),
+                "sheets": [sheet["title"] for sheet in export_sheets],
+            },
         )

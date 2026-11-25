@@ -200,9 +200,11 @@ Roster CSV/XLSX parsing caps data at 10,000 rows. XLSX validation caps 1,000 arc
 
 ## Audit, diagnostics, and errors
 
-Operational mutations and unhandled application exceptions call `record_audit_event()`. Rows include request ID, route-template path, actor, club, resolved IP, status, safe metadata, and bounded traceback. Keys containing password/token/CSRF/secret/authorization/cookie are discarded; bodies are never copied.
+The app logs requests at INFO with a request ID, method, route template, response status, and duration. Unmatched paths use a fixed placeholder. Requests that reach Flask and return HTTP 429 or target an environment file also produce a backend warning and a best-effort security audit row with the resolved IP. Diagnostics summarizes those rows for the past 24 hours. The flags use the existing trusted-client-IP policy and add no blocking.
 
-Audit insertion uses a separate short-lived SQLite connection so it is not coupled to a tenant temp namespace. Rows are pruned to the configured retention during insertion. Diagnostics and audit browsing are global-owner-only.
+Activity is global-owner-only. It covers committed application changes, import milestones and outcomes, and successful spreadsheet generation. Replaying an idempotent command does not create a second action. Routine visits, polling, internal bookkeeping, migrations, and writes made directly to SQLite are outside Activity coverage. Diagnostics retains access to existing audit and crash history.
+
+Audit insertion uses a separate short-lived SQLite connection with a bounded lock wait. The action can succeed if the audit write fails. The backend emits `audit_log_failed` with the action and exception type. Audit rows are pruned to the configured retention during insertion. Activity and Diagnostics load retained rows in pages of 50. Rows carry safe metadata and may include a bounded traceback. Request bodies, query strings, and credentials stay out of request records.
 
 Unhandled API errors return a generic JSON error plus request ID. HTML errors render controlled 404/413/500 templates. `/health` opens only the application DB in SQLite read-only/query-only mode and returns `{"status":"ok"}`; it does not disclose schema or row counts.
 

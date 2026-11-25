@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sqlite3
 import traceback
@@ -61,8 +62,10 @@ def record_audit_event(
     status_code: int | None = None,
     metadata: dict[str, Any] | None = None,
     exception: BaseException | None = None,
+    db_path: Path | None = None,
+    request_id: str | None = None,
 ) -> None:
-    if not has_app_context():
+    if db_path is None and not has_app_context():
         return
     resolved_actor_type, resolved_actor_id, resolved_actor_email = _actor_context()
     if club_slug is None and has_request_context():
@@ -95,11 +98,9 @@ def record_audit_event(
         else None,
         "ip_address": request_client_ip() if has_request_context() else None,
         "user_agent": str(request.user_agent)[:500] if has_request_context() else None,
-        "request_id": str(getattr(g, "request_id", ""))[:64]
-        if has_request_context()
-        else None,
+        "request_id": (request_id or (getattr(g, "request_id", "") if has_request_context() else ""))[:64] or None,
         "method": request.method[:10] if has_request_context() else None,
-        "path": safe_request_path() if has_request_context() else None,
+        "path": safe_request_path() if has_request_context() and request.url_rule else None,
         "status_code": status_code,
         "metadata_json": json.dumps(
             _safe_metadata(metadata), sort_keys=True, separators=(",", ":")
@@ -107,38 +108,35 @@ def record_audit_event(
         "exception_type": exception_type,
         "traceback_text": traceback_text,
     }
-    db_path = Path(current_app.config["RESULTS_DB_PATH"])
+    if db_path is None:
+        db_path = Path(current_app.config["RESULTS_DB_PATH"])
+    retention = current_app.config.get("AUDIT_RETENTION_DAYS", 90) if has_app_context() else audit_retention_days()
     connection: sqlite3.Connection | None = None
     try:
-        connection = sqlite3.connect(db_path, timeout=5)
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA busy_timeout=5000")
+        connection = sqlite3.connect(db_path, timeout=0.1)
         insert_audit_log(connection, entry)
-        retention_days = max(1, int(current_app.config.get("AUDIT_RETENTION_DAYS", 90)))
         prune_audit_logs(
             connection,
-            before=(datetime.now(UTC) - timedelta(days=retention_days)).isoformat(),
+            before=(datetime.now(UTC) - timedelta(days=retention)).isoformat(),
         )
         connection.commit()
     except Exception as logging_error:
-        current_app.logger.error(
-            "audit_log_failed action=%s error=%s",
-            action,
-            logging_error,
-        )
+        logger = current_app.logger if has_app_context() else logging.getLogger(__name__)
+        logger.error("audit_log_failed action=%s error=%s", action, type(logging_error).__name__)
     finally:
         if connection is not None:
             connection.close()
 
 
-def configure_audit_defaults(app: Any) -> None:
+def audit_retention_days() -> int:
     try:
-        retention_days = max(
-            1, int(os.getenv("SWIMRESULTS_AUDIT_RETENTION_DAYS", "90"))
-        )
+        return max(1, int(os.getenv("SWIMRESULTS_AUDIT_RETENTION_DAYS", "90")))
     except ValueError:
-        retention_days = 90
-    app.config.setdefault("AUDIT_RETENTION_DAYS", retention_days)
+        return 90
+
+
+def configure_audit_defaults(app: Any) -> None:
+    app.config.setdefault("AUDIT_RETENTION_DAYS", audit_retention_days())
     proxy_setting = os.getenv("SWIMRESULTS_TRUST_PROXY_HEADERS")
     if proxy_setting is None:
         app.config.setdefault("TRUST_PROXY_HEADERS", "0")

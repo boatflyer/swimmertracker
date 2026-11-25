@@ -35,7 +35,7 @@ The recorded age, swim date, event, actual pool course, elapsed time, and result
 A published set of time thresholds with its original age scopes and a defined period of applicability. Annual championship editions and four-year motivational editions have independent periods.
 
 **Historical achievement**:
-The threshold achieved by an official swim using its recorded age and the published standards edition in force on its swim date. Later birthdays, roster selections, and new standards editions do not change it. An explicitly applicable club correction can recalculate it without changing the swim facts. An unavailable historical edition means the achievement is unknown, not that a newer edition applies.
+The threshold achieved by an official swim under the swimmer’s championship-based age group for the course season containing the swim date. The threshold comes from the edition in force on that date or an applicable club correction.
 
 **Current comparison**:
 An evaluation of a saved time against the club's currently applied benchmarks and selected competition-age context. This comparison can change and is separate from the swim's historical achievement.

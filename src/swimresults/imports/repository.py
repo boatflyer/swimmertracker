@@ -439,8 +439,10 @@ def list_jobs(connection, namespace, job_ids=(), *, active_only=False):
 
 def claim_job(connection, *, token, now, timestamp):
     row = connection.execute(
-        """SELECT * FROM main.import_jobs WHERE status IN ('uploaded','ready')
-        OR (status IN ('parsing','importing') AND lease_until < ?) ORDER BY job_id LIMIT 1""",
+        """SELECT j.*, c.slug AS club_slug FROM main.import_jobs j
+        LEFT JOIN main.clubs c ON c.namespace_slug=j.club_namespace
+        WHERE j.status IN ('uploaded','ready')
+        OR (j.status IN ('parsing','importing') AND j.lease_until < ?) ORDER BY j.job_id LIMIT 1""",
         (now,),
     ).fetchone()
     if row is None:

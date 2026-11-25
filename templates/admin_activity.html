@@ -1,0 +1,40 @@
+{% extends "_admin_workspace.html" %}
+{% block title %}Activity · Admin · Swimresults{% endblock %}
+{% block page_assets %}{{ super() }} admin_audit.js{% endblock %}
+{% block admin_content %}
+<section class="panel detail" x-data="adminAudit" data-audit-stream>
+  <div class="panel-head"><h2>Activity</h2><span class="muted">Retained {{ config.AUDIT_RETENTION_DAYS }} days</span></div>
+  <form class="admin-form top-gap" method="get" action="{{ url_for('admin_dashboard') }}">
+    <input type="hidden" name="section" value="activity">
+    <label><span id="activity-club-label">Club</span><select name="club" aria-labelledby="activity-club-label"><option value="">All clubs</option>{% for slug in audit_club_slugs %}<option value="{{ slug }}" {% if filters.club == slug %}selected{% endif %}>{{ slug }}</option>{% endfor %}</select></label>
+    <label><span id="activity-action-label">Action</span><select name="action" aria-labelledby="activity-action-label"><option value="">All actions</option>{% for item in actions %}<option value="{{ item }}" {% if filters.action == item %}selected{% endif %}>{{ item }}</option>{% endfor %}</select></label>
+    <label><span>Actor</span><input name="actor" value="{{ filters.actor }}" maxlength="254"></label>
+    <label><span>From (UTC)</span><input type="date" name="date_from" value="{{ filters.date_from }}"></label>
+    <label><span>Through (UTC)</span><input type="date" name="date_through" value="{{ filters.date_through }}"></label>
+    <button class="button-primary" type="submit">Apply filters</button>
+  </form>
+  {% if activity_error %}<p class="form-error" role="alert">{{ activity_error }}</p>{% endif %}
+  <div class="table-wrap top-gap diagnostics-log-wrap" x-ref="scroller">
+    <table>
+      <thead><tr><th>Time</th><th>Action</th><th>Club</th><th>Actor</th><th>Outcome</th><th>Details</th></tr></thead>
+      <tbody data-audit-rows x-ref="rows">
+        {% for item in logs %}
+        <tr data-audit-entry>
+          <td>{{ item.occurred_at_display }}</td><td>{{ item.description }}<br><code>{{ item.action }}</code></td>
+          <td>{{ item.club_slug or '—' }}</td><td>{{ item.actor_email or item.actor_type }}{% if not item.actor_email and item.actor_id %} {{ item.actor_id }}{% endif %}</td>
+          <td>{{ item.metadata.outcome or ('Error' if item.level == 'error' else 'Warning' if item.level == 'warning' else 'Recorded') }}</td>
+          <td>{% if item.metadata or item.request_id %}<details><summary>View</summary>{% if item.request_id %}<code>{{ item.request_id }}</code>{% endif %}{% if item.metadata %}<pre>{{ item.metadata | tojson(indent=2) }}</pre>{% endif %}</details>{% else %}—{% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No matching actions.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if next_before %}
+    <a class="button-secondary" x-ref="more" data-audit-next href="{{ url_for('admin_dashboard', section='activity', before=next_before, **filters) }}" @click.prevent="loadMore()">Older actions</a>
+    {% endif %}
+  </div>
+  {% include "_admin_audit_status.html" %}
+  {% if before_id %}<div class="top-gap"><a class="button-secondary" href="{{ url_for('admin_dashboard', section='activity', **filters) }}">Newest</a></div>{% endif %}
+</section>
+{% endblock %}

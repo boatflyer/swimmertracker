@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+_ACTIVITY = """category NOT IN ('request_security', 'crash')
+    AND action NOT IN ('auth.coach_login', 'auth.admin_login', 'share.accessed', 'share.previewed')"""
 
 def insert_audit_log(connection: sqlite3.Connection, entry: dict[str, Any]) -> int:
     cursor = connection.execute(
@@ -49,10 +51,15 @@ def prune_audit_logs(connection: sqlite3.Connection, *, before: str) -> int:
 def list_audit_logs(
     connection: sqlite3.Connection,
     *,
+    limit: int,
     level: str = "",
     club_slug: str = "",
     action: str = "",
-    limit: int = 200,
+    activity: bool = False,
+    actor: str = "",
+    since: str = "",
+    until: str = "",
+    before_id: int | None = None,
 ) -> list[dict[str, Any]]:
     clauses: list[str] = []
     params: list[Any] = []
@@ -65,6 +72,20 @@ def list_audit_logs(
     if action:
         clauses.append("action = ?")
         params.append(action)
+    if activity:
+        clauses.append(_ACTIVITY)
+    if actor:
+        clauses.append("instr(lower(COALESCE(actor_email, actor_id, actor_type)), lower(?)) > 0")
+        params.append(actor)
+    if since:
+        clauses.append("occurred_at >= ?")
+        params.append(since)
+    if until:
+        clauses.append("occurred_at < ?")
+        params.append(until)
+    if before_id is not None:
+        clauses.append("audit_log_id < ?")
+        params.append(before_id)
     where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     params.append(max(1, min(int(limit), 500)))
     rows = connection.execute(
@@ -102,11 +123,25 @@ def audit_summary(connection: sqlite3.Connection, *, since: str) -> dict[str, in
     }
 
 
-def distinct_actions(connection: sqlite3.Connection) -> list[str]:
+def distinct_actions(connection: sqlite3.Connection, *, activity: bool = False) -> list[str]:
+    where = f"WHERE {_ACTIVITY}" if activity else ""
     rows = connection.execute(
-        "SELECT DISTINCT action FROM audit_logs ORDER BY action"
+        f"SELECT DISTINCT action FROM audit_logs {where} ORDER BY action"
     ).fetchall()
     return [str(row[0]) for row in rows]
+
+
+def security_summary(connection: sqlite3.Connection, *, since: str) -> list[dict]:
+    rows = connection.execute(
+        """SELECT ip_address, MAX(occurred_at) AS last_seen,
+                  SUM(status_code = 429) AS rate_limited,
+                  SUM(action = 'security.env_probe') AS env_probes
+           FROM audit_logs
+           WHERE category = 'request_security' AND occurred_at >= ?
+           GROUP BY ip_address ORDER BY last_seen DESC LIMIT 50""",
+        (since,),
+    ).fetchall()
+    return [dict(row) for row in rows]
 
 
 def distinct_club_slugs(connection: sqlite3.Connection) -> list[str]:

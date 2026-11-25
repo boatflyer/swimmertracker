@@ -10,7 +10,7 @@ SwimLib.registerComponents(() => {
     lastUpdated: "",
     metricsError: "",
     refreshTimer: null,
-    sampleInFlight: false,
+    pending: null,
     visibilityHandler: null,
 
     init() {
@@ -31,20 +31,22 @@ SwimLib.registerComponents(() => {
     },
 
     startPolling() {
-      if (document.visibilityState !== "visible" || this.refreshTimer !== null) return;
-      this.refreshMetrics();
-      this.refreshTimer = window.setInterval(() => this.refreshMetrics(), 2000);
+      if (document.visibilityState === "visible" && this.refreshTimer === null && !this.pending) {
+        this.refreshMetrics();
+      }
     },
 
     stopPolling() {
-      if (this.refreshTimer === null) return;
-      window.clearInterval(this.refreshTimer);
+      window.clearTimeout(this.refreshTimer);
       this.refreshTimer = null;
+      this.pending?.abort();
+      this.pending = null;
     },
 
     async refreshMetrics() {
-      if (this.sampleInFlight) return;
-      this.sampleInFlight = true;
+      const controller = new AbortController();
+      this.pending = controller;
+      const timeout = window.setTimeout(() => controller.abort(), 8000);
       try {
         const startedAt = performance.now();
         const metricsUrl = new URL(this.$root.dataset.metricsUrl, window.location.href);
@@ -52,9 +54,11 @@ SwimLib.registerComponents(() => {
         const response = await fetch(metricsUrl, {
           headers: { Accept: "application/json" },
           cache: "no-store",
+          signal: controller.signal,
         });
-        if (!response.ok) throw new Error(`Metrics request failed with ${response.status}`);
+        if (!response.ok || response.redirected) throw new Error("Metrics unavailable");
         const payload = await response.json();
+        if (this.pending !== controller || !this.$root.isConnected) return;
         const roundTripMs = performance.now() - startedAt;
         this.responseTimes.push(roundTripMs);
         if (this.responseTimes.length > 15) this.responseTimes.shift();
@@ -75,10 +79,17 @@ SwimLib.registerComponents(() => {
         this.requestSamples += 1;
         this.lastUpdated = updatedAt;
         this.metricsError = "";
-      } catch (_error) {
-        this.metricsError = "Live metrics are temporarily unavailable.";
+      } catch {
+        if (this.pending === controller) this.metricsError = "Live metrics are temporarily unavailable.";
       } finally {
-        this.sampleInFlight = false;
+        window.clearTimeout(timeout);
+        if (this.pending === controller) {
+          this.pending = null;
+          this.refreshTimer = window.setTimeout(() => {
+            this.refreshTimer = null;
+            this.startPolling();
+          }, 2000);
+        }
       }
     },
   }));

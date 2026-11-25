@@ -8,7 +8,15 @@
     </div>
   </div>
   <nav class="settings-navigation" aria-label="Settings sections">
+    {% if settings_links %}
+    {% for item in settings_links %}
+    <a href="{{ item.url }}" data-settings-section="{{ item.id }}" data-settings-label="{{ item.label }}"
+       data-settings-keywords="{{ item.keywords }}" x-show="matchingSections.some(item => item.id === '{{ item.id }}')"
+       {% if admin_section == item.id %}aria-current="page"{% endif %}>{{ item.label }}</a>
+    {% endfor %}
+    {% else %}
     <template x-for="item in matchingSections" :key="item.id"><a :href="sectionUrl(item.id)" :aria-current="visibleSection === item.id ? 'page' : null" x-text="item.label"></a></template>
+    {% endif %}
   </nav>
   <p role="status" class="settings-search-status" x-show="search" x-cloak x-text="`${matchingSections.length} ${matchingSections.length === 1 ? 'section' : 'sections'} found`"></p>
 </aside>

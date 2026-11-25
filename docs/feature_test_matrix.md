@@ -1,6 +1,6 @@
 # Feature acceptance matrix
 
-Historical evidence: `tests/test_historical_standards.py` asserts exact persisted rows and published-edition ratings across birthday refresh, roster changes, unrelated benchmark edits, reference refresh, API/analysis reads and exports; it also pins editions and tests annual/quad date boundaries and missing evidence. `test_browser_workflows.py::test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts` verifies direct desktop/dynamic mobile historical badges and analysis ratings with current-only lines under real CSP. See [rules and archive coverage](historical-standards.md).
+Historical evidence: `tests/test_historical_standards.py` asserts exact persisted rows, recorded ages, championship groups, and published-edition ratings across birthday refresh, roster changes, unrelated benchmark edits, reference refresh, API/analysis reads and exports; it also pins editions and tests annual/quad date boundaries and missing evidence. `test_browser_workflows.py::test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts` verifies direct desktop/dynamic mobile historical badges and analysis ratings with current-only lines under real CSP. See [rules and archive coverage](historical-standards.md).
 
 This matrix maps every logic contract in `docs/features.md` to tests that prove an observable result. Primary proofs use the real Flask app, SQLite, generated exports, or Playwright. Helper-level tests are supporting evidence only.
 
@@ -84,6 +84,8 @@ Export selection reuse: `tests/test_export_selection.py` proves one shared load/
 
 
 ## Phase 4–6 acceptance additions
+
+Admin Activity coverage uses real exports, committed work, an injected SQLite audit insert failure, and owner-scoped paging past 200 retained entries in `tests/test_admin_activity.py`. Submission API coverage asserts queued, confirmed, completed, and failed audit rows and checks replays for duplicate events. Chromium covers searchable Admin navigation, infinite scrolling, and metrics polling teardown under the production CSP.
 
 Pane review and idle-runtime acceptance: browser coverage disables navigation past processed panes and scrolls to the next meet. `test_sequential_review_preserves_choices_and_recovers_stale_revision` adds two meets consecutively, preserves Create new swimmer decisions and verifies visible stale-review recovery on a phone viewport. `test_heartbeat_closes_its_connection` checks explicit connection closure and committed heartbeat data using real SQLite. The browser navigates separate meet panes, adds only one and cancels the other; API tests preserve batch atomicity and saved results. Runtime tests verify the heartbeat does not rewrite every second and both upload and confirmation wake an idle processor promptly, without waiting for its 60-second safety poll.
 

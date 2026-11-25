@@ -137,12 +137,18 @@ def register_family_routes(app, *, limiter=None):
         slug = session.get("tenant_slug") or preview.get("club_slug") or current_tenant().slug
         return redirect(f"/club/{slug}/")
 
+    def audit_share_creation(metadata):
+        record_audit_event(
+            "share.created", f"Created share link {metadata['label']}.",
+            category="sharing", metadata=metadata,
+        )
+
     def create_share_link_submission(
         connection: Any,
         *,
         form_data: dict[str, Any],
         available_season_ids: set[int],
-    ) -> tuple[str, str, int | None]:
+    ) -> tuple[str, str, dict | None]:
         error = ""
         label = str(form_data.get("label", "")).strip() or share_link_default_label
         if len(label) > 120:
@@ -223,21 +229,11 @@ def register_family_routes(app, *, limiter=None):
             allowed_gender=allowed_gender,
             allowed_age_group=allowed_age_group,
         )
-        record_audit_event(
-            "share.created",
-            f"Created share link {label}.",
-            category="sharing",
-            metadata={
-                "share_link_id": share_link_id,
-                "label": label,
-                "scope": share_scope,
-                "expires_hours": expires_hours,
-                "allowed_season_id": allowed_season_id,
-                "allowed_gender": allowed_gender,
-                "allowed_age_group": allowed_age_group,
-            },
-        )
-        return external_club_url("share_access", token=token), "", share_link_id
+        return external_club_url("share_access", token=token), "", {
+            "share_link_id": share_link_id, "label": label, "scope": share_scope,
+            "expires_hours": expires_hours, "allowed_season_id": allowed_season_id,
+            "allowed_gender": allowed_gender, "allowed_age_group": allowed_age_group,
+        }
 
     @app.route("/share-links", methods=["GET", "POST"])
     def share_links() -> str | Response:
@@ -253,14 +249,15 @@ def register_family_routes(app, *, limiter=None):
             if not is_valid_csrf():
                 error = "Invalid request token."
             else:
-                created_link_url, error, created_link_id = create_share_link_submission(
+                created_link_url, error, audit_data = create_share_link_submission(
                     connection,
                     form_data=request.form.to_dict(),
                     available_season_ids=available_season_ids,
                 )
-                if not error and created_link_id is not None:
+                if audit_data is not None:
+                    audit_share_creation(audit_data)
                     return redirect(
-                        url_for("share_links", created=created_link_id), code=303
+                        url_for("share_links", created=audit_data["share_link_id"]), code=303
                     )
 
         created_link_id = request.args.get("created", type=int)
@@ -340,8 +337,11 @@ def register_family_routes(app, *, limiter=None):
         season_rows = available_seasons(connection)
         available_season_ids = {int(row["id"]) for row in season_rows}
 
+        audit_data = None
+
         def create_command() -> dict[str, str]:
-            created_link_url, error, _created_link_id = create_share_link_submission(
+            nonlocal audit_data
+            created_link_url, error, audit_data = create_share_link_submission(
                 connection,
                 form_data=payload,
                 available_season_ids=available_season_ids,
@@ -359,6 +359,7 @@ def register_family_routes(app, *, limiter=None):
                 key=idempotency_key(),
                 payload={"command": payload, "scope": access.coach_scope},
                 execute=create_command,
+                after_commit=lambda _: audit_share_creation(audit_data),
             )
         )
 

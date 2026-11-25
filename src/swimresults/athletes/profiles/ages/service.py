@@ -5,6 +5,7 @@ from datetime import datetime
 from pathlib import Path
 import sqlite3
 
+from swimresults.admin.audit.service import record_audit_event
 from swimresults.athletes.profiles.ages import repository
 from swimresults.platform.database import connect_results_db
 from swimresults.shared.ages import CurrentAge, age_day
@@ -35,11 +36,18 @@ def refresh_club_ages(
 
 
 def refresh_due_ages(db_path: Path, *, instant: datetime | None = None) -> int:
+    total = 0
     with closing(connect_results_db(Path(db_path))) as connection:
-        return sum(
-            refresh_club_ages(connection, club_id, instant=instant)
-            for club_id in repository.active_club_ids(connection)
-        )
+        for club_id, slug in repository.active_clubs(connection):
+            count = refresh_club_ages(connection, club_id, instant=instant)
+            if count:
+                record_audit_event(
+                    "ages.refreshed", "Current swimmer ages refreshed.", category="roster",
+                    actor_type="system", club_slug=slug, db_path=Path(db_path),
+                    metadata={"updated_count": count},
+                )
+            total += count
+    return total
 
 
 def recalculate_season_assignment(

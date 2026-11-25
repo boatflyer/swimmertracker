@@ -454,7 +454,10 @@ SwimLib.registerComponents(() => {
       ];
       if (swim.round_name) parts.push(swim.round_name);
       if (swim.swimmer_age) parts.push(`age ${swim.swimmer_age}`);
-      if (swim.standard_label) parts.push(`${swim.standard_label} achieved`);
+      if (swim.standard_label) {
+        const group = swim.standards_basis?.age_group;
+        parts.push(`${swim.standard_label} achieved${group ? ` (season group ${group})` : ""}`);
+      }
       if (swim.is_pb) parts.push("PB");
       parts.push(this.standardGapText(swim.time_seconds));
       return parts.filter(Boolean).join(" · ");

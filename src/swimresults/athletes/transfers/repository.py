@@ -9,7 +9,7 @@ def transfer_preview(
         (source_club_id, swimmer_id),
     ).fetchone()
     clubs = connection.execute(
-        "SELECT club_id,display_name FROM main.clubs WHERE club_id IN (?,?) AND retired_at IS NULL",
+        "SELECT club_id,display_name,slug FROM main.clubs WHERE club_id IN (?,?) AND retired_at IS NULL",
         (source_club_id, destination_club_id),
     ).fetchall()
     roster = connection.execute(
@@ -37,7 +37,8 @@ def transfer_preview(
     ]
     return {
         "swimmer": dict(source),
-        "clubs": dict(clubs),
+        "clubs": {club["club_id"]: club["display_name"] for club in clubs},
+        "club_slugs": {club["club_id"]: club["slug"] for club in clubs},
         "roster_name": roster[0],
         "result_ids": result_ids,
     }
@@ -174,6 +175,8 @@ def transfer_membership(
         "transfer_id": transfer_id,
         "athlete_id": athlete_id,
         "swimmer_id": destination_swimmer_id,
+        "source_club": preview["club_slugs"][source_club_id],
+        "destination_club": preview["club_slugs"][destination_club_id],
         "granted_results": len(preview["result_ids"])
         if history_policy == "existing"
         else 0,

@@ -328,15 +328,25 @@ def _register_request_logging(app: Flask) -> None:
         if started_at is None:
             return response
         duration_ms = (time.perf_counter() - started_at) * 1000
+        request_id = g.request_id
         app.logger.info(
             "request id=%s method=%s path=%s status=%s duration_ms=%.2f",
-            getattr(g, "request_id", ""),
+            request_id,
             request.method,
-            safe_request_path(),
+            safe_request_path() if request.url_rule else "<unmatched>",
             response.status_code,
             duration_ms,
         )
-        response.headers.setdefault("X-Request-ID", getattr(g, "request_id", ""))
+        probes_env = any(part == ".env" or part.startswith(".env.") for part in request.path.casefold().split("/"))
+        if response.status_code == 429 or probes_env:
+            action = "security.env_probe" if probes_env else "security.rate_limited"
+            app.logger.warning("%s ip=%s request_id=%s status=%s", action, request_client_ip(), request_id, response.status_code)
+            record_audit_event(
+                action,
+                "Request targeted an environment file." if probes_env else "Request exceeded a rate limit.",
+                category="request_security", level="warning", status_code=response.status_code,
+            )
+        response.headers.setdefault("X-Request-ID", request_id)
         return response
 
 
@@ -538,8 +548,7 @@ def create_app(
         bytes_per_second=int(app.config["UPLOAD_RATE_BYTES_PER_SECOND"]),
     )
 
-    if not app.logger.handlers:
-        logging.basicConfig(level=logging.INFO)
+    app.logger.setLevel(logging.INFO)
 
     _register_request_logging(app)
     _register_security_headers(app)

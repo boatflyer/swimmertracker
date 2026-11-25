@@ -15,6 +15,7 @@ from typing import Any
 from flask import (
     Response,
     current_app,
+    make_response,
     redirect,
     render_template,
     request,
@@ -24,8 +25,7 @@ from flask import (
 
 
 from swimresults.admin.audit.service import record_audit_event
-
-from swimresults.access.admin_login import admin_login_file_emails
+from swimresults.admin.service import build_activity
 
 from swimresults.access.repository import (
     delete_coach_account,
@@ -50,7 +50,23 @@ def register_management_routes(app):
 
     @app.get("/admin")
     @app.get("/admin/")
-    def admin_dashboard() -> str:
+    def admin_dashboard() -> str | Response:
+        section = request.args.get("section")
+        if section == "activity":
+            filters = {
+                name: request.args.get(name, "").strip()[:limit]
+                for name, limit in (("club", 32), ("action", 100), ("actor", 254), ("date_from", 10), ("date_through", 10))
+            }
+            before_id = request.args.get("before", type=int)
+            if before_id is not None and not 0 < before_id < 2**63:
+                before_id = None
+            response = make_response(render_template(
+                "admin_activity.html", admin_section="activity",
+                **build_activity(get_results_db(), filters, before_id),
+            ))
+            response.cache_control.no_store = True
+            response.cache_control.private = True
+            return response
         registry = current_app.config.get("TENANT_REGISTRY")
         clubs: list[dict[str, str]] = []
         if registry is not None:
@@ -76,12 +92,6 @@ def register_management_routes(app):
         for row in accounts:
             row["created_at_display"] = format_datetime_label(row.get("created_at"))
             row["approved_at_display"] = format_datetime_label(row.get("approved_at"))
-        pending = [
-            row
-            for row in accounts
-            if not row.get("is_active") and row.get("email_verified_at")
-        ]
-        admins_in_file = admin_login_file_emails()
         admin_email = str(session.get("admin_email") or "").strip().lower()
         preferred_slug = next(
             (
@@ -96,10 +106,9 @@ def register_management_routes(app):
         )
         return render_template(
             "admin_dashboard.html",
+            admin_section="coaches" if section == "coaches" else "clubs",
             clubs=clubs,
             accounts=accounts,
-            pending_count=len(pending),
-            admins_in_file=admins_in_file,
             preferred_club=preferred_club,
         )
 

@@ -83,7 +83,12 @@ def test_fetch_swimmer_detail_applies_classification_fields(populated):
         swim = next(row for row in payload["results"] if row["time_text"] == "52.10")
         assert swim["current_comparison"]["standard_label"] == "AAA"
         assert swim["current_comparison"]["regional_qualified"] is True
-        assert swim["standard_label"] is None
+        assert swim["swimmer_age"] is None
+        assert swim["standards_basis"]["age_group"] == "15-16"
+        assert swim["standard_label"] == "AAA"
         assert swim["regional_qualified"] is False
+        assert [(cut["meet_level"], cut["qualified"]) for cut in swim["senior_cuts"]] == [
+            ("winter_senior_regional", True), ("winter_senior_champs", True),
+        ]
         assert any(row["value"] == "29:short" for row in payload["available_season_options"])
         assert payload["available_meets"][0]["meet_id"] == 10

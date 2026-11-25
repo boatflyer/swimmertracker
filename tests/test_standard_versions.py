@@ -1,4 +1,5 @@
 from copy import deepcopy
+from dataclasses import replace
 from datetime import date
 import json
 import sqlite3
@@ -9,7 +10,9 @@ from swimresults.platform.database import connect_results_db
 from swimresults.results.standards import repository
 from swimresults.results.standards.service import list_standard_sets, save_standard_set, standard_set_detail
 from swimresults.runtime.factory import create_app
+from swimresults.shared.ages import SeasonAgeAssignment
 from swimresults.shared.commands import CommandError
+from swimresults.shared.historical_standards import HistoricalAgeGroup, HistoricalSwimContext
 from swimresults.shared.season import meet_season_id_for_date
 from swimresults.shared.standard_applicability import StandardApplicability, standards_for_season
 from tests import test_webapp as webapp_fixture
@@ -103,10 +106,13 @@ def test_recorded_date_selects_correction_at_season_boundaries(standards_case, d
     save_standard_set(connection, correction(connection))
     row = {'meet_date': day, 'swimmer_age': 15, 'event_name': '100 Y Free', 'event_course': 'Y',
            'event_distance': 100, 'event_stroke': '1', 'time_seconds': 52.1, 'competition_age': 17}
+    context = HistoricalSwimContext.from_result(row)
+    saved = SeasonAgeAssignment.resolve(context.course_season, None, 15)
+    context = replace(context, age_group=HistoricalAgeGroup.resolve(context.course_season, saved))
     from swimresults.results.standards.cache import with_standards_connection
     @with_standards_connection
     def classify(scoped_connection):
-        return classify_historical_swim(row, 'F')
+        return classify_historical_swim(row, 'F', context=context)
     for selected_roster_year in (28, 29, 30):
         with standards_for_season(selected_roster_year):
             result = classify(connection)
@@ -227,7 +233,6 @@ def test_result_reads_never_load_revision_history_and_reuse_compiled_corrections
 def test_correction_survives_live_reference_refresh_and_direct_service_reads(standards_case):
     from swimresults.athletes.service import fetch_swimmer_detail
     from swimresults.results.standards.history import published_editions
-    from swimresults.shared.historical_standards import HistoricalSwimContext
     from swimresults.results.standards.cache import _cache
 
     _, _, client, connection = standards_case
@@ -239,9 +244,8 @@ def test_correction_survives_live_reference_refresh_and_direct_service_reads(sta
     connection.commit()
     assert result_cell(client)['standard_label']=='AA'
     snapshot=_cache.resolve(connection)
-    context=HistoricalSwimContext.from_result({'meet_date':'2026-03-18','swimmer_age':15,'event_course':'Y'})
     # The explicit correction still masks its archived published series after seed replacement.
-    national, _, _=snapshot.historical_lookups(context,'Female','100 FR','SCY')
+    national, _, _=snapshot.historical_lookups(date(2026,3,18),15,'Female','100 FR','SCY')
     assert next(cut['seconds'] for cuts in national.values() for cut in cuts if cut['label']=='AAA')==40.0
 
 

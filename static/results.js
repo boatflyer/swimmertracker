@@ -14,6 +14,9 @@ function presentationValues(result, swimmer) {
   const values = resultPresentationFields.map(field => result[field]);
   values.push(swimmer?.age_group, swimmer?.gender,
     result.insight?.key, result.insight?.improvementSeconds, result.insight?.sparklinePoints);
+  const basis = result.standards_basis;
+  values.push(basis?.kind, basis?.age_group, basis?.national?.source_season,
+    ...(basis?.illinois || []).map(edition => edition.source_season));
   const appearanceValues = appearance => values.push(
     appearance?.color, appearance?.bold, appearance?.italic, appearance?.underline);
   appearanceValues(result.standard_appearance);
@@ -777,7 +780,7 @@ SwimLib.registerComponents(() => {
         const edition = badge.cssClass?.startsWith("cutoff-")
           ? [...new Set((basis?.illinois || []).map(item => item.source_season))].join(", ")
           : basis?.national?.source_season;
-        const tooltip = esc(historical ? `${description} Recorded age ${result.swimmer_age ?? 'unknown'}${edition ? ` · ${edition}` : ''}.` : description);
+        const tooltip = esc(historical ? `${description} Season group ${basis.age_group}${edition ? ` · ${edition}` : ''}.` : description);
         return `<span class="status-pill standard-tip ${esc(badge.cssClass)}" style="${esc(SwimLib.achievementStyle(badge.appearance, 'badge'))}" data-tooltip="${tooltip}" title="${tooltip}" tabindex="0">${esc(badge.label)}</span>`;
       }).join("");
       const key = result.insight.key;

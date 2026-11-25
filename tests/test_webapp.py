@@ -985,6 +985,7 @@ class WebAppTests(unittest.TestCase):
             self.assertIn(expected, exported.data.decode("utf-8-sig"))
 
     def test_previous_best_uses_actual_course_across_calendar_course_seasons(self) -> None:
+        self._configure_roster(season_id=28, course_type="long", swimmer_ids=(1,))
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
         connection.executemany(
@@ -1028,6 +1029,8 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(alice["previous_best"]["100 FR"]["time_text"], "52.00")
         self.assertEqual(alice["previous_best"]["100 FR"]["round_name"], "Finals")
         self.assertEqual(alice["previous_best"]["100 FR"]["meet_name"], "Previous Summer Yards")
+        basis = alice["previous_best"]["100 FR"]["standards_basis"]
+        self.assertEqual((basis["roster_key"], basis["assignment_source"]), ("28:long", "saved"))
         self.assertNotIn("100 BK", alice["previous_best"])
 
     def test_manual_previous_best_carries_forward_and_official_swim_replaces_it(self) -> None:
@@ -1519,7 +1522,7 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(build_spreadsheet_payload(connection, season_id="29", gender="F", age_group="15-16", course="L")["filters"]["course"], "LCM")
         connection.close()
 
-    def test_spreadsheet_payload_hides_illinois_cuts_for_current_15_and_over(self) -> None:
+    def test_spreadsheet_uses_saved_senior_cuts_and_preserves_recorded_age(self) -> None:
         connection = connect_test_db(self.db_path)
         connection.row_factory = sqlite3.Row
         upsert_swimmers(
@@ -1587,11 +1590,14 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(aged_up["swimmer_age"], 15)
         self.assertEqual(aged_up["illinois_ages"], [13])
         best = aged_up["meets"][0]["cells"]["100 FR"]
-        self.assertEqual(best["illinois_age_label"], "13")
-        self.assertEqual(best["regional_cut"], "1:01.19")
-        self.assertEqual(best["age_group_cut"], "0:56.09")
-        self.assertTrue(best["regional_qualified"])
-        self.assertTrue(best["age_group_qualified"])
+        self.assertEqual(best["illinois_age_label"], "15-18")
+        self.assertEqual(best["standards_basis"]["age_group"], "15-16")
+        self.assertEqual(best["standards_basis"]["recorded_age"], 13)
+        self.assertEqual(best["time_text"], "55.50")
+        self.assertEqual(
+            [(cut["meet_level"], cut["time"], cut["qualified"]) for cut in best["senior_cuts"]],
+            [("winter_senior_regional", "59.09", True), ("winter_senior_champs", "53.39", False)],
+        )
         self.assertEqual(best["standards_basis"]["illinois"][0]["source_season"], "2025-2026")
         best = best["current_comparison"]
         self.assertEqual(best["illinois_age_label"], "15-18")

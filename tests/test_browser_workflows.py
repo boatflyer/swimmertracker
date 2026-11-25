@@ -221,9 +221,11 @@ def browser_app(
 
 
 @contextmanager
-def admin_browser_app(*, configure_current=False, deleted_reference_count=0, athlete_age=None, include_analysis_spread=False):
+def admin_browser_app(*, configure_current=False, deleted_reference_count=0, athlete_age=None, include_analysis_spread=False, fixture_hook=None):
     fixture = webapp_fixture.WebAppTests(methodName="runTest")
     fixture.setUp()
+    if fixture_hook:
+        fixture_hook(fixture)
     if include_analysis_spread:
         connection = connect_test_db(fixture.db_path)
         connection.execute("""
@@ -1058,6 +1060,65 @@ def test_diagnostics_automatically_samples_response_time_without_refresh() -> No
         assert sample_state["count"] >= 2
         assert len(sample_state["times"]) >= 2
         assert all(value > 0 for value in sample_state["times"])
+
+
+def test_admin_activity_scrolls_past_200_actions_and_stops_diagnostics_polling() -> None:
+    from datetime import UTC, datetime
+    from swimresults.admin.audit.repository import insert_audit_log
+
+    def seed(fixture):
+        with connect_test_db(fixture.db_path) as db:
+            for index in range(205):
+                insert_audit_log(db, {
+                    "occurred_at": datetime.now(UTC).isoformat(), "level": "info",
+                    "category": "data_export", "action": "spreadsheet.results_exported",
+                    "description": f"Export {index}", "club_slug": "fmc", "actor_type": "coach",
+                    "metadata_json": "{}",
+                })
+        db.close()
+
+    with admin_browser_app(fixture_hook=seed) as (base_url, email, password), browser_pages() as browser:
+        page = browser.new_page(viewport={"width": 390, "height": 850})
+        errors, metrics = [], []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.on("request", lambda request: metrics.append(request.url) if "/admin/diagnostics/metrics?" in request.url else None)
+        page.add_init_script("window.adminCspErrors=[]; document.addEventListener('securitypolicyviolation', e => window.adminCspErrors.push(e.violatedDirective));")
+        page.goto(f"{base_url}/admin/login")
+        page.fill('input[name="email"]', email)
+        page.fill('input[name="password"]', password)
+        page.click('button[type="submit"]')
+
+        sidebar = page.get_by_role("navigation", name="Settings sections")
+        page.get_by_role("searchbox", name="Search settings").fill("exports")
+        expect(sidebar.get_by_role("link")).to_have_count(1)
+        sidebar.get_by_role("link", name="Activity").click()
+        expect(page.get_by_role("heading", name="Activity", exact=True)).to_be_visible()
+        page.get_by_label("Action", exact=True).select_option("spreadsheet.results_exported")
+        page.get_by_role("button", name="Apply filters").click()
+        expect(page).to_have_url(re.compile(r"action=spreadsheet.results_exported"))
+        page.reload()
+        entries = page.locator("[data-audit-entry]")
+        scroller = page.locator("[data-audit-stream] .diagnostics-log-wrap")
+        for count in (50, 100, 150, 200):
+            expect(entries).to_have_count(count)
+            scroller.evaluate("element => { element.scrollTop = element.scrollHeight; }")
+        expect(entries).to_have_count(205)
+        assert [row.split("\n")[0] for row in entries.locator("td:nth-child(2)").all_inner_texts()] == [
+            f"Export {index}" for index in reversed(range(205))
+        ]
+        expect(page.get_by_text("End of retained history.")).to_be_visible()
+        page.evaluate("window.adminDocument = window.crypto.randomUUID()")
+        document = page.evaluate("adminDocument")
+        sidebar.get_by_role("link", name="Diagnostics", exact=True).click()
+        expect(page.get_by_role("heading", name="Diagnostics")).to_be_visible()
+        expect(page.locator(".diagnostics-cards .detail").filter(has_text="Avg response").locator("strong")).not_to_have_text("—")
+        sidebar.get_by_role("link", name="Coach accounts").click()
+        expect(page.get_by_role("heading", name="Coach accounts")).to_be_visible()
+        request_count = len(metrics)
+        page.wait_for_timeout(2200)
+        assert len(metrics) == request_count
+        assert page.evaluate("adminDocument") == document
+        assert errors == [] and page.evaluate("adminCspErrors") == []
 
 
 def test_home_and_season_setup_are_boxed_and_interactive() -> None:
@@ -2696,7 +2757,9 @@ def test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts(na
             page.evaluate("url => SwimNavigation.navigate(url)", target)
         else:
             page.goto(target)
-        expect(page.locator(".standard-badge-stack").get_by_text("AAA", exact=True)).to_be_visible()
+        historical_badge = page.locator(".standard-badge-stack").get_by_text("BB", exact=True)
+        expect(historical_badge).to_be_visible()
+        expect(historical_badge).to_have_attribute("title", re.compile(r"Season group 13"))
         page.get_by_role("button", name="Analyze", exact=True).click()
         expect(page.locator("svg.analysis-chart")).to_be_visible()
         component = page.locator('[x-data="analysisPanel"]')
@@ -2709,15 +2772,15 @@ def test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts(na
               current: app.payload.national_standards.map(cut => [cut.label, cut.seconds]),
               tooltip: app.pointTooltip(swim)};
         }""")
-        assert state["rating"] == "AAA" and state["age"] == 9
+        assert state["rating"] == "BB" and state["age"] == 9
         assert state["context"] != "10 & under"
         assert state["lines"] and all(line in state["current"] for line in state["lines"])
-        assert "AAA achieved" in state["tooltip"]
+        assert "BB achieved (season group 13)" in state["tooltip"]
         component.evaluate("""node => {
             const app = Alpine.$data(node);
             app.hoverPoint = {swim: app.chartData.points[0], screenX: 150, screenY: 300};
         }""")
-        expect(page.locator(".analysis-hover-achievement")).to_have_text("AAA achieved")
+        expect(page.locator(".analysis-hover-achievement")).to_have_text("BB achieved")
         assert errors == [] and page.evaluate("window.historyCspErrors") == []
         assert stored_facts(fixture.db_path) == before
 

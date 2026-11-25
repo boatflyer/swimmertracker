@@ -54,12 +54,10 @@ def register_meet_entry_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             key=key,
             payload=payload,
             execute=execute,
-        )
-        record_audit_event(
-            "meet.entries_updated",
-            "Meet entries saved.",
-            category="meet_planning",
-            metadata={"planned_meet_id": meet_id, **data},
+            after_commit=lambda result: record_audit_event(
+                "meet.entries_updated", "Meet entries saved.", category="meet_planning",
+                metadata={"planned_meet_id": meet_id, **result},
+            ),
         )
         return success(data)
 
@@ -77,19 +75,19 @@ def register_meet_entry_routes(app: Flask, *, csrf_enabled: bool = True) -> None
         if payload is None:
             return Response("That planned meet could not be found.", status=404)
         filename = str(payload["meet"].get("name") or "meet-entries")
-        if format_name == "xlsx":
-            return download_response(
-                render_meet_entries_xlsx(payload),
-                filename=f"{filename}-entries.xlsx",
-                mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            )
-        if format_name == "csv":
-            return download_response(
-                render_meet_entries_csv(payload),
-                filename=f"{filename}-entries.csv",
-                mimetype="text/csv",
-            )
-        return Response("Unsupported export format.", status=400)
+        formats = {
+            "xlsx": (render_meet_entries_xlsx, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            "csv": (render_meet_entries_csv, "text/csv"),
+        }
+        if format_name not in formats:
+            return Response("Unsupported export format.", status=400)
+        render, mimetype = formats[format_name]
+        return download_response(
+            render(payload), filename=f"{filename}-entries.{format_name}", mimetype=mimetype,
+            audit_action="spreadsheet.meet_entries_exported",
+            audit_description="Meet entries export generated.",
+            audit_metadata={"format": format_name, "planned_meet_id": planned_meet_id},
+        )
 
     @app.post("/api/v1/meets/<int:planned_meet_id>/entries")
     def spreadsheet_meet_entries_update(planned_meet_id):

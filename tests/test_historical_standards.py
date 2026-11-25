@@ -1,6 +1,6 @@
 import pytest
 from datetime import UTC, date, datetime
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, replace
 import hashlib
 from io import BytesIO
 import json
@@ -18,8 +18,10 @@ from swimresults.results.standards.repository import copy_reference
 from swimresults.results.standards.service import list_standard_sets, save_standard_set
 from swimresults.results.groups.service import build_spreadsheet_payload
 from swimresults.results.exports.service import build_export_sheets, render_current_view_csv, render_xlsx_export
-from swimresults.shared.historical_standards import StandardsEdition
+from swimresults.shared.ages import SeasonAgeAssignment
+from swimresults.shared.historical_standards import HistoricalAgeGroup, HistoricalSwimContext, StandardsEdition
 from swimresults.shared.paths import HISTORICAL_STANDARDS_PATH, DEFAULT_STANDARDS_DB_PATH
+from swimresults.shared.season import CourseSeason
 
 from tests._test_data import (
     MeetReference, SwimResult, connect_test_db, replace_swimmer_results,
@@ -49,7 +51,7 @@ def historical_swimmer():
     fixture.tearDown()
 
 
-def test_official_history_uses_recorded_age_and_historical_edition(historical_swimmer):
+def test_official_history_exposes_recorded_age_saved_group_and_edition(historical_swimmer):
     fixture, _ = historical_swimmer
     response = fixture.client.get(
         "/club/fmc/api/v1/athletes/1?include=history,standards&course=Y&event_name=100%20Y%20Free"
@@ -61,6 +63,9 @@ def test_official_history_uses_recorded_age_and_historical_edition(historical_sw
     assert row["time_seconds"] == 61.1
     assert row["age_group"] == "10 & under"
     assert row["standard_label"] == "AAA"
+    assert row["standards_basis"]["age_group"] == "9 & under"
+    assert row["standards_basis"]["group_age"] == 8
+    assert row["standards_basis"]["assignment_source"] == "saved"
     assert row["standards_basis"]["national"]["source_season"] == "2021-2024"
     assert data["history"]["swims"][0]["standard_label"] == "AAA"
 
@@ -68,6 +73,14 @@ def test_official_history_uses_recorded_age_and_historical_edition(historical_sw
 def historical_row(**changes):
     return {"meet_date": "2024-03-18", "swimmer_age": 9, "event_course": "Y",
             "event_distance": 100, "event_stroke": "1", "time_seconds": 61.1, **changes}
+
+
+def classify_saved(row, group_age=9):
+    context = HistoricalSwimContext.from_result(row)
+    if context.course_season and group_age is not None:
+        assignment = SeasonAgeAssignment.resolve(context.course_season, None, group_age)
+        context = replace(context, age_group=HistoricalAgeGroup.resolve(context.course_season, assignment))
+    return classify_historical_swim(row, "F", context=context)
 
 
 @pytest.mark.parametrize("day,edition,label", [
@@ -82,14 +95,14 @@ def historical_row(**changes):
     ("2024-09-02", "2024-2028", "AAAA"),
 ])
 def test_national_edition_transition_uses_swim_date(day, edition, label):
-    result = classify_historical_swim(historical_row(meet_date=day), "F")
+    result = classify_saved(historical_row(meet_date=day))
     assert result["standard_label"] == label
     assert result["standards_basis"]["national"]["source_season"] == edition
 
 
 @pytest.mark.parametrize("course,seconds", [("Y", 64.19), ("S", 70.89), ("M", 70.89), ("L", 73.09)])
 def test_historical_rating_uses_actual_pool_course_and_retains_equal_cuts(course, seconds):
-    result = classify_historical_swim(historical_row(event_course=course, time_seconds=seconds), "F")
+    result = classify_saved(historical_row(event_course=course, time_seconds=seconds))
     assert result["standard_label"] == "AAA"
 
 
@@ -127,14 +140,14 @@ def test_runtime_rejects_corrupted_or_overlapping_historical_editions(change, tm
     ("2026-09-02", "0:33.19", False),
 ])
 def test_illinois_annual_editions_preserve_original_age_scopes(day, cut, qualified):
-    result = classify_historical_swim(historical_row(meet_date=day, event_distance=50, time_seconds=34), "F")
+    result = classify_saved(historical_row(meet_date=day, event_distance=50, time_seconds=34))
     assert result["age_group_cut"] == cut
     assert result["age_group_qualified"] is qualified
 
 
 @pytest.mark.parametrize("age", [15, 16, 17, 18])
 def test_historical_senior_qualification_uses_published_senior_age_scope(age):
-    result = classify_historical_swim(historical_row(meet_date="2026-03-18", swimmer_age=age, time_seconds=53.39), "F")
+    result = classify_saved(historical_row(meet_date="2026-03-18", swimmer_age=age, time_seconds=53.39), age)
     assert [(cut["meet_level"], cut["time"], cut["qualified"]) for cut in result["senior_cuts"]] == [
         ("winter_senior_regional", "59.09", True), ("winter_senior_champs", "53.39", True),
     ]
@@ -143,24 +156,53 @@ def test_historical_senior_qualification_uses_published_senior_age_scope(age):
 
 @pytest.mark.parametrize("changes", [
     {"meet_date": None}, {"meet_date": "not-a-date"}, {"meet_date": "2000-01-01"},
-    {"meet_date": "2030-01-01"}, {"swimmer_age": None}, {"swimmer_age": -1},
+    {"meet_date": "2030-01-01"},
     {"flags": "DQ"}, {"time_seconds": 0},
 ])
 def test_unavailable_or_ineligible_history_never_uses_current_fallback(changes):
-    result = classify_historical_swim(historical_row(**changes, current_swimmer_age=17, competition_age=17), "F")
+    result = classify_saved(historical_row(**changes, current_swimmer_age=17, competition_age=17))
     assert result["standard_label"] is None
     assert not result["age_group_qualified"]
     assert not result["regional_qualified"]
+
+
+@pytest.mark.parametrize("recorded_age", [None, -1, 10])
+def test_saved_age_group_supplies_the_cut_even_with_missing_or_different_recorded_age(recorded_age):
+    row = historical_row(meet_date="2026-03-01", swimmer_age=recorded_age, time_seconds=65)
+    assert classify_saved(row, group_age=11)["standard_label"] == "BB"
+    unavailable = classify_saved(row, group_age=None)
+    assert unavailable["standard_label"] is None
+    assert unavailable["standards_basis"]["age_group"] is None
+
+
+@pytest.mark.parametrize("day,season", [
+    ("2026-03-30", CourseSeason(29, "short")),
+    ("2026-03-31", CourseSeason(29, "short")),
+    ("2026-04-01", CourseSeason(29, "long")),
+    ("2026-04-02", CourseSeason(29, "long")),
+    ("2026-08-30", CourseSeason(29, "long")),
+    ("2026-08-31", CourseSeason(29, "long")),
+    ("2026-09-01", CourseSeason(30, "short")),
+    ("2026-09-02", CourseSeason(30, "short")),
+])
+def test_swim_date_selects_assignment_across_calendar_boundaries(day, season):
+    context = HistoricalSwimContext.from_result(historical_row(meet_date=day, season_id=27))
+    assert context.course_season == season
+    stale = SeasonAgeAssignment.resolve(CourseSeason(27, "short"), None, 9)
+    assert HistoricalAgeGroup.resolve(season, stale) is None
+    derived = HistoricalAgeGroup.resolve(season, stale, "2014-04-05")
+    assert derived.source == "derived"
+    assert derived.membership.age == (11 if season == CourseSeason(29, "short") else 12)
 
 
 def test_edition_and_returned_metadata_cannot_rewrite_historical_lookup():
     edition = StandardsEdition("source", "national", "2021-2024", "https://example.test", 24, 27)
     with pytest.raises(FrozenInstanceError):
         edition.applies_through_season = 33
-    result = classify_historical_swim(historical_row(), "F")
+    result = classify_saved(historical_row())
     result["standards_basis"]["national"]["source_season"] = "changed"
     result["age_group_appearance"]["color"] = "#ffffff"
-    again = classify_historical_swim(historical_row(), "F")
+    again = classify_saved(historical_row())
     assert again["standards_basis"]["national"]["source_season"] == "2021-2024"
     assert again["age_group_appearance"]["color"] is None
 
@@ -175,6 +217,47 @@ def detail_row(fixture, query=""):
     response = fixture.client.get("/club/fmc/api/v1/athletes/1?include=history,standards" + query)
     assert response.status_code == 200
     return response.json["data"]
+
+
+def test_same_season_group_grades_individual_analysis_group_and_workbook(historical_swimmer):
+    fixture, original = historical_swimmer
+    connection = connect_results_db(fixture.db_path, club_slug="fmc")
+    result = replace(
+        original, meet_id=80, meet_name="Before the birthday", meet_date="2026-03-01",
+        season_id=29, swimmer_age=10, event_age="0-109", time_text="1:05.00",
+        time_seconds=65, source_url="age-group-regression",
+    )
+    replace_swimmer_results(
+        connection, swimmer_id=1, swimmer_age=10,
+        meets=[
+            MeetReference(1, row.meet_id, row.meet_name, row.meet_date, "", row.source_url)
+            for row in (original, result)
+        ],
+        results=[original, result], synced_at="2026-11-03",
+    )
+    connection.commit()
+    before = stored_facts(fixture.db_path)
+
+    data = detail_row(fixture, "&roster_key=27:short&course=Y&event_name=100%20Y%20Free")
+    row = next(row for row in data["results"] if row["meet_id"] == 80)
+    chart = next(row for row in data["history"]["swims"] if row["meet_id"] == 80)
+    assert (row["swimmer_age"], row["standard_label"], row["age_group_cut"]) == (10, "BB", "1:03.79")
+    assert (chart["swimmer_age"], chart["standard_label"]) == (10, "BB")
+    assert row["standards_basis"]["age_group"] == "11"
+    assert row["standards_basis"]["roster_key"] == "29:short"
+    assert row["standards_basis"]["group_basis_date"] == "2026-03-12"
+
+    payload = build_spreadsheet_payload(connection, season_id="29", course="Y", gender="F", age_group="11")
+    athlete = next(row for row in payload["athletes"] if row["swimmer_id"] == 1)
+    cell = next(meet["cells"]["100 FR"] for meet in athlete["meets"] if meet["meet_id"] == 80)
+    assert cell["standards_basis"] == row["standards_basis"]
+    assert (cell["standard_label"], cell["regional_cut"], cell["age_group_qualified"]) == ("BB", "1:08.69", False)
+    assert b"1:05.00" in render_current_view_csv(payload)
+    workbook = load_workbook(BytesIO(render_xlsx_export(build_export_sheets(connection, season_id=29, course_code="Y"))))
+    cells = [cell for sheet in workbook for row in sheet for cell in row if cell.value == "1:05.00"]
+    assert [cell.fill.fgColor.rgb for cell in cells] == ["00fff2cc", "00fff2cc"]
+    assert stored_facts(fixture.db_path) == before
+    connection.close()
 
 
 def test_historical_facts_and_rating_survive_aging_rosters_edits_refresh_and_reads(historical_swimmer, tmp_path):

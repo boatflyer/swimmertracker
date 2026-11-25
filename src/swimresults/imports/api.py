@@ -54,7 +54,7 @@ def register_submission_api(
             session.get("coach_email") or session.get("admin_email") or "unknown"
         )
 
-    def once(command, key, payload, execute):
+    def once(command, key, payload, execute, *, action, description):
         scope = access()
         result = execute_once(
             get_results_db(),
@@ -64,6 +64,13 @@ def register_submission_api(
             key=key,
             payload=payload,
             execute=execute,
+            after_commit=lambda result: record_audit_event(
+                action, description, category="data_import", status_code=202,
+                metadata={
+                    "submission_ids": [item["id"] for item in result.get("submissions", [result])],
+                    "outcome": "Accepted",
+                },
+            ),
         )
         from swimresults.imports.runtime import wake_processing
 
@@ -132,6 +139,7 @@ def register_submission_api(
                         },
                     },
                 ),
+                action="meet_file.queued", description="Meet result submission accepted.",
             )
             committed = True
         except ValueError as error:
@@ -148,12 +156,6 @@ def register_submission_api(
             if not committed:
                 for path in paths:
                     path.unlink(missing_ok=True)
-        record_audit_event(
-            "meet_file.queued",
-            "Meet result submission accepted.",
-            category="data_import",
-            metadata={"submission_ids": [item["id"] for item in data["submissions"]]},
-        )
         retained = {
             fetch_job(get_results_db(), namespace, item["id"])["source_file"]
             for item in data["submissions"]
@@ -246,6 +248,7 @@ def register_submission_api(
                 revision,
                 actor(),
             ),
+            action="meet_file.confirmed", description="Meet result import confirmed.",
         )
         return success(data, 202)
 
@@ -260,6 +263,7 @@ def register_submission_api(
             lambda: confirm_submissions(
                 get_results_db(), current_tenant().database_slug, payload, actor()
             ),
+            action="meet_file.confirmed", description="Meet result imports confirmed.",
         )
         return success(data, 202)
 
@@ -283,5 +287,6 @@ def register_submission_api(
                 action,
                 actor(),
             ),
+            action=f"meet_file.{action}", description="Meet result submission action accepted.",
         )
         return success(data, 202)

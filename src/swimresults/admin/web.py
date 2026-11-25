@@ -9,6 +9,7 @@ from typing import Any
 from flask import (
     Flask,
     Response,
+    make_response,
     current_app,
     jsonify,
     redirect,
@@ -293,9 +294,10 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
         )
 
     @app.get("/admin/diagnostics")
-    def admin_diagnostics() -> str:
+    def admin_diagnostics() -> Response:
         runtime_metrics().activate()
         registry = current_app.config["TENANT_REGISTRY"]
+        before_id = request.args.get("before", type=int)
         payload = build_diagnostics(
             get_results_db(),
             registry=registry,
@@ -305,8 +307,12 @@ def register_adminpanel_routes(app: Flask, *, csrf_enabled: bool = True) -> None
             level=str(request.args.get("level") or "").lower(),
             club_slug=str(request.args.get("club") or ""),
             action=str(request.args.get("action") or ""),
+            before_id=before_id if before_id is not None and 0 < before_id < 2**63 else None,
         )
-        return render_template("admin_diagnostics.html", **payload)
+        response = make_response(render_template("admin_diagnostics.html", admin_section="diagnostics", **payload))
+        response.cache_control.no_store = True
+        response.cache_control.private = True
+        return response
 
     @app.get("/admin/diagnostics/metrics")
     def admin_diagnostics_metrics() -> Response:

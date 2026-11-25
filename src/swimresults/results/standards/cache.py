@@ -133,25 +133,25 @@ class StandardsSnapshot:
         from swimresults.shared.standard_applicability import comparison_season
         return self.for_season(comparison_season()).national
 
-    def historical_lookups(self, context, gender, event, course):
+    def historical_lookups(self, swim_date, age, gender, event, course):
         from swimresults.results.standards.history import published_context_rows
         from swimresults.results.standards.loader import _national_rows, _illinois_rows
         from swimresults.shared.season import meet_season_id_for_date
         from swimresults.shared.time_utils import age_matches_group
 
-        key = (context, gender, event, course)
+        key = (swim_date, age, gender, event, course)
         with self.lock:
             if key in self.historical:
                 self.historical.move_to_end(key)
                 return self.historical[key]
-        published, basis = published_context_rows(context, gender, event, course)
-        if context.swim_date is None or context.recorded_age is None:
+        published, basis = published_context_rows(swim_date, age, gender, event, course)
+        if swim_date is None or age is None:
             return {}, {}, basis
-        season_id = meet_season_id_for_date(context.swim_date)
+        season_id = meet_season_id_for_date(swim_date)
         corrections, replacements = self.corrections_for_season(season_id)
         selected = [row for row in published if row["_series"] not in replacements]
         selected.extend(corrections.get((gender, event, course), ()))
-        matching = [row for row in selected if age_matches_group(context.recorded_age, row["age_group"])]
+        matching = [row for row in selected if age_matches_group(age, row["age_group"])]
         versions = {row["source"]: dict(row["_version"]) for row in matching if row.get("custom")}
         result = (_national_rows(row for row in matching if row["family"] == "national"),
                   _illinois_rows(row for row in matching if row["family"] == "illinois"),

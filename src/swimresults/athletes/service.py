@@ -37,7 +37,7 @@ from swimresults.results.standards.service import (
     classify_standard,
     current_club_achievements,
 )
-from swimresults.results.standards.history import classify_historical_swim
+from swimresults.results.standards.history import add_historical_swim_contexts, classify_historical_swim
 
 
 from swimresults.athletes.repository import (
@@ -189,6 +189,9 @@ def fetch_swimmer_detail(
         meet_ids=meet_ids,
         pb_only=pb_only,
     )
+    add_historical_swim_contexts(
+        connection, results, {swimmer_id: swimmer.get("_birth_date")}, swimmer_id=swimmer_id,
+    )
     available_season_options = [
         {
             "value": f"{int(row['season_id'])}:{row['course_type']}",
@@ -237,7 +240,9 @@ def fetch_swimmer_detail(
             result["standards_basis"] = {"kind": "current_comparison"}
         else:
             comparison["club_achievements"] = current_club_achievements(comparison)
-            result.update(classify_historical_swim(result, swimmer["gender"]))
+            result.update(classify_historical_swim(
+                result, swimmer["gender"], context=result.pop("_historical_context"),
+            ))
             result["current_comparison"] = comparison
         result.pop("source_meet_name", None)
         if age_contexts:

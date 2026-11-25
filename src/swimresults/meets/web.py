@@ -192,12 +192,12 @@ def register_meet_routes(
                 meet_id=meet_id,
                 revision=revision,
             ),
-        )
-        record_audit_event(
-            "meet.updated" if meet_id else "meet.created",
-            "Meet details saved.",
-            category="meet_planning",
-            metadata={"planned_meet_id": data["id"]},
+            after_commit=lambda result: record_audit_event(
+                "meet.updated" if meet_id else "meet.created",
+                "Meet details saved.",
+                category="meet_planning",
+                metadata={"planned_meet_id": result["id"]},
+            ),
         )
         response, status = success(data, 200 if meet_id else 201)
         response.set_etag(data["revision"])
