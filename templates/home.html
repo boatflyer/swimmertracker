@@ -7,15 +7,15 @@
   <div class="homepage">
 
       <section class="home-first" aria-labelledby="homepage-title">
-        <a class="home-wordmark" href="/">SwimmerTracker</a>
+        <a class="home-wordmark" href="/"><strong>Swimmer</strong>Tracker</a>
         <div class="home-intro">
           <h1 id="homepage-title">From meet file to every swimmer’s times.</h1>
           <p>Meet results, personal bests, and standards for your whole club.</p>
           <div class="home-buttons">
             <a class="button-primary" href="{{ url_for('login') }}">Sign in</a>
             <div class="home-secondary-actions">
-              <a class="button-secondary" href="{{ url_for('entry_signup') }}">Sign up</a>
-              {% if demo_available %}<a class="button-secondary" href="{{ url_for('demo', view='meets') }}">Try the demo</a>{% endif %}
+              <a class="home-link" href="{{ url_for('entry_signup') }}">Sign up</a>
+              {% if demo_available %}<a class="home-link" href="{{ url_for('demo', view='meets') }}">Try the demo{{ icon('arrow-right') }}</a>{% endif %}
             </div>
           </div>
           {% if demo_available %}<p class="home-demo-note">Browser-only demo · Fabricated data<a href="#fiction-note" aria-label="Note about sample data">*</a> · No account needed</p>{% endif %}
