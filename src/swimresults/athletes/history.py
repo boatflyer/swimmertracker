@@ -68,7 +68,7 @@ def _illinois_cuts_for(
                     "css_class": css_class,
                     "seconds": float(cut["seconds"]),
                     "time": str(cut["time"]),
-                    "appearance": cut["appearance"],
+                    "appearance": cut["appearance"].copy(),
                 }
                 for meet_level, level_label, css_class in senior_levels
                 if (
@@ -88,7 +88,7 @@ def _illinois_cuts_for(
             {
                 "seconds": float(regional["seconds"]),
                 "time": str(regional["time"]),
-                "appearance": regional["appearance"],
+                "appearance": regional["appearance"].copy(),
                 "label": regional["label"],
             }
             if regional
@@ -98,7 +98,7 @@ def _illinois_cuts_for(
             {
                 "seconds": float(age_group_cut["seconds"]),
                 "time": str(age_group_cut["time"]),
-                "appearance": age_group_cut["appearance"],
+                "appearance": age_group_cut["appearance"].copy(),
                 "label": age_group_cut["label"],
             }
             if age_group_cut

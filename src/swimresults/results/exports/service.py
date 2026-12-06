@@ -1,11 +1,10 @@
 from __future__ import annotations
 from swimresults.results.standards.cache import with_standards_connection
 from swimresults.shared.ages import SeasonAgeAssignment
-from swimresults.shared.championship_calendar import AgeContextResolver
 from swimresults.shared.season_age_scope import assignment_allows
 
 import csv
-from dataclasses import dataclass, replace, field
+from dataclasses import dataclass, replace
 from collections.abc import Mapping
 
 import re
@@ -22,7 +21,6 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 from openpyxl.utils import get_column_letter
 
-from swimresults.shared.championship_calendar import contexts_for_age_groups
 
 from swimresults.shared.constants import (
     AGE_GROUPS,
@@ -132,7 +130,6 @@ class ExportSelection:
     allowed_age_group: str
     tabs: tuple[ExportTab, ...]
     projections: tuple[GroupTimesSelection, ...]
-    age_resolver: AgeContextResolver = field(default_factory=AgeContextResolver, compare=False)
 
 
 @with_standards_connection
@@ -191,8 +188,6 @@ def _normalize_export_selection(
     roster = tuple(row for row in roster
         if (not allowed_gender or row['gender'] == allowed_gender)
         and (not allowed_age_group or assignment_allows(row.get('_season_assignment'), (allowed_age_group,))))
-    resolver = AgeContextResolver()
-    contexts = contexts_for_age_groups(AGE_GROUPS, course=base.course_code, cycle_year=1996 + base.season_id + 1)
     tabs = {}
     for row in roster:
         if not row.get("_season_assignment"):
@@ -200,10 +195,8 @@ def _normalize_export_selection(
         assignment = SeasonAgeAssignment.from_json(row["_season_assignment"])
         if allowed_age_group and not assignment_allows(row["_season_assignment"], (allowed_age_group,)):
             continue
-        resolved = resolver.resolve(row.get("_birth_date"), row.get("current_swimmer_age"), contexts)
-        context_ages = {context.age_group: age for context, age, *_ in resolved.evaluations}
         for member in assignment.memberships:
-            age_group, age = member.age_group, context_ages[member.age_group]
+            age_group, age = member.age_group, member.age
             row_gender = str(row["gender"])
             if age is None or age < 1:
                 continue
@@ -246,11 +239,10 @@ def _normalize_export_selection(
         roster_rows=union_roster,
         gender=projection_keys[0][0] if len({key[0] for key in projection_keys}) == 1 else "",
         age_groups=tuple(dict.fromkeys(group for selection in projections for group in selection.age_groups)),
-        age_contexts=tuple(dict.fromkeys(context for selection in projections for context in selection.age_contexts)),
         standards_age_groups=tuple(dict.fromkeys(group for selection in projections for group in selection.standards_age_groups)),
         columns=tuple(dict.fromkeys(column for selection in projections for column in selection.columns)),
     )
-    return ExportSelection(union, pairs, allowed_gender, allowed_age_group, selected_tabs, projections, resolver)
+    return ExportSelection(union, pairs, allowed_gender, allowed_age_group, selected_tabs, projections)
 
 
 @with_standards_connection
@@ -277,7 +269,7 @@ def _build_export_sheets(
     season_id = group.season_id
     course_code, course = group.course_code, group.course_label
     previous_season_id = season_id - 1
-    data = replace(load_group_times_data(connection, group), age_resolver=selection.age_resolver)
+    data = load_group_times_data(connection, group)
     payloads = {
         (projection.gender, projection.age_groups[0]): project_group_times_payload(data, projection)
         for projection in selection.projections

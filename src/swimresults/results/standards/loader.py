@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
+from types import MappingProxyType
 
 from swimresults.shared.standard_tables import AchievementAppearance
 
@@ -25,6 +26,7 @@ def set_active_standards_db_path(db_path: Path) -> None:
         _ACTIVE_STANDARDS_DB_PATH = resolved
         _national.cache_clear()
         _illinois.cache_clear()
+        _catalog.cache_clear()
 
 
 def ensure_standards_db(db_path: Path) -> None:
@@ -65,53 +67,65 @@ def _active_path():
     )
 
 
-def load_national_standards(*, gender=None, event=None, course=None):
+def load_national_standards(*, gender=None, event=None, course=None, read_only=False):
     from flask import has_request_context, g
+    from swimresults.results.standards.cache import active_collection, copy_national, request_snapshot
 
-    if has_request_context():
-        from swimresults.results.standards.cache import request_snapshot, copy_national
-
+    key = (gender, event, course)
+    scoped = key != (None, None, None)
+    in_request = has_request_context()
+    if in_request or active_collection() is not None:
         snapshot = request_snapshot()
-        if (gender, event, course) != (None, None, None):
+        lookup = snapshot.dimensions.get(key, {}) if scoped else snapshot.national
+        if read_only:
+            return lookup
+        if not in_request:
+            return copy_national(lookup)
+        if scoped:
             if "national_standard_row_groups" not in g:
                 g.national_standard_row_groups = {}
-            key = (gender, event, course)
             if key not in g.national_standard_row_groups:
-                g.national_standard_row_groups[key] = copy_national(snapshot.dimensions.get(key, {}))
+                g.national_standard_row_groups[key] = copy_national(lookup)
             return g.national_standard_row_groups[key]
         if "national_standard_lookup" not in g:
-            g.national_standard_lookup = copy_national(snapshot.national)
+            g.national_standard_lookup = copy_national(lookup)
         return g.national_standard_lookup
-    from swimresults.results.standards.cache import active_collection, copy_national, request_snapshot
-    lookup = copy_national(request_snapshot().national) if active_collection() is not None else _national(_active_path())
-    if (gender, event, course) != (None, None, None):
-        return {key: rows for key, rows in lookup.items() if key[1:] == (gender, event, course)}
+    lookup = _national(_active_path())
+    if scoped:
+        return {dimensions: rows for dimensions, rows in lookup.items() if dimensions[1:] == key}
     return lookup
 
 
 def load_illinois_standards():
-    from flask import has_request_context, g
-
-    if has_request_context():
-        from swimresults.results.standards.cache import request_snapshot, copy_illinois
-        snapshot = request_snapshot()
-        if "illinois_standard_lookup" not in g:
-
-            g.illinois_standard_lookup = copy_illinois(snapshot.illinois)
-        return g.illinois_standard_lookup
-    from swimresults.results.standards.cache import active_collection, copy_illinois, request_snapshot
-    return copy_illinois(request_snapshot().illinois) if active_collection() is not None else _illinois(_active_path())
-
-
-def load_catalog_standards():
     from flask import has_request_context
-
-    if has_request_context():
-        from swimresults.results.standards.cache import request_snapshot
-
-        return request_snapshot().catalog
     from swimresults.results.standards.cache import active_collection, request_snapshot
-    return request_snapshot().catalog if active_collection() is not None else _national(_active_path())
+
+    if has_request_context() or active_collection() is not None:
+        return request_snapshot().illinois
+    return _illinois(_active_path())
+
+
+def load_catalog_events():
+    from flask import has_request_context
+    from swimresults.results.standards.cache import active_collection, request_collection
+
+    if has_request_context() or active_collection() is not None:
+        return request_collection().catalog_events
+    return _catalog(_active_path())
+
+
+def catalog_event_keys(rows):
+    return frozenset(
+        (row["age_group"], row["gender"], row["event"], row["course"])
+        for row in rows if row["family"] == "national"
+    )
+
+
+@lru_cache(maxsize=8)
+def _catalog(path):
+    from swimresults.results.standards.repository import read_rows
+
+    return catalog_event_keys(read_rows(path, "national"))
 
 
 @lru_cache(maxsize=8)
@@ -148,9 +162,12 @@ def _row_appearance(row, label, defaults):
 
 @lru_cache(maxsize=8)
 def _illinois(path):
+    from swimresults.results.standards.cache import immutable_row
     from swimresults.results.standards.repository import read_rows
 
-    return _illinois_rows(read_rows(path, "illinois"))
+    return MappingProxyType({
+        key: immutable_row(row) for key, row in _illinois_rows(read_rows(path, "illinois")).items()
+    })
 
 
 def _illinois_rows(rows):

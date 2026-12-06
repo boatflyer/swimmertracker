@@ -101,7 +101,6 @@
           </form>
 
           <div x-show="!entryEditMode" class="sheet-results-workspace">
-            <div class="callout callout-warning" x-show="standardsWarning" x-text="standardsWarning" x-cloak></div>
             <div x-show="loading" class="callout callout-info" x-cloak>Loading spreadsheet...</div>
             <div x-show="!loading && !sheet && !error" class="empty-state" x-cloak><h2>Choose a group</h2><p>Select the season and age group to compare swimmers by event.</p></div>
             <div x-show="error" class="callout" x-text="error" x-cloak></div>
@@ -141,7 +140,6 @@
             <p class="cell-inspector-time" x-text="inspectorData.timeDisplay"></p>
             <div class="cell-inspector-pills"><span :class="inspectorData.standardClass" :style="SwimLib.achievementStyle(inspectorData.standardAppearance, 'badge')" x-text="inspectorData.standardText"></span><span class="status-pill cutoff-regional" :style="SwimLib.achievementStyle(inspectorData.regionalAppearance, 'badge')" x-show="inspectorData.regionalQualified && !inspectorData.ageGroupQualified" x-text="`${inspectorData.regionalLabel} ✓`" x-cloak></span><span class="status-pill cutoff-age-group" :style="SwimLib.achievementStyle(inspectorData.ageGroupAppearance, 'badge')" x-show="inspectorData.ageGroupQualified" x-text="`${inspectorData.ageGroupLabel} ✓`" x-cloak></span><template x-for="cut in inspectorData.seniorCuts.filter((item) => item.qualified && (item.style !== 'cutoff-regional' || !inspectorData.seniorCuts.some((candidate) => candidate.qualified && candidate.style === 'cutoff-age-group')))" :key="cut.meet_level"><span :class="`status-pill ${cut.style}`" :style="SwimLib.achievementStyle(cut.appearance, 'badge')" x-text="`${cut.label} ✓`"></span></template></div>
             <p class="cell-inspector-detail accent-up" x-show="inspectorData.nextStandardText" x-text="inspectorData.nextStandardText" x-cloak></p>
-            <p x-show="inspectorData.comparisonBadges.length" x-cloak><template x-for="(badge, index) in inspectorData.comparisonBadges" :key="index"><span :class="`status-pill ${badge.css_class}`" :style="SwimLib.achievementStyle(badge.appearance, 'badge')" x-text="`Current: ${badge.label}`"></span></template></p>
             <p class="cell-inspector-detail accent-down" x-show="inspectorData.marginText" x-text="inspectorData.marginText" x-cloak></p>
             <dl class="cell-inspector-meta">
               <div><dt>Meet</dt><dd x-text="inspectorData.sourceText"></dd></div><div><dt>Best</dt><dd x-text="inspectorData.bestText"></dd></div>

@@ -65,7 +65,7 @@ def fetch_swimmer_summary_rows(
             FROM swimmers s
             LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
             WHERE {" AND ".join(clauses)}
-        ), selected_results AS MATERIALIZED (
+        ), selected_results AS (
             SELECT r.swimmer_id, r.meet_id, r.event_id, r.event_course
             FROM results r
             WHERE r.swimmer_id IN (SELECT swimmer_id FROM selected_swimmers)
@@ -192,7 +192,7 @@ def fetch_swimmer_detail_results(
     pb_only: bool = False,
 ) -> list[dict[str, Any]]:
     clauses = [
-        "r.swimmer_id = ?",
+        "r.swimmer_id = ?1",
         "(? = '' OR r.event_name LIKE ?)",
         eligible_result_sql("r.flags"),
         official_result_sql("r.origin"),
@@ -215,6 +215,12 @@ def fetch_swimmer_detail_results(
         clauses.append(f"r.meet_id IN ({placeholders})")
         params.extend(meet_ids)
 
+    personal_best_column = """
+            , MIN(CASE WHEN r.time_seconds > 0 THEN r.time_seconds END) OVER (
+                PARTITION BY r.event_name, COALESCE(r.event_course, '')
+            ) AS personal_best_seconds
+    """ if pb_only else ""
+    personal_best_filter = "WHERE time_seconds = personal_best_seconds" if pb_only else ""
     query = f"""
         WITH filtered_results AS (
           SELECT
@@ -241,20 +247,19 @@ def fetch_swimmer_detail_results(
             COALESCE(mc.meet_name, m.meet_name) AS meet_name,
             m.meet_name AS source_meet_name,
             m.meet_date,
-            0 AS is_manual_pb,
-            MIN(CASE WHEN r.time_seconds > 0 THEN r.time_seconds END) OVER (
-                PARTITION BY r.event_name, COALESCE(r.event_course, '')
-            ) AS personal_best_seconds
+            0 AS is_manual_pb
+            {personal_best_column}
         FROM results r
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
         LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = r.swimmer_id
-        LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+        LEFT JOIN (SELECT * FROM swimmer_meets WHERE swimmer_id = ?1) m
+          ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
         WHERE {" AND ".join(clauses)}
         )
         SELECT *
         FROM filtered_results
-        WHERE (? = 0 OR time_seconds = personal_best_seconds)
+        {personal_best_filter}
         ORDER BY
             CASE
                 WHEN meet_date IS NULL THEN 1
@@ -264,7 +269,6 @@ def fetch_swimmer_detail_results(
             event_name ASC,
             time_seconds ASC
     """
-    params.append(1 if pb_only else 0)
     rows = connection.execute(query, tuple(params)).fetchall()
     official_rows = [dict(row) for row in rows]
     if not pb_only or meet_ids:
@@ -350,8 +354,9 @@ def fetch_swimmer_result_seasons(
                 r.season_id,
                 {result_course_type_sql} AS course_type
             FROM results r
-            LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
-            WHERE r.swimmer_id = ?
+            LEFT JOIN (SELECT * FROM swimmer_meets WHERE swimmer_id = ?1) m
+              ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+            WHERE r.swimmer_id = ?1
               AND r.season_id IS NOT NULL
               AND r.event_course IS NOT NULL
               AND {eligible_result_sql('r.flags')}
@@ -361,20 +366,20 @@ def fetch_swimmer_result_seasons(
                 manual.season_id,
                 CASE WHEN manual.event_course = 'L' THEN 'long' ELSE 'short' END
             FROM results manual
-            WHERE manual.swimmer_id = ?
+            WHERE manual.swimmer_id = ?1
               AND {manual_result_sql('manual.origin')}
             UNION
             SELECT roster.season_id, roster.course_type
             FROM team_rosters roster
             JOIN team_roster_members member ON member.team_roster_id = roster.team_roster_id
-            WHERE member.swimmer_id = ?
+            WHERE member.swimmer_id = ?1
               AND roster.roster_kind = 'seasonal'
               AND roster.season_id IS NOT NULL
               AND roster.course_type IN ('short', 'long')
         )
         ORDER BY season_id DESC, CASE course_type WHEN 'long' THEN 0 ELSE 1 END
         """,
-        (swimmer_id, swimmer_id, swimmer_id),
+        (swimmer_id,),
     ).fetchall()
     return [
         {"season_id": int(row["season_id"]), "course_type": str(row["course_type"])}
@@ -390,7 +395,7 @@ def fetch_swimmer_result_meets(
     course_type: str = "",
 ) -> list[dict[str, Any]]:
     clauses = [
-        "r.swimmer_id = ?",
+        "r.swimmer_id = ?1",
         official_result_sql("r.origin"),
         eligible_result_sql("r.flags"),
     ]
@@ -412,7 +417,8 @@ def fetch_swimmer_result_meets(
             m.meet_date AS start_date
         FROM results r
         JOIN swimmers s ON s.swimmer_id = r.swimmer_id
-        LEFT JOIN swimmer_meets m ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
+        LEFT JOIN (SELECT * FROM swimmer_meets WHERE swimmer_id = ?1) m
+          ON m.swimmer_id = r.swimmer_id AND m.meet_id = r.meet_id
         LEFT JOIN meet_display_contexts mc ON mc.meet_id = r.meet_id AND mc.source_url = r.source_url
         WHERE {" AND ".join(clauses)}
         ORDER BY

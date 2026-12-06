@@ -1,8 +1,12 @@
 const swimmerListViews = new WeakMap();
+const meetOptionViews = new WeakMap();
 const resultListViews = new WeakMap();
 const resultPresentations = new WeakMap();
 const swimmerCardTemplate = document.createElement("template");
 swimmerCardTemplate.innerHTML = '<a class="swimmer-card" role="listitem" data-no-dynamic><div class="swimmer-meta"><span></span><span></span></div><strong class="swimmer-card-name"></strong><div class="swimmer-stats"><span></span><span></span><span></span></div></a>';
+const resultRowTemplate = document.createElement("template");
+const meetOptionTemplate = document.createElement("template");
+meetOptionTemplate.innerHTML = '<label><input type="checkbox"><span><strong></strong><small></small></span></label>';
 const resultPresentationFields = [
   "event_name", "event_course", "meet_name", "meet_date", "is_manual_pb", "time_seconds",
   "time_text", "round_name", "place_text", "flags", "standard_label", "standard_class",
@@ -61,6 +65,7 @@ SwimLib.registerComponents(() => {
     meetPageIds: {},
     contextMeetIds: [],
     meetMenuOpen: false,
+    meetMenuMounted: false,
     meetSearch: "",
     pbOnly: false,
 
@@ -316,8 +321,18 @@ SwimLib.registerComponents(() => {
       window.history.replaceState(window.history.state, "", `${window.location.pathname}${query ? `?${query}` : ""}`);
     },
 
-    handleMeetFilterChange() {
+    handleMeetFilterChange(event) {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement)) return;
+      const id = input.value;
+      this.selectedMeetIds = this.selectedMeetIds.filter((meetId) => String(meetId) !== id);
+      if (input.checked) this.selectedMeetIds.push(id);
       this.replacePageUrl();
+    },
+
+    toggleMeetMenu() {
+      this.meetMenuMounted = true;
+      this.meetMenuOpen = !this.meetMenuOpen;
     },
 
     clearMeetFilter() {
@@ -450,6 +465,7 @@ SwimLib.registerComponents(() => {
           `${swimmer.result_count} results`, `${swimmer.event_count} events`, `${swimmer.meet_count} meets`] }));
       const renderCard = ({ id, values }) => {
         let card = previous.get(id);
+        const isNew = !card;
         if (!card) {
           const element = swimmerCardTemplate.content.firstElementChild.cloneNode(true);
           element.dataset.swimmerId = id;
@@ -461,9 +477,10 @@ SwimLib.registerComponents(() => {
           card.element.setAttribute("href", href);
           card.href = href;
         }
-        values.forEach((value, index) => {
-          if (card.fields[index].textContent !== String(value)) card.fields[index].textContent = value;
-        });
+        for (let index = 0; index < values.length; index += 1) {
+          const value = values[index];
+          if (isNew || card.fields[index].textContent !== String(value)) card.fields[index].textContent = value;
+        }
         if (card.fields[4].hidden !== hideCounts) card.fields[4].hidden = hideCounts;
         if (card.fields[5].hidden !== hideCounts) card.fields[5].hidden = hideCounts;
         next.set(id, card);
@@ -471,16 +488,22 @@ SwimLib.registerComponents(() => {
       };
       view.cards = next;
       swimmerListViews.set(list, view);
-      const batchSize = start => this.layoutQuery.matches || start === 0 ? 24 : 48;
-      if (!previous.size && entries.length > batchSize(0)) {
+      if (!previous.size && entries.length > 24) {
         const appendBatch = (start) => {
           view.frame = null;
           if (this.destroyed || !list.isConnected) return;
-          const size = batchSize(start);
-          const nodes = entries.slice(start, start + size).map(renderCard);
+          const size = start === 0 || this.layoutQuery.matches ? 24 : 96;
+          const limit = Math.min(start + size, entries.length);
+          const deadline = size === 96 ? performance.now() + 4 : Infinity;
+          const nodes = [];
+          let end = start;
+          while (end < limit) {
+            nodes.push(renderCard(entries[end++]));
+            if (size === 96 && nodes.length % 8 === 0 && performance.now() >= deadline) break;
+          }
           Alpine.mutateDom(() => list.append(...nodes));
           this.$nextTick(() => { if (!this.destroyed && list.isConnected) this.updateSwimmerSelection(); });
-          if (start + size < entries.length) view.frame = window.requestAnimationFrame(() => appendBatch(start + size));
+          if (end < entries.length) view.frame = window.requestAnimationFrame(() => appendBatch(end));
         };
         appendBatch(0);
       } else {
@@ -504,6 +527,7 @@ SwimLib.registerComponents(() => {
 
     get displayResults() {
       const query = this.eventSearch.trim().toLocaleLowerCase();
+      if (!query && !this.selectedMeetIds.length) return this.results;
       const meets = new Set(this.selectedMeetIds.map(String));
       return this.results.filter((result) =>
         (!meets.size || meets.has(String(result.meet_id)))
@@ -512,23 +536,41 @@ SwimLib.registerComponents(() => {
 
     renderResultList(mobile) {
       const list = mobile ? this.$refs.mobileResults : this.$refs.desktopResults;
-      if (!list) return;
+      if (!list || (this.mobileLayout !== mobile && !list.firstChild)) return;
       const results = this.mobileLayout === mobile ? this.displayResults : [];
       const previous = resultListViews.get(list) || new Map();
       const next = new Map();
-      const nodes = results.map((result) => {
+      const pending = [];
+      const badgeStyles = new Map();
+      const badgeStyle = (appearance) => {
+        if (!appearance) return "";
+        const key = `${appearance.color || ""}|${appearance.bold === true}|${appearance.italic === true}|${appearance.underline === true}`;
+        if (!badgeStyles.has(key)) badgeStyles.set(key, SwimLib.achievementStyle(appearance, "badge"));
+        return badgeStyles.get(key);
+      };
+      const rows = results.map((result) => {
         const raw = Alpine.raw(result);
+        const presentation = this.resultPresentation(result, mobile, badgeStyle);
         let row = previous.get(raw);
-        if (!row) row = { element: document.createElement(mobile ? "article" : "tr"), html: null };
-        const presentation = this.resultPresentation(result, mobile);
-        if (row.html !== presentation.html) {
+        if (!row) {
+          row = { element: null, html: presentation.html };
+          pending.push(row);
+        } else if (row.html !== presentation.html) {
           row.element.innerHTML = presentation.html;
           row.html = presentation.html;
         }
+        next.set(raw, row);
+        return { row, presentation };
+      });
+      if (pending.length) {
+        const tag = mobile ? "article" : "tr";
+        resultRowTemplate.innerHTML = pending.map(row => `<${tag}>${row.html}</${tag}>`).join("");
+        pending.forEach((row, index) => { row.element = resultRowTemplate.content.children[index]; });
+      }
+      const nodes = rows.map(({ row, presentation }) => {
         const className = `${mobile ? "result-mobile-card " : ""}${presentation.cssClass}`;
         if (row.element.className !== className) row.element.className = className;
         if (row.element.getAttribute("style") !== presentation.style) row.element.setAttribute("style", presentation.style);
-        next.set(raw, row);
         return row.element;
       });
       if (this.mobileLayout === mobile && !results.length) {
@@ -546,7 +588,7 @@ SwimLib.registerComponents(() => {
       resultListViews.set(list, next);
     },
 
-    resultPresentation(result, mobile) {
+    resultPresentation(result, mobile, badgeStyle) {
       let cache = resultPresentations.get(this.$root);
       if (!cache) {
         cache = new WeakMap();
@@ -564,7 +606,7 @@ SwimLib.registerComponents(() => {
         cache.set(raw, entry);
       }
       const key = mobile ? "mobileHtml" : "desktopHtml";
-      entry[key] ??= this.buildResultHtml(raw, mobile, entry.standard);
+      entry[key] ??= this.buildResultHtml(raw, mobile, entry.standard, badgeStyle);
       return { html: entry[key], cssClass: entry.cssClass, style: entry.style };
     },
 
@@ -724,6 +766,39 @@ SwimLib.registerComponents(() => {
       return SwimLib.filterMeets(this.availableMeets, this.meetSearch);
     },
 
+    renderMeetOptions() {
+      const list = this.$refs.meetOptions;
+      if (!list) return;
+      const previous = meetOptionViews.get(list) || new Map();
+      const next = new Map();
+      const checkedIds = new Set(this.selectedMeetIds.map(String));
+      const nodes = this.filteredAvailableMeets.map((meet) => {
+        const key = Alpine.raw(meet);
+        const id = String(meet.meet_id);
+        let option = previous.get(key);
+        if (!option) {
+          const label = meetOptionTemplate.content.firstElementChild.cloneNode(true);
+          const [input, text] = label.children;
+          const [name, date] = text.children;
+          input.value = id;
+          option = { label, input, name, date };
+        }
+        const name = String(meet.name ?? "");
+        const date = this.formatDate(meet.start_date);
+        if (option.name.textContent !== name) option.name.textContent = name;
+        if (option.date.textContent !== date) option.date.textContent = date;
+        option.input.checked = checkedIds.has(id);
+        next.set(key, option);
+        return option.label;
+      });
+      if (list.children.length !== nodes.length || nodes.some((node, index) => list.children[index] !== node)) {
+        const focused = list.contains(document.activeElement) ? document.activeElement : null;
+        Alpine.mutateDom(() => list.replaceChildren(...nodes));
+        if (focused && list.contains(focused)) focused.focus({ preventScroll: true });
+      }
+      meetOptionViews.set(list, next);
+    },
+
     swimmerMeta(swimmer) {
       if (this.contextMeetId) return "";
       const groups = Array.isArray(swimmer?.current_groups) ? swimmer.current_groups : [];
@@ -762,7 +837,7 @@ SwimLib.registerComponents(() => {
       return badges;
     },
 
-    buildResultHtml(result, mobile, standard) {
+    buildResultHtml(result, mobile, standard, badgeStyle) {
       const esc = SwimLib.escapeHtml;
       const event = esc(result.event_name || "Unknown event");
       const course = `<span class="course-pill">${esc(result.event_course || "—")}</span>`;
@@ -781,7 +856,7 @@ SwimLib.registerComponents(() => {
           ? [...new Set((basis?.illinois || []).map(item => item.source_season))].join(", ")
           : basis?.national?.source_season;
         const tooltip = esc(historical ? `${description} Season group ${basis.age_group}${edition ? ` · ${edition}` : ''}.` : description);
-        return `<span class="status-pill standard-tip ${esc(badge.cssClass)}" style="${esc(SwimLib.achievementStyle(badge.appearance, 'badge'))}" data-tooltip="${tooltip}" title="${tooltip}" tabindex="0">${esc(badge.label)}</span>`;
+        return `<span class="status-pill standard-tip ${esc(badge.cssClass)}" style="${esc(badgeStyle(badge.appearance))}" data-tooltip="${tooltip}" title="${tooltip}" tabindex="0">${esc(badge.label)}</span>`;
       }).join("");
       const key = result.insight.key;
       if (mobile) {

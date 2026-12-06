@@ -120,12 +120,49 @@ def test_runtime_rejects_corrupted_or_overlapping_historical_editions(change, tm
     path = tmp_path / "changed-history.json"
     path.write_text(json.dumps(archive))
     monkeypatch.setattr(history, "HISTORICAL_STANDARDS_PATH", path)
-    history.published_editions.cache_clear()
+    history._load_published_editions.cache_clear()
     try:
         with pytest.raises(ValueError, match="checksum mismatch|Overlapping standards editions"):
             history.published_editions()
     finally:
-        history.published_editions.cache_clear()
+        history._load_published_editions.cache_clear()
+
+
+def test_concurrent_first_reads_share_the_published_archive(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier, Event
+
+    from swimresults.results.standards import history
+
+    start = Barrier(4)
+    reading, release = Event(), Event()
+    reads = []
+
+    class ArchivePath:
+        def read_text(self):
+            reads.append(True)
+            reading.set()
+            assert release.wait(10)
+            return HISTORICAL_STANDARDS_PATH.read_text()
+
+    def load(_):
+        start.wait(timeout=10)
+        return history.published_editions()
+
+    monkeypatch.setattr(history, "HISTORICAL_STANDARDS_PATH", ArchivePath())
+    history._load_published_editions.cache_clear()
+    try:
+        with ThreadPoolExecutor(max_workers=4) as workers:
+            futures = [workers.submit(load, worker) for worker in range(4)]
+            try:
+                assert reading.wait(10)
+            finally:
+                release.set()
+            archives = [future.result(timeout=10) for future in futures]
+        assert len(reads) == 1
+        assert all(archive is archives[0] for archive in archives)
+    finally:
+        history._load_published_editions.cache_clear()
 
 
 @pytest.mark.parametrize("day,cut,qualified", [
@@ -207,6 +244,27 @@ def test_edition_and_returned_metadata_cannot_rewrite_historical_lookup():
     assert again["age_group_appearance"]["color"] is None
 
 
+def test_published_context_shares_archive_rows_and_preserves_publisher_age_scopes():
+    from swimresults.results.standards.history import published_context_rows, published_editions, published_season_rows
+    from swimresults.shared.season import meet_season_id_for_date
+
+    season_id = meet_season_id_for_date(date(2024, 3, 18))
+    dimensions = ("Female", "100 FR", "SCY")
+    archived = [
+        row for edition, index in published_editions()
+        if edition.applicability.contains(season_id)
+        for row in index.get(dimensions, ())
+    ]
+    rows, _ = published_context_rows(season_id, 11, *dimensions)
+    national = next(row for row in rows if row["family"] == "national" and row["standard"] == "AA")
+    assert any(row is national for row in archived)
+    assert any(row is national for row in published_season_rows(season_id))
+    with pytest.raises(TypeError):
+        national["seconds"] = 0
+    assert any(row["family"] == "illinois" and row["age_group"] == "11-12" for row in archived)
+    assert {row["age_group"] for row in rows if row["family"] == "illinois"} == {"11"}
+
+
 def stored_facts(path):
     with sqlite3.connect(path) as connection:
         return {table: connection.execute(f"SELECT * FROM {table} ORDER BY 1,2").fetchall()
@@ -219,7 +277,7 @@ def detail_row(fixture, query=""):
     return response.json["data"]
 
 
-def test_same_season_group_grades_individual_analysis_group_and_workbook(historical_swimmer):
+def test_sheet_and_workbook_apply_current_group_to_previous_best_without_changing_history(historical_swimmer):
     fixture, original = historical_swimmer
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
     result = replace(
@@ -227,13 +285,18 @@ def test_same_season_group_grades_individual_analysis_group_and_workbook(histori
         season_id=29, swimmer_age=10, event_age="0-109", time_text="1:05.00",
         time_seconds=65, source_url="age-group-regression",
     )
+    previous_best = replace(
+        original, meet_id=79, meet_name="Previous season", meet_date="2025-03-02",
+        season_id=28, swimmer_age=9, time_text="1:04.00", time_seconds=64,
+        source_url="previous-best-regression",
+    )
     replace_swimmer_results(
         connection, swimmer_id=1, swimmer_age=10,
         meets=[
             MeetReference(1, row.meet_id, row.meet_name, row.meet_date, "", row.source_url)
-            for row in (original, result)
+            for row in (original, previous_best, result)
         ],
-        results=[original, result], synced_at="2026-11-03",
+        results=[original, previous_best, result], synced_at="2026-11-03",
     )
     connection.commit()
     before = stored_facts(fixture.db_path)
@@ -246,16 +309,37 @@ def test_same_season_group_grades_individual_analysis_group_and_workbook(histori
     assert row["standards_basis"]["age_group"] == "11"
     assert row["standards_basis"]["roster_key"] == "29:short"
     assert row["standards_basis"]["group_basis_date"] == "2026-03-12"
+    historical_best = next(row for row in data["results"] if row["meet_id"] == 79)
+    assert (historical_best["standard_label"], historical_best["swimmer_age"]) == ("AAA", 9)
 
-    payload = build_spreadsheet_payload(connection, season_id="29", course="Y", gender="F", age_group="11")
+    upsert_identity_profile(connection, 1, first_name="Alice", last_name="Example", preferred_name="",
+                            birth_date="2010-03-08", updated_at="2026-11-03")
+    connection.commit()
+    response = fixture.client.get("/club/fmc/api/v1/reports/group-times?season=29:Y&gender=F&age_group=11")
+    assert response.status_code == 200
+    payload = response.json["data"]
     athlete = next(row for row in payload["athletes"] if row["swimmer_id"] == 1)
+    assert athlete["competition_age"] == 11
     cell = next(meet["cells"]["100 FR"] for meet in athlete["meets"] if meet["meet_id"] == 80)
-    assert cell["standards_basis"] == row["standards_basis"]
+    assert cell["standards_basis"] == {"kind": "current_comparison"}
     assert (cell["standard_label"], cell["regional_cut"], cell["age_group_qualified"]) == ("BB", "1:08.69", False)
-    assert b"1:05.00" in render_current_view_csv(payload)
+    best = athlete["previous_best"]["100 FR"]
+    assert (best["time_text"], best["meet_date"], best["standard_label"]) == ("1:04.00", "2025-03-02", "BB")
+    assert best["standard_seconds"] == 69.39
+    assert best["next_standard"] == {"label": "A", "seconds": 63.99}
+    assert best["standard_appearance"]["color"] == "#fff2cc"
+    assert best["standards_basis"] == {"kind": "current_comparison"}
+    csv = render_current_view_csv(payload)
+    assert b"1:05.00" in csv and b"1:04.00" in csv
     workbook = load_workbook(BytesIO(render_xlsx_export(build_export_sheets(connection, season_id=29, course_code="Y"))))
-    cells = [cell for sheet in workbook for row in sheet for cell in row if cell.value == "1:05.00"]
-    assert [cell.fill.fgColor.rgb for cell in cells] == ["00fff2cc", "00fff2cc"]
+    sheet_rows = iter(workbook["Girls 11"].rows)
+    header = next(row for row in sheet_rows if row[0].value == "Athlete")
+    event_column = next(index for index, cell in enumerate(header) if cell.value == "100 FR")
+    times = {
+        row[1].value: (row[event_column].value, row[event_column].fill.fgColor.rgb)
+        for row in sheet_rows if row[event_column].value in ("1:04.00", "1:05.00")
+    }
+    assert times == {"Previous Best": ("1:04.00", "00fff2cc"), "Before the birthday": ("1:05.00", "00fff2cc")}
     assert stored_facts(fixture.db_path) == before
     connection.close()
 
@@ -333,7 +417,7 @@ def test_real_birthday_refresh_never_changes_recorded_swim_age_or_rating(histori
     connection.close()
 
 
-def test_group_csv_and_workbook_use_historical_grade_without_mutating_facts(historical_swimmer):
+def test_group_csv_and_workbook_use_selected_season_cuts_without_mutating_facts(historical_swimmer):
     fixture, _ = historical_swimmer
     connection = connect_results_db(fixture.db_path, club_slug="fmc")
     roster_id = create_or_update_season_roster(connection, season_id=27, course_type="short", timestamp="2026-11-03", actor="test")
@@ -345,7 +429,7 @@ def test_group_csv_and_workbook_use_historical_grade_without_mutating_facts(hist
         swimmer = next(row for row in payload["athletes"] if row["swimmer_id"] == 1)
         cell = next(meet["cells"]["100 FR"] for meet in swimmer["meets"] if "100 FR" in meet["cells"])
         assert cell["standard_label"] == "AAA"
-        assert cell["standards_basis"]["national"]["source_season"] == "2021-2024"
+        assert cell["standards_basis"] == {"kind": "current_comparison"}
         assert b"1:01.10" in render_current_view_csv(payload)
         sheets = build_export_sheets(connection, season_id=27, course_code="Y")
         workbook = load_workbook(BytesIO(render_xlsx_export(sheets)))

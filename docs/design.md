@@ -1,6 +1,6 @@
 # Product and interaction design
 
-Historic swim badges and analysis points use the swim date’s championship-based seasonal group and published cuts. Your standards shows season ranges, a New season version action, and a revision-history disclosure. Saving a correction can reclassify historical swims within its applicable seasons. Analysis draws current standard lines and labels its next-current-standard guidance. Current editable club comparisons use a separate `Current:` badge. Group Times swim cells and workbook fills show historical grades. Its reference rows and labeled current-cut gaps show comparisons. See [historical standards](historical-standards.md).
+Historic swim badges and analysis points use the swim date’s championship-based seasonal group and published cuts. Your standards shows season ranges, a New season version action, and a revision-history disclosure. Saving a correction can reclassify historical swims within its applicable seasons. Analysis draws current standard lines and labels its next-current-standard guidance. Current editable club comparisons use a separate `Current:` badge. Group Times cells, Previous Bests, workbook fills, reference rows, and inspector gaps use the selected sheet’s cuts and saved roster age groups. See [historical standards](historical-standards.md).
 
 This document is the canonical product, visual, and interaction contract implemented by the active templates, shared CSS, and JavaScript maintainers. It is a reference for consistent changes, not a historical design diary. Current requested changes and known mismatches live in [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues); when one is implemented, update this baseline instead of adding a page-local style exception.
 
@@ -437,6 +437,8 @@ Individual Times clones roster cards from one cached template and uses keyed nat
 Initial roster construction appends up to 24 cards on narrow screens or 96 on desktop and yields to a browser frame between batches. Recheck the viewport before each batch. The complete authorized list is available for validation/search immediately; all cards eventually enter the normal DOM, including the final swimmer. Stop queued work on search/scope replacement, detached roots and destruction. Preserve the all-result readiness measure and report full-roster paint separately when batching leaves cards pending.
 
 Roster cards enter without per-card animations. Supported browsers use `content-visibility: auto` with a remembered intrinsic block size to defer off-screen layout while retaining every card in the normal DOM. The initial content-height estimate is 37.25px: two 14px/11px text rows at 1.45 line height plus the 1px gap, excluding padding/borders. Unsupported browsers retain ordinary rendering. Search, focus, keyboard activation and scrolling to the final swimmer remain available. Roster timing based on complete DOM count plus two frames describes DOM readiness, not a claim that off-screen cards were painted.
+
+Mobile results use the same browser feature with an initial content-height estimate of 247px. Cards keep their natural height once laid out, and every result is available for scrolling, browser search and keyboard focus.
 
 ## Age display
 

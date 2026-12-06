@@ -1,13 +1,3 @@
-function illinoisAgeLabel(age) {
-  if (age === null || age === undefined) return null;
-  const numeric = Number(age);
-  if (!Number.isFinite(numeric)) return null;
-  if (numeric <= 9) return "9&U";
-  if (numeric <= 14) return String(Math.trunc(numeric));
-  if (numeric <= 18) return "15-18";
-  return null;
-}
-
 function parseCellSeconds(cell) {
   if (!cell) {
     return null;
@@ -87,7 +77,6 @@ function formatMeetLabel(meet) {
   return `${meet.meet_name || "Meet"} ${SwimLib.formatDate(meet.meet_date)}`;
 }
 
-const cellClassificationCache = new WeakMap();
 
 SwimLib.registerComponents(() => {
   Alpine.data("spreadsheetApp", () => ({
@@ -128,7 +117,6 @@ SwimLib.registerComponents(() => {
     virtualResultFrame: null,
     inspectorTouchStartY: null,
     inspectorTouchAllowed: false,
-    standardsWarning: "",
     plannedMeets: [],
     meetSearch: "",
     selectedPlannedMeetId: "",
@@ -250,25 +238,14 @@ SwimLib.registerComponents(() => {
       document.addEventListener("swimresults:before-navigation", this.onBeforeNavigation);
       this.entryReturnUrl = String(this.$root.dataset.entryReturnUrl || "");
 
-      const [optionsResult, standardsResult] = await Promise.allSettled([
-        SwimLib.fetchJson(
-          SwimLib.clubUrl("/api/v1/reports/group-times/options"),
-          { signal },
-        ),
-        SwimLib.fetchStandards(),
-      ]);
+      try {
+        this.options = await SwimLib.fetchJson(
+          SwimLib.clubUrl("/api/v1/reports/group-times/options"), { signal },
+        );
+      } catch {
+        if (!signal.aborted) this.error = "We couldn't load the available sheet choices. Refresh the page and try again.";
+      }
       if (signal.aborted) return;
-      if (optionsResult.status === "fulfilled") {
-        this.options = optionsResult.value;
-      } else {
-        this.error = "We couldn't load the available sheet choices. Refresh the page and try again.";
-      }
-      if (standardsResult.status === "fulfilled") {
-        SwimLib.loadStandards(standardsResult.value.standards);
-      } else {
-        this.standardsWarning = "Standards data could not be loaded — standard colors may be missing.";
-        console.error(standardsResult.reason);
-      }
 
       try {
         this.showKeyboardHint = window.localStorage.getItem(this.keyboardHintStorageKey) !== "1";
@@ -712,46 +689,6 @@ SwimLib.registerComponents(() => {
       };
     },
 
-    classifyCell(cell, event, gender, ageGroup) {
-      if (cell && typeof cell === "object") {
-        const cached = cellClassificationCache.get(cell);
-        if (cached) {
-          return cached;
-        }
-      }
-      if (cell && (cell.standard_label || cell.standard_class)) {
-        const label = cell.standard_label || null;
-        const classification = {
-          label,
-          className: cell.standard_class || SwimLib.standardClass(label),
-          appearance: cell.standard_appearance || null,
-        };
-        cellClassificationCache.set(cell, classification);
-        return classification;
-      }
-
-      const timeSeconds = parseCellSeconds(cell);
-      const genderLabel = gender === "M" ? "Male" : gender === "F" ? "Female" : null;
-      if (!ageGroup || !genderLabel || !event || timeSeconds === null) {
-        const classification = { label: null, className: "standard-none" };
-        if (cell && typeof cell === "object") {
-          cellClassificationCache.set(cell, classification);
-        }
-        return classification;
-      }
-      const key = [ageGroup, genderLabel, event, this.course].join("|");
-      const candidates = SwimLib.standardsMap.get(key) || [];
-      const presentation = SwimLib.achievementPresentation(candidates, timeSeconds);
-      const classification = {
-        label: presentation.label,
-        className: presentation.cssClass,
-        appearance: presentation.appearance,
-      };
-      if (cell && typeof cell === "object") {
-        cellClassificationCache.set(cell, classification);
-      }
-      return classification;
-    },
 
     resultsKey() {
       return JSON.stringify([this.season, this.gender, [...this.ageGroupsSelected]]);
@@ -952,7 +889,6 @@ SwimLib.registerComponents(() => {
       const sheet = this.sheet;
       const columns = Array.isArray(sheet?.columns) ? sheet.columns : [];
       const athlete = sheet?.athletes?.[row.athleteIndex] || {};
-      const athleteAgeGroup = athlete.age_group || "";
       let columnIndex = 0;
       const cellContent = (cell) => {
         return esc(formatTimeCell(cell));
@@ -971,7 +907,6 @@ SwimLib.registerComponents(() => {
             <th class="sticky-col-2 sheet-best-label">Previous Best</th>
             ${columns.map((event) => {
               const cell = previousBest[event] || null;
-              const classification = this.classifyCell(cell, event, athlete.gender, athleteAgeGroup);
               if (this.pbEditMode) {
                 const key = this.previousBestDraftKey(athlete.swimmer_id, event);
                 const value = this.pbDrafts[key] ?? formatTimeCell(cell);
@@ -979,7 +914,7 @@ SwimLib.registerComponents(() => {
                 columnIndex += 1;
                 return markup;
               }
-              return cellMarkup(cell, `sheet-time ${classification.className}`, classification.appearance);
+              return cellMarkup(cell, `sheet-time ${cell?.standard_class || "standard-none"}`, cell?.standard_appearance);
             }).join("")}
           </tr>
         `;
@@ -995,8 +930,7 @@ SwimLib.registerComponents(() => {
           <th class="sticky-col-2 sheet-meet-label">${esc(formatMeetLabel(meet))}</th>
           ${columns.map((event) => {
             const cell = meetCells[event] || null;
-            const classification = this.classifyCell(cell, event, athlete.gender, athleteAgeGroup);
-            return cellMarkup(cell, cell ? `sheet-time ${classification.className}` : "sheet-empty-cell", classification.appearance);
+            return cellMarkup(cell, cell ? `sheet-time ${cell.standard_class || "standard-none"}` : "sheet-empty-cell", cell?.standard_appearance);
           }).join("")}
         </tr>
       `;
@@ -1348,12 +1282,12 @@ SwimLib.registerComponents(() => {
       }
 
       const selectedSeconds = parseCellSeconds(selectedCell);
-      const classification = this.classifyCell(selectedCell, event, athlete.gender, athlete.age_group || "");
+      const label = selectedCell?.standard_label;
       const history = this.eventHistory(athlete, event);
-      const nextStandardText = this.nextStandardText(event, athlete, selectedSeconds);
-      const marginText = this.marginText(event, athlete, selectedSeconds, selectedCell?.current_comparison?.standard_label || (selectedCell?.is_manual_pb ? classification.label : null));
-      const regionalText = this.cutText("regional", event, selectedCell, selectedSeconds, athlete);
-      const ageGroupText = this.cutText("age_group_champs", event, selectedCell, selectedSeconds, athlete);
+      const nextStandardText = this.nextStandardText(selectedCell, selectedSeconds);
+      const marginText = this.marginText(selectedCell, selectedSeconds);
+      const regionalText = this.cutText("regional", selectedCell, selectedSeconds);
+      const ageGroupText = this.cutText("age_group_champs", selectedCell, selectedSeconds);
       const seniorCuts = (selectedCell?.senior_cuts || []).map((cut) => ({
         ...cut,
         detail: cut.qualified
@@ -1389,12 +1323,9 @@ SwimLib.registerComponents(() => {
         isPreviousBest: rowMeta.type === "previous_best",
         isManualPb: Boolean(selectedCell?.is_manual_pb),
         timeDisplay: selectedCell ? formatTimeCell(selectedCell) : "No time",
-        standardText: classification.label ? `${classification.label} Standard` : "No standard shown",
-        standardAppearance: classification.appearance,
-        standardClass: classification.label
-          ? `status-pill ${classification.className || ""}`.trim()
-          : "status-pill standard-none",
-        comparisonBadges: selectedCell?.current_comparison?.club_achievements || [],
+        standardText: label ? `${label} Standard` : "No standard shown",
+        standardAppearance: selectedCell?.standard_appearance,
+        standardClass: `status-pill ${selectedCell?.standard_class || "standard-none"}`,
         nextStandardText,
         marginText,
         sourceText: sourceLabel,
@@ -1470,69 +1401,28 @@ SwimLib.registerComponents(() => {
       return `Improvement: ${direction} ${Math.abs(delta).toFixed(2)}s`;
     },
 
-    nextStandardText(event, athlete, selectedSeconds) {
-      if (selectedSeconds === null) {
-        return "";
-      }
-      const genderLabel = athlete.gender === "M" ? "Male" : athlete.gender === "F" ? "Female" : null;
-      if (!genderLabel) {
-        return "";
-      }
-      // Sort slowest standard first so `find` returns the closest unmet
-      // tier (e.g. swimmer with AAA gets AAAA as "next up", swimmer below
-      // B gets B — not always AAAA).
-      const candidates = SwimLib.standardCandidates(athlete.age_group, genderLabel, event, this.course, athlete.competition_age ?? athlete.group_age ?? athlete.current_swimmer_age ?? athlete.swimmer_age)
-        .map((row) => ({ label: row.label, seconds: Number(row.seconds) }))
-        .filter((row) => !Number.isNaN(row.seconds))
-        .sort((left, right) => right.seconds - left.seconds);
-      const next = candidates.find((row) => row.seconds < selectedSeconds);
-      if (!next) {
-        return "";
-      }
-      return `Current cuts: ↑ ${(selectedSeconds - next.seconds).toFixed(2)}s from ${next.label} (${_formatDeltaTarget(next.seconds)})`;
+    nextStandardText(cell, seconds) {
+      const next = cell?.next_standard;
+      if (seconds === null || !next) return "";
+      return `Current cuts: ↑ ${(seconds - next.seconds).toFixed(2)}s from ${next.label} (${_formatDeltaTarget(next.seconds)})`;
     },
 
-    marginText(event, athlete, selectedSeconds, currentLabel) {
-      if (selectedSeconds === null || !currentLabel) {
-        return "";
-      }
-      const genderLabel = athlete.gender === "M" ? "Male" : athlete.gender === "F" ? "Female" : null;
-      if (!genderLabel) {
-        return "";
-      }
-      const candidates = SwimLib.standardCandidates(athlete.age_group, genderLabel, event, this.course, athlete.competition_age ?? athlete.group_age ?? athlete.current_swimmer_age ?? athlete.swimmer_age);
-      const current = candidates.find((row) => row.label === currentLabel);
-      const cutoffSeconds = Number(current?.seconds);
-      if (Number.isNaN(cutoffSeconds)) {
-        return "";
-      }
-      return `Current cuts: ↓ ${(cutoffSeconds - selectedSeconds).toFixed(2)}s faster than ${currentLabel}`;
+    marginText(cell, seconds) {
+      if (seconds === null || cell?.standard_seconds == null) return "";
+      return `Current cuts: ↓ ${(cell.standard_seconds - seconds).toFixed(2)}s faster than ${cell.standard_label}`;
     },
 
-    cutText(meetLevel, event, selectedCell, selectedSeconds, athlete) {
-      const isRegional = meetLevel === "regional";
-      const label = (isRegional ? selectedCell?.regional_label : selectedCell?.age_group_label)
-        || (isRegional ? "Regionals" : "Age Groups");
-      if (!this.sheet) {
-        return `${label}: —`;
-      }
-      if (selectedCell?.[isRegional ? "regional_qualified" : "age_group_qualified"]) {
+    cutText(meetLevel, cell, seconds) {
+      const regional = meetLevel === "regional";
+      const label = (regional ? cell?.regional_label : cell?.age_group_label)
+        || (regional ? "Regionals" : "Age Groups");
+      if (cell?.[regional ? "regional_qualified" : "age_group_qualified"]) {
         return `${label} Qualifier ✓`;
       }
-      const directCut = parseDisplayTimeToSeconds(isRegional ? selectedCell?.regional_cut : selectedCell?.age_group_cut);
-      if (selectedSeconds !== null && directCut !== null) {
-        return `${label}: ${(selectedSeconds - directCut).toFixed(2)}s away`;
-      }
-      if (selectedCell?.standards_basis?.kind === "historical") return `${label}: historical cut unavailable`;
-      const ageLabel = selectedCell?.illinois_age_label || illinoisAgeLabel(athlete?.group_age);
-      const genderSuffix = !this.sheet.filters.gender ? ` · ${athlete.gender === "M" ? "Male" : "Female"}` : "";
-      const targetLabel = (ageLabel ? `${label} ${ageLabel}` : label) + genderSuffix;
-      const row = (this.sheet.top_cut_rows || []).find((item) => item.label === targetLabel);
-      const cutSeconds = parseDisplayTimeToSeconds(row?.cells?.[event]);
-      if (selectedSeconds === null || cutSeconds === null) {
-        return `${label}: —`;
-      }
-      return `${label}: ${(selectedSeconds - cutSeconds).toFixed(2)}s away`;
+      const cut = parseDisplayTimeToSeconds(regional ? cell?.regional_cut : cell?.age_group_cut);
+      return seconds === null || cut === null
+        ? `${label}: —`
+        : `${label}: ${(seconds - cut).toFixed(2)}s away`;
     },
 
     syncImmersiveModeFromScroll() {

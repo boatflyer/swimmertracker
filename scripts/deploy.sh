@@ -128,6 +128,7 @@ rsync_args=(
   --exclude=.venv/
   --exclude=.env
   --exclude=mylogin.txt
+  --exclude=.claude/
   --exclude=.gh-cli/
   --exclude=.python-version
   --exclude=__pycache__/
@@ -141,9 +142,7 @@ rsync_args=(
   --exclude=.tox/
   --exclude=dist/
   --exclude=build/
-  --exclude=/results/*.sqlite
-  --exclude=/results/*.sqlite-*
-  --exclude=/results/hy3_uploads/
+  --exclude=/results/
   --include=/resources/standards.sqlite
   --exclude=*.sqlite
   --exclude=*.sqlite-*
@@ -482,7 +481,7 @@ done
 
 rsync -a --delete \
   --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt \
-  --exclude=/results/*.sqlite --exclude=/results/*.sqlite-* --exclude=/results/hy3_uploads/ \
+  --exclude=/results/ \
   --include=/resources/standards.sqlite --exclude=*.sqlite --exclude=*.sqlite-* \
   "$stage_dir/" "$project_dir/"
 cd "$project_dir"

@@ -36,10 +36,6 @@ def copy_national(lookup):
     return {key: copy_rows(rows) for key, rows in lookup.items()}
 
 
-def copy_illinois(lookup):
-    return {key: copy_row(row) for key, row in lookup.items()}
-
-
 def immutable_national(lookup):
     return MappingProxyType({
         key: tuple(immutable_row(row) for row in rows)
@@ -53,56 +49,73 @@ class StandardsView:
     national: Mapping
     dimensions: Mapping
     illinois: Mapping
-    catalog: Mapping
 
 
 @dataclass
 class StandardsSnapshot:
     all_rows: tuple
-    catalog: Mapping
+    catalog_events: frozenset
     views: OrderedDict = field(default_factory=OrderedDict)
     historical: OrderedDict = field(default_factory=OrderedDict)
     correction_views: OrderedDict = field(default_factory=OrderedDict)
     lock: object = field(default_factory=Lock)
+    season_build_lock: object = field(default_factory=Lock)
 
     @classmethod
     def build(cls, connection):
-        from swimresults.results.standards.loader import _national_rows
+        from swimresults.results.standards.loader import catalog_event_keys
         from swimresults.results.standards.service import _effective_standard_rows, _individual_event_catalog
 
         reference_rows = repository.reference_rows(connection)
-        catalog = _national_rows(row for row in reference_rows if row["family"] == "national")
+        shared_text = {}
+        for row in reference_rows:
+            for column, value in row.items():
+                if isinstance(value, str):
+                    row[column] = shared_text.setdefault(value, value)
+        catalog = catalog_event_keys(reference_rows)
         event_catalog = {course: {row["event_key"] for row in _individual_event_catalog(course, catalog)} for course in STANDARD_COURSES}
         rows = _effective_standard_rows(connection, reference_rows, event_catalog)
-        return cls(tuple(immutable_row(row) for row in rows), immutable_national(catalog))
+        return cls(tuple(immutable_row(row) for row in rows), catalog)
+
+    def _cached_season(self, season_id):
+        with self.lock:
+            view = self.views.get(season_id)
+            if view is not None:
+                self.views.move_to_end(season_id)
+            return view
 
     def for_season(self, season_id):
+        from swimresults.results.standards.history import published_season_rows
         from swimresults.results.standards.loader import _national_rows, _illinois_rows
         from swimresults.results.standards.service import rows_for_season
 
-        with self.lock:
-            if season_id in self.views:
-                self.views.move_to_end(season_id)
-                return self.views[season_id]
-        rows = rows_for_season(self.all_rows, season_id)
-        from swimresults.results.standards.history import published_season_rows
-        available_series = {row["_series"] for row in self.all_rows if not row.get("custom")}
-        selected_series = {row["_series"] for row in rows if not row.get("custom")}
-        replaced_series = {series for row in rows for series in row.get("_replaces", ())}
-        rows.extend(row for row in published_season_rows(season_id)
-                    if row["_series"] in available_series - selected_series - replaced_series)
-        national = immutable_national(_national_rows(row for row in rows if row["family"] == "national"))
-        dimensions = {}
-        for key, values in national.items():
-            dimensions.setdefault(key[1:], {})[key] = values
-        result = StandardsView(tuple(rows), national,
-            MappingProxyType({key: MappingProxyType(value) for key, value in dimensions.items()}),
-            MappingProxyType({key: immutable_row(row) for key, row in _illinois_rows(row for row in rows if row["family"] == "illinois").items()}), self.catalog)
-        with self.lock:
-            self.views[season_id] = result
-            while len(self.views) > 8:
-                self.views.popitem(last=False)
-        return result
+        if (view := self._cached_season(season_id)) is not None:
+            return view
+        with self.season_build_lock:
+            if (view := self._cached_season(season_id)) is not None:
+                return view
+            rows = rows_for_season(self.all_rows, season_id)
+            available_series = {row["_series"] for row in self.all_rows if not row.get("custom")}
+            selected_series = {row["_series"] for row in rows if not row.get("custom")}
+            replaced_series = {series for row in rows for series in row.get("_replaces", ())}
+            missing_series = available_series - selected_series - replaced_series
+            if missing_series:
+                rows.extend(row for row in published_season_rows(season_id) if row["_series"] in missing_series)
+            national = immutable_national(_national_rows(row for row in rows if row["family"] == "national"))
+            dimensions = {}
+            for key, values in national.items():
+                dimensions.setdefault(key[1:], {})[key] = values
+            illinois = _illinois_rows(row for row in rows if row["family"] == "illinois")
+            result = StandardsView(
+                tuple(rows), national,
+                MappingProxyType({key: MappingProxyType(value) for key, value in dimensions.items()}),
+                MappingProxyType({key: immutable_row(row) for key, row in illinois.items()}),
+            )
+            with self.lock:
+                self.views[season_id] = result
+                while len(self.views) > 8:
+                    self.views.popitem(last=False)
+            return result
 
     def corrections_for_season(self, season_id):
         from swimresults.shared.standard_applicability import StandardApplicability
@@ -133,21 +146,19 @@ class StandardsSnapshot:
         from swimresults.shared.standard_applicability import comparison_season
         return self.for_season(comparison_season()).national
 
-    def historical_lookups(self, swim_date, age, gender, event, course):
+    def historical_lookups(self, season_id, age, gender, event, course):
         from swimresults.results.standards.history import published_context_rows
         from swimresults.results.standards.loader import _national_rows, _illinois_rows
-        from swimresults.shared.season import meet_season_id_for_date
         from swimresults.shared.time_utils import age_matches_group
 
-        key = (swim_date, age, gender, event, course)
+        key = (season_id, age, gender, event, course)
         with self.lock:
             if key in self.historical:
                 self.historical.move_to_end(key)
                 return self.historical[key]
-        published, basis = published_context_rows(swim_date, age, gender, event, course)
-        if swim_date is None or age is None:
+        published, basis = published_context_rows(season_id, age, gender, event, course)
+        if season_id is None or age is None:
             return {}, {}, basis
-        season_id = meet_season_id_for_date(swim_date)
         corrections, replacements = self.corrections_for_season(season_id)
         selected = [row for row in published if row["_series"] not in replacements]
         selected.extend(corrections.get((gender, event, course), ()))
@@ -168,6 +179,15 @@ class StandardsCache:
         self.maxsize = maxsize
         self._entries = OrderedDict()
         self._lock = Lock()
+        self._build_lock = Lock()
+
+    def _cached_snapshot(self, key, epoch):
+        with self._lock:
+            cached = self._entries.get(key)
+            if cached is not None and cached[0] == epoch:
+                self._entries.move_to_end(key)
+                return cached[1]
+        return None
 
     def resolve(self, connection):
         with repository.standards_read(connection) as committed:
@@ -178,19 +198,22 @@ class StandardsCache:
             if not path:
                 return StandardsSnapshot.build(connection)
             stat = Path(path).stat()
-            key = (str(Path(path).resolve()), stat.st_dev, stat.st_ino, database_uuid, club_id, epoch)
-            with self._lock:
-                cached = self._entries.get(key)
-                if cached is not None:
-                    self._entries.move_to_end(key)
+            key = (str(Path(path).resolve()), stat.st_dev, stat.st_ino, database_uuid, club_id)
+            if (cached := self._cached_snapshot(key, epoch)) is not None:
+                return cached
+            with self._build_lock:
+                if (cached := self._cached_snapshot(key, epoch)) is not None:
                     return cached
-            snapshot = StandardsSnapshot.build(connection)
-        with self._lock:
-            self._entries[key] = snapshot
-            self._entries.move_to_end(key)
-            while len(self._entries) > self.maxsize:
-                self._entries.popitem(last=False)
-        return snapshot
+                snapshot = StandardsSnapshot.build(connection)
+                with self._lock:
+                    latest = self._entries.get(key)
+                    # An in-flight reader can still be pinned to an older committed epoch.
+                    if latest is None or latest[0] < epoch:
+                        self._entries[key] = (epoch, snapshot)
+                        self._entries.move_to_end(key)
+                        while len(self._entries) > self.maxsize:
+                            self._entries.popitem(last=False)
+                return snapshot
 
 
 _cache = StandardsCache()
@@ -261,7 +284,7 @@ def request_snapshot():
     if not has_request_context():
         return view
     if g.get("standards_snapshot") is not view:
-        for key in ("effective_standard_rows", "national_standard_lookup", "national_standard_row_groups", "illinois_standard_lookup", "standard_candidates"):
+        for key in ("national_standard_lookup", "national_standard_row_groups", "standard_candidates"):
             g.pop(key, None)
         g.standards_snapshot = view
     return view

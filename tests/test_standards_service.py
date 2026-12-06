@@ -59,6 +59,24 @@ class StandardsServiceTests(unittest.TestCase):
         self.assertEqual(result["standard_label"], "AA")
         self.assertEqual(result["standard_class"], "standard-aa")
 
+    def test_next_standard_uses_same_tie_order_as_award(self) -> None:
+        appearance = AchievementAppearance.for_label("A").as_dict()
+        cuts = [
+            {"label": label, "seconds": seconds, "appearance": appearance}
+            for label, seconds in (("Faster", 29.0), ("Alpha", 30.0), ("Beta", 30.0))
+        ]
+        swim = {"competition_age": 12, "event_distance": 50, "event_stroke": "1", "event_course": "Y"}
+        before_cut = classify_standard(
+            {**swim, "time_seconds": 31.0}, "F", candidates=cuts, include_comparison_cuts=True,
+        )
+        at_cut = classify_standard(
+            {**swim, "time_seconds": 30.0}, "F", candidates=cuts, include_comparison_cuts=True,
+        )
+
+        self.assertEqual(before_cut["next_standard"], {"label": "Alpha", "seconds": 30.0})
+        self.assertEqual(at_cut["standard_label"], "Alpha")
+        self.assertEqual(at_cut["next_standard"], {"label": "Faster", "seconds": 29.0})
+
     @patch("swimresults.results.standards.service.load_illinois_standards")
     def test_illinois_qualifiers_use_current_senior_age(self, mock_illinois) -> None:
         mock_illinois.return_value = {
@@ -123,11 +141,11 @@ class StandardsServiceTests(unittest.TestCase):
             "M",
         )
 
-        self.assertEqual(payload["current_comparison"]["standard_label"], "AAAA")
-        self.assertIsNone(payload["standard_label"])
-        self.assertIsNone(payload["standards_basis"]["swim_date"])
-        self.assertEqual(payload["current_comparison"]["standard_class"], "standard-aaaa")
-        self.assertEqual(payload["standard_class"], "standard-none")
+        self.assertEqual(payload["standard_label"], "AAAA")
+        self.assertEqual(payload["standards_basis"], {"kind": "current_comparison"})
+        self.assertEqual(payload["standard_class"], "standard-aaaa")
+        self.assertEqual(payload["standard_seconds"], 69.99)
+        self.assertIsNone(payload["next_standard"])
 
     @patch("swimresults.results.standards.service.load_national_standards")
     @patch("swimresults.results.standards.service.load_illinois_standards")
@@ -161,6 +179,7 @@ class StandardsServiceTests(unittest.TestCase):
             "regional_qualified": True,
             "age_group_cut": "0:56.09",
             "age_group_qualified": False,
+            "senior_cuts": [],
         }
         payload = spreadsheet_cell_payload({"time_text": "55.50", "time_seconds": 55.50}, "F")
         self.assertEqual(payload["time_text"], "55.50")

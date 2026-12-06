@@ -173,7 +173,7 @@ def test_one_authorized_load_can_project_multiple_groups_without_sql(populated):
                 connection.set_trace_callback(None)
             assert statements == []
             assert [counter.call_count for counter in counters] == [1, 1, 1, 1]
-        assert all("_birth_date" in row for row in data.roster_rows)
+        assert all(row["_season_assignment"] for row in data.roster_rows)
         assert all("group_age" not in row for row in data.rows)
         assert [row["swimmer_id"] for row in expected_boys["athletes"]] == [2]
         assert expected_boys["athletes"][0]["meets"] == []

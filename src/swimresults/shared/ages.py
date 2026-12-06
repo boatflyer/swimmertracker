@@ -140,8 +140,8 @@ class SeasonAgeAssignment:
         )
         return cls(**data)
 
-    def metadata(self, groups: tuple[str, ...] = ()) -> dict[str, object]:
-        members = tuple(
+    def memberships_for(self, groups: tuple[str, ...]) -> tuple[SeasonGroupMembership, ...]:
+        return tuple(
             m
             for m in self.memberships
             if not groups
@@ -150,6 +150,9 @@ class SeasonAgeAssignment:
                 for group in groups
             )
         )
+
+    def metadata(self, groups: tuple[str, ...] = ()) -> dict[str, object]:
+        members = self.memberships_for(groups)
         selected = members[0] if len(members) == 1 else None
         return {
             "current_groups": [m.age_group for m in members],

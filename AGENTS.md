@@ -2,6 +2,8 @@
 
 `AGENTS.md` is the sole assistant guide. This is the always-loaded brief; open deeper docs only when the task needs them.
 
+Keep `main` checked out in `/home/boatflyer/projects/swimresults`. Use that checkout by default. Create an additional worktree only when the user explicitly asks for one, and put it outside `~/projects` unless the user specifies a path.
+
 ## Snapshot
 
 Python 3.12/Flask 3.1 multi-tenant swim app. Coaches manage course-season rosters and meets, import HY3 or Meet Manager MDB/ZIP results, review Individual/Group Times and analysis, export CSV/XLSX, build experimental relays, and issue scoped read-only family links. SQLite stores shared facts and club-owned relationships in one file (schema 1.19.0, ledger 43), exposed through request-local scoped views. The backend automatically runs durable import processing during its server lifecycle. Frontend is Jinja + locally hosted Alpine.js 3.14.8 + vanilla JS/CSS; no build step.

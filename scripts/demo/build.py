@@ -159,7 +159,11 @@ def copy_database(source: Path, target: Path) -> None:
 
 
 def select_including_templates(document, selector: str):
-    return [node for root in [document, *document.find_all('template')] for node in root.select(selector)]
+    return {
+        id(node): node
+        for root in [document, *document.find_all('template')]
+        for node in root.select(selector)
+    }.values()
 
 
 def public_page(html: str):

@@ -538,7 +538,8 @@ class ApiContractTests(unittest.TestCase):
                     "age_group",
                     "standard_profile",
                     "standards_basis",
-                    "current_comparison",
+                    "standard_seconds",
+                    "next_standard",
                 },
             )
             self.assertIsInstance(value["senior_cuts"], list)
@@ -585,7 +586,8 @@ class ApiContractTests(unittest.TestCase):
                         "age_group",
                         "standard_profile",
                         "standards_basis",
-                        "current_comparison",
+                        "standard_seconds",
+                        "next_standard",
                     },
                 )
                 self.assertIsInstance(value["senior_cuts"], list)

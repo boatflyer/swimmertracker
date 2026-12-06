@@ -134,22 +134,19 @@
               </label>
               <div class="results-meet-filter" @click.outside="meetMenuOpen = false" @keydown.escape.window="meetMenuOpen = false">
                 <span class="results-filter-label">Meet</span>
-                <button class="results-meet-trigger" type="button" @click="meetMenuOpen = !meetMenuOpen" :aria-expanded="meetMenuOpen.toString()" aria-haspopup="listbox">
+                <button class="results-meet-trigger" type="button" @click="toggleMeetMenu()" :aria-expanded="meetMenuOpen.toString()" aria-haspopup="listbox">
                   <span x-text="meetFilterLabel()"></span><span aria-hidden="true">▾</span>
                 </button>
-                <div class="results-meet-menu" x-show="meetMenuOpen" x-cloak role="group" aria-label="Filter by meet">
-                  <div class="results-meet-menu-head"><strong>Meets</strong><button type="button" @click="clearMeetFilter()" :disabled="!selectedMeetIds.length">Clear</button></div>
-                  <label class="results-meet-search"><span class="sr-only">Search meets</span><input type="search" x-model.debounce.120ms="meetSearch" placeholder="Search meets"></label>
-                  <div class="results-meet-options">
-                    <template x-for="meet in filteredAvailableMeets" :key="meet.meet_id">
-                      <label>
-                        <input type="checkbox" :value="String(meet.meet_id)" x-model="selectedMeetIds" @change="handleMeetFilterChange()">
-                        <span><strong x-text="meet.name"></strong><small x-text="formatDate(meet.start_date)"></small></span>
-                      </label>
-                    </template>
-                    <p x-show="!filteredAvailableMeets.length" class="muted" x-text="availableMeets.length ? 'No meets match that search.' : 'No meets are available for this season.'"></p>
+                <template x-if="meetMenuMounted">
+                  <div class="results-meet-menu" x-show="meetMenuOpen" x-cloak role="group" aria-label="Filter by meet">
+                    <div class="results-meet-menu-head"><strong>Meets</strong><button type="button" @click="clearMeetFilter()" :disabled="!selectedMeetIds.length">Clear</button></div>
+                    <label class="results-meet-search"><span class="sr-only">Search meets</span><input type="search" x-model.debounce.120ms="meetSearch" placeholder="Search meets"></label>
+                    <div class="results-meet-options">
+                      <div x-ref="meetOptions" x-effect="renderMeetOptions()" @change="handleMeetFilterChange($event)"></div>
+                      <p x-show="!filteredAvailableMeets.length" class="muted" x-text="availableMeets.length ? 'No meets match that search.' : 'No meets are available for this season.'"></p>
+                    </div>
                   </div>
-                </div>
+                </template>
               </div>
               <label class="checkbox-label">
                 <span>Personal Bests</span>

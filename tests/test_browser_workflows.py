@@ -775,7 +775,7 @@ def test_saved_standard_styles_reach_result_tags_sheet_swimmer_and_analysis() ->
         assert_appearance(reference)
         page.get_by_role("button", name="Hide standards", exact=True).click()
         cell.click()
-        inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="Current: Club State")
+        inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="Club State Standard")
         expect(inspector_badge).to_be_visible()
         assert_appearance(inspector_badge)
         qualifications = page.locator(".cell-inspector-meta > div").filter(has_text="Championships Qualifier")
@@ -842,8 +842,8 @@ def test_copied_illinois_styles_reach_qualification_tags_and_sheet_inspector() -
         assert_appearance(page.locator(".sheet-cut-label").filter(has_text="State 11").first)
         page.get_by_role("button", name="Hide standards", exact=True).click()
         cell.click()
-        inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="Current: State")
-        expect(inspector_badge).to_have_text("Current: State")
+        inspector_badge = page.locator(".cell-inspector-body .status-pill").filter(has_text="State ✓")
+        expect(inspector_badge).to_have_text("State ✓")
         assert_appearance(inspector_badge)
         expect(page.locator(".cell-inspector-meta")).to_contain_text("State Qualifier ✓")
         page.set_viewport_size({"width": 390, "height": 844})
@@ -1354,16 +1354,20 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         ) == ["30:short", "29:long", "29:short"]
         expect(page.locator('.detail-toolbar select[x-model="courseFilter"]')).to_have_count(0)
         page.locator('.detail-toolbar select[x-model="resultSeasonKey"]').select_option("")
-        page.locator(".results-meet-trigger").click()
+        meet_trigger = page.locator(".results-meet-trigger")
+        expect(page.locator(".results-meet-menu")).to_have_count(0)
+        meet_trigger.focus()
+        page.keyboard.press("Enter")
         expect(page.locator(".results-meet-options label")).to_have_count(2)
         assert page.locator(".results-meet-options label strong").all_text_contents() == [
             "Browser Summer Yards", "Spring Invite",
         ]
+        page.evaluate("window.originalMeetMenu = document.querySelector('.results-meet-menu')")
         page.locator(".detail-header h2").click()
         page.locator('.detail-toolbar select[x-model="resultSeasonKey"]').select_option("29:short")
-        meet_trigger = page.locator(".results-meet-trigger")
         meet_trigger.click()
         expect(page.locator(".results-meet-menu")).to_be_visible()
+        assert page.evaluate("originalMeetMenu === document.querySelector('.results-meet-menu')")
         page.locator(".results-meet-search input").fill("no matching meet")
         expect(page.locator(".results-meet-options label")).to_have_count(0)
         page.locator(".results-meet-search input").fill("spring")
@@ -1371,7 +1375,19 @@ def test_individual_times_filters_entry_gender_and_upload_navigation() -> None:
         expect(page.locator(".results-meet-options label")).to_contain_text("Spring Invite")
         detail_requests = []
         page.on("request", lambda request: detail_requests.append(request.url) if "/api/v1/athletes/1?" in request.url else None)
-        page.locator(".results-meet-options input").check()
+        page.locator(".results-root").evaluate("""node => {
+          const app = Alpine.$data(node);
+          const meet = app.availableMeets.find(entry => entry.name === 'Spring Invite');
+          app.detail.available_meets.push({...meet, name: 'Spring Invite alternate title'});
+        }""")
+        expect(page.locator(".results-meet-options label")).to_have_count(2)
+        meet_option = page.locator(".results-meet-options input").first
+        meet_option.focus()
+        page.keyboard.press("Space")
+        expect(meet_option).to_be_checked()
+        expect(meet_option).to_be_focused()
+        expect(page.locator(".results-meet-options input").last).to_be_checked()
+        expect(page.locator(".results-meet-options label")).to_have_count(2)
         page.wait_for_timeout(200)
         assert detail_requests == []
         expect(page.locator(".results-desktop-table")).to_be_visible()
@@ -3098,7 +3114,7 @@ def test_initial_roster_response_cannot_reset_early_scope_choices() -> None:
         assert page.locator('.results-root').evaluate("node => Alpine.$data(node).swimmers.every(s => s.current_groups.some(g => ['10', '12'].includes(g)))")
 
 
-def test_audit_mobile_group_times_share_scope_and_reference_cache():
+def test_audit_mobile_group_times_share_scope_without_separate_standards_read():
     with browser_app(configure_current=True) as (base_url, _), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         errors, standards_requests, writes = [], [], []
@@ -3142,7 +3158,7 @@ def test_audit_mobile_group_times_share_scope_and_reference_cache():
         page.set_viewport_size({'width':1280,'height':900})
         page.locator('[data-team-results-view="swimmers"]').click()
         expect(page.locator('.swimmer-card').first).to_be_visible()
-        assert len(standards_requests) == 1
+        assert standards_requests == []
         page.locator('.swimmer-card').filter(has_text='Alice Example').click()
         page.get_by_role('button', name='Analyze', exact=True).click()
         analysis = page.get_by_role('dialog', name='Swimmer analysis')
@@ -3979,6 +3995,41 @@ def test_results_escape_rendered_fields_and_resize_without_requests() -> None:
         expect(page.get_by_role("dialog", name="Swimmer analysis")).to_be_visible()
         page.keyboard.press("Escape")
         expect(page.get_by_role("dialog", name="Swimmer analysis")).not_to_be_visible()
+        assert not errors
+        assert not page.evaluate("window.cspErrors")
+
+
+def test_mobile_individual_times_keeps_offscreen_results_keyboard_accessible() -> None:
+    def seed(fixture):
+        connection = connect_test_db(fixture.db_path)
+        try:
+            connection.executemany("""
+                INSERT INTO results (swimmer_id, meet_id, season_id, swimmer_age, event_age,
+                    event_id, event_name, event_course, event_distance, event_stroke, num_legs,
+                    round_name, time_text, time_seconds, source_url)
+                VALUES (1, 10, 29, 15, '15-16', '1|100|Y|1', '100 Y Free', 'Y', 100, '1', 1,
+                    'Finals', ?, ?, 'browser-long-history')
+            """, [(f"{seconds}.00", seconds) for seconds in range(60, 72)])
+            connection.commit()
+        finally:
+            connection.close()
+
+    with browser_app(configure_current=True, fixture_hook=seed) as (base_url, _), browser_pages() as browser:
+        page = browser.new_page(viewport={"width": 390, "height": 844})
+        errors, requests = [], []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script("window.cspErrors=[]; document.addEventListener('securitypolicyviolation', e => window.cspErrors.push(e.violatedDirective));")
+        login(page, base_url)
+        page.on("request", lambda request: requests.append(request.url))
+        page.goto(f"{base_url}/team-results/swimmers?swimmer_id=1")
+        cards = page.locator(".result-mobile-card")
+        expect(cards).to_have_count(14)
+        expect(cards.last).not_to_be_in_viewport()
+        badge = cards.last.locator(".standard-tip").first
+        badge.focus()
+        expect(badge).to_be_focused()
+        expect(badge).to_be_in_viewport()
+        assert len([url for url in requests if "/api/v1/athletes" in url]) == 2
         assert not errors
         assert not page.evaluate("window.cspErrors")
 

@@ -142,6 +142,179 @@ The subsequent standards-cache/index phase passed 471 backend tests and 157 subt
 
 Final build `d84dfddf7edfe3288dc0` retained 254 swimmers/88 results and complete API equality. Twenty local no-added-latency visits measured reload 398 ms (370–503), selection 160 ms (142–237); twenty 50-ms-latency visits measured 493 ms (446–668), selection 162 ms (143–291). A separate ten-visit target repeat measured 512 ms (471–770), so the combined thirty-visit target median is **501 ms**, not a proven repeatable sub-500-ms result. Full-roster DOM median was 572 ms in the twenty-visit target batch; all cards remain keyboard/search/scroll accessible. Cached isolated roster/detail processing was 66/45 ms. Both issues remain open for further browser/startup work and separate deployed-production validation. The audit records the complete candidate log, profiles, outliers, cache-miss costs and migration requirements; earlier passing checkpoint batches must not be presented as final-source acceptance.
 
+## Individual Times browser rendering — November 27, 2026
+
+New result rows parse together in a detached template. The render reuses badge CSS for matching appearances and preserves existing keyed rows. The meet filter initializes on first open and uses keyed native checkboxes. The roster starts with 24 cards and then yields between frames. Desktop batches build up to 96 cards within a four-millisecond construction budget. Mobile batches keep the 24-card cap.
+
+Each build ran ten visits on the same private ledger-43 snapshot with a reused browser and Waitress server. Browser HTTP cache was cleared and disabled between visits. Desktop used 1440×1000 at 50 ms simulated latency. Mobile used 390×844 at 80 ms simulated latency, four-times CPU throttling and 1.6 Mbps downstream. Both kept all 284 swimmers and all 82 swims, and matched the complete API responses and rendered result markup, including appearance and tooltips. Full roster readiness measures DOM completion plus two frames.
+
+| Browser measure | Before median (range), ms | After median (range), ms |
+| --- | ---: | ---: |
+| Desktop full-result reload paint | 425.3 (409.0–468.0) | 410.1 (397.1–467.3) |
+| Desktop full-roster DOM on reload | 520.1 (505.6–567.8) | 459.9 (445.6–516.9) |
+| Mobile full-result reload paint | 1,646.0 (1,578.7–1,673.6) | 1,610.9 (1,583.3–1,656.6) |
+| Mobile full-roster DOM on reload | 1,829.3 (1,758.3–1,866.0) | 1,784.9 (1,759.8–1,827.5) |
+
+From the later athlete API response finishing to all results in the DOM, median time fell from 40.9 to 29.3 ms on desktop and from 228.1 to 181.1 ms on mobile. A separate first-open probe measured the meet filter after page readiness (six baseline and ten final visits). The desktop median fell from 31.1 to 21.7 ms and the throttled mobile median was 63.4 to 60.7 ms. In that same probe, full-result paint after selecting another swimmer improved from 153.1 to 143.1 ms on desktop and from 546.3 to 480.0 ms on mobile. Mobile selection timing starts at the swimmer tap after returning to the roster.
+
+The next comparison used the same snapshot, desktop and mobile settings, and ten visits per build. Mobile result cards now defer off-screen layout while keeping all results in the DOM. The complete API responses and rendered result markup matched on both layouts.
+
+| Mobile measure | Before median (range), ms | After median (range), ms |
+| --- | ---: | ---: |
+| Direct load to results ready | 1,663.3 (1,623.7–1,787.6) | 1,443.0 (1,412.2–1,527.2) |
+| Swimmer tap to results ready | 495.2 (464.9–640.6) | 297.3 (278.6–334.3) |
+| Full-roster DOM on direct load | 1,843.0 | 1,624.8 |
+
+Two frames after all mobile result nodes entered the DOM took a median of 324.8 ms before the change and 107.9 ms after. The desktop table does not use this card rule. Its direct-load control ran at 484.9 ms before and 411.1 ms after, and the earlier desktop baseline measured in this round was 451.5 ms. The desktop variation cannot be attributed to the mobile optimization. Twelve focused Chromium tests passed, including keyboard focus on the final off-screen swim with exactly two athlete API requests on direct load.
+
+A subsequent desktop-only comparison used the same 284 swimmers and 82 results, a running Chromium browser and Waitress server, and a cleared and disabled HTTP cache at 1440×1000 with 50 ms simulated latency. The unchanged app measured 407.7 ms (395.1–430.9) over ten direct loads. In one traced visit Chrome spent about 44 ms laying out the table and the rest of the page and 25 ms painting after all result rows reached the DOM.
+
+| Desktop prototype | Visits | Direct-load median (range), ms |
+| --- | ---: | ---: |
+| Start the benchmark's two data requests at HTML discovery | 8 | 391.9 (383.3–400.0) |
+| Prepare detached result rows while roster validation runs | 12 | 398.8 (385.7–414.2) |
+| Combine detached rows, asset scheduling and pane layout changes | 10 | 397.3 (379.3–424.0) |
+| Let the browser skip off-screen desktop table cells | 7 | 437.3 (431.6–475.7) |
+
+Every run matched the complete API responses and result markup. The off-screen-cell prototype also changed the initial scroll height. The data-preload probe used the fixed benchmark URL to estimate the benefit of an earlier start. The running application kept its existing desktop rendering and request handling.
+
+## API response preparation — November 28, 2026
+
+The public response walk now recurses only into dictionaries, lists, and tuples. Private-key redaction, nested row limits, and container copies still apply. Time classification reads its existing request-local standards candidates directly. Consumers that use the public candidate function in a request still receive independent rows and appearance data.
+
+On the same 284-swimmer and 82-result payloads, the CPU time of the public response walk fell from 1.76 to 1.28 ms for the roster and from 2.56 to 1.91 ms for swimmer detail. These are medians of 11 alternating batches of 48 iterations per build. Isolated Flask request wall-time medians were 63.0 versus 62.1 ms for roster and 36.1 versus 35.2 ms for detail. Concurrent request measurements stayed within the variation between baseline runs.
+
+An alternating comparison used the same running Chromium browser, two Waitress servers with the same database snapshot, and a cleared and disabled HTTP cache. It retained 11 visits per build after removing the first visit to each server as warmup. Both builds returned the same full API responses and result markup.
+
+| Browser measure | Before median (range), ms | After median (range), ms |
+| --- | ---: | ---: |
+| Desktop direct load, 50 ms simulated latency | 427.3 (396.3–457.9) | 429.4 (402.7–442.1) |
+| Desktop swimmer switch | 142.6 (126.4–144.9) | 142.7 (125.9–177.6) |
+| Mobile direct load, 80 ms simulated latency and 4× CPU throttling | 1,437.6 (1,406.8–1,495.8) | 1,438.7 (1,410.2–1,456.8) |
+| Mobile swimmer switch | 281.6 (279.1–328.3) | 282.6 (276.7–295.4) |
+
+The browser timings did not establish a change in visible readiness. Two browser-side variants made desktop load faster in sequential runs but also raised mobile reload times. The retained build includes the server changes above.
+
+Verification passed 196 backend tests, 135 subtests, and 23 focused Chromium tests. Two spreadsheet age-tab assertions failed identically on the baseline and the retained build.
+
+## JavaScript build experiment — November 28, 2026
+
+Temporary builds used esbuild 0.25.12 with `--minify --target=esnext` on the first-party scripts. One build kept the existing script boundaries. Another combined the six shared workspace scripts in execution order and kept the page scripts separate. Alpine stayed at the same version and contents. The original, minified, and bundled pages loaded 10, 10, and 5 JavaScript resources respectively. Their estimated gzip JavaScript bodies were 50,711, 42,774, and 40,592 bytes using the server's compression threshold and level.
+
+The browser and server processes stayed running within each build's sample. HTTP caching was cleared and disabled between visits. Desktop simulated 50 ms latency. Mobile simulated 80 ms latency, four-times CPU throttling, and 1.6 Mbps download. The first block used eight visits per build and the second reversed the build order with six visits per build. Builds within each block used identical database hashes. The two blocks matched the same complete 284-swimmer roster, 82 results, and rendered result markup.
+
+| Full-result reload | Original median (range), ms | Minified median (range), ms | Bundled median (range), ms |
+| --- | ---: | ---: | ---: |
+| Desktop, first block | 411.2 (395.6–446.0) | 402.6 (395.2–463.4) | 645.0 (489.1–777.3) |
+| Desktop, reversed block | 413.9 (397.7–432.0) | 413.9 (406.0–447.4) | 395.2 (349.1–441.6) |
+| Mobile, first block | 1,439.2 (1,420.5–1,452.6) | 1,346.6 (1,335.6–1,706.3) | 1,440.6 (1,292.2–1,582.5) |
+| Mobile, reversed block | 1,454.0 (1,422.0–1,532.3) | 1,330.6 (1,320.2–1,354.3) | 1,305.1 (1,287.8–1,334.8) |
+
+Minification reduced mobile reload medians by 6.4% and 8.5%. The desktop minification ranges overlapped, and the bundling results varied across blocks. Six Chromium tests passed on the minified build, including dynamic navigation, analysis, and Group Times. Both transformations were confined to the experiment.
+
+## Desktop startup experiment — November 30, 2026
+
+A second experiment bundled the six workspace scripts together and bundled Individual Times with Analysis. The Family Access script and Alpine kept separate asset URLs. This let Group Times and Individual Times reuse their already-loaded Family Access script in either direction. The page went from ten initial JavaScript resources to four. Estimated gzip JavaScript bodies fell from 50,711 to 40,015 bytes.
+
+Alternating visits used one running Chromium browser and warmed local servers with HTTP caching cleared and disabled between visits. Desktop used an HTTP/2 TLS loopback proxy and 50 ms simulated latency at 1440×1000. Mobile used the original HTTP/1.1 harness at 390×844, 80 ms latency, four-times CPU throttling, and 1.6 Mbps downstream. All responses and rendered result markup matched for the same 284 swimmers and 82 results. The benchmark required two athlete API reads per direct load and one per swimmer switch, each with `no-store`.
+
+| Browser measure | Visits per build | Before median (range), ms | Bundled median (range), ms |
+| --- | ---: | ---: | ---: |
+| Desktop full-result reload paint | 8 | 396.8 (388.2–415.2) | 362.6 (332.7–405.0) |
+| Desktop full-roster DOM on reload | 8 | 444.3 | 411.0 |
+| Mobile full-result reload paint | 6 | 1,442.2 (1,421.6–1,459.0) | 1,297.2 (1,288.1–1,352.6) |
+| Mobile full-roster DOM on reload | 6 | 1,620.1 | 1,484.2 |
+
+Swimmer switching measured 143 ms on both desktop builds and 282 ms on both mobile builds after rounding. In an earlier, more aggressive three-script trial over HTTP/2, the full-result median was 347.0 ms against 403.1 ms for its control. That trial also compiled Family Access into the Individual Times bundle, so a different entry path could load the shared script again. Adding athlete fetch preloads to that trial reached 339.2 ms on desktop but reduced the mobile gain in the HTTP/1.1 block. The preload URLs were specific to the benchmark link.
+
+Twelve focused Chromium tests passed against the four-script prototype with the real response CSP. They covered direct and dynamic navigation, cancellation, responsive resizing, Analysis, scoped family views, keyboard access, and confirmed that either direction between Individual and Group Times reused the Family Access asset. Application asset delivery still uses the original source scripts.
+
+## Roster eligibility and desktop table — December 1, 2026
+
+The shared SQL predicate now accepts results with null flags immediately. Non-null flags use the same uppercase, space removal, and delimited `DQ` check. The full roster query went from 44.21 to 35.32 ms of thread CPU. The boys 15–16 filter went from 4.57 to 3.83 ms and the girls filter from 23.00 to 18.74 ms. These are medians from ten timed alternating comparisons on the local ledger-43 snapshot with identical roster rows and counts.
+
+Fourteen timed Flask test-client requests per variant returned identical data for the full and filtered rosters, swimmer detail, personal bests, Group Times options and results, and Relay Builder. Median full-roster handler CPU went from 61.59 to 52.97 ms. The other medians were within 1.2 ms of the controls.
+
+The browser comparison used three warmed local builds of the same four-script prototype, a running Chromium browser, disabled and cleared HTTP caching, and alternating visit order. Desktop used local HTTP/2 and 50 ms simulated latency. Mobile retained the 80 ms, four-times CPU and 1.6 Mbps settings. Every visit retained the 284 swimmers, 82 results, identical result markup, and the same two or one private API reads.
+
+| Full results ready | Bundled control median (range), ms | Faster SQL median (range), ms | Synchronous table visibility trial median (range), ms |
+| --- | ---: | ---: | ---: |
+| Desktop reload, nine visits per build | 359.5 (343.9–370.7) | 360.1 (326.7–379.3) | 353.3 (329.5–382.7) |
+| Desktop swimmer switch | 143.4 (125.3–163.4) | 142.8 (126.6–160.7) | 139.1 (126.4–162.8) |
+| Mobile reload, six visits per build | 1,321.6 (1,278.5–1,358.3) | 1,300.6 (1,294.4–1,320.9) | 1,312.9 (1,296.2–1,354.3) |
+| Mobile swimmer switch | 289.0 (278.9–297.3) | 294.3 (277.7–306.2) | 295.2 (279.8–306.8) |
+
+The later athlete API response finished at 228.2 ms in the desktop control and 213.5 ms with faster SQL. Full-result readiness did not move with that response. The visibility trial reduced the time after the first animation-frame sample of the complete result DOM while pushing that sample later. Its full-result readiness ranges overlapped the control, so only the SQL change was retained. The retained change passed 52 backend and 10 Chromium tests.
+
+## Medley relay solver — November 28, 2026
+
+The solver calculates each candidate's projected split once, then keeps the three fastest legal assignments with `heapq.nsmallest`. Each stroke keeps its existing top-four limit. Candidate order, floating-point addition order, tie order and partial lineups are preserved. The solver produced identical output on four snapshot rosters and 600 generated rosters.
+
+In 11 alternating batches of 175 solver calls on a private snapshot, the two Short Course 15–16 groups fell from 0.43–0.47 ms to 0.13–0.14 ms of CPU per call. A synthetic roster with 256 legal assignments fell from 0.63 to 0.15 ms. The incomplete-lineup control held at 0.014 ms. This measures the solver. Two SQL experiments that selected fastest times before joining meet details produced identical API data but slowed relay retrieval, so the application kept the existing SQL.
+
+## Standards cache and report reads — November 27, 2026
+
+The reference event catalog retains event keys. Group Times, Individual Times and Analysis read shared immutable cuts and copy only returned appearance data. The standards API projects its response directly from the shared cuts. Cold compilation has separate locks from cache hits, and the published archive is loaded once when first needed.
+
+Separate eight-thread Waitress processes served the same private ledger-43 snapshot to an external authenticated HTTP client with gzip. Each build ran twice. The workload starts eight cold swimmer-detail requests together, then reads 60 swimmers plus the roster, Analysis, Group Times and standards. All 73 complete API response bodies matched for every run with a fixed Python hash seed. Each endpoint timing is the median of the two run medians, with 11 timed requests per run.
+
+| Server measure | Before | After |
+| --- | ---: | ---: |
+| Resident memory after the request sweep | 113.8 MiB (113.5–114.0) | 109.0 MiB (108.1–109.8) |
+| Eight cold detail requests | 0.74 s | 0.63 s |
+| Mixed request sweep | 2.69 s | 2.40 s |
+| Group Times response | 57.9 ms | 46.1 ms |
+| Individual Times detail response | 42.4 ms | 39.1 ms |
+| Analysis response | 42.9 ms | 39.7 ms |
+| Standards response | 45.6 ms | 40.0 ms |
+
+Ten Chromium visits per build used a reused browser and server at 50 ms simulated latency with browser HTTP cache cleared and disabled. The complete 284-swimmer roster and 82 swims matched. Full-result paint was 415.5 ms (411.0–443.8) before and 426.2 ms (410.0–488.7) afterward. Full-roster DOM was 511.6 ms (509.5–543.5) before and 526.0 ms (509.8–588.5) afterward. Both ranges overlap.
+
+## Web server resident memory — November 26, 2026
+
+Separate local Waitress processes, each with eight threads, used copies of the same private ledger-43 database. An external client used normal authenticated HTTP and negotiated gzip. The sequence was a health check, eight simultaneous cold Individual Times requests, a sweep of 60 athletes plus the roster, dashboard, Group Times and standards APIs, then 12 committed standards edits followed by reads. RSS and PSS came from Linux `smaps_rollup` after each phase settled. The workload excludes import subprocesses. Response data matched across the full sequence with the same Python hash seed.
+
+| Phase | Before RSS / PSS | After RSS / PSS |
+| --- | ---: | ---: |
+| Startup | 69.8 / 59.7 MiB | 71.2 / 61.1 MiB |
+| After first concurrent detail requests | 158.1 / 148.0 MiB | 102.6 / 92.4 MiB |
+| After normal request sweep | 158.1 / 148.0 MiB | 110.3 / 100.1 MiB |
+| After 12 edits and reads | 257.4 / 247.0 MiB | 121.6 / 111.2 MiB |
+
+The first eight requests compiled eight copies of the same standards snapshot before the change and one afterward. The burst completed in 4.97 seconds before and 0.72 seconds afterward. The edit sequence left 13 snapshots in the old cache and one in the new cache. In-flight reads keep their consistent older snapshot. A temporary trial with just the cache synchronization and eviction changes measured 116.8 MiB RSS after the normal sweep. Reusing immutable text within the compiled reference and archive brought that to 110.3 MiB.
+
+Ten local Chromium visits per build reused the browser and server at 50 ms simulated latency with HTTP cache cleared and disabled. The complete 284-swimmer roster and all 82 selected swims matched. Full-result paint measured 442.4 ms (422.1–464.8) before and 426.9 ms (408.9–458.8) afterward. Full-roster DOM measured 542.4 ms (521.9–560.8) before and 524.7 ms (503.7–558.5) afterward.
+
+## Individual Times standards memory — November 26, 2026
+
+The Individual Times detail endpoint was exercised for 60 authorized swimmers with 3,163 returned swims from the same private ledger-43 snapshot. Each process warmed the archive with one detail request before the sweep. All complete API responses matched and retained `private, no-store`.
+
+| Server measure | Before | After |
+| --- | ---: | ---: |
+| New Python memory retained after the sweep and garbage collection | 9.41 MiB | 3.96 MiB |
+| Peak new traced Python memory during the sweep | 10.68 MiB | 5.26 MiB |
+| CPU for the 60 requests, median of two untraced sweeps | 2.63 s | 2.43 s |
+| Historical lookup entries in each previously saturated cache | 1,024 | 758 |
+
+The memory run measures incremental Python allocations with `tracemalloc`, after archive warmup. Historical lookups use the September–August result season and reuse immutable published cut rows. Cache bounds, club corrections and exact swim dates in response provenance are preserved.
+
+In two alternating batches of 10 warm Chromium visits per build, the 284-swimmer roster and all 82 selected swims had identical complete API data. Desktop viewport was 1440×1000, with browser HTTP cache cleared and disabled between visits, 50 ms simulated latency, and no CPU throttle. Full-result reload paint measured 436.4 ms (416.0–488.1) before and 443.3 ms (411.3–481.0) after. Full-roster DOM measured 535.9 ms (511.0–586.3) before and 541.4 ms (511.1–580.7) after. The ranges overlap. The improvement was in server memory and CPU across the multi-swimmer sweep.
+
+## Scoped Individual Times reads — November 25, 2026
+
+Swimmer detail and its meet and season options now restrict participation to the selected swimmer before joining the club-scoped view. The all-swims query skips the personal-best window. The roster query lets SQLite inline the one-use result selection while retaining all three counts. A SQLite regression adds 500 unrelated participation rows and verifies identical detail data and bounded query work.
+
+Two batches of 12 visits per build reversed the order of the builds across batches. Chromium 145 ran desktop at 1440×1000 with 50 ms simulated network latency, no CPU throttle, and a reused browser and app server. HTTP caching was cleared and disabled between visits. OS and SQLite caches were retained. Both builds returned identical complete API data for all 284 roster swimmers and all 82 selected swims on a private ledger-43 snapshot. These timings measure local readiness and server handlers.
+
+| Metric | Before median (range), ms | After median (range), ms |
+| --- | ---: | ---: |
+| Full-result reload paint | 442.2 (423.5–509.0) | 426.4 (410.4–473.9) |
+| Full-roster DOM on reload | 538.3 (522.1–608.5) | 524.9 (506.7–573.6) |
+| Full-result paint after selection | 160.2 (157.5–190.7) | 159.0 (142.9–256.7) |
+| Isolated roster handler | 68.6 (65.3–125.1) | 63.8 (62.5–66.6) |
+| Isolated detail handler | 54.5 (51.2–56.9) | 41.0 (38.1–42.6) |
+| Concurrent detail handler | 87.7 (78.0–136.4) | 65.3 (59.2–72.8) |
+
 ## Individual Times card-count comparison — October 17, 2026
 
 `scripts/benchmark_individual_times_counts.py` measures whether the roster's results/events/meets numbers delay the selected swimmer's complete results. The default comparison now tests unchanged cards against a roster with no result-history summary reads. The experimental roster omits the three totals and unused latest-meet/course/ready-or-empty status fields, keeps the same identity/profile/membership and error filtering, and leaves the complete selected-swimmer detail endpoint unchanged. An untimed SQLite authorizer denies result and participation reads to verify that the summary lookup is actually absent. All experimental source changes live in temporary copies; the working application/API is unchanged. Optional `--variants with_counts hidden_counts without_totals` reproduces the earlier rendering/numeric-aggregation controls, which retain history lookups and cannot answer the cost of eliminating them.

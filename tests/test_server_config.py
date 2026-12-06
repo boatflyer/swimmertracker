@@ -49,9 +49,12 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     installer_path = script_path.with_name("install_systemd_service.sh")
     installer = installer_path.read_text(encoding="utf-8")
 
-    assert "--exclude=/results/*.sqlite" in script
-    assert "--exclude=/results/*.sqlite-*" in script
-    assert "--exclude=/results/hy3_uploads/" in script
+    staging = script.split("rsync_args=(\n", 1)[1].split("\n)", 1)[0]
+    promotion = script.split("rsync -a --delete", 2)[-1].split('"$stage_dir/"', 1)[0]
+    assert "--exclude=/results/" in staging
+    assert "--exclude=/results/" in promotion
+    assert "--include=/resources/standards.sqlite" in staging
+    assert "--exclude=.claude/" in script
     assert "sync --frozen --no-dev --reinstall-package swimresults" in script
     assert "git status --porcelain" not in script
     assert "Refusing to deploy uncommitted" not in script

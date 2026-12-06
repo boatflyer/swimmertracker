@@ -26,6 +26,6 @@ def is_disqualified(flags: str | Iterable[str] | None) -> bool:
 
 def eligible_result_sql(column: str = "flags") -> str:
     return (
-        f"(',' || REPLACE(UPPER(COALESCE({column}, '')), ' ', '') || ',') "
-        "NOT LIKE '%,DQ,%'"
+        f"({column} IS NULL OR "
+        f"(',' || REPLACE(UPPER({column}), ' ', '') || ',') NOT LIKE '%,DQ,%')"
     )

@@ -2,6 +2,7 @@ from __future__ import annotations
 from swimresults.shared.ages import assignment_metadata
 
 from datetime import date
+from heapq import nsmallest
 import itertools
 import sqlite3
 from typing import Any
@@ -248,47 +249,28 @@ def _medley_lineups(
         warning = "A complete medley lineup is not available for these choices yet. Recorded swimmers are shown below."
         return _build_partial_medley(swimmers), [], warning
 
-    # Evaluate at most 4^4 = 256 assignments from stroke-specific top candidates.
-    permutations: list[
-        tuple[
-            float, tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]
+    scored = [
+        [
+            (int(swimmer["swimmer_id"]), _expected_relay_split(
+                float(swimmer["times"][stroke]["time_seconds"]), lead_off=index == 0,
+            ) or 0.0, swimmer)
+            for swimmer in candidates_by_stroke[stroke]
         ]
-    ] = []
-    for assignment in itertools.product(
-        *(candidates_by_stroke[stroke] for stroke in MEDLEY_STROKES)
-    ):
-        swimmer_ids = [int(swimmer["swimmer_id"]) for swimmer in assignment]
-        if len(set(swimmer_ids)) < 4:
-            continue
-        total = 0.0
-        for stroke, swimmer in zip(MEDLEY_STROKES, assignment, strict=False):
-            raw_seconds = float(swimmer["times"][stroke]["time_seconds"])
-            total += (
-                _expected_relay_split(raw_seconds, lead_off=stroke == MEDLEY_STROKES[0])
-                or 0.0
-            )
-        permutations.append((total, assignment))
+        for index, stroke in enumerate(MEDLEY_STROKES)
+    ]
 
-    if not permutations:
+    def valid_assignments():
+        # Each swimmer occurs once per stroke, so each assignment is unique.
+        for back, breast, fly, free in itertools.product(*scored):
+            if len({back[0], breast[0], fly[0], free[0]}) < 4:
+                continue
+            total = 0.0 + back[1] + breast[1] + fly[1] + free[1]
+            yield total, (back[2], breast[2], fly[2], free[2])
+
+    fastest = nsmallest(3, valid_assignments(), key=lambda item: item[0])
+    if not fastest:
         warning = "A complete medley lineup is not available for these choices yet. Recorded swimmers are shown below."
         return _build_partial_medley(swimmers), [], warning
-
-    permutations.sort(key=lambda item: item[0])
-
-    unique_assignments: list[
-        tuple[
-            float, tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]
-        ]
-    ] = []
-    seen_signatures: set[tuple[int, ...]] = set()
-    for total, assignment in permutations:
-        signature = tuple(int(swimmer["swimmer_id"]) for swimmer in assignment)
-        if signature in seen_signatures:
-            continue
-        seen_signatures.add(signature)
-        unique_assignments.append((total, assignment))
-        if len(unique_assignments) >= 3:
-            break
 
     def serialize_assignment(
         item: tuple[
@@ -313,7 +295,7 @@ def _medley_lineups(
             )
         return _relay_lineup_from_legs(legs)
 
-    lineups = [serialize_assignment(item) for item in unique_assignments]
+    lineups = [serialize_assignment(item) for item in fastest]
     optimal = lineups[0]
     alternates = lineups[1:3]
     return optimal, alternates, None

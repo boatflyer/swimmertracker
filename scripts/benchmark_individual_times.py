@@ -414,10 +414,14 @@ def warm_visits(args, source):
                     cdp.send("Network.clearBrowserCache")
                     page.goto(target, wait_until="domcontentloaded")
                     samples["reload"].append(collect(False))
+                    if scenario == "mobile":
+                        page.get_by_role("button", name="Swimmer list").click()
                     page.locator(f'.swimmer-card[data-swimmer-id="{other}"]').click()
                     page.wait_for_function("id => {const a=Alpine.$data(document.querySelector('.results-root')); return !a.detailLoading && a.detail?.swimmer?.swimmer_id === id;}", arg=other)
                     responses.clear()
                     cdp.send("Network.clearBrowserCache")
+                    if scenario == "mobile":
+                        page.get_by_role("button", name="Swimmer list").click()
                     page.locator(f'.swimmer-card[data-swimmer-id="{args.athlete}"]').click()
                     samples["selection"].append(collect(True))
                 report["runs"][scenario] = {"settings": dict(zip(("width", "height", "latency_ms", "cpu_rate"), SCENARIOS[scenario])),

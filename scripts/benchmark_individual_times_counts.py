@@ -60,7 +60,7 @@ def variant_sources(repository, javascript, variant):
         repository = summary + "\ndef fetch_swimmer_detail_swimmer_row(" + remainder
     if variant == "without_history_summary":
         summary, remainder = repository.split("\ndef fetch_swimmer_detail_swimmer_row(", 1)
-        start = summary.index("        ), selected_results AS MATERIALIZED (")
+        start = summary.index("        ), selected_results AS (")
         end = summary.index("        ), swimmer_summary AS (", start)
         summary = summary[:start] + summary[end:]
         start = summary.index("                s.last_error,\n")

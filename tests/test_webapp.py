@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from urllib.robotparser import RobotFileParser
 from zipfile import ZipFile
 
 from bs4 import BeautifulSoup
@@ -1029,8 +1030,8 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(alice["previous_best"]["100 FR"]["time_text"], "52.00")
         self.assertEqual(alice["previous_best"]["100 FR"]["round_name"], "Finals")
         self.assertEqual(alice["previous_best"]["100 FR"]["meet_name"], "Previous Summer Yards")
-        basis = alice["previous_best"]["100 FR"]["standards_basis"]
-        self.assertEqual((basis["roster_key"], basis["assignment_source"]), ("28:long", "saved"))
+        self.assertEqual(alice["previous_best"]["100 FR"]["meet_date"], "2025-07-17")
+        self.assertEqual(alice["previous_best"]["100 FR"]["standards_basis"], {"kind": "current_comparison"})
         self.assertNotIn("100 BK", alice["previous_best"])
 
     def test_manual_previous_best_carries_forward_and_official_swim_replaces_it(self) -> None:
@@ -1591,16 +1592,13 @@ class WebAppTests(unittest.TestCase):
         self.assertEqual(aged_up["illinois_ages"], [13])
         best = aged_up["meets"][0]["cells"]["100 FR"]
         self.assertEqual(best["illinois_age_label"], "15-18")
-        self.assertEqual(best["standards_basis"]["age_group"], "15-16")
-        self.assertEqual(best["standards_basis"]["recorded_age"], 13)
+        self.assertEqual(best["age_group"], "15-16")
+        self.assertEqual(best["standards_basis"], {"kind": "current_comparison"})
         self.assertEqual(best["time_text"], "55.50")
         self.assertEqual(
             [(cut["meet_level"], cut["time"], cut["qualified"]) for cut in best["senior_cuts"]],
             [("winter_senior_regional", "59.09", True), ("winter_senior_champs", "53.39", False)],
         )
-        self.assertEqual(best["standards_basis"]["illinois"][0]["source_season"], "2025-2026")
-        best = best["current_comparison"]
-        self.assertEqual(best["illinois_age_label"], "15-18")
         self.assertIsNone(best["regional_cut"])
         self.assertIsNone(best["age_group_cut"])
         self.assertFalse(best["regional_qualified"])
@@ -2104,7 +2102,7 @@ class WebAppTests(unittest.TestCase):
     def test_spreadsheet_cell_payload_includes_qualifier_flags(self) -> None:
         payload = spreadsheet_cell_payload(
             {
-                "swimmer_age": 13,
+                "group_age": 13,
                 "event_distance": 100,
                 "event_stroke": "1",
                 "event_course": "Y",
@@ -2115,11 +2113,9 @@ class WebAppTests(unittest.TestCase):
         )
         self.assertEqual(payload["time_text"], "55.50")
         self.assertEqual(payload["time_seconds"], 55.50)
-        self.assertTrue(payload["current_comparison"]["regional_qualified"])
-        self.assertTrue(payload["current_comparison"]["age_group_qualified"])
-        self.assertFalse(payload["regional_qualified"])
-        self.assertFalse(payload["age_group_qualified"])
-        self.assertIsNone(payload["standards_basis"]["swim_date"])
+        self.assertTrue(payload["regional_qualified"])
+        self.assertTrue(payload["age_group_qualified"])
+        self.assertEqual(payload["standards_basis"], {"kind": "current_comparison"})
 
     def test_api_routes(self) -> None:
         app = create_app(self.db_path)
@@ -2134,7 +2130,12 @@ class WebAppTests(unittest.TestCase):
         app.config["CONNECT_RESULTS_DB"] = results_connector
         robots_response = client.get("/robots.txt", follow_redirects=False)
         self.assertEqual(robots_response.status_code, 200)
-        self.assertIn(b"User-agent", robots_response.data)
+        policy = RobotFileParser()
+        policy.parse(robots_response.get_data(as_text=True).splitlines())
+        for agent in ("Googlebot", "OAI-SearchBot", "archive.org_bot", "ArchiveBot"):
+            self.assertTrue(policy.can_fetch(agent, "/"), agent)
+        for agent in ("GPTBot", "Google-Extended", "CCBot", "UnlistedCrawler"):
+            self.assertFalse(policy.can_fetch(agent, "/"), agent)
         self._coach_login(client)
         spreadsheet_page = client.get("/club/fmc/spreadsheet")
         self.assertEqual(spreadsheet_page.status_code, 200)
@@ -2238,10 +2239,8 @@ class WebAppTests(unittest.TestCase):
         results_soup = BeautifulSoup(results_response.data, "html.parser")
         self.assertIsNotNone(results_soup.select_one('select[x-model="resultSeasonKey"]'))
         self.assertIsNone(results_soup.select_one('select[x-model="courseFilter"]'))
-        self.assertIsNotNone(results_soup.select_one(".results-meet-filter"))
-        meet_template = results_soup.select_one('.results-meet-options template[x-for="meet in filteredAvailableMeets"]')
-        self.assertIsNotNone(meet_template)
-        self.assertIsNotNone(meet_template.select_one('input[type="checkbox"][x-model="selectedMeetIds"]'))
+        self.assertIsNotNone(results_soup.select_one(".results-meet-filter button.results-meet-trigger"))
+        self.assertIsNotNone(results_soup.select_one('.results-meet-menu[aria-label="Filter by meet"]'))
         self.assertEqual(len(results_soup.select("main")), 1)
         self.assertIsNotNone(results_soup.select_one("h1"))
         self.assertIsNotNone(results_soup.select_one('.sidebar[aria-label="Swimmer list and filters"]'))

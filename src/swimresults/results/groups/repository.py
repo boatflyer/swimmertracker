@@ -3,7 +3,6 @@ from swimresults.shared.season_age_scope import assignment_sql, assignment_filte
 
 import sqlite3
 
-from swimresults.shared.championship_calendar import AgeGroupContext, contexts_for_age_groups
 from swimresults.shared.roster_scope import active_swimmer_filter_sql
 from swimresults.shared.season import meet_course_type_for_date_sql
 from swimresults.shared.result_flags import eligible_result_sql
@@ -236,7 +235,6 @@ def fetch_spreadsheet_roster_rows(
     course_type: str,
     gender: str,
     age_groups: tuple[str, ...],
-    age_contexts: tuple[AgeGroupContext, ...] = (),
 ) -> list[dict[str, object]]:
     params: list[object] = [gender, gender]
     active_sql, active_params = active_swimmer_filter_sql(
@@ -245,24 +243,19 @@ def fetch_spreadsheet_roster_rows(
         season_id=season_id,
         course_type=course_type,
     )
-    selected_contexts = age_contexts or (
-        contexts_for_age_groups(age_groups) if age_groups else ()
-    )
     query = f"""
         SELECT swimmers.swimmer_id, swimmers.name, swimmers.gender,
                swimmers.swimmer_age AS current_swimmer_age,
-               p.birth_date AS _birth_date,
                {assignment_sql("swimmers.swimmer_id", season_id, course_type)} AS _season_assignment
         FROM swimmers
-        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = swimmers.swimmer_id
         WHERE (? = '' OR swimmers.gender = ?)
           AND swimmers.last_error IS NULL
           AND {active_sql}
     """
     params.extend(active_params)
-    if selected_contexts:
+    if age_groups:
         age_sql, age_params = assignment_filter_sql("swimmers.swimmer_id", season_id, course_type,
-                                                   tuple(c.age_group for c in selected_contexts))
+                                                   age_groups)
         query += f" AND {age_sql}"
         params.extend(age_params)
     query += " ORDER BY swimmers.name COLLATE NOCASE"

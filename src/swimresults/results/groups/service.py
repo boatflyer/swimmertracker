@@ -1,16 +1,15 @@
 from __future__ import annotations
 from swimresults.results.standards.cache import StandardsSnapshot, with_standards_connection
-from swimresults.results.standards.history import add_historical_swim_contexts
-from swimresults.shared.ages import assignment_metadata
+from swimresults.results.standards.loader import load_illinois_standards
+from swimresults.shared.ages import SeasonAgeAssignment
 from swimresults.shared.season_age_scope import assignment_allows
-from swimresults.shared.championship_calendar import AgeContextResolver
 
 import logging
 import sqlite3
 import time
 from dataclasses import dataclass, field
+from functools import lru_cache, partial
 
-from swimresults.shared.championship_calendar import AgeGroupContext, contexts_for_age_groups
 from swimresults.shared.constants import (
     AGE_GROUPS,
     SPREADSHEET_COURSE,
@@ -28,6 +27,7 @@ from swimresults.results.standards.service import (
     spreadsheet_columns,
     spreadsheet_cut_rows,
     spreadsheet_standard_rows,
+    standard_candidates,
     custom_standard_rows,
 )
 
@@ -57,7 +57,6 @@ class GroupTimesSelection:
     course_aliases: tuple[str, ...]
     gender: str
     age_groups: tuple[str, ...]
-    age_contexts: tuple[AgeGroupContext, ...]
     standards_age_groups: tuple[str, ...]
     columns: tuple[str, ...]
     swimmer_ids: tuple[int, ...]
@@ -73,7 +72,6 @@ class GroupTimesData:
     roster_rows: tuple[dict[str, object], ...] = ()
     planned_meets: tuple[dict[str, object], ...] = ()
     planned_entries: tuple[dict[str, object], ...] = ()
-    age_resolver: AgeContextResolver = field(default_factory=AgeContextResolver, compare=False)
 
 
 @with_standards_connection
@@ -128,12 +126,6 @@ def _normalize_group_times_selection(
     selected_age_groups = tuple(
         group for group in AGE_GROUPS if group in requested_age_groups
     ) + tuple(group for group in requested_age_groups if group not in AGE_GROUPS)
-    cycle_year = 1996 + season_id_value + 1 if season_id_value is not None else None
-    age_contexts = contexts_for_age_groups(
-        selected_age_groups,
-        course=course_code,
-        cycle_year=cycle_year,
-    )
     standards_age_groups = tuple(
         dict.fromkeys(
             group
@@ -159,7 +151,7 @@ def _normalize_group_times_selection(
         if roster_rows is None:
             selected_roster = tuple(fetch_spreadsheet_roster_rows(
                 connection, season_id=season_id_value, course_type=roster_course_type,
-                gender=gender, age_groups=selected_age_groups, age_contexts=age_contexts,
+                gender=gender, age_groups=selected_age_groups,
             ))
         else:
             selected_roster = tuple(
@@ -172,7 +164,7 @@ def _normalize_group_times_selection(
     return GroupTimesSelection(
         season_id=season_id_value, roster_course_type=roster_course_type,
         course_code=course_code, course_label=course_label, course_aliases=course_aliases,
-        gender=gender, age_groups=selected_age_groups, age_contexts=age_contexts,
+        gender=gender, age_groups=selected_age_groups,
         standards_age_groups=standards_age_groups, columns=tuple(columns),
         swimmer_ids=tuple(int(row["swimmer_id"]) for row in selected_roster),
         roster_rows=selected_roster, standards=standards,
@@ -191,10 +183,6 @@ def load_group_times_data(
     previous_best_rows = fetch_previous_best_rows(
         connection, season_id=selection.season_id, course_aliases=selection.course_aliases,
         swimmer_ids=selection.swimmer_ids,
-    )
-    add_historical_swim_contexts(
-        connection, (*rows, *previous_best_rows),
-        {row["swimmer_id"]: row.get("_birth_date") for row in selection.roster_rows},
     )
     planned_meets = fetch_spreadsheet_planned_meets(
         connection, season_id=selection.season_id, course_type=selection.roster_course_type,
@@ -234,7 +222,6 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
     gender = selection.gender
     selected_genders = (gender,) if gender else ("M", "F")
     selected_age_groups = selection.age_groups
-    age_contexts = selection.age_contexts
     standards_age_groups = selection.standards_age_groups
     columns = list(selection.columns)
     standard_rows: list[dict] = []
@@ -302,15 +289,14 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
     planned_entries = data.planned_entries
     age_projections = {}
     for row in roster_rows:
-        resolved = data.age_resolver.resolve(row.get("_birth_date"), row.get("current_swimmer_age"), age_contexts)
-        metadata = assignment_metadata(row.get("_season_assignment"), selection.age_groups)
-        effective_age = resolved.standards_age
-        if effective_age is not None:
-            metadata = {**metadata, "competition_age": effective_age}
+        assignment = SeasonAgeAssignment.from_json(row["_season_assignment"])
+        metadata = assignment.metadata(selection.age_groups)
+        metadata["competition_age"] = max(
+            (member.age for member in assignment.memberships_for(selection.age_groups)), default=None,
+        )
         age_projections[row["swimmer_id"]] = metadata
     for row in (*rows, *previous_best_rows, *roster_rows):
         row.update(age_projections[row["swimmer_id"]])
-        row.pop("_birth_date", None)
         row.pop("_season_assignment", None)
     payload["athletes"] = filter_meets_for_group_participation(
         build_athletes_payload(
@@ -323,7 +309,11 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
             gender=gender,
             age_group_for_age_fn=age_group_for_age,
             standards_event_name_fn=standards_event_name,
-            spreadsheet_cell_payload_fn=spreadsheet_cell_payload,
+            spreadsheet_cell_payload_fn=partial(
+                spreadsheet_cell_payload,
+                candidate_lookup=lru_cache(maxsize=None)(standard_candidates),
+                illinois_lookup=load_illinois_standards(),
+            ),
         )
     )
 

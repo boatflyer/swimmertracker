@@ -22,10 +22,9 @@ def fetch_export_tab_specs(
     rows = connection.execute(
         f"""
         SELECT DISTINCT s.swimmer_id, s.name, s.gender,
-            s.swimmer_age AS current_swimmer_age, p.birth_date AS _birth_date,
+            s.swimmer_age AS current_swimmer_age,
             {assignment_sql("s.swimmer_id", season_id, course_type)} AS _season_assignment
         FROM swimmers s
-        LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id = s.swimmer_id
         WHERE s.gender IN ('M', 'F')
           AND s.last_error IS NULL
           AND {active_sql}

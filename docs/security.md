@@ -4,6 +4,12 @@ The [V1 API contract](api-v1.md) requires JSON commands, CSRF, refreshed authori
 
 This document records the current code-level security model and deliberate trade-offs. It is not a substitute for host/TLS patching or production secret management.
 
+## Crawler policy
+
+The root `robots.txt`, served publicly at `/robots.txt`, allows named search/indexing crawlers (including separate AI search crawlers), Internet Archive's `archive.org_bot`, and ArchiveTeam's `ArchiveBot`. It explicitly disallows known AI-training crawlers and bulk training datasets, including `Google-Extended`, `Applebot-Extended`, and Common Crawl's `CCBot`; all unrecognized agents are disallowed by default. New search or archive crawlers require an explicit allowlist entry. Google-Extended also controls some Gemini grounding uses, so that opt-out extends beyond training without blocking Google Search.
+
+These are voluntary crawler instructions, not request blocking, authentication, or a guarantee against downstream training on indexed or archived copies. Protected club data still requires authorization; crawler permissions do not grant access.
+
 ## Trust boundaries
 
 - The public internet reaches Caddy, which terminates TLS and proxies to loopback-bound Waitress.

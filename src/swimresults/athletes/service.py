@@ -190,7 +190,7 @@ def fetch_swimmer_detail(
         pb_only=pb_only,
     )
     add_historical_swim_contexts(
-        connection, results, {swimmer_id: swimmer.get("_birth_date")}, swimmer_id=swimmer_id,
+        connection, results, swimmer_id=swimmer_id, birth_date=swimmer.get("_birth_date"),
     )
     available_season_options = [
         {

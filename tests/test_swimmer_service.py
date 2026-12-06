@@ -1,4 +1,6 @@
 from __future__ import annotations
+from contextlib import closing
+import sqlite3
 from swimresults.platform.database import connect_results_db
 from tests.test_cleanup_workflows import populated
 
@@ -6,9 +8,21 @@ import unittest
 from unittest.mock import patch
 
 from swimresults.athletes.service import fetch_swimmer_detail, fetch_swimmer_summaries
+from swimresults.shared.result_flags import eligible_result_sql
 
 
 class SwimmerServiceTests(unittest.TestCase):
+    def test_sql_eligibility_keeps_unflagged_swims_and_excludes_dq_tokens(self):
+        with closing(sqlite3.connect(":memory:")) as db:
+            db.execute("CREATE TABLE swims (id INTEGER PRIMARY KEY, flags TEXT)")
+            db.executemany("INSERT INTO swims (flags) VALUES (?)", (
+                (None,), ("",), ("PB",), ("DQ",), ("pb, d q",), ("DQX",),
+            ))
+            rows = db.execute(
+                f"SELECT id FROM swims WHERE {eligible_result_sql()} ORDER BY id"
+            ).fetchall()
+        self.assertEqual(rows, [(1,), (2,), (3,), (6,)])
+
     @patch("swimresults.athletes.service.fetch_swimmer_summary_rows")
     def test_fetch_swimmer_summaries_filters_non_ready_and_age_group(self, mock_rows) -> None:
         mock_rows.return_value = [
@@ -92,3 +106,36 @@ def test_fetch_swimmer_detail_applies_classification_fields(populated):
         ]
         assert any(row["value"] == "29:short" for row in payload["available_season_options"])
         assert payload["available_meets"][0]["meet_id"] == 10
+
+
+def test_individual_times_detail_work_does_not_grow_with_other_swimmers_meets(populated):
+    fixture, _, _ = populated
+    fixture._configure_roster(season_id=29, course_type="short", swimmer_ids=(1, 2))
+    with connect_results_db(fixture.db_path, club_slug="fmc") as connection:
+        def measure_detail():
+            progress_calls = 0
+
+            def progress():
+                nonlocal progress_calls
+                progress_calls += 1
+                return 0
+
+            connection.set_progress_handler(progress, 100)
+            try:
+                payload = fetch_swimmer_detail(connection, 1, roster_key="29:short")
+            finally:
+                connection.set_progress_handler(None, 0)
+            return payload, progress_calls
+
+        fetch_swimmer_detail(connection, 1, roster_key="29:short")
+        before, before_work = measure_detail()
+        assert before and before["results"] and before["available_meets"]
+        connection.executemany(
+            "INSERT INTO swimmer_meets VALUES (2, ?, 'Other meets', '2026-01-01', '', 'fixture')",
+            ((meet_id,) for meet_id in range(1000, 1500)),
+        )
+        connection.commit()
+
+        after, after_work = measure_detail()
+        assert after == before
+        assert after_work <= before_work + 5

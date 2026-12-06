@@ -413,6 +413,8 @@ def test_regional_and_age_group_qualification_keep_separate_cut_boundaries(manag
         regional = lookup[("11", "Female", "50 FR", "SCY", "regional")]
         championship = lookup[("11", "Female", "50 FR", "SCY", "age_group_champs")]
         assert championship["seconds"] < regional["seconds"]
+        with pytest.raises(TypeError):
+            regional["appearance"]["color"] = "#123456"
         row = {
             "swimmer_age": 11,
             "event_course": "Y",
@@ -620,8 +622,8 @@ def test_individual_group_analysis_and_downloads_share_applied_tables(manager):
     alice = next(row for row in group["athletes"] if row["swimmer_id"] == 1)
     assert any(
         meet["cells"].get("100 FR", {}).get("standard_label") == "Club State"
-        and meet["cells"]["100 FR"]["current_comparison"]["standard_label"] == "Club State"
-        and meet["cells"]["100 FR"]["current_comparison"]["standard_appearance"] == appearance
+        and meet["cells"]["100 FR"]["standard_appearance"] == appearance
+        and meet["cells"]["100 FR"]["standard_seconds"] == 53.0
         for meet in alice["meets"]
     )
     form = {
@@ -1416,6 +1418,7 @@ def test_independent_standard_caches_observe_reference_and_appearance_edits(mana
             fresh = cache.resolve(connection)
             assert fresh is not previous
             assert fresh.rows != previous.rows
+            assert len(cache._entries) == 1
             state = next(row for row in fresh.national[key] if row["label"] == "State")
             assert state["seconds"] == 27
             assert state["appearance"]["color"] == "#123456"
@@ -1464,6 +1467,167 @@ def test_standards_cache_reads_one_snapshot_during_concurrent_commit(manager, mo
         writer.close()
 
 
+def test_standards_cache_older_reader_cannot_replace_current_revision(manager, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+    from threading import Event, current_thread
+
+    from swimresults.results.standards.cache import StandardsCache
+    from swimresults.results.standards import repository
+
+    fixture, _, _, _ = manager
+    cache = StandardsCache()
+    identity = repository.standards_identity
+    identity_read, resume = Event(), Event()
+    owner = current_thread()
+
+    def pause_old_reader(connection):
+        result = identity(connection)
+        if current_thread() is not owner:
+            identity_read.set()
+            assert resume.wait(10)
+        return result
+
+    def read_old_revision():
+        with closing(connect_results_db(fixture.db_path, club_slug="fmc")) as connection:
+            return cache.resolve(connection)
+
+    monkeypatch.setattr(repository, "standards_identity", pause_old_reader)
+    with closing(connect_results_db(fixture.db_path, club_slug="fmc")) as connection, ThreadPoolExecutor(max_workers=1) as worker:
+        pending = worker.submit(read_old_revision)
+        try:
+            assert identity_read.wait(10)
+            connection.execute("UPDATE main.time_standards SET seconds=seconds+1")
+            connection.commit()
+            latest = cache.resolve(connection)
+        finally:
+            resume.set()
+        old = pending.result(timeout=10)
+        assert old.rows != latest.rows
+        assert len(cache._entries) == 1
+        assert cache.resolve(connection) is latest
+
+
+def test_concurrent_cold_reads_share_snapshot_and_season_view(manager, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+    from threading import Barrier
+
+    from swimresults.results.standards.cache import StandardsCache
+    from swimresults.results.standards import repository
+    from swimresults.shared.standard_applicability import comparison_season
+
+    fixture, _, _, _ = manager
+    cache = StandardsCache()
+    identity = repository.standards_identity
+    identity_read, snapshot_ready = Barrier(4), Barrier(4)
+
+    def align_readers(connection):
+        result = identity(connection)
+        identity_read.wait(timeout=10)
+        return result
+
+    def read(_):
+        with closing(connect_results_db(fixture.db_path, club_slug="fmc")) as connection:
+            snapshot = cache.resolve(connection)
+            snapshot_ready.wait(timeout=10)
+            return snapshot, snapshot.for_season(comparison_season())
+
+    monkeypatch.setattr(repository, "standards_identity", align_readers)
+    with ThreadPoolExecutor(max_workers=4) as workers:
+        responses = list(workers.map(read, range(4)))
+    snapshot, view = responses[0]
+    assert all(s is snapshot and v is view for s, v in responses)
+    assert view.national and view.illinois
+
+
+def test_warm_cache_hit_does_not_wait_for_another_club_to_compile(manager, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+    from threading import Event
+
+    from swimresults.results.standards.cache import StandardsCache, StandardsSnapshot
+
+    fixture, _, _, _ = manager
+    cache = StandardsCache()
+    build = StandardsSnapshot.build
+    compiling, release = Event(), Event()
+
+    def read(club):
+        with closing(connect_results_db(fixture.db_path, club_slug=club)) as connection:
+            return cache.resolve(connection)
+
+    expected = read("fmc")
+
+    def pause_build(cls, connection):
+        compiling.set()
+        assert release.wait(10)
+        return build(connection)
+
+    monkeypatch.setattr(StandardsSnapshot, "build", classmethod(pause_build))
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        pending = workers.submit(read, "rise")
+        try:
+            assert compiling.wait(10)
+            assert workers.submit(read, "fmc").result(timeout=2) is expected
+        finally:
+            release.set()
+        assert pending.result(timeout=10) is not expected
+
+
+def test_warm_season_view_does_not_wait_for_another_season_to_compile(manager, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from contextlib import closing
+    from threading import Event
+
+    from swimresults.results.standards import service
+    from swimresults.results.standards.cache import StandardsCache
+
+    fixture, _, _, _ = manager
+    with closing(connect_results_db(fixture.db_path, club_slug="fmc")) as connection:
+        snapshot = StandardsCache().resolve(connection)
+    expected = snapshot.for_season(30)
+    rows_for_season = service.rows_for_season
+    compiling, release = Event(), Event()
+
+    def pause_build(rows, season_id):
+        compiling.set()
+        assert release.wait(10)
+        return rows_for_season(rows, season_id)
+
+    monkeypatch.setattr(service, "rows_for_season", pause_build)
+    with ThreadPoolExecutor(max_workers=3) as workers:
+        pending = workers.submit(snapshot.for_season, 29)
+        try:
+            assert compiling.wait(10)
+            same_season = workers.submit(snapshot.for_season, 29)
+            assert workers.submit(snapshot.for_season, 30).result(timeout=2) is expected
+        finally:
+            release.set()
+        assert pending.result(timeout=10) is same_season.result(timeout=10)
+
+
+def test_reference_catalog_does_not_read_archive_without_corrections(manager, monkeypatch):
+    from contextlib import closing
+
+    from swimresults.results.standards import history
+    from swimresults.results.standards.cache import StandardsCache
+
+    fixture, _, _, _ = manager
+    published_editions = history.published_editions
+    reads = []
+
+    def record_read():
+        reads.append(True)
+        return published_editions()
+
+    monkeypatch.setattr(history, "published_editions", record_read)
+    with closing(connect_results_db(fixture.db_path, club_slug="fmc")) as connection:
+        snapshot = StandardsCache().resolve(connection)
+    assert ("15-16", "Female", "100 FR", "SCY") in snapshot.catalog_events
+    assert not reads
+
+
 def test_standards_cache_bounds_entries_and_separates_copied_databases(manager, tmp_path):
     from swimresults.results.standards.cache import StandardsCache
 
@@ -1484,7 +1648,7 @@ def test_standards_cache_bounds_entries_and_separates_copied_databases(manager, 
         third = cache.resolve(source)
         assert third.rows != second.rows
         assert len(cache._entries) == 2
-        assert all(value is not first for value in cache._entries.values())
+        assert cache.resolve(other) is second
         other.execute("UPDATE main.time_standards SET seconds=seconds+2")
         other.commit()
         assert cache.resolve(other).rows != third.rows
