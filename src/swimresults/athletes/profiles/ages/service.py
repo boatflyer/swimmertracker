@@ -50,13 +50,13 @@ def refresh_due_ages(db_path: Path, *, instant: datetime | None = None) -> int:
     return total
 
 
-def recalculate_season_assignment(
+def recalculate_season_assignments(
     connection: sqlite3.Connection,
-    roster_id: int,
     swimmer_id: int,
     *,
     actor: str,
     reason: str,
+    roster_id: int | None = None,
     legacy_age: int | None = None,
 ) -> None:
     from datetime import UTC
@@ -67,20 +67,18 @@ def recalculate_season_assignment(
     if not actor.strip() or not reason.strip():
         raise ValueError("A seasonal age correction requires an actor and reason.")
     with transaction(connection):
-        row = repository.season_assignment_evidence(connection, roster_id, swimmer_id)
-        if row is None:
+        rows = repository.season_assignment_evidence(connection, swimmer_id, roster_id=roster_id)
+        if not rows and roster_id is not None:
             raise ValueError("Saved seasonal assignment not found.")
-        value = SeasonAgeAssignment.resolve(
-            CourseSeason(row["season_id"], row["course_type"]),
-            row["birth_date"],
-            row["eligibility_age"] if legacy_age is None else legacy_age,
-        )
-        repository.replace_season_assignment(
-            connection,
-            roster_id,
-            swimmer_id,
-            value.to_json(),
-            actor=actor,
-            reason=reason,
-            timestamp=datetime.now(UTC).isoformat(),
-        )
+        timestamp = datetime.now(UTC).isoformat()
+        for row in rows:
+            value = SeasonAgeAssignment.resolve(
+                CourseSeason(row["season_id"], row["course_type"]),
+                row["birth_date"],
+                row["eligibility_age"] if legacy_age is None else legacy_age,
+            ).to_json()
+            if value != row["assignment_json"]:
+                repository.replace_season_assignment(
+                    connection, row["team_roster_id"], swimmer_id, value,
+                    actor=actor, reason=reason, timestamp=timestamp,
+                )

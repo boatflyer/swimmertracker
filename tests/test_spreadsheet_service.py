@@ -137,9 +137,9 @@ def test_one_authorized_load_can_project_multiple_groups_without_sql(populated):
         meet_id = connection.execute("SELECT planned_meet_id FROM planned_meets WHERE name='Girls entry only'").fetchone()[0]
         connection.execute("""INSERT INTO planned_meet_entries(planned_meet_id,swimmer_id,event_key,entry_status,updated_at,updated_by)
             VALUES (?,1,'100 FR','entered','2026-01-01','test')""", (meet_id,))
-        from swimresults.athletes.profiles.ages.service import recalculate_season_assignment
+        from swimresults.athletes.profiles.ages.service import recalculate_season_assignments
         roster_id = connection.execute("SELECT team_roster_id FROM team_rosters WHERE season_id=29 AND course_type='short'").fetchone()[0]
-        recalculate_season_assignment(connection, roster_id, 2, actor="test", reason="Establish the supplied male fixture evidence", legacy_age=15)
+        recalculate_season_assignments(connection, 2, roster_id=roster_id, actor="test", reason="Establish the supplied male fixture evidence", legacy_age=15)
         union = service.normalize_group_times_selection(
             connection, season_id="29", age_group="15-16", course="Y",
         )

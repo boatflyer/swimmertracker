@@ -7,7 +7,7 @@
 
 {% block content %}
 {% macro decision_select(row, preview_index) %}
-{% set default_decision = row.default_decision or ('create' if row.can_create and not row.is_unaffiliated and not row.matched_swimmer else '') %}
+{% set default_decision = row.default_decision or ('create' if row.can_create and not row.is_unaffiliated and not row.matched_swimmer and not row.birthdate_conflict else '') %}
 <select data-source-key="{{ row.source_key }}" name="decision_{{ preview_index }}_{{ row.source_key }}" aria-label="Decision for {{ row.name }}">
   {% if default_decision.startswith('match:') and row.matched_swimmer %}
   <option value="{{ row.default_decision }}" selected>Use {{ row.matched_swimmer.name }} · {{ row.match_reason }}</option>
@@ -166,7 +166,7 @@
             <tbody>
               {% for row in preview.attention_rows %}
               <tr data-review-text="{{ row.name }} {{ row.team_code }} {{ row.age or '' }}" x-show="matchesReview($el.dataset.reviewText)" class="{% if row.likely %}import-likely-match{% endif %}">
-                <td><strong>{{ row.name }}</strong><div class="muted">{{ row.gender or '—' }}{% if row.age is not none %} · Age {{ row.age }}{% endif %}{% if row.usaswimming_id %} · USA Swimming ID included{% endif %}</div></td>
+                <td><strong>{{ row.name }}</strong><div class="muted">{{ row.gender or '—' }}{% if row.age is not none %} · Age {{ row.age }}{% endif %}{% if row.usaswimming_id %} · USA Swimming ID included{% endif %}</div>{% if row.birthdate_conflict %}<p class="muted">Date of birth differs from the roster. Matching keeps the roster date. Correct a verified date in Edit swimmer.</p>{% endif %}</td>
                 <td>{{ row.team_code or '—' }}</td>
                 <td>{{ decision_select(row, preview_index) }}</td>
               </tr>

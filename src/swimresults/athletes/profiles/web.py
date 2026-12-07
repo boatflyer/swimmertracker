@@ -27,6 +27,7 @@ from werkzeug.utils import secure_filename
 from swimresults.admin.audit.service import record_audit_event
 
 from swimresults.platform.request_db import get_results_db
+from swimresults.platform.transactions import transaction
 
 from swimresults.athletes.rosters.service import current_season_defaults
 
@@ -183,30 +184,23 @@ def register_swimmer_routes(app: Flask, *, csrf_enabled: bool = True) -> None:
     def roster_swimmer_update(swimmer_id: int) -> Response:
         if (response := invalid_csrf()) is not None:
             return response
-        existing = next(
-            (
-                row
-                for row in roster_swimmers(get_results_db())
-                if int(row["swimmer_id"]) == swimmer_id
-            ),
-            None,
-        )
-        if existing is None:
-            return Response("Swimmer not found.", status=404)
-        if not scope_allows_form(existing, fallback_age=existing.get("swimmer_age")):
-            return Response(
-                "That swimmer is outside your assigned roster scope.", status=403
-            )
-        if not scope_allows_form(
-            {**request.form, "current_groups": existing["current_groups"]}, fallback_age=existing.get("swimmer_age")
-        ):
-            return Response(
-                "That swimmer is outside your assigned roster scope.", status=403
-            )
+        connection = get_results_db()
         try:
-            updated = update_roster_swimmer(
-                get_results_db(), swimmer_id, request.form, timestamp=now()
-            )
+            with transaction(connection):
+                existing = next(
+                    (row for row in roster_swimmers(connection) if int(row["swimmer_id"]) == swimmer_id),
+                    None,
+                )
+                if existing is None:
+                    return Response("Swimmer not found.", status=404)
+                if not scope_allows_form(existing, fallback_age=existing.get("swimmer_age")) or not scope_allows_form(
+                    {**request.form, "current_groups": existing["current_groups"]},
+                    fallback_age=existing.get("swimmer_age"),
+                ):
+                    return Response("That swimmer is outside your assigned roster scope.", status=403)
+                updated = update_roster_swimmer(
+                    connection, swimmer_id, request.form, timestamp=now(), actor=actor_email(),
+                )
         except ValueError as exc:
             return redirect(url_for("roster_page", error=str(exc)))
         if not updated:

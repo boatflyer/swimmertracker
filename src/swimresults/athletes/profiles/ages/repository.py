@@ -73,16 +73,17 @@ def complete_age_day(
 
 
 def season_assignment_evidence(
-    connection: sqlite3.Connection, roster_id: int, swimmer_id: int
-) -> sqlite3.Row | None:
+    connection: sqlite3.Connection, swimmer_id: int, *, roster_id: int | None = None,
+) -> list[sqlite3.Row]:
     return connection.execute(
-        """SELECT r.season_id,r.course_type,p.birth_date,m.eligibility_age,a.assignment_json
+        """SELECT a.team_roster_id,r.season_id,r.course_type,p.birth_date,m.eligibility_age,a.assignment_json
         FROM season_age_assignments a JOIN team_rosters r USING(team_roster_id)
         LEFT JOIN team_roster_members m USING(team_roster_id,swimmer_id)
         LEFT JOIN swimmer_identity_profiles p USING(swimmer_id)
-        WHERE a.team_roster_id=? AND a.swimmer_id=?""",
-        (roster_id, swimmer_id),
-    ).fetchone()
+        WHERE a.swimmer_id=? AND (? IS NULL OR a.team_roster_id=?)
+        ORDER BY r.season_id,r.course_type""",
+        (swimmer_id, roster_id, roster_id),
+    ).fetchall()
 
 
 def fetch_season_age_assignments(

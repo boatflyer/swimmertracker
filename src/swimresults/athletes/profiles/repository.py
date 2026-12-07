@@ -179,7 +179,6 @@ def update_roster_swimmer_row(
         birth_date=birth_date,
         updated_at=timestamp,
     )
-    connection.commit()
     return True
 
 

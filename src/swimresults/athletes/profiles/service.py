@@ -1,5 +1,7 @@
 from __future__ import annotations
 from swimresults.shared.ages import assignment_metadata, CurrentAge, age_day
+from swimresults.athletes.profiles.ages.service import recalculate_season_assignments
+from swimresults.platform.transactions import transaction
 
 
 import sqlite3
@@ -215,11 +217,15 @@ def create_manual_swimmer(
 
 
 def update_roster_swimmer(
-    connection: sqlite3.Connection, swimmer_id: int, form: Any, *, timestamp: str
+    connection: sqlite3.Connection, swimmer_id: int, form: Any, *, timestamp: str, actor: str,
 ) -> bool:
     values = _validated_roster_form(form)
-    _ensure_unique_identity(connection, values, exclude_swimmer_id=swimmer_id)
     values.pop("swimmer_age")
-    return update_roster_swimmer_row(
-        connection, swimmer_id, **values, timestamp=timestamp
-    )
+    with transaction(connection):
+        _ensure_unique_identity(connection, values, exclude_swimmer_id=swimmer_id)
+        if not update_roster_swimmer_row(connection, swimmer_id, **values, timestamp=timestamp):
+            return False
+        recalculate_season_assignments(
+            connection, swimmer_id, actor=actor, reason="Updated seasonal assignment from the saved birthdate.",
+        )
+    return True

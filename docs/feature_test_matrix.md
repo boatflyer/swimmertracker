@@ -1,5 +1,7 @@
 # Feature acceptance matrix
 
+Verified birthdate edits use Chromium to save the correction, regrade a completed-season swim with the same stored time and age, and confirm an import with the old birthdate through the normal review. Export tests check the exact workbook tabs and coach scope before and after a correction. [Browser test](../tests/test_browser_workflows.py#L4065) · [Export test](../tests/test_age_projections.py#L449)
+
 Historical evidence: `tests/test_historical_standards.py` asserts exact persisted rows, recorded ages, championship groups, and published-edition ratings across birthday refresh, roster changes, unrelated benchmark edits, reference refresh, and API/analysis reads. It checks spreadsheet and workbook colors against the selected group, including an older Previous Best; it also pins editions and tests annual/quad date boundaries and missing evidence. `test_browser_workflows.py::test_historical_ratings_stay_fixed_while_analysis_draws_only_current_cuts` verifies direct desktop/dynamic mobile historical badges and analysis ratings with current-only lines under real CSP. See [rules and archive coverage](historical-standards.md).
 
 This matrix maps every logic contract in `docs/features.md` to tests that prove an observable result. Primary proofs use the real Flask app, SQLite, generated exports, or Playwright. Helper-level tests are supporting evidence only.

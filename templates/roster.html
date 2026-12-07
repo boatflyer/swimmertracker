@@ -65,7 +65,7 @@
         <label><span>Last name</span><input name="last_name" x-model="editForm.last_name" required maxlength="80"></label>
         <label><span>Preferred name</span><input name="preferred_name" x-model="editForm.preferred_name" maxlength="80"></label>
         <label><span>Gender</span><select name="gender" x-model="editForm.gender" required><option value="M">Male</option><option value="F">Female</option></select></label>
-        <label><span>Date of birth</span><input name="birth_date" type="date" x-model="editForm.birth_date" required></label>
+        <label><span>Date of birth</span><input name="birth_date" type="date" x-model="editForm.birth_date" aria-describedby="roster-birth-date-help" required><small class="muted" id="roster-birth-date-help">Changing this date updates age groups and standards for every season.</small></label>
         <label><span>USA Swimming ID</span><input name="usaswimming_id" x-model="editForm.usaswimming_id" maxlength="32" autocomplete="off" required></label>
         <div class="app-dialog-actions"><button class="button-secondary" type="button" @click="closeEdit()">Cancel</button><button class="button-primary" type="submit">Save swimmer</button></div>
       </form>

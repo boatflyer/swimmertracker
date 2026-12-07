@@ -273,7 +273,7 @@ def test_no_due_birthdays_requires_zero_calculations_and_unknown_stays_visible(
 
 
 def test_intentional_recalculation_is_audited_and_separate_from_birthdays(tmp_path):
-    from swimresults.athletes.profiles.ages.service import recalculate_season_assignment
+    from swimresults.athletes.profiles.ages.service import recalculate_season_assignments
     import json
 
     _, c = _age_database(tmp_path)
@@ -283,8 +283,8 @@ def test_intentional_recalculation_is_audited_and_separate_from_birthdays(tmp_pa
     c.execute(
         "UPDATE swimmer_identity_profiles SET birth_date='2014-01-17' WHERE swimmer_id=1"
     )
-    recalculate_season_assignment(
-        c, 2, 1, actor="reviewer", reason="Verified corrected birth record"
+    recalculate_season_assignments(
+        c, 1, roster_id=2, actor="reviewer", reason="Verified corrected birth record"
     )
     after = c.execute("SELECT assignment_json FROM season_age_assignments").fetchone()[
         0
@@ -446,13 +446,14 @@ def test_equal_imported_age_is_retained_as_evidence_without_changing_assignment(
 
 
 @pytest.mark.parametrize("second_age", (12, 14))
-def test_export_keeps_different_saved_groups_on_same_competition_age_tab(
+def test_birthdate_corrections_move_swimmers_to_the_correct_export_tab(
     tmp_path, second_age
 ):
     from swimresults.results.exports.service import (
         normalize_export_selection,
         build_export_sheets,
     )
+    from swimresults.athletes.profiles.service import update_roster_swimmer
 
     _, c = _age_database(tmp_path)
     c.execute(
@@ -462,28 +463,39 @@ def test_export_keeps_different_saved_groups_on_same_competition_age_tab(
     c.execute(
         "INSERT INTO team_roster_members(team_roster_id,swimmer_id,added_at,added_by,updated_at,updated_by,eligibility_age) VALUES (2,2,'now','test','now','test',14)"
     )
-    c.execute(
-        "UPDATE swimmer_identity_profiles SET birth_date='2011-01-01' WHERE swimmer_id=1"
-    )
-    c.execute(
-        "INSERT INTO swimmer_identity_profiles(swimmer_id,birth_date,updated_at) VALUES (2,'2011-01-01','now')"
-    )
+    before = normalize_export_selection(c, season_id="29", course="Y")
+    assert [sheet["title"] for sheet in build_export_sheets(c, selection=before)] == [
+        "Boys 11", f"Boys {second_age}",
+    ]
+    c.commit()
+    for swimmer_id, first_name in ((1, "Birthday"), (2, "Second")):
+        assert update_roster_swimmer(
+            c, swimmer_id,
+            {"first_name": first_name, "last_name": "Swimmer", "gender": "M",
+             "birth_date": "2011-01-01", "usaswimming_id": f"SWIMMER{swimmer_id}"},
+            timestamp="2026-12-05", actor="coach",
+        )
     selection = normalize_export_selection(c, season_id="29", course="Y")
     assert set(selection.group.swimmer_ids) == {1, 2}
     sheets = build_export_sheets(c, selection=selection)
     assert [sheet["title"] for sheet in sheets] == ["Boys 15"]
-    assert {row["name"] for row in sheets[0]["athletes"]} == {"Birthday", "Second"}
+    assert {row["name"] for row in sheets[0]["athletes"]} == {"Birthday Swimmer", "Second Swimmer"}
+    with pytest.raises(ValueError, match="No results are available"):
+        normalize_export_selection(
+            c, season_id="29", course="Y",
+            coach_scope={"allowed_gender": "M", "allowed_age_group": "11"},
+        )
     restricted = normalize_export_selection(
         c,
         season_id="29",
         course="Y",
-        coach_scope={"allowed_gender": "M", "allowed_age_group": "11"},
+        coach_scope={"allowed_gender": "M", "allowed_age_group": "15-16"},
     )
-    assert restricted.group.swimmer_ids == (1,)
-    assert [
+    assert set(restricted.group.swimmer_ids) == {1, 2}
+    assert {
         row["name"]
         for row in build_export_sheets(c, selection=restricted)[0]["athletes"]
-    ] == ["Birthday"]
+    } == {"Birthday Swimmer", "Second Swimmer"}
     c.close()
 
 
@@ -660,7 +672,7 @@ def test_dob_profile_writes_never_invent_imported_age_evidence(tmp_path, produce
         patch("swimresults.athletes.profiles.service.age_day", return_value=date(2026, 1, 17)),
     ):
         if producer == "profile_edit":
-            assert update_roster_swimmer(c, 1, values, timestamp="2026-01-17")
+            assert update_roster_swimmer(c, 1, values, timestamp="2026-01-17", actor="coach")
             swimmer_id = 1
         else:
             swimmer_id = save_season_identity_profile(

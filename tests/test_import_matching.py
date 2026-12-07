@@ -7,7 +7,7 @@ import pytest
 from swimresults.imports.models import ParsedAthlete
 from swimresults.imports.normalization import build_member_key
 from swimresults.imports.repository import create_import_swimmer, save_identity_alias, upsert_identity_profile
-from swimresults.imports.service import preview_meet_file
+from swimresults.imports.service import preview_meet_file, resolve_import_athlete
 from swimresults.athletes.rosters.service import archive_swimmer
 from tests._test_data import init_db
 
@@ -117,6 +117,30 @@ def test_saved_decision_precedes_id_and_exact_name(connection):
     row = preview(connection, incoming)["review_rows"][0]
     assert row["default_decision"] == f"match:{chosen_id}"
     assert row["match_reason"] == "previously confirmed"
+
+
+@pytest.mark.parametrize("method", ["saved", "usa_id", "exact"])
+def test_conflicting_birth_date_requires_review_and_match_keeps_profile(connection, method):
+    incoming = athlete(usaswimming_id="S0000000000001" if method == "usa_id" else None)
+    swimmer_id = add_swimmer(connection, replace(incoming, dob="2011-01-01"))
+    if method == "saved":
+        remember(connection, incoming, swimmer_id)
+
+    result = preview(connection, incoming)
+    row, = result["attention_rows"]
+    assert row["birthdate_conflict"] is True
+    assert row["default_decision"] == ""
+    match = row["matched_swimmer"] or row["candidates"][0]
+    assert match["swimmer_id"] == swimmer_id
+    options = {"mode": "club", "imported_at": "2026-12-05", "actor": "coach"}
+    assert resolve_import_athlete(connection, incoming, decision="", **options).status == "unresolved"
+    assert resolve_import_athlete(connection, incoming, decision=f"match:{swimmer_id}", **options).swimmer_id == swimmer_id
+    assert connection.execute(
+        "SELECT birth_date FROM swimmer_identity_profiles WHERE swimmer_id=?", (swimmer_id,),
+    ).fetchone()[0] == "2011-01-01"
+    assert connection.execute(
+        "SELECT COUNT(*) FROM swimmers",
+    ).fetchone()[0] == 1
 
 
 def test_exact_alias_names_for_one_swimmer_are_deduplicated(connection):

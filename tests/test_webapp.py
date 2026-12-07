@@ -337,10 +337,10 @@ class WebAppTests(unittest.TestCase):
                 """,
                 (roster_id, swimmer_id, eligibility_age),
             )
-        from swimresults.athletes.profiles.ages.service import recalculate_season_assignment
+        from swimresults.athletes.profiles.ages.service import recalculate_season_assignments
         for swimmer_id in swimmer_ids:
             evidence = connection.execute("SELECT swimmer_age FROM swimmers WHERE swimmer_id=?", (swimmer_id,)).fetchone()
-            recalculate_season_assignment(connection, roster_id, swimmer_id, actor="test fixture",
+            recalculate_season_assignments(connection, swimmer_id, roster_id=roster_id, actor="test fixture",
                                           reason="Establish the fixture's explicit seasonal assignment", legacy_age=evidence[0])
         connection.commit()
         connection.close()

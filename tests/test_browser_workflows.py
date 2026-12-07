@@ -2252,27 +2252,37 @@ def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> No
         page.get_by_role('button', name='Continue', exact=True).click()
         expect(page.locator('.import-preview')).to_have_count(2)
         first_id = page.locator('.import-preview').first.get_attribute('data-submission-id')
-        stale_revision = page.locator('.import-preview[data-review-index="1"]').get_attribute('data-revision')
+        second_panel = page.locator('.import-preview[data-review-index="1"]')
+        second_id = second_panel.get_attribute('data-submission-id')
+        stale_revision = second_panel.get_attribute('data-revision')
         expect(page.locator('.import-preview').first.locator('[data-source-key]')).to_have_value('create')
         page.get_by_role('button', name='Add only this meet').click()
-        expect(page.locator('.import-preview[data-review-index="1"]')).to_be_visible()
-        page.wait_for_function('''async url => {
-            const response = await fetch(url);
-            return (await response.json()).data.status === 'completed';
-        }''', arg=f'{base_url}/api/v1/meet-results/submissions/{first_id}', timeout=20000)
-        page.wait_for_function('''async revision => {
-            const response = await fetch(SwimLib.clubUrl('/api/v1/meet-results/submissions/2/review'));
-            return (await response.json()).data.revision !== revision;
-        }''', arg=stale_revision, timeout=20000)
+        expect(second_panel).to_be_visible()
+        submissions_url = f'{base_url}/api/v1/meet-results/submissions'
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            first = page.request.get(f'{submissions_url}/{first_id}').json()['data']
+            if first['status'] == 'completed':
+                second = page.request.get(f'{submissions_url}/{second_id}/review').json()['data']
+                if second['revision'] != stale_revision:
+                    break
+            page.wait_for_timeout(100)
+        else:
+            pytest.fail('The first import did not complete and invalidate the second review revision.')
         # Keep the stale-client case even if background job refresh replaces its panel.
-        page.get_by_role('button', name='Add only this meet').evaluate('''(button, revision) => {
-            document.querySelector('.import-preview[data-review-index="1"]').dataset.revision = revision;
-            button.click();
-        }''', stale_revision)
+        confirm_url = f'{submissions_url}/{second_id}/confirm'
+        page.route(
+            confirm_url,
+            lambda route: route.continue_(headers={**route.request.headers, 'if-match': f'"{stale_revision}"'}),
+            times=1,
+        )
+        with page.expect_response(confirm_url) as confirm:
+            page.get_by_role('button', name='Add only this meet').click()
+        assert confirm.value.status == 412
         alert = page.locator('[x-ref="reviewError"]')
         expect(alert).to_contain_text('Swimmer information changed')
         expect(alert).to_be_in_viewport()
-        expect(page.locator('.import-preview[data-review-index="1"] [data-source-key]')).to_have_value('create')
+        expect(second_panel.locator('[data-source-key]')).to_have_value('create')
         page.get_by_role('button', name='Add only this meet').click()
         expect(page.locator('.import-upload-form')).to_be_visible(timeout=20000)
         assert not errors
@@ -4060,6 +4070,89 @@ def test_navigation_while_a_page_asset_is_loading_keeps_the_latest_destination()
         assert page.evaluate('window.__assetDocument') == document_id
         assert not errors
         assert not page.evaluate('window.cspErrors')
+
+
+def test_birthdate_correction_updates_past_rosters_and_import_conflicts_need_review(tmp_path):
+    from swimresults.athletes.profiles.service import update_roster_swimmer
+    from swimresults.platform.database import connect_results_db
+
+    swimmer_form = {
+        "first_name": "Alice", "last_name": "Example", "gender": "F",
+        "birth_date": "2015-01-01", "usaswimming_id": "ABCDEF12345678",
+    }
+
+    def setup(fixture):
+        fixture._configure_roster(season_id=29, course_type="short", swimmer_ids=(1,))
+        with connect_results_db(fixture.db_path, club_slug="fmc") as connection:
+            assert update_roster_swimmer(
+                connection, 1, swimmer_form, timestamp="2026-09-01", actor="coach",
+            )
+
+    with browser_app(configure_current=True, fixture_hook=setup) as (base_url, _), browser_pages() as browser:
+        page = browser.new_page(viewport={"width": 1440, "height": 950})
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.add_init_script("window.cspViolations = []; document.addEventListener('securitypolicyviolation', e => cspViolations.push(e.violatedDirective));")
+        login(page, base_url)
+        detail_url = f"{base_url}/api/v1/athletes/1?include=history,standards&roster_key=29:short"
+
+        def official_swim():
+            response = page.request.get(detail_url)
+            assert response.ok
+            return next(row for row in response.json()["data"]["results"] if row["time_seconds"] == 52.10)
+
+        before = official_swim()
+        assert before["standards_basis"]["age_group"] == "11"
+        page.goto(f"{base_url}/roster")
+        page.get_by_role("button", name="More actions for Alice Example").click()
+        page.get_by_role("button", name="Edit swimmer").click()
+        edit = page.get_by_role("dialog").filter(has_text="Edit swimmer")
+        expect(edit).to_contain_text("Changing this date updates age groups and standards for every season.")
+        edit.locator('input[name="birth_date"]').fill("2011-01-01")
+        edit.get_by_role("button", name="Save swimmer").click()
+        expect(page.get_by_text("Swimmer updated.", exact=True)).to_be_visible()
+        page.get_by_role("link", name="Alice Example").click()
+        profile = page.locator(".profile-dialog")
+        expect(profile).to_contain_text("Age group 15-16")
+        profile.screenshot(path=tmp_path / "corrected-swimmer-profile.png", animations="disabled")
+        after = official_swim()
+        assert after["standards_basis"]["age_group"] == "15-16"
+        assert [after[key] for key in ("meet_id", "meet_date", "time_seconds", "swimmer_age")] == [
+            before[key] for key in ("meet_id", "meet_date", "time_seconds", "swimmer_age")
+        ]
+        assert after["standard_label"] != before["standard_label"]
+        assert page.evaluate("cspViolations") == []
+
+        contents = "\n".join([
+            webapp_fixture.build_b1_line(name="Sample Invitational"),
+            webapp_fixture.build_c1_line("FMC"),
+            webapp_fixture.build_d1_line(
+                source_member_number="20001", first_name="Alice", last_name="Example",
+                preferred_name="", age="12", dob="01012015", usaswimming_id=swimmer_form["usaswimming_id"],
+            ),
+            webapp_fixture.build_e1_line(member_number="20001"),
+            webapp_fixture.build_e2_line(time_seconds=57.50),
+        ]).encode("latin-1")
+        page.goto(f"{base_url}/upload/?create_meet=1")
+        page.locator('input[name="files"]').set_input_files({
+            "name": "sample-invitational.hy3", "mimeType": "text/plain", "buffer": contents,
+        })
+        page.get_by_role("button", name="Continue", exact=True).click()
+        expect(page.get_by_role("heading", name="Need your decision")).to_be_visible(timeout=15000)
+        expect(page.get_by_text("Date of birth differs from the roster.", exact=False)).to_be_visible()
+        decision = page.get_by_role("combobox", name="Decision for Alice Example")
+        expect(decision).to_have_value("")
+        page.screenshot(path=tmp_path / "birthdate-conflict-review.png", animations="disabled")
+        decision.select_option("match:1")
+        page.get_by_role("button", name="Add only this meet").click()
+        expect(page.locator(".import-upload-form")).to_be_visible(timeout=15000)
+        data = page.request.get(detail_url).json()["data"]
+        assert any(row["time_seconds"] == 57.50 for row in data["results"])
+        page.goto(f"{base_url}/roster")
+        page.get_by_role("link", name="Alice Example").click()
+        expect(profile).to_contain_text("Born 2011-01-01")
+        assert page.evaluate("cspViolations") == []
+        assert errors == []
 
 
 @pytest.mark.parametrize('navigation', ['direct', 'dynamic', 'foreground_retry'])

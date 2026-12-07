@@ -12,6 +12,8 @@ A saved revision records full tables, range, name, application state, actor and 
 
 Individual Times and analysis points share the recorded-date classifier. `standards_basis.club_versions` identifies applicable club versions and revisions alongside the published provenance. Group Times and workbook styling use the selected sheet’s applicable cuts and saved roster age groups for all cells, including Previous Bests. Individual Times exposes a separate `current_comparison`, and analysis reference lines use current applied cuts and competition age. Corrections preserve each result's recorded age even when its current comparison uses a different age.
 
+Saving a verified birthdate correction in Edit swimmer updates the swimmer’s seasonal assignments across all seasons. A corrected assignment can change the historical grade under the original swim’s standards edition. The stored swim date, time, and recorded age are preserved.
+
 For example, an official 1:04.00 previous best can earn AAA in Individual Times for the age group and cuts at the original swim. On a Girls 11 sheet, the same time can earn BB under the selected season’s Girls 11 cuts. The Group Times cell and Excel fill both use BB, and the time keeps its original meet and date. [Regression test](../tests/test_historical_standards.py#L280)
 
 ## Edition selection

@@ -82,20 +82,25 @@ def _candidate_names(row: dict[str, Any]) -> set[str]:
     return {name for name in names if name}
 
 
+def _birth_date_conflicts(swimmer: ParsedAthlete, row: dict[str, Any]) -> bool:
+    birth_date = row.get("birth_date")
+    return bool(swimmer.dob and birth_date and swimmer.dob != birth_date)
+
+
 def candidate_matches(
     swimmer: ParsedAthlete,
     roster: list[dict[str, Any]],
     *,
     limit: int = 3,
     prepared_names=None,
+    allow_conflicting_birth_date: bool = False,
 ) -> list[dict[str, Any]]:
     incoming_names = source_names(swimmer)
     candidates: list[dict[str, Any]] = []
     for row in roster:
         if swimmer.gender and row.get("gender") and swimmer.gender != row.get("gender"):
             continue
-        birth_date = str(row.get("birth_date") or "")
-        if swimmer.dob and birth_date and swimmer.dob != birth_date:
+        if not allow_conflicting_birth_date and _birth_date_conflicts(swimmer, row):
             continue
         existing_names = (
             prepared_names[int(row["swimmer_id"])]
@@ -220,6 +225,7 @@ def preview_meet_file(
         default_decision = ""
         match_reason = ""
         matched_swimmer: dict[str, Any] | None = None
+        conflicting_names = False
         if (
             alias
             and alias["decision"] == "match"
@@ -247,17 +253,22 @@ def preview_meet_file(
             exact_ids = set().union(
                 *(roster_by_name.get(name, set()) for name in source_names(swimmer))
             )
+            exact_rows = [roster_by_id[swimmer_id] for swimmer_id in sorted(exact_ids)]
             candidates = candidate_matches(
-                swimmer,
-                [roster_by_id[swimmer_id] for swimmer_id in sorted(exact_ids)],
-                prepared_names=prepared_names,
+                swimmer, exact_rows, prepared_names=prepared_names,
             )
             if len(candidates) == 1:
                 matched_swimmer = candidates[0]
                 match_reason = "exact roster name"
                 if not is_unaffiliated:
                     default_decision = f"match:{matched_swimmer['swimmer_id']}"
-        if not default_decision and matched_swimmer is None:
+            elif not candidates and exact_rows:
+                candidates = candidate_matches(
+                    swimmer, exact_rows, prepared_names=prepared_names,
+                    allow_conflicting_birth_date=True,
+                )
+                conflicting_names = bool(candidates)
+        if not default_decision and matched_swimmer is None and not conflicting_names:
             candidates = candidate_matches(
                 swimmer, roster, prepared_names=prepared_names
             )
@@ -268,7 +279,12 @@ def preview_meet_file(
         ):
             ignored_other_team_keys.add((key, team_code))
             continue
-        if not default_decision and team_code in allowed and not matched_swimmer:
+        birthdate_conflict = conflicting_names or (
+            matched_swimmer is not None and _birth_date_conflicts(swimmer, matched_swimmer)
+        )
+        if birthdate_conflict:
+            default_decision = ""
+        elif not default_decision and team_code in allowed and not matched_swimmer:
             default_decision = "create"
         review_rows.append(
             {
@@ -277,6 +293,7 @@ def preview_meet_file(
                 "gender": swimmer.gender,
                 "age": swimmer.age,
                 "birth_date": swimmer.dob,
+                "birthdate_conflict": birthdate_conflict,
                 "team_code": swimmer.team_code,
                 "usaswimming_id": swimmer.usaswimming_id,
                 "alias": alias,
@@ -409,7 +426,7 @@ def resolve_import_athlete(
             first_name=swimmer.first_name,
             last_name=swimmer.last_name,
             preferred_name=swimmer.preferred_name,
-            birth_date=swimmer.dob,
+            birth_date=exists["birth_date"] or swimmer.dob,
             updated_at=imported_at,
         )
         return IdentityResolution(swimmer_id, "matched")
@@ -421,6 +438,9 @@ def resolve_import_athlete(
             alias_swimmer_id = int(alias["swimmer_id"])
             if fetch_swimmer_archive_status(connection, alias_swimmer_id):
                 return IdentityResolution(None, "archived")
+            row = find_import_swimmer(connection, swimmer_id=alias_swimmer_id)
+            if row and _birth_date_conflicts(swimmer, row):
+                return IdentityResolution(None, "unresolved")
             return IdentityResolution(alias_swimmer_id, "matched")
 
     if (
@@ -435,6 +455,8 @@ def resolve_import_athlete(
             swimmer_id = int(row["swimmer_id"])
             if fetch_swimmer_archive_status(connection, swimmer_id):
                 return IdentityResolution(None, "archived")
+            if _birth_date_conflicts(swimmer, row):
+                return IdentityResolution(None, "unresolved")
             upsert_identity_profile(
                 connection,
                 swimmer_id,
@@ -451,6 +473,16 @@ def resolve_import_athlete(
     if not decision and len(candidates) == 1 and candidates[0]["exact"]:
         swimmer_id = int(candidates[0]["swimmer_id"])
         return IdentityResolution(swimmer_id, "matched")
+
+    if not decision:
+        incoming_names = source_names(swimmer)
+        if any(
+            _birth_date_conflicts(swimmer, row)
+            and (not swimmer.gender or not row.get("gender") or swimmer.gender == row["gender"])
+            and incoming_names & _candidate_names(row)
+            for row in roster
+        ):
+            return IdentityResolution(None, "unresolved")
 
     if mode == "external" and decision != "create":
         return IdentityResolution(None, "unresolved" if candidates else "excluded")

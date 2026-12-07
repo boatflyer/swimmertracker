@@ -154,9 +154,9 @@ def test_saved_group_projection_preserves_counts_without_current_age_replacement
         db.execute(
             "UPDATE team_roster_members SET eligibility_age=12 WHERE swimmer_id=1"
         )
-        from swimresults.athletes.profiles.ages.service import recalculate_season_assignment
+        from swimresults.athletes.profiles.ages.service import recalculate_season_assignments
         roster_id = db.execute("SELECT team_roster_id FROM team_rosters WHERE season_id=29 AND course_type='long'").fetchone()[0]
-        recalculate_season_assignment(db, roster_id, 1, actor="test", reason="Establish the historical group from verified evidence")
+        recalculate_season_assignments(db, 1, roster_id=roster_id, actor="test", reason="Establish the historical group from verified evidence")
         db.execute("UPDATE swimmers SET swimmer_age=40 WHERE swimmer_id=1")
         db.commit()
         statements = []

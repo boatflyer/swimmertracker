@@ -1209,8 +1209,10 @@ def find_import_swimmer(connection, *, swimmer_id=None, usa_id=None, healthy=Fal
         else ("usaswimming_id", usa_id)
     )
     row = connection.execute(
-        f"SELECT swimmer_id,name,gender,swimmer_age,usaswimming_id FROM swimmers WHERE {column}=?"
-        + (" AND last_error IS NULL" if healthy else ""),
+        f"""SELECT s.swimmer_id,s.name,s.gender,s.swimmer_age,s.usaswimming_id,p.birth_date
+        FROM swimmers s LEFT JOIN swimmer_identity_profiles p ON p.swimmer_id=s.swimmer_id
+        WHERE s.{column}=?"""
+        + (" AND s.last_error IS NULL" if healthy else ""),
         (value,),
     ).fetchone()
     return dict(row) if row else None
