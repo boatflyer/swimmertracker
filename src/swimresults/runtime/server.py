@@ -15,6 +15,7 @@ from urllib.request import urlopen
 
 from flask import Flask
 
+from swimresults.platform.cloudflare_origin import CloudflareOrigin, LOOPBACK_ADDRESSES
 from swimresults.shared.web_security import trust_proxy_headers_enabled
 from swimresults.imports.runtime import import_processing
 from swimresults.athletes.profiles.ages.runtime import birthday_processing
@@ -112,7 +113,7 @@ def _managed_restart_requester() -> Any:
 
 
 def waitress_server_options(
-    app: Flask, *, host: str, port: int, threads: int
+    app: Flask, *, host: str, port: int, threads: int, cloudflare_host: str = "",
 ) -> dict[str, Any]:
     options: dict[str, Any] = {
         "host": host,
@@ -122,8 +123,12 @@ def waitress_server_options(
         "max_request_body_size": int(app.config["MAX_CONTENT_LENGTH"]),
         "max_request_header_size": 64 * 1024,
     }
-    if trust_proxy_headers_enabled(app.config):
-        if host not in {"127.0.0.1", "::1"}:
+    if cloudflare_host:
+        if host not in LOOPBACK_ADDRESSES:
+            raise ValueError("Direct Cloudflare Tunnel mode requires a loopback Waitress bind.")
+        options["clear_untrusted_proxy_headers"] = True
+    elif trust_proxy_headers_enabled(app.config):
+        if host not in LOOPBACK_ADDRESSES:
             raise ValueError(
                 "Trusted proxy headers require a loopback Waitress bind address."
             )
@@ -139,7 +144,10 @@ def waitress_server_options(
 def main() -> int:
     args = build_parser().parse_args()
     app = create_app(Path(args.db), Path(args.standards_db))
+    cloudflare_host = os.getenv("SWIMRESULTS_CLOUDFLARE_HOST", "").strip()
     if args.debug:
+        if cloudflare_host:
+            raise ValueError("Direct Cloudflare Tunnel mode requires Waitress.")
         processing = (
             import_processing(args.db)
             if os.environ.get("WERKZEUG_RUN_MAIN") == "true"
@@ -156,11 +164,13 @@ def main() -> int:
     from waitress.server import create_server
 
     try:
+        options = waitress_server_options(
+            app, host=args.host, port=args.port, threads=args.threads,
+            cloudflare_host=cloudflare_host,
+        )
         server = create_server(
-            app,
-            **waitress_server_options(
-                app, host=args.host, port=args.port, threads=args.threads
-            ),
+            CloudflareOrigin(app, cloudflare_host) if cloudflare_host else app,
+            **options,
         )
     except OSError as exc:
         app.logger.error(

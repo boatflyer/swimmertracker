@@ -54,10 +54,10 @@
     <div class="panel-head"><h2>Flagged requests</h2><span class="muted">Past 24 hours · up to 50 IPs</span></div>
     <div class="table-wrap top-gap">
       <table>
-        <thead><tr><th>IP</th><th>Rate limited</th><th>Environment file probes</th><th>Last seen</th></tr></thead>
+        <thead><tr><th>IP</th><th>Rate limited</th><th>Scanner probes</th><th>Last seen</th></tr></thead>
         <tbody>
           {% for item in flagged_ips %}
-          <tr><td><code>{{ item.ip_address }}</code></td><td>{{ item.rate_limited }}</td><td>{{ item.env_probes }}</td><td>{{ item.last_seen }}</td></tr>
+          <tr><td><code>{{ item.ip_address }}</code></td><td>{{ item.rate_limited }}</td><td>{{ item.scanner_probes }}</td><td>{{ item.last_seen }}</td></tr>
           {% else %}<tr><td colspan="4" class="muted">No flagged requests.</td></tr>{% endfor %}
         </tbody>
       </table>

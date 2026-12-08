@@ -100,7 +100,9 @@ def record_audit_event(
         "user_agent": str(request.user_agent)[:500] if has_request_context() else None,
         "request_id": (request_id or (getattr(g, "request_id", "") if has_request_context() else ""))[:64] or None,
         "method": request.method[:10] if has_request_context() else None,
-        "path": safe_request_path() if has_request_context() and request.url_rule else None,
+        "path": safe_request_path()
+        if has_request_context() and request.url_rule and not g.get("scanner_category")
+        else None,
         "status_code": status_code,
         "metadata_json": json.dumps(
             _safe_metadata(metadata), sort_keys=True, separators=(",", ":")

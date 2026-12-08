@@ -11,6 +11,7 @@ from flask import current_app, has_app_context, has_request_context, request, se
 
 
 _TRUE_VALUES = {"1", "true", "yes"}
+HSTS_POLICY = "max-age=31536000; includeSubDomains"
 _SENSITIVE_PATH_PATTERN = re.compile(
     r"(/(?:share/access|verify-email|reset-password|confirm-email-change|invite)/)[^/]+"
 )

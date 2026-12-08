@@ -12,7 +12,7 @@ These are voluntary crawler instructions, not request blocking, authentication, 
 
 ## Trust boundaries
 
-- The public internet reaches Caddy, which terminates TLS and proxies to loopback-bound Waitress.
+- Cloudflare terminates public TLS. Its tunnel reaches loopback-bound Waitress on deployment host.
 - The application, its secret key, writable SQLite database, and retained upload directory share one host trust boundary.
 - Club coaches are authenticated editors with optional feature/data restrictions.
 - Families possess bearer links and receive a narrowly scoped read-only session.
@@ -120,11 +120,24 @@ Matched request paths are logged as Flask route templates. Fallback redaction re
 
 ## Rate limits
 
-Flask-Limiter uses an in-memory store and the shared resolved client IP:
+Ordinary requests share a one-minute budget across routes, including unmatched paths:
+
+| Requests | Per minute | Key |
+| --- | ---: | --- |
+| Signed out or without a verified session for the request | 90 | Client IP |
+| Verified family access, including an active family preview | 240 | Share link and client IP |
+| Verified coach, club admin, or owner | 360 | Account |
+| GET/HEAD for public files, including static assets, club logos, robots.txt, and demo assets | 1200 | Client IP |
+
+GET/HEAD for the login, owner login, signup, and password recovery pages bypass the ordinary budgets. Their submissions remain governed by the existing action-specific limits so a full anonymous budget cannot block an otherwise permitted sign-in. Loopback GET/HEAD health checks are exempt. Public health checks use the ordinary budget. The visible owner Diagnostics page polls at most once every two seconds and stops polling when hidden.
+
+Scanner paths use a separate per-IP budget of 30 requests in a rolling five-minute window. The matcher covers environment files, version-control and container metadata, credentials, keys, backups, and common probes for platforms the app does not run. A breach blocks further matched paths for five minutes. New breaches after cooldown escalate to 30 minutes, then two hours. The strike count resets after 24 hours without a new breach. A request rejected during cooldown does not extend it. Ordinary pages and assets remain available on their own budgets. New limit responses are HTTP 429 with a `Retry-After` header and are not cacheable.
+
+Flask-Limiter retains the independent client-IP limits for these actions:
 
 | Action | Default |
 | --- | --- |
-| Coach login POST | 10/minute |
+| Coach or owner login POST | 10/minute |
 | Signup POST | 5/hour |
 | Email verification GET | 30/hour |
 | Password reset request POST | 5/hour |
@@ -133,9 +146,11 @@ Flask-Limiter uses an in-memory store and the shared resolved client IP:
 | Meet-file upload POST | 30/hour |
 | JSON HY3 re-import POST | 60/hour |
 
-Limits reset when the process restarts and are not shared across multiple app processes. Current production uses one Waitress process, so this is an accepted operational limit rather than distributed abuse protection.
+The current single Waitress process keeps its limits and scanner cooldowns in memory. A restart clears them. Requests Cloudflare serves directly from cache bypass the origin budgets. Any Cloudflare rate ceiling is configured at the edge, where it can count those requests as well.
 
 By default the rate limiter/audit log uses the socket peer. `SWIMRESULTS_TRUST_PROXY_HEADERS=1` trusts the rightmost `X-Forwarded-For` value only in the intended one-proxy topology. Waitress refuses trusted-proxy mode on a non-loopback bind and clears untrusted forwarded headers.
+
+Direct Cloudflare Tunnel mode uses loopback Waitress and disables standard forwarded-header trust. It checks the configured host and one valid `CF-Connecting-IP` address before routing public traffic. Only loopback GET/HEAD requests to `/health` can omit the Cloudflare header. See the [cutover procedure](hosting.md#direct-cloudflare-tunnel-cutover).
 
 ## Security headers and CSP
 
@@ -206,7 +221,7 @@ Roster CSV/XLSX parsing caps data at 10,000 rows. XLSX validation caps 1,000 arc
 
 ## Audit, diagnostics, and errors
 
-The app logs requests at INFO with a request ID, method, route template, response status, and duration. Unmatched paths use a fixed placeholder. Requests that reach Flask and return HTTP 429 or target an environment file also produce a backend warning and a best-effort security audit row with the resolved IP. Diagnostics summarizes those rows for the past 24 hours. The flags use the existing trusted-client-IP policy and add no blocking.
+The app logs requests at INFO with a request ID, method, route template, response status, and duration. Unmatched paths use a fixed placeholder. Scan matches log the category and use a placeholder for any matched route. Scanner probes and rate-limit breaches generate a backend warning and a best-effort security audit row with the resolved IP and, for probes, the category. Further requests rejected during a scanner cooldown or an exhausted ordinary window only generate the INFO request record. Diagnostics summarizes retained security audit events for the past 24 hours, including previously recorded environment file probes.
 
 Activity is global-owner-only. It covers committed application changes, import milestones and outcomes, and successful spreadsheet generation. Replaying an idempotent command does not create a second action. Routine visits, polling, internal bookkeeping, migrations, and writes made directly to SQLite are outside Activity coverage. Diagnostics retains access to existing audit and crash history.
 

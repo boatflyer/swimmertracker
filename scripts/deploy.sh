@@ -498,9 +498,11 @@ for _attempt in {1..30}; do
 done
 curl -fsS "$local_health_url"
 curl -fsS "$public_health_url"
-curl -fsS http://127.0.0.1:5000/ >/dev/null
-curl -fsS http://127.0.0.1:5000/club/fmc/login >/dev/null
-curl -fsS http://127.0.0.1:5000/club/rise/login >/dev/null
+public_host="$(python3 -c 'from urllib.parse import urlsplit; import sys; print(urlsplit(sys.argv[1]).hostname or "")' "$public_health_url")"
+for smoke_path in / /club/fmc/login /club/rise/login; do
+  curl -fsS -H "Host: $public_host" -H 'CF-Connecting-IP: 127.0.0.1' \
+    "http://127.0.0.1:5000$smoke_path" >/dev/null
+done
 
 "$project_dir/.venv/bin/python" - "$project_dir" <<'PY'
 import sys

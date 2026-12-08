@@ -136,6 +136,7 @@ The app loads a simple dotenv file before creating Flask configuration. Existing
 | `SWIMRESULTS_HY3_STORAGE_MB` | `512` | Retained bytes per club |
 | `SWIMRESULTS_THREADS` | `8` | Waitress worker threads |
 | `SWIMRESULTS_TRUST_PROXY_HEADERS` | `0` | Trust one loopback reverse proxy for forwarded client IP/protocol |
+| `SWIMRESULTS_CLOUDFLARE_HOST` | Empty | Enable direct Cloudflare Tunnel mode on loopback Waitress with this canonical hostname. A `www.` hostname also accepts and redirects the apex. |
 | `SWIMRESULTS_AUDIT_RETENTION_DAYS` | `90` | Audit-log retention |
 | `RESEND_API_KEY` | none | Resend credential; email becomes a logged no-op when absent |
 | `SWIMRESULTS_FROM_EMAIL` | `noreply@example.invalid` | Transactional sender |
@@ -171,7 +172,7 @@ uv run serve-swimresults-web \
 
 ## Deployment
 
-deployment host uses a user-level systemd service bound to `127.0.0.1:5000` behind Caddy. The deployment helper stages the current workspace, syncs locked dependencies, snapshots code/unit/database, stops the service, migrates offline, verifies protected table counts and schema head, promotes the release, and runs health/auth routing smoke checks. Failures after the snapshot trigger rollback.
+deployment host uses a user-level systemd service bound to `127.0.0.1:5000` behind Cloudflare Tunnel. The deployment helper stages the current workspace, syncs locked dependencies, snapshots code/unit/database, stops the service, migrates offline, verifies protected table counts and schema head, promotes the release, and runs health/auth routing smoke checks. Failures after the snapshot trigger rollback.
 
 ```bash
 scripts/rsync_deploy-host.sh --deploy

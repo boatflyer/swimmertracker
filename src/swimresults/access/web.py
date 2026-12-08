@@ -48,6 +48,7 @@ from swimresults.access.service import (
 )
 from swimresults.access.share_expiration import SHARE_EXPIRATION_OPTIONS
 from swimresults.platform.request_db import current_tenant, get_results_db
+from swimresults.platform.request_limits import RequestLimits
 from swimresults.shared.constants import (
     AGE_GROUPS,
     NATIONAL_AGE_GROUPS,
@@ -71,6 +72,7 @@ def register_auth_routes(
     app: Flask,
     *,
     limiter: Any | None = None,
+    request_limits: RequestLimits | None = None,
 ) -> None:
     age_groups = AGE_GROUPS
     parent_share_scope_results_page = PARENT_SHARE_SCOPE_RESULTS_PAGE
@@ -283,6 +285,7 @@ def register_auth_routes(
             return None
         if not is_family_preview():
             session["parent_link_expires_at"] = row["expires_at"]
+        g.verified_rate_limit_link = share_link_id
         return build_parent_permissions(row)
 
     @app.context_processor
@@ -430,7 +433,7 @@ def register_auth_routes(
                 return candidate
         return None
 
-    def refresh_authenticated_session() -> bool:
+    def validate_and_refresh_account() -> bool:
         role = session.get("auth_role")
         if role == "coach":
             account_id = session.get("coach_account_id")
@@ -472,8 +475,16 @@ def register_auth_routes(
             return apply_database_owner_to_session(session, account)
         return True
 
-    @app.before_request
-    def enforce_authentication() -> Response | tuple[Response, int] | None:
+    def refresh_authenticated_session() -> bool:
+        if not validate_and_refresh_account():
+            return False
+        if session.get("auth_role") == "admin" and session.get("admin_auth_source") == "file":
+            g.verified_rate_limit_account = f"file:{session['admin_email'].strip().lower()}"
+        elif isinstance(account_id := session.get("coach_account_id"), int):
+            g.verified_rate_limit_account = account_id
+        return True
+
+    def authorize_request() -> Response | tuple[Response, int] | None:
         # Let Flask handle unmatched routes via the 404 errorhandler — the
         # 404 page must render for unauthenticated visitors too, not get
         # redirected to /login.
@@ -587,6 +598,15 @@ def register_auth_routes(
             return forbidden_response()
         session.clear()
         return unauthorized_response()
+
+    @app.before_request
+    def enforce_authentication() -> Response | tuple[Response, int] | None:
+        auth_response = authorize_request()
+        if request_limits is not None:
+            limited = request_limits.check_request()
+            if limited is not None:
+                return limited
+        return auth_response
 
     from swimresults.access.accounts_web import register_account_routes
 

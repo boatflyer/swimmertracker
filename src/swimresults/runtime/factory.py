@@ -35,10 +35,11 @@ from swimresults.platform.club_routing import TenantRoutes, register_tenant_rout
 from swimresults.platform.database import connect_results_db
 from swimresults.platform.health import register_health_routes
 from swimresults.platform.request_db import register_db_teardown
+from swimresults.platform.request_limits import RequestLimits
 from swimresults.platform.public_demo import register_demo_routes
 from swimresults.platform.release import build_id
 from swimresults.platform.upload_throttle import UploadThrottleMiddleware
-from swimresults.shared.web_security import request_client_ip, safe_request_path
+from swimresults.shared.web_security import HSTS_POLICY, request_client_ip, safe_request_path
 from swimresults.shared.standard_tables import AchievementAppearance
 from swimresults.results.standards.loader import (
     ensure_standards_db,
@@ -235,7 +236,7 @@ def _register_security_headers(app: Flask) -> None:
         if app.config.get("SESSION_COOKIE_SECURE"):
             response.headers.setdefault(
                 "Strict-Transport-Security",
-                "max-age=31536000; includeSubDomains",
+                HSTS_POLICY,
             )
         return response
 
@@ -329,34 +330,45 @@ def _register_request_logging(app: Flask) -> None:
             return response
         duration_ms = (time.perf_counter() - started_at) * 1000
         request_id = g.request_id
+        scanner = g.get("scanner_category")
+        route = "<unmatched>"
+        if request.url_rule:
+            route = "<scanner>" if scanner else safe_request_path()
         app.logger.info(
-            "request id=%s method=%s path=%s status=%s duration_ms=%.2f",
+            "request id=%s method=%s path=%s status=%s duration_ms=%.2f%s",
             request_id,
             request.method,
-            safe_request_path() if request.url_rule else "<unmatched>",
+            route,
             response.status_code,
             duration_ms,
+            f" scanner={scanner}" if scanner else "",
         )
-        probes_env = any(part == ".env" or part.startswith(".env.") for part in request.path.casefold().split("/"))
-        if response.status_code == 429 or probes_env:
-            action = "security.env_probe" if probes_env else "security.rate_limited"
+        if (response.status_code == 429 or scanner) and not g.get("rate_limit_already_reported"):
+            if scanner == "environment":
+                action, description = "security.env_probe", "Request targeted an environment file."
+            elif scanner:
+                action, description = "security.scanner_probe", "Request matched a scanner path."
+            else:
+                action, description = "security.rate_limited", "Request exceeded a rate limit."
             app.logger.warning("%s ip=%s request_id=%s status=%s", action, request_client_ip(), request_id, response.status_code)
             record_audit_event(
-                action,
-                "Request targeted an environment file." if probes_env else "Request exceeded a rate limit.",
+                action, description,
                 category="request_security", level="warning", status_code=response.status_code,
+                metadata={"probe_category": scanner} if scanner else None,
             )
         response.headers.setdefault("X-Request-ID", request_id)
         return response
 
 
-def register_app_routes(app: Flask, *, limiter: Any | None = None) -> None:
+def register_app_routes(
+    app: Flask, *, limiter: Any | None = None, request_limits: RequestLimits | None = None,
+) -> None:
     register_demo_routes(app)
     tenant_routes = TenantRoutes(app)
     auth_routes = TenantRoutes(app, global_paths=("/admin",), dual_paths=("/logout",))
     dashboard_routes = TenantRoutes(app, dual_paths=("/",))
 
-    register_auth_routes(auth_routes, limiter=limiter)
+    register_auth_routes(auth_routes, limiter=limiter, request_limits=request_limits)
     register_management_routes(auth_routes)
     from swimresults.clubs.branding.web import register_branding_routes
     from swimresults.access.invitations.web import register_invitation_routes
@@ -455,7 +467,6 @@ def create_app(
 
     app.session_interface = BrowserSessionInterface()
 
-    @app.before_request
     def reject_outdated_browser_mutation():
         if request.method in {"GET", "HEAD", "OPTIONS"}:
             return None
@@ -559,13 +570,18 @@ def create_app(
     register_db_teardown(app)
 
     limiter: Any | None = None
+    request_limits = None
     if Limiter is not None:
         limiter = Limiter(
             key_func=request_client_ip,
-            app=app,
             default_limits=[],
             storage_uri="memory://",
         )
+        request_limits = RequestLimits(limiter)
+        app.before_request(request_limits.check_scanner)
 
-    register_app_routes(app, limiter=limiter)
+    app.before_request(reject_outdated_browser_mutation)
+    if limiter is not None:
+        limiter.init_app(app)
+    register_app_routes(app, limiter=limiter, request_limits=request_limits)
     return app

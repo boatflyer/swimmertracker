@@ -135,7 +135,7 @@ def security_summary(connection: sqlite3.Connection, *, since: str) -> list[dict
     rows = connection.execute(
         """SELECT ip_address, MAX(occurred_at) AS last_seen,
                   SUM(status_code = 429) AS rate_limited,
-                  SUM(action = 'security.env_probe') AS env_probes
+                  SUM(action IN ('security.env_probe', 'security.scanner_probe')) AS scanner_probes
            FROM audit_logs
            WHERE category = 'request_security' AND occurred_at >= ?
            GROUP BY ip_address ORDER BY last_seen DESC LIMIT 50""",

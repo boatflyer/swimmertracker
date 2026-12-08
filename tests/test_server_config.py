@@ -1,14 +1,20 @@
 from __future__ import annotations
 
 from fnmatch import fnmatchcase
+from http.client import HTTPConnection
 from pathlib import Path
 import subprocess
+from threading import Thread
 import tomllib
 
 import pytest
-from flask import Flask
+from flask import Flask, request, url_for
+from flask_limiter import Limiter
+from waitress.server import create_server
 
+from swimresults.platform.cloudflare_origin import CloudflareOrigin
 from swimresults.runtime.server import waitress_server_options
+from swimresults.shared.web_security import request_client_ip
 
 
 def test_waitress_rejects_bodies_at_the_flask_upload_limit() -> None:
@@ -41,6 +47,74 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
 
     with pytest.raises(ValueError, match="loopback"):
         waitress_server_options(app, host="0.0.0.0", port=5000, threads=8)
+
+
+def test_direct_cloudflare_origin_keeps_host_redirect_and_visitor_identity() -> None:
+    app = Flask(__name__)
+    app.config.update(MAX_CONTENT_LENGTH=25 * 1024 * 1024, TRUST_PROXY_HEADERS="1")
+    canonical_host = "www.example.invalid"
+    limiter = Limiter(request_client_ip, app=app, storage_uri="memory://")
+
+    @app.get("/health")
+    def health():
+        return {
+            "client_ip": request_client_ip(),
+            "remote_addr": request.remote_addr,
+            "url": url_for("health", _external=True),
+        }
+
+    @app.get("/limited")
+    @limiter.limit("1/minute")
+    def limited():
+        return "", 204
+
+    with pytest.raises(ValueError, match="loopback"):
+        waitress_server_options(
+            app, host="0.0.0.0", port=0, threads=2, cloudflare_host=canonical_host,
+        )
+    options = waitress_server_options(
+        app, host="127.0.0.1", port=0, threads=2, cloudflare_host=canonical_host,
+    )
+    server = create_server(CloudflareOrigin(app, canonical_host), **options)
+    worker = Thread(target=server.run, daemon=True)
+    worker.start()
+    connection = HTTPConnection("127.0.0.1", server.effective_port, timeout=3)
+    try:
+        def call(path="/health", *, method="GET", **headers):
+            connection.request(method, path, headers=headers)
+            response = connection.getresponse()
+            return response, response.read()
+
+        assert call()[0].status == 200
+        assert call(method="HEAD")[0].status == 200
+        assert call(method="POST")[0].status == 421
+        assert call("/login")[0].status == 421
+        edge_headers = {"CF-Connecting-IP": "2001:db8::123", "X-Forwarded-For": "198.51.100.5",
+                        "X-Forwarded-Host": "wrong.example", "X-Forwarded-Proto": "http"}
+        for ip in ("", "203.0.113.5, 203.0.113.6", "fe80::1%zone", "invalid"):
+            assert call(Host=canonical_host, **{**edge_headers, "CF-Connecting-IP": ip})[0].status == 403
+        assert call(Host="wrong.example", **edge_headers)[0].status == 421
+        response, body = call(Host=canonical_host, **edge_headers)
+        assert response.status == 200
+        assert app.json.loads(body) == {
+            "client_ip": "2001:db8::123",
+            "remote_addr": "2001:db8::123",
+            "url": "https://www.example.invalid/health",
+        }
+        assert call("/limited", Host=canonical_host, **edge_headers)[0].status == 204
+        forwarded_chain = {**edge_headers, "X-Forwarded-For": "192.0.2.10, 198.51.100.6"}
+        assert call("/limited", Host=canonical_host, **forwarded_chain)[0].status == 429
+        second_visitor = {**forwarded_chain, "CF-Connecting-IP": "203.0.113.7"}
+        assert call("/limited", Host=canonical_host, **second_visitor)[0].status == 204
+        assert call("/limited", Host=canonical_host, **second_visitor)[0].status == 429
+        response, _ = call("/a%2Fb?next=%2Fclub", Host="example.invalid", **edge_headers)
+        assert response.status == 308
+        assert response.getheader("Location") == "https://www.example.invalid/a%2Fb?next=%2Fclub"
+        assert response.getheader("Strict-Transport-Security")
+    finally:
+        connection.close()
+        server.close()
+        worker.join(timeout=5)
 
 
 def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
@@ -82,6 +156,7 @@ def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
     assert '--standards "$stage_dir/resources/standards.sqlite"' in script
     assert 'refresh_standards and table == "time_standards"' in script
     assert 'installed standards differ from the staged reference' in script
+    assert '-H "Host: $public_host" -H \'CF-Connecting-IP: 127.0.0.1\'' in script
     result = subprocess.run(["bash", str(script_path), "--refresh-standards"], capture_output=True, text=True)
     assert result.returncode == 2
     assert "require --deploy" in result.stderr
