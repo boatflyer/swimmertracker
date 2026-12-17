@@ -75,6 +75,8 @@ Dependabot covers supported dependency manifests and workflow actions; the vendo
 
 ## Runtime files
 
+The tracked test suite uses fabricated roster and HY3 files. To run the optional integration checks with the original authorized Meet Manager fixture, set `SWIMRESULTS_TEST_MDB_BACKUP` to its local ZIP path. Keep that backup outside Git. The historical archived-roster repair still accepts its original workbook locally when recovering an older database.
+
 | Path | Purpose | Source-controlled? |
 | --- | --- | --- |
 | `results/swimresults.sqlite` | Writable application and control database | Runtime data; deployments exclude it |
@@ -126,7 +128,7 @@ The app loads a simple dotenv file before creating Flask configuration. Existing
 | `SWIMRESULTS_TRUST_PROXY_HEADERS` | `0` | Trust one loopback reverse proxy for forwarded client IP/protocol |
 | `SWIMRESULTS_AUDIT_RETENTION_DAYS` | `90` | Audit-log retention |
 | `RESEND_API_KEY` | none | Resend credential; email becomes a logged no-op when absent |
-| `SWIMRESULTS_FROM_EMAIL` | `noreply@example.invalid` | Transactional sender |
+| `SWIMRESULTS_FROM_EMAIL` | Unset | Verified transactional sender, required for Resend |
 
 `ADMIN_LOGIN` and `ADMIN_PASSWORD_HASH` remain accepted as legacy aliases for the two `SWIMRESULTS_ADMIN_*` credential variables. New configuration should use the prefixed names.
 
@@ -152,17 +154,17 @@ uv run serve-swimresults-web \
 - [`security.md`](security.md) — roles, endpoint policy, CSRF/CSP, tokens, upload limits, known trade-offs.
 - [`multi-club.md`](multi-club.md) — slug/namespace identity, routing, isolation, club lifecycle.
 - [`design.md`](design.md) — current product language, navigation, interaction and responsive rules.
-- [`hosting.md`](hosting.md) — deployment host systemd/Caddy deployment and rollback.
+- [`hosting.md`](hosting.md) — systemd/Caddy deployment and rollback.
 - [`email.md`](email.md) — Resend verification/reset behavior.
 - [GitHub Issues](https://github.com/boatflyer/fmc-swim-tracker/issues) — active user-reported backlog and completion status; [`bugs.md`](bugs.md) is a pointer.
 - [`bug_plan.md`](bug_plan.md) — historical repair plans and pinpoint regression criteria.
 
 ## Deployment
 
-deployment host uses a user-level systemd service bound to `127.0.0.1:5000` behind Caddy. The deployment helper stages the current workspace, syncs locked dependencies, snapshots code/unit/database, stops the service, migrates offline, verifies protected table counts and schema head, promotes the release, and runs health/auth routing smoke checks. Failures after the snapshot trigger rollback.
+The deployment host can use a user-level systemd service bound to `127.0.0.1:5000` behind Caddy. The deployment helper stages the current workspace, syncs locked dependencies, snapshots code/unit/database, stops the service, migrates offline, verifies protected table counts and schema head, promotes the release, and runs health/auth routing smoke checks. Failures after the snapshot trigger rollback.
 
 ```bash
-scripts/rsync_deploy-host.sh --deploy
+REMOTE_HOST=deploy-host.example.invalid PUBLIC_HEALTH_URL=https://www.example.invalid/health scripts/deploy.sh --deploy
 ```
 
 See [`hosting.md`](hosting.md) before changing the unit, migration policy, database validation, or deploy exclusions.

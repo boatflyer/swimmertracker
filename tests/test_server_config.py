@@ -44,14 +44,15 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
 
 
 def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
-    script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "deploy.sh"
     script = script_path.read_text(encoding="utf-8")
     installer_path = script_path.with_name("install_systemd_service.sh")
     installer = installer_path.read_text(encoding="utf-8")
 
-    assert "--exclude=/results/*.sqlite" in script
-    assert "--exclude=/results/*.sqlite-*" in script
-    assert "--exclude=/results/hy3_uploads/" in script
+    assert "--exclude=/results/" in script
+    assert "--exclude=/.private/" in script
+    assert "--exclude=.env*" in script
+    assert "--exclude=mylogin.txt*" in script
     assert "sync --frozen --no-dev --reinstall-package swimresults" in script
     assert "git status --porcelain" not in script
     assert "Refusing to deploy uncommitted" not in script
