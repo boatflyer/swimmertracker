@@ -133,7 +133,7 @@
       <div class="panel-head"><div><h2>{{ meet.name }}</h2><p class="muted">Meet actions</p></div>{{ icon_button('x', 'Close', 'dialog-close ui-icon-button-quiet ui-icon-button-round', {'data-dialog-close': ''}) }}</div>
       <div class="action-dialog-list">
         <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}?edit=1">Edit meet details</a>
-        <a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">Mark entries manually</a>
+        {% if meet.status != 'cancelled' %}<a href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ 'View entries' if meet.imported_meet_count else 'Mark entries manually' }}</a>{% endif %}
         <a href="{{ url_for('import_upload', planned_meet_id=meet.planned_meet_id) }}">Add results from HY3 or Meet Manager</a>
         <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}">

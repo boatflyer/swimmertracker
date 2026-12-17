@@ -1570,36 +1570,36 @@ def test_meet_entry_filters_have_layout_and_no_csp_violations(reduced_motion) ->
         page.on("pageerror", lambda error: page_errors.append(str(error)))
         page.goto(f"{base_url}/team-results/group-sheet?planned_meet_id={planned_meet_id}")
 
-        search = page.locator('.sheet-entry-filters input[type="search"]')
-        gender = page.locator(".sheet-entry-filters select")
-        expect(search).to_be_visible()
+        expect(page.get_by_role("searchbox")).to_have_count(0)
+        season = page.locator('.sheet-filters select[x-model="season"]')
+        gender = page.locator('.sheet-filters select[x-model="gender"]')
+        expect(season).to_be_visible()
         expect(gender).to_be_visible()
-        for control in (search, gender):
+        for control in (season, gender):
             box = control.bounding_box()
             assert box is not None and box["width"] >= 140 and box["height"] >= 36
             assert control.evaluate("element => getComputedStyle(element).borderTopStyle") == "solid"
         expect(gender.locator("option")).to_have_text(["All", "Male", "Female"])
-        assert page.locator(".sheet-entry-edit-banner").count() == 0
-        expect(page.locator(".sheet-entry-help")).to_have_attribute(
-            "title", "Click a cell or use the arrow keys and press Space or Enter to toggle an X."
-        )
-        entry_wrap = page.locator(".sheet-entry-wrap")
+        expect(page.locator(".sheet-edit-banner strong")).to_have_text("Editing entries")
+        expect(page.locator(".sheet-edit-banner")).to_contain_text("Space or Enter")
+        expect(page.locator(".sheet-entry-row")).to_have_count(41)
+        entry_wrap = page.locator("[x-ref=sheetWrap]")
         expect(page.get_by_role("button", name="Immersive", exact=True)).to_have_count(0)
-        original_height = page.locator(".sheet-entry-filters").bounding_box()["height"]
+        original_height = page.locator(".sheet-filters").bounding_box()["height"]
         gender_box = gender.bounding_box()
-        filters_box = page.locator(".sheet-entry-filters").bounding_box()
+        filters_box = page.locator(".sheet-filters").bounding_box()
         assert gender_box["y"] + gender_box["height"] <= filters_box["y"] + filters_box["height"]
         entry_wrap.evaluate("element => element.scrollTop = 24")
         page.wait_for_function("Alpine.$data(document.querySelector('.sheet-root')).immersiveProgress === 0.1")
-        first_height = page.locator(".sheet-entry-filters").bounding_box()["height"]
+        first_height = page.locator(".sheet-filters").bounding_box()["height"]
         assert original_height * 0.85 < first_height < original_height * 0.95
         entry_wrap.evaluate("element => element.scrollTop = 120")
         page.wait_for_function("Alpine.$data(document.querySelector('.sheet-root')).immersiveProgress === 0.5")
-        assert page.locator(".sheet-entry-filters").bounding_box()["height"] < first_height
+        assert page.locator(".sheet-filters").bounding_box()["height"] < first_height
         entry_wrap.evaluate("element => element.scrollTop = 240")
         expect(page.locator("body")).to_have_class(re.compile(r"sheet-immersive"))
         expect(page.get_by_role("button", name="Exit Immersive")).to_be_visible()
-        page.wait_for_function("document.querySelector('.sheet-entry-filters').getBoundingClientRect().height === 0")
+        page.wait_for_function("document.querySelector('.sheet-filters').getBoundingClientRect().height === 0")
         entry_wrap.focus()
         page.keyboard.press("Enter")
         expect(page.locator(".sheet-entry-cell").first).to_have_text("X")
@@ -1608,18 +1608,15 @@ def test_meet_entry_filters_have_layout_and_no_csp_violations(reduced_motion) ->
         expect(page.locator(".sheet-entry-cell").first).to_have_text("")
         page.get_by_role("button", name="Exit Immersive").click()
         expect(page.locator("body")).not_to_have_class(re.compile(r"sheet-immersive"))
-        expect(search).to_be_visible()
+        expect(season).to_be_visible()
         entry_wrap.evaluate("element => element.scrollTop = 180")
         expect(page.get_by_role("button", name="Exit Immersive")).to_be_visible()
         page.get_by_role("button", name="Exit Immersive").click()
         expect(page.locator("body")).not_to_have_class(re.compile(r"sheet-immersive"))
         assert entry_wrap.evaluate("element => element.scrollTop") == 0
-        search.fill("Browser Swimmer 03")
-        expect(page.locator(".sheet-entry-row")).to_have_count(1)
         gender.select_option("F")
-        expect(page.locator(".sheet-entry-row")).to_have_count(1)
+        expect(page.locator(".sheet-entry-row")).to_have_count(21)
         page.evaluate("window.__entryLifecycleProbe = true")
-        search.fill("")
         gender.select_option("")
         expect(page.locator(".sheet-entry-row")).to_have_count(41)
         entry_wrap.evaluate("element => element.scrollTop = 240")
@@ -1630,7 +1627,7 @@ def test_meet_entry_filters_have_layout_and_no_csp_violations(reduced_motion) ->
         page.locator(f'[data-meet-row="{planned_meet_id}"] .meet-table-name a').click()
         page.get_by_role("link", name="Mark entries", exact=True).click()
         expect(page.locator(".sheet-entry-row").first).to_be_visible()
-        page.locator(".sheet-entry-wrap").evaluate("element => element.scrollTop = 240")
+        page.locator("[x-ref=sheetWrap]").evaluate("element => element.scrollTop = 240")
         expect(page.get_by_role("button", name="Exit Immersive")).to_be_visible()
         page.get_by_role("button", name="Exit Immersive").click()
         assert page.evaluate("window.__entryLifecycleProbe") is True
@@ -1761,6 +1758,8 @@ def test_coach_edits_previous_best_and_sees_it_only_in_personal_bests() -> None:
         )
         page.locator(".sheet-edit-menu summary").click()
         page.get_by_role("button", name="Edit PBs").click()
+        expect(page.locator(".sheet-edit-banner strong")).to_have_text("Editing previous bests")
+        expect(page.get_by_role("searchbox")).to_have_count(0)
         expect(results_grid.locator("tr.sheet-meet-row")).to_have_count(0)
         previous_row.locator("td").nth(event_index).locator("input").fill("49.99")
         expect(page.locator(".cell-inspector")).not_to_be_visible()
@@ -1935,7 +1934,7 @@ def test_filters_accessibility_and_mobile_results_reset_across_cached_views() ->
         assert page_errors == []
 
 
-def test_linked_meet_entry_counts_and_marks_survive_dynamic_save_with_csp() -> None:
+def test_linked_meet_entries_are_read_only_on_direct_and_dynamic_load_with_csp() -> None:
     with browser_app(configure_current=True,include_linked_meet=True) as (base_url,_), browser_pages() as browser:
         page = browser.new_page(viewport={'width':1440,'height':1000})
         errors, entry_reads = [], []
@@ -1949,23 +1948,28 @@ def test_linked_meet_entry_counts_and_marks_survive_dynamic_save_with_csp() -> N
         expect(page.get_by_role('heading',name='FMC Time Trial',exact=True)).to_be_visible()
         document = page.evaluate('entryDocument')
         entries_stat = page.locator('.meet-detail-stat-grid article').filter(has=page.locator('span',has_text=re.compile('^Entries$')))
-        expect(entries_stat.locator('strong')).to_have_text('3')
-        expect(entries_stat.locator('small')).to_have_text('2 swimmers')
-        page.get_by_role('link',name='Mark entries',exact=True).click()
-        expect(page.locator('.sheet-entry-row')).to_have_count(3)
-        expect(page.locator('[data-entry-swimmer-id="1"][data-entry-event="100 FR"]')).to_have_text('X')
-        expect(page.locator('[data-entry-swimmer-id="1"][data-entry-event="100 BK"]')).to_have_text('X')
-        expect(page.locator('[data-entry-swimmer-id="3"][data-entry-event="100 FR"]')).to_have_text('X')
-        page.locator('[data-entry-swimmer-id="7"][data-entry-event="50 FR"]').click()
-        page.get_by_role('button',name='Save and exit',exact=True).click()
-        expect(page.get_by_role('heading',name='FMC Time Trial',exact=True)).to_be_visible()
-        expect(entries_stat.locator('strong')).to_have_text('4')
-        expect(entries_stat.locator('small')).to_have_text('3 swimmers')
-        page.get_by_role('link',name='Mark entries',exact=True).click()
-        expect(page.locator('[data-entry-swimmer-id="7"][data-entry-event="50 FR"]')).to_have_text('X')
-        assert len(entry_reads)==2
-        assert page.evaluate('entryDocument')==document
-        assert errors==[] and page.evaluate('entryCsp')==[]
+        expect(entries_stat.locator('strong')).to_have_text('2')
+        expect(entries_stat.locator('small')).to_have_text('1 swimmer')
+        page.get_by_role('link', name='View entries', exact=True).click()
+        for direct in (False, True):
+            if direct:
+                page.reload()
+            expect(page.locator('.sheet-entry-row')).to_have_count(3)
+            expect(page.get_by_text('Read-only · From results')).to_be_visible()
+            expect(page.get_by_role('button', name='Save and exit', exact=True)).to_have_count(0)
+            expect(page.locator('[data-entry-swimmer-id="1"][data-entry-event="100 FR"]')).to_have_text('X')
+            expect(page.locator('[data-entry-swimmer-id="1"][data-entry-event="100 BK"]')).to_have_text('X')
+            empty = page.locator('[data-entry-swimmer-id="3"][data-entry-event="100 FR"]')
+            empty.click()
+            page.keyboard.press('Space')
+            expect(empty).to_be_empty()
+            assert errors == [] and page.evaluate('entryCsp') == []
+            if not direct:
+                assert page.evaluate('entryDocument') == document
+        assert len(entry_reads) == 2
+        page.get_by_role('button', name='Done', exact=True).click()
+        expect(page.get_by_role('heading', name='FMC Time Trial', exact=True)).to_be_visible()
+        assert errors == [] and page.evaluate('entryCsp') == []
 
 
 def test_entry_changes_warn_before_cancel_and_return_to_meet_context() -> None:
@@ -1981,7 +1985,8 @@ def test_entry_changes_warn_before_cancel_and_return_to_meet_context() -> None:
 
         page.once("dialog", lambda dialog: dialog.dismiss())
         page.get_by_role("button", name="Cancel", exact=True).click()
-        expect(page.locator(".sheet-entry-workspace")).to_be_visible()
+        expect(page.locator(".sheet-results-workspace")).to_be_visible()
+        expect(entry_cell).to_have_text("X")
 
         page.once("dialog", lambda dialog: dialog.accept())
         page.get_by_role("button", name="Cancel", exact=True).click()
@@ -2289,7 +2294,7 @@ def test_sequential_review_preserves_choices_and_recovers_stale_revision() -> No
 
 
 def test_group_times_multi_age_entry_editing_and_export() -> None:
-    with browser_app() as (base_url, planned_meet_id), browser_pages() as browser:
+    with browser_app(configure_current=True) as (base_url, planned_meet_id), browser_pages() as browser:
         page = browser.new_page(viewport={"width": 390, "height": 844})
         login(page, base_url)
 
@@ -2302,66 +2307,56 @@ def test_group_times_multi_age_entry_editing_and_export() -> None:
         page.locator(".sheet-edit-menu summary").click()
         expect(page.get_by_role("button", name="Edit entries", exact=True)).to_be_visible()
         page.get_by_role("button", name="Edit entries", exact=True).click()
-        expect(page.locator(".meet-picker-options button").first).to_contain_text("Browser Future Meet")
-        expect(page.locator(".meet-picker-options button").last).to_contain_text("Browser Past Meet")
-        page.locator('.meet-picker-dialog input[type="search"]').fill("future")
-        expect(page.locator(".meet-picker-options button")).to_have_count(1)
-        page.locator(".meet-picker-options button").filter(has_text="Browser Future Meet").click()
-        page.get_by_role("button", name="Start editing").click()
-        expect(page.locator(".sheet-entry-title")).to_contain_text("Browser Future Meet")
-        expect(page.locator(".sheet-entry-help")).to_be_visible()
-        assert page.locator(".sheet-entry-edit-banner").count() == 0
-        assert "/spreadsheet" in page.url
-        assert page.locator(".meet-sheet-selector").count() == 0
-        assert page.locator(".sheet-fixed-handle").count() == 0
-        expect(page.locator(".sheet-results-workspace")).not_to_be_visible()
-        expect(page.locator(".sheet-standards-band")).not_to_be_visible()
+        expect(page.locator(".sheet-edit-banner")).to_be_visible()
+        expect(page.locator(".meet-picker-dialog")).to_have_count(0)
+        expect(page.locator(".sheet-results-workspace")).to_be_visible()
+        expect(page.locator(".sheet-standards-band")).to_be_visible()
         expect(page.locator(".cell-inspector")).not_to_be_visible()
         expect(page.locator(".sheet-entry-row")).to_have_count(41)
+        expect(page.locator(".sheet-athlete-row")).to_have_count(41)
+        expect(page.locator(".sheet-meet-label").first).to_contain_text("Browser Future Meet")
         expect(page.get_by_role("button", name="Immersive", exact=True)).to_have_count(0)
         page.evaluate("window.scrollTo(0, 0)")
         page.wait_for_function("window.scrollY === 0")
-        initial_grid = page.locator(".sheet-entry-wrap").bounding_box()
+        initial_grid = page.locator("[x-ref=sheetWrap]").bounding_box()
         page.evaluate("window.scrollTo(0, 120)")
         expect(page.get_by_role("button", name="Exit Immersive")).to_be_visible()
-        scrolled_grid = page.locator(".sheet-entry-wrap").bounding_box()
+        scrolled_grid = page.locator("[x-ref=sheetWrap]").bounding_box()
         assert initial_grid is not None and scrolled_grid is not None
         assert abs(initial_grid["y"] - scrolled_grid["y"] - 120) <= 1
         page.get_by_role("button", name="Exit Immersive").click()
         expect(page.locator("body")).not_to_have_class(re.compile(r"sheet-immersive"))
-        page.locator(".sheet-entry-filters select").select_option("M")
-        page.locator('.sheet-entry-age-filter label:has(input[value="12"]) span').click()
+        page.get_by_role("button", name="Show group filters").click()
+        page.locator('.sheet-filters select[x-model="gender"]').select_option("M")
+        for value in page.locator('.sheet-age-filter input:checked').evaluate_all("els => els.map(el => el.value)"):
+            if value != "12":
+                page.locator(f'.sheet-age-filter label:has(input[value="{value}"]) span').click()
         expect(page.locator(".sheet-entry-row")).to_have_count(2)
-        assert page.locator(".sheet-entry-table thead th").count() == page.locator(".sheet-entry-cell").count() // 2 + 1
+        expect(page.locator('[x-ref=sheetHead] th')).to_have_count(20)
+        expect(page.locator(".sheet-entry-cell")).to_have_count(36)
 
         entry_cell = page.locator(".sheet-entry-cell").first
         entry_cell.click()
         expect(entry_cell).to_have_text("X")
-        page.locator(".sheet-entry-wrap").focus()
+        page.locator("[x-ref=sheetWrap]").focus()
         page.keyboard.press("Space")
         expect(entry_cell).to_have_text("")
         page.keyboard.press("Enter")
         expect(entry_cell).to_have_text("X")
 
-        page.locator(".export-menu summary").click()
-        expect(page.locator(".export-menu .split-menu-panel")).to_be_visible()
-        expect(page.locator(".export-menu form").nth(0)).to_be_visible()
-        page.locator(".export-menu summary").click()
+        selected_id = entry_cell.get_attribute("data-entry-swimmer-id")
+        selected_event = entry_cell.get_attribute("data-entry-event")
         page.get_by_role("button", name="Save and exit").click()
         expect(page.locator(".sheet-edit-menu summary")).to_be_visible()
+        saved = page.request.get(f"{base_url}/api/v1/meets/{planned_meet_id}/entry-sheet").json()["data"]
+        assert saved["entries"] == [{"swimmer_id": int(selected_id), "event_key": selected_event}]
 
-        results_requests = []
-        page.on("request", lambda request: results_requests.append(request.url) if "/api/v1/reports/group-times?" in request.url else None)
+        requests = []
+        page.on("request", lambda request: requests.append(request.url) if "/api/v1/reports/group-times?" in request.url else None)
         page.goto(f"{base_url}/spreadsheet?planned_meet_id={planned_meet_id}")
-        expect(page.locator(".sheet-entry-title")).to_contain_text("Browser Future Meet")
-        expect(page.locator(".sheet-entry-row")).to_have_count(2)
-        assert results_requests == []
-        page.get_by_role("button", name="Cancel", exact=True).click()
-
-        page.evaluate("window.localStorage.clear()")
-        page.goto(f"{base_url}/spreadsheet?planned_meet_id={planned_meet_id}")
-        expect(page.locator(".sheet-entry-title")).to_contain_text("Browser Future Meet")
         expect(page.locator(".sheet-entry-row")).to_have_count(41)
+        expect(page.locator(".is-focused-meet .is-entered")).to_have_count(1)
+        assert len(requests) == 1 and "edit_entries=1" in requests[0]
         page.locator(".export-menu summary").click()
         export_box = page.locator(".export-menu .split-menu-panel").bounding_box()
         assert export_box is not None
@@ -4561,3 +4556,58 @@ def test_static_demo_stays_under_one_frontend_entry_point(tmp_path) -> None:
         server.shutdown()
         thread.join(timeout=5)
         server.server_close()
+
+
+def test_group_times_inline_entries_keep_results_and_save_two_meets():
+    from swimresults.meets.repository import create_planned_meet
+    from swimresults.meets.service import validate_meet_form
+
+    meet_ids = []
+
+    def add_meets(fixture):
+        with connect_test_db(fixture.db_path) as connection:
+            connection.row_factory = sqlite3.Row
+            for name in ('Spring Classic', 'Regional Finals'):
+                meet_ids.append(create_planned_meet(connection, validate_meet_form(
+                    {'name': name, 'start_date': '2026-03-22', 'course': 'Y'},
+                    timestamp='2026-03-01', actor='test')))
+
+    with browser_app(include_linked_meet=True, fixture_hook=add_meets) as (base, _), browser_pages() as browser:
+        page = browser.new_page(viewport={'width': 1440, 'height': 900})
+        errors, writes = [], []
+        page.on('pageerror', lambda error: errors.append(str(error)))
+        page.on('request', lambda req: writes.append(req.post_data_json) if req.url.endswith('/meets/entries') else None)
+        page.add_init_script("window.violations=[]; addEventListener('securitypolicyviolation', e=>violations.push(e.violatedDirective))")
+        login(page, base)
+        page.goto(f'{base}/team-results/group-sheet?season=29:Y&gender=F&age_group=15-16')
+        expect(page.locator('.sheet-meet-row').filter(has_text='52.10')).to_contain_text('52.10')
+        page.locator('.sheet-edit-menu summary').click()
+        page.get_by_role('button', name='Edit entries').click()
+        expect(page.locator('.sheet-entry-row')).to_have_count(6)
+        expect(page.locator('.sheet-best-label').first).to_be_visible()
+        expect(page.locator('.sheet-meet-row').filter(has_text='52.10')).to_contain_text('52.10')
+        expect(page.locator('.sheet-meet-row').filter(has_text='52.10').locator('[role=button]')).to_have_count(0)
+        expect(page.locator('.sheet-age-filter input:checked')).to_have_count(1)
+        expect(page.locator('.sheet-filters select[x-model=gender]')).to_have_value('F')
+        for meet_id in meet_ids:
+            cell = page.locator(f'[data-entry-meet-id="{meet_id}"][data-entry-swimmer-id="1"][data-entry-event="50 FR"]')
+            cell.click()
+            expect(cell).to_have_text('X')
+        page.keyboard.press('ArrowRight')
+        page.keyboard.press('Space')
+        expect(page.get_by_role('searchbox')).to_have_count(0)
+        gender = page.locator('.sheet-filters select[x-model=gender]')
+        gender.select_option('M')
+        expect(page.locator('.sheet-entry-row')).to_have_count(0)
+        gender.select_option('F')
+        expect(page.locator('.sheet-entry-row .is-entered')).to_have_count(3)
+        page.get_by_role('button', name='Save and exit').click()
+        expect(page.locator('.sheet-edit-menu summary')).to_be_visible()
+        assert len(writes) == 1
+        assert [(row['planned_meet_id'], row['event_key']) for row in writes[0]['changes']] == [
+            (meet_ids[0], '50 FR'), (meet_ids[1], '50 FR'), (meet_ids[1], '100 FR'),
+        ]
+        for meet_id, expected in zip(meet_ids, [['50 FR'], ['100 FR', '50 FR']], strict=True):
+            sheet = page.request.get(f'{base}/api/v1/meets/{meet_id}/entry-sheet').json()['data']
+            assert sheet['entries'] == [{'swimmer_id': 1, 'event_key': key} for key in expected]
+        assert errors == [] and page.evaluate('violations') == []

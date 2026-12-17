@@ -272,19 +272,19 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 ### F16 — Build and save meet entries
 
 - **Actor:** Coach, admin, or owner with write access.
-- **Entry point:** `/club/<slug>/team-results/group-sheet?planned_meet_id=<id>`.
+- **Entry point:** Group Times → Edit → Edit entries, or Mark entries on a meet.
 - **Preconditions:** Planned meet exists and entry rows are within the user's roster scope.
-- **Inputs:** Swimmer/event selections plus entry search, gender filter, and entered-only display filter.
+- **Inputs:** Season, gender, age groups and swimmer/event selections across planned meets.
 - **Logic:**
   1. Each checked swimmer/event pair represents one saved entry.
-  2. Save replaces the editable entry state with the submitted pairs for that meet.
+  2. Save and exit commits changed cells across all edited meets together. A rejected change rolls back the entire save.
   3. Duplicate pairs are stored once.
   4. Unsaved changes trigger a leave/cancel warning.
-  5. Search and gender filters change visible rows only; they do not delete hidden entries.
-  6. Linking imported HY3 results to a past planned meet merges imported individual swimmer/event pairs into saved entries without duplicating manual entries.
-  7. Meet choices are searchable and newest-first; this does not change Meets table sorting. Entry mode uses a single meet heading with cell/keyboard help in its tooltip, without the redundant counts/instruction banner.
+  5. Changing gender or age filters preserves drafts for hidden swimmers.
+  6. The first linked results file replaces the entire plan, even for a partial meet. Entries becomes read-only and shows each individual swimmer/event pair once across all linked files, including DQs. Later files update the marks.
+  7. Group Times keeps PBs, recorded swims and selected filters visible while editing. It reveals all unlinked, non-cancelled meets in the selected course season, including empty and past meets. Mark entries opens the same grid with the meet highlighted and all authorized groups selected.
   8. Entries shares the results grid's scroll-only immersive mode. Desktop controls collapse proportionally over 240px of grid scrolling; mobile retains natural page scrolling. Exit smoothly returns to the top (instant with reduced motion), restoring filters and Save/Cancel without losing marks; navigation clears immersive state.
-  9. Live coach restrictions and age on the actual meet date bound the complete editable seasonal roster, including swimmers without results. One snapshot merges saved entries and exact linked source contributions for both the editor and meet-page counts. Relay-only, unknown-stroke and missing-distance results establish participation without creating individual event marks; only catalog-valid individual pairs are merged. Scoped saves preserve entries belonging to hidden swimmers.
+  9. Saved seasonal groups and live coach permissions bound the roster. The meet date selects the competition roster. The pool course selects the event catalog. The grid and meet-page counts use the same snapshot of saved entries before linking and exact source contributions afterward. Relay-only, unknown-stroke and missing-distance results establish participation without creating individual event marks; only catalog-valid individual pairs receive X marks. Scoped saves preserve entries belonging to hidden swimmers.
 - **Observable result:** Reopening entry mode reproduces the saved checked pairs; imported historical pairs appear for the historical roster season.
 - **State change:** Planned-meet entry rows and audit data.
 - **Key files:** `src/swimresults/meets/entries_web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/results/groups/repository.py`, `src/swimresults/meets/service.py`, `src/swimresults/meets/repository.py`, `templates/spreadsheet.html`, `static/sheet.js`, `static/sheet.css`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`, `tests/test_real_hy3_pipeline.py`.
@@ -295,7 +295,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
 - **Entry point:** Planned-meet entry export action.
 - **Preconditions:** Planned meet exists.
 - **Inputs:** Planned meet and export format (`csv` or workbook route supported by the page).
-- **Logic:** Export reads the complete course event catalog and saved entry pairs; unsaved browser selections are not authoritative until saved.
+- **Logic:** Export uses the complete course event catalog with saved pairs before results are linked and recorded pairs afterward. Unsaved browser changes stay out of downloads.
 - **Observable result:** Download contains the entered swimmers and events for the selected meet and no other tenant's data.
 - **State change:** None.
 - **Key files:** `src/swimresults/meets/entries_web.py`, `src/swimresults/results/groups/service.py`, `src/swimresults/meets/exports.py`, `src/swimresults/results/exports/repository.py`, `templates/spreadsheet.html`, `templates/planned_meet_detail.html`, `static/sheet.js`, `tests/test_spreadsheet_service.py`, `tests/test_webapp.py`, `tests/test_browser_workflows.py`.
@@ -331,7 +331,7 @@ Every club workspace URL begins with `/club/<slug>/`. Tenant-scoped reads and wr
   3. Other-team records are excluded unless the workflow explicitly identifies them as club swimmers.
   4. Confirm persists decisions; the durable worker atomically writes only included identities and results.
   5. Re-import duplicate protection prevents duplicate result rows.
-  6. IF linked to a planned meet, THEN imported individual swimmer/event pairs are merged into meet entries.
+  6. Linking results replaces coach selections with the individual events in the linked files.
   7. Leaving an active review through Back to meet(s) or Choose a different file requires unsaved-work confirmation.
   8. A conflicting date of birth puts the swimmer in Need your decision. Matching imports their swims and keeps the existing roster birthdate. Save a verified correction through Edit swimmer.
 - **Observable result:** Confirmation summary reports connected, created, ignored, and unresolved records and the number of written results; review actions remain pinned above the bottom content with reserved scroll clearance, and the Past result files list stays hidden during review.
@@ -419,7 +419,7 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   1. Roster and result filters are applied by the backend to the selected tenant.
   2. The selected course-season must have reached its canonical availability date; future pairs are rejected even if stale data exists.
   3. The selected age group uses the swimmer's saved assignment for the explicit CourseSeason, independently of birthday age and recorded swim ages.
-  4. A result meet is included if and only if at least one swimmer in the selected gender/age roster group has a result at that meet.
+  4. Ordinary viewing includes meets with an eligible result or a saved unlinked entry in the selected group. Inline editing also includes empty eligible planned meets.
   5. Once a meet is included, every swimmer in the selected group receives that meet row; swimmers who did not attend have `participated: false` and blank cells.
   6. Meet event-age eligibility does not add a meet where nobody in the selected group swam and does not remove a meet where a selected-group swimmer swam.
   7. The grid includes selected-roster swimmers with no matching result.
@@ -459,10 +459,10 @@ Pages load shared shell behavior plus their own declared feature scripts/styles.
   2. Workbook/CSV sheets use the same group-participation meet set as Group Times.
   3. Exact-age workbook tabs inside one standards group share that group's meet set; for example, a meet attended by one 11–12 boy appears on both Boys 11 and Boys 12 tabs with blank cells for non-participants.
   4. Workbook/CSV sheets preserve swimmer ordering, event labels, and formatted times from the selected view. Excel colors meet times and Previous Bests using the cuts and saved competition age for the exported course-season roster.
-  5. Tabs are derived from the selected roster, so a season with saved entries but no recorded times still exports its swimmers and entry marks.
+  5. Tabs follow the selected roster. Saved X marks appear in Group Times and downloads only for unlinked meets. After linking, events without eligible times stay blank, even on previously imported meets.
   6. Tenant and coach/family scopes are enforced again on the export request.
   7. The export rejects a course-season that has not reached its canonical availability date.
-  8. Every linked meet uses its current club-owned planned title for timed, entry-only and blank rows; workbook/current-view CSV/CSV ZIP match Group Times, Individual Times/options and analysis. HY3/re-import retains original source titles without overwriting the planned title, actual swim dates, facts or standards classification. Unlinked or ambiguously linked sources retain imported result names without duplicate rows.
+  8. Every linked meet uses its current club-owned planned title for timed and blank rows; workbook/current-view CSV/CSV ZIP match Group Times, Individual Times/options and analysis. HY3/re-import retains original source titles without overwriting the planned title, actual swim dates, facts or standards classification. Unlinked or ambiguously linked sources retain imported result names without duplicate rows.
   9. Workbook and grouped CSV selections resolve authorized exact-age tabs before loading history. Absent group tokens mean every permitted group; a supplied selection with no valid authorized tabs returns 400. Repeated/overlapping tokens do not duplicate tabs. Selected tabs share one request-local data load and one projection per required gender/standards context, retaining each band's common meet set. Ungrouped CSV remains the current-view download.
 - **Observable result:** Download contains the same selected result set as Group Times and excludes hidden tenant or scope data.
 - **State change:** None.
@@ -727,7 +727,7 @@ Re-upload after meet deletion: a completed submission whose latest import run is
 
 Global password recovery opens a club picker. The five-step coach tour begins with roster setup and describes HY3, MDB and ZIP imports. Roster CSV/XLSX guidance includes a downloadable header template. Uploaded season setup/correction first validates a replacement inside a rolled-back transaction, presents profile/member counts, then requires a signed, account/club/roster-bound confirmation before committing; membership changes since review require another review. Manual roster editing and roster copy retain their existing preview/save workflow.
 
-Meet detail counts effective entries with the same scope as the entry editor (saved selections plus imported swims, including DQs as participation). Home calls its lighter count saved planned entries. Entry columns always use the full course-valid event catalog. Open results carries the fixed roster/result season and linked meet IDs into the shared Individual Times framework, lists only meet participants with valid-result counts, removes general results controls, and provides one return-to-meet action.
+Meet detail counts the entries visible in the scoped grid. Home shows saved planned entries for upcoming unlinked meets and “Results added” once linked. Entry columns always use the full course-valid event catalog. Open results carries the fixed roster/result season and linked meet IDs into the shared Individual Times framework, lists only meet participants with valid-result counts, removes general results controls, and provides one return-to-meet action.
 
 Quick Share blocks multiple age groups and incomplete group scope; wider access requires an explicit choice in Family Access. A single group link covers its year, gender and age group across Short and Long Course; the recipient preview states this. Analysis, Quick Share and relay editing use native modal dialogs.
 

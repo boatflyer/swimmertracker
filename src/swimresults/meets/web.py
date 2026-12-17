@@ -232,10 +232,6 @@ def register_meet_routes(
         if entry_sheet is None:
             return Response("That planned meet could not be found.", status=404)
         meet = entry_sheet["meet"]
-        meet["entry_count"] = len(entry_sheet["entries"])
-        meet["entered_swimmer_count"] = len(
-            {entry["swimmer_id"] for entry in entry_sheet["entries"]}
-        )
         roster_key = f"{meet['season_id']}:{meet_course_type_for_date(date.fromisoformat(meet['start_date']))}"
         results_url = url_for(
             "results_page",

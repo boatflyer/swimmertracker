@@ -103,9 +103,9 @@ Meets is the calendar/work queue. The list supports status filtering and two cre
 4. saved imports and meet information;
 5. destructive actions in a quieter overflow area.
 
-Every meet uses the full course-valid individual event catalog. Entry editing occurs in Group Times so the same swimmer/event grid can show saved selections, seed data, and existing times; the shared meet picker supports search by name, date, or location. Search, gender/age filtering, entered-only filtering, clear filters, unsaved-change warnings, and return-to-meet context are part of the workflow.
+Group Times → Edit → Edit entries keeps the current filters, previous bests and recorded times in the grid. Coaches can mark multiple meets with a click, Space or Enter and navigate with arrow keys. Opening Mark entries from a meet highlights its rows and selects the full authorized roster. Saving or cancelling returns to that meet.
 
-Entry mode keeps a single **Meet entries · {meet name}** heading with an adjacent keyboard/cell-help tooltip. Do not add a second swimmer/event/entry-count banner or persistent instruction text. Entries shares the results grid's scroll-only immersive mode; there is no enter button. On desktop, controls slide out continuously over the first 240px of grid scrolling and return along the same path when scrolling back. On mobile, preserve natural page scrolling rather than switching abruptly into a fixed viewport. **Exit Immersive** smoothly returns to the top (instant for reduced-motion preferences). Editing remains keyboard-accessible, marks survive scrolling, and leaving the workspace clears immersive state.
+PB and entry editing share the same editing bar, Cancel and Save and exit controls. Use the existing group filters without adding a search field or meet selector. For linked results, show **View entries** on the meet, display **Read-only · From results**, keep filters and downloads, and offer **Done** to exit. Do not add a second swimmer/event/entry-count banner or persistent instruction text. Entries shares the results grid's scroll-only immersive mode; there is no enter button. On desktop, controls slide out continuously over the first 240px of grid scrolling and return along the same path when scrolling back. On mobile, preserve natural page scrolling rather than switching abruptly into a fixed viewport. **Exit Immersive** smoothly returns to the top (instant for reduced-motion preferences). Editing remains keyboard-accessible, marks survive scrolling, and leaving the workspace clears immersive state.
 
 ### 3. Import results
 
@@ -218,7 +218,7 @@ Family access persists across browser restarts until its link expires or is revo
 - Keep list filters and creation actions visible without hiding the table/workspace behind a decorative fold.
 - Use the shared data-table panel, compact toolbar, sticky thin column header, and common search/sort maintainer also used by Roster.
 - Treat the meet workspace as the center for entries, imports, and results follow-up.
-- Entry editing always exposes the complete pool-course event catalog and uses a searchable meet picker; there is no separate offered-event program.
+- Entry editing exposes the complete pool-course event catalog and shows every eligible planned meet, even with zero marks.
 - Primary actions are visible; destructive actions remain confirmed and visually secondary.
 - Saving should return to a predictable state and preserve explicit origin/return context.
 
@@ -394,7 +394,7 @@ Put stable interaction assertions in `tests/test_browser_workflows.py` and serve
 
 Completed upload review opens as a read-only snapshot and remains available when the original file is absent. When the durable submission retains its normalized artifact, **Update decisions** explicitly reopens that submission with its prior choices without another upload or parse; otherwise the page explains that the artifact is unavailable. Legacy imports honestly show aggregate totals instead of reconstructed decisions. Upload uses measured XHR byte progress. Saved job pages allow background continuation and reload. Reading/saving use honest indeterminate states; batch labels count actual ready/finished files. Saved review omits the repeated Complete/Results added banner and does not warn about unsaved choices until editing is reopened.
 
-A linked meet has one editable club-owned display title across Individual Times, analysis, Group Times/inspector and downloaded rows, including entry-only and blank rows. HY3 titles remain source provenance and never overwrite a saved planned title. A title edit does not change actual swim dates, season/course or standards classification.
+A linked meet has one editable club-owned display title across Individual Times, analysis, Group Times/inspector and downloaded rows, including blank rows. HY3 titles remain source provenance and never overwrite a saved planned title. A title edit does not change actual swim dates, season/course or standards classification.
 
 Meet deletion confirmation states linked time and entry counts and explains that another saved source can preserve a time. Owner unlinked-result review explicitly warns that candidates may be legitimate history and makes no changes. The analysis panel retains chart, event/course picker and PB behavior while requesting the shared swimmer-detail history projection with the selected roster.
 

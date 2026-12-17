@@ -1,7 +1,7 @@
 from __future__ import annotations
 from swimresults.results.standards.cache import StandardsSnapshot, with_standards_connection
 from swimresults.results.standards.loader import load_illinois_standards
-from swimresults.shared.ages import SeasonAgeAssignment
+from swimresults.shared.ages import SeasonAgeAssignment, assignment_metadata
 from swimresults.shared.season_age_scope import assignment_allows
 
 import logging
@@ -18,11 +18,13 @@ from swimresults.shared.constants import (
     SPREADSHEET_COURSE_LABELS,
 )
 from swimresults.shared.season import (
+    course_type,
     is_course_season_available,
     roster_season_label,
 )
 from swimresults.shared.time_utils import age_group_for_age, illinois_age_label, standards_age_group_for_coach_band, standards_event_name
 from swimresults.results.standards.service import (
+    individual_event_catalog,
     spreadsheet_cell_payload,
     spreadsheet_columns,
     spreadsheet_cut_rows,
@@ -61,6 +63,7 @@ class GroupTimesSelection:
     columns: tuple[str, ...]
     swimmer_ids: tuple[int, ...]
     roster_rows: tuple[dict[str, object], ...]
+    edit_entries: bool = False
     standards: StandardsSnapshot | None = field(default=None, compare=False, repr=False)
 
 
@@ -75,7 +78,10 @@ class GroupTimesData:
 
 
 @with_standards_connection
-def normalize_group_times_selection(connection, *, season_id="", gender="", age_group="", age_groups=(), course=SPREADSHEET_COURSE_CODE, roster_rows=None):
+def normalize_group_times_selection(
+    connection, *, season_id="", gender="", age_group="", age_groups=(),
+    course=SPREADSHEET_COURSE_CODE, roster_rows=None, edit_entries=False, entry_roster="",
+):
     from swimresults.shared.standard_applicability import standards_for_season
 
     try:
@@ -84,7 +90,8 @@ def normalize_group_times_selection(connection, *, season_id="", gender="", age_
         selected_season = None
     with standards_for_season(selected_season):
         return _normalize_group_times_selection(connection, season_id=season_id, gender=gender, age_group=age_group,
-            age_groups=age_groups, course=course, roster_rows=roster_rows)
+            age_groups=age_groups, course=course, roster_rows=roster_rows,
+            edit_entries=edit_entries, entry_roster=entry_roster)
 
 
 def _normalize_group_times_selection(
@@ -96,6 +103,8 @@ def _normalize_group_times_selection(
     age_groups: tuple[str, ...] = (),
     course: str = SPREADSHEET_COURSE_CODE,
     roster_rows: tuple[dict[str, object], ...] | None = None,
+    edit_entries: bool = False,
+    entry_roster: str = "",
 ) -> GroupTimesSelection:
     if gender not in {"", "M", "F"}:
         raise ValueError("Choose a valid gender.")
@@ -113,13 +122,15 @@ def _normalize_group_times_selection(
     )
     if course_code is None:
         raise ValueError("Choose a valid course.")
+    if entry_roster and (not edit_entries or entry_roster not in {"short", "long"}):
+        raise ValueError("Choose a valid entry roster.")
+    roster_course_type = entry_roster or course_type(course_code)
     if season_id_value is not None and not is_course_season_available(
-        season_id_value, course_code
+        season_id_value, roster_course_type
     ):
         raise ValueError("That course season is not available yet.")
     course_label = SPREADSHEET_COURSE_LABELS.get(course_code, SPREADSHEET_COURSE)
     course_aliases = SPREADSHEET_COURSE_ALIASES.get(course_code, (course_code,))
-    roster_course_type = "long" if course_code == "L" else "short"
     requested_age_groups = tuple(
         dict.fromkeys(age_groups or ((age_group,) if age_group else ()))
     )
@@ -133,25 +144,29 @@ def _normalize_group_times_selection(
             if (group := standards_age_group_for_coach_band(age_band))
         )
     )
-    column_age_groups = standards_age_groups
-    if ">18" in selected_age_groups and "17-18" not in column_age_groups:
-        column_age_groups = (*column_age_groups, "17-18")
-    columns = list(
-        dict.fromkeys(
-            event
-            for standards_age_group in column_age_groups
-            for row_gender in selected_genders
-            for event in spreadsheet_columns(
-                standards_age_group, row_gender, course=course_label
+    if edit_entries:
+        columns = [event["event_key"] for event in individual_event_catalog(course_label)]
+    else:
+        column_age_groups = standards_age_groups
+        if ">18" in selected_age_groups and "17-18" not in column_age_groups:
+            column_age_groups = (*column_age_groups, "17-18")
+        columns = list(
+            dict.fromkeys(
+                event
+                for standards_age_group in column_age_groups
+                for row_gender in selected_genders
+                for event in spreadsheet_columns(
+                    standards_age_group, row_gender, course=course_label
+                )
             )
         )
-    )
     selected_roster = ()
     if season_id_value is not None and selected_age_groups and columns:
         if roster_rows is None:
+            all_ages = edit_entries and set(selected_age_groups) == set(AGE_GROUPS)
             selected_roster = tuple(fetch_spreadsheet_roster_rows(
                 connection, season_id=season_id_value, course_type=roster_course_type,
-                gender=gender, age_groups=selected_age_groups,
+                gender=gender, age_groups=() if all_ages else selected_age_groups,
             ))
         else:
             selected_roster = tuple(
@@ -167,7 +182,7 @@ def _normalize_group_times_selection(
         gender=gender, age_groups=selected_age_groups,
         standards_age_groups=standards_age_groups, columns=tuple(columns),
         swimmer_ids=tuple(int(row["swimmer_id"]) for row in selected_roster),
-        roster_rows=selected_roster, standards=standards,
+        roster_rows=selected_roster, standards=standards, edit_entries=edit_entries,
     )
 
 
@@ -211,8 +226,8 @@ def project_group_times_payload(data: GroupTimesData, selection: GroupTimesSelec
 
 
 def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSelection) -> dict:
-    if (selection.season_id, selection.course_code) != (
-        data.selection.season_id, data.selection.course_code,
+    if (selection.season_id, selection.course_code, selection.roster_course_type) != (
+        data.selection.season_id, data.selection.course_code, data.selection.roster_course_type,
     ):
         raise ValueError("Choose the loaded course season.")
     if not set(selection.swimmer_ids).issubset(data.selection.swimmer_ids):
@@ -249,12 +264,12 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
     payload: dict = {
         "filters": {
             "season_id": season_id_value,
-            "season_label": roster_season_label(season_id_value, course_code),
+            "season_label": roster_season_label(season_id_value, selection.roster_course_type),
             "previous_season_id": season_id_value - 1
             if season_id_value is not None
             else None,
             "previous_season_label": (
-                roster_season_label(season_id_value - 1, course_code)
+                roster_season_label(season_id_value - 1, selection.roster_course_type)
                 if season_id_value is not None
                 else ""
             ),
@@ -289,6 +304,9 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
     planned_entries = data.planned_entries
     age_projections = {}
     for row in roster_rows:
+        if not row["_season_assignment"]:
+            age_projections[row["swimmer_id"]] = assignment_metadata(None)
+            continue
         assignment = SeasonAgeAssignment.from_json(row["_season_assignment"])
         metadata = assignment.metadata(selection.age_groups)
         metadata["competition_age"] = max(
@@ -298,6 +316,10 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
     for row in (*rows, *previous_best_rows, *roster_rows):
         row.update(age_projections[row["swimmer_id"]])
         row.pop("_season_assignment", None)
+    editable_ids = ()
+    if selection.edit_entries:
+        editable_ids = tuple(meet["planned_meet_id"] for meet in planned_meets if not meet["linked"])
+        payload["editable_meet_ids"] = editable_ids
     payload["athletes"] = filter_meets_for_group_participation(
         build_athletes_payload(
             result_rows=rows,
@@ -314,7 +336,8 @@ def _project_group_times_payload(data: GroupTimesData, selection: GroupTimesSele
                 candidate_lookup=lru_cache(maxsize=None)(standard_candidates),
                 illinois_lookup=load_illinois_standards(),
             ),
-        )
+        ),
+        editable_ids=editable_ids,
     )
 
     payload["top_cut_rows"] = build_top_cut_rows(
@@ -344,11 +367,13 @@ def build_spreadsheet_payload(
     age_group: str = "",
     age_groups: tuple[str, ...] = (),
     course: str = SPREADSHEET_COURSE_CODE,
+    edit_entries: bool = False,
+    entry_roster: str = "",
 ) -> dict:
     started_at = time.perf_counter()
     selection = normalize_group_times_selection(
         connection, season_id=season_id, gender=gender, age_group=age_group,
-        age_groups=age_groups, course=course,
+        age_groups=age_groups, course=course, edit_entries=edit_entries, entry_roster=entry_roster,
     )
     payload = project_group_times_payload(load_group_times_data(connection, selection), selection)
     logger.info(

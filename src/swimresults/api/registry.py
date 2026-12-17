@@ -59,7 +59,7 @@ QUERY_SPECS = {
             "group-times.results",
             "results.read",
             SHEETS,
-            "season season_id course gender age_group",
+            "season season_id course gender age_group edit_entries entry_roster",
         ),
         spec(
             "meet.entry-sheet",

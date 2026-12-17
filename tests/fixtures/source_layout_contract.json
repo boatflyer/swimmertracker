@@ -394,6 +394,15 @@
       }
     ],
     [
+      "/club/<club_slug>/api/v1/meets/entries",
+      "spreadsheet_entry_changes",
+      [
+        "OPTIONS",
+        "POST"
+      ],
+      null
+    ],
+    [
       "/club/<club_slug>/api/v1/personal-bests",
       "manual_personal_best_update",
       [
@@ -1204,6 +1213,8 @@
       "inputs": [
         "age_group",
         "course",
+        "edit_entries",
+        "entry_roster",
         "gender",
         "season",
         "season_id"

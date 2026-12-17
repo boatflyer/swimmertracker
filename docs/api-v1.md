@@ -46,8 +46,8 @@ All versioned mutations accept JSON except submission creation, which accepts mu
 | POST | `/meets` | Create; 201, ETag and Location |
 | GET | `/meets/{id}` | Details and ETag |
 | PATCH | `/meets/{id}` | Partial update; required `If-Match`; 200 |
-| POST | `/meets/{id}/events` | `{event_keys: [...]}`; scoped coaches cannot replace the full program |
-| POST | `/meets/{id}/entries` | `{entries: [{swimmer_id, event_key}], gender?, age_groups?}`; preserves entries outside the authorized selection |
+| POST | `/meets/entries` | `{changes: [{planned_meet_id, swimmer_id, event_key, entered}]}` with 1–10000 distinct cells and boolean `entered`. One transaction returns `saved` and `planned_meet_ids`. A rejected cell cancels the batch. |
+| POST | `/meets/{id}/entries` | `{entries: [{swimmer_id, event_key}], gender?, age_groups?}`; preserves entries outside the authorized selection. Linked meets reject saves with 403 |
 
 Meet fields: `name`, `start_date`, `end_date`, `venue`, `course`, `entry_deadline`, `notes`, `status`. Unknown fields and non-text/non-null values are rejected. Name and start date are required on creation. The representation exposes `id` and `revision`, not physical table names. Missing revision is 428; stale revision 412. Revision comparison and the write occur in one transaction. Deleting a meet remains the existing explicit HTML operation; V1 does not redefine it.
 

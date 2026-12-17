@@ -272,7 +272,9 @@ def fetch_spreadsheet_planned_meets(
     placeholders = ", ".join("?" for _ in course_aliases)
     rows = connection.execute(
         f"""
-        SELECT planned_meet_id, name AS meet_name, start_date AS meet_date, end_date, venue, course, status
+        SELECT planned_meet_id, name AS meet_name, start_date AS meet_date, end_date, venue, course, status,
+            EXISTS (SELECT 1 FROM planned_meet_result_links link
+                    WHERE link.planned_meet_id = planned_meets.planned_meet_id) AS linked
         FROM planned_meets
         WHERE season_id = ?
           AND course IN ({placeholders})
@@ -302,6 +304,10 @@ def fetch_spreadsheet_planned_entries(
         WHERE planned_meet_id IN ({placeholders})
           AND swimmer_id IN ({swimmer_placeholders})
           AND entry_status = 'entered'
+          AND NOT EXISTS (
+              SELECT 1 FROM planned_meet_result_links link
+              WHERE link.planned_meet_id = planned_meet_entries.planned_meet_id
+          )
           AND NOT EXISTS (
               SELECT 1
               FROM team_roster_members archive_member

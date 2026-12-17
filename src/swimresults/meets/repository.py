@@ -40,13 +40,11 @@ def list_planned_meets(connection: sqlite3.Connection) -> list[dict[str, Any]]:
         SELECT
             m.*,
             (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL AND {active_sql}) AS swimmer_count,
-            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entered_swimmer_count,
-            (SELECT COUNT(*) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entry_count,
             (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
         ORDER BY m.start_date ASC, m.name COLLATE NOCASE
         """,
-        (*active_params, *active_params, *active_params),
+        active_params,
     ).fetchall()
     return [dict(row) for row in rows]
 
@@ -60,13 +58,11 @@ def fetch_planned_meet(
         SELECT
             m.*,
             (SELECT COUNT(*) FROM swimmers s WHERE s.last_error IS NULL AND {active_sql}) AS swimmer_count,
-            (SELECT COUNT(DISTINCT e.swimmer_id) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entered_swimmer_count,
-            (SELECT COUNT(*) FROM planned_meet_entries e JOIN swimmers s ON s.swimmer_id = e.swimmer_id WHERE e.planned_meet_id = m.planned_meet_id AND {active_sql}) AS entry_count,
             (SELECT COUNT(DISTINCT l.imported_meet_id) FROM planned_meet_result_links l WHERE l.planned_meet_id = m.planned_meet_id) AS imported_meet_count
         FROM planned_meets m
         WHERE m.planned_meet_id = ?
         """,
-        (*active_params, *active_params, *active_params, planned_meet_id),
+        (*active_params, planned_meet_id),
     ).fetchone()
     return dict(row) if row else None
 
@@ -343,6 +339,9 @@ def link_imported_meet(
         (planned_meet_id, imported_meet_id, source_file, linked_at, actor),
     )
     connection.execute(
+        "DELETE FROM planned_meet_entries WHERE planned_meet_id = ?", (planned_meet_id,)
+    )
+    connection.execute(
         "UPDATE planned_meets SET status = 'completed', updated_at = ? WHERE planned_meet_id = ?",
         (linked_at, planned_meet_id),
     )
@@ -403,9 +402,20 @@ def replace_planned_meet_entries(
     updated_at: str,
     actor: str,
     visible_swimmer_ids: set[int],
+    changed_cells: tuple[tuple[int, str], ...] | None = None,
 ) -> None:
     with transaction(connection):
-        if visible_swimmer_ids:
+        if connection.execute(
+            "SELECT 1 FROM planned_meet_result_links WHERE planned_meet_id = ? LIMIT 1",
+            (planned_meet_id,),
+        ).fetchone():
+            raise ValueError("Entries are read-only because results are linked to this meet.")
+        if changed_cells is not None:
+            connection.executemany(
+                "DELETE FROM planned_meet_entries WHERE planned_meet_id=? AND swimmer_id=? AND event_key=?",
+                [(planned_meet_id, swimmer, event) for swimmer, event in changed_cells],
+            )
+        elif visible_swimmer_ids:
             placeholders = ", ".join("?" for _ in visible_swimmer_ids)
             connection.execute(
                 f"DELETE FROM planned_meet_entries WHERE planned_meet_id = ? AND swimmer_id IN ({placeholders})",

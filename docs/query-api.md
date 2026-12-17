@@ -17,11 +17,13 @@ Group Times uses empty/omitted `gender` for All. Its athlete projection includes
 | `/api/v1/athletes` | `results.read` | results_page | `age_group`, `gender`, `meet_id`, `roster_key`, `search` | Selected club roster intersected with effective gender/age scope | 50000 |
 | `/api/v1/athletes/<int:swimmer_id>` | `results.read` | results_page | `age_group`, `course`, `event_name`, `event_search`, `include`, `meet_id`, `pb_only`, `roster_key`, `season_key`, `swimmer_id*` | Same membership and scope as list; invisible ID returns 404 | 50000 |
 | `/api/v1/reports/group-times/options` | `results.read` | spreadsheet_all, spreadsheet_group | None | Effective family/coach season, gender and age choices | 50000 |
-| `/api/v1/reports/group-times` | `results.read` | spreadsheet_all, spreadsheet_group | `age_group`, `course`, `gender`, `season`, `season_id` | Selected club roster and participation; family season is authoritative | 50000 |
+| `/api/v1/reports/group-times` | `results.read` | spreadsheet_all, spreadsheet_group | `age_group`, `course`, `edit_entries`, `entry_roster`, `gender`, `season`, `season_id` | Selected club roster and participation; family season is authoritative | 50000 |
 | `/api/v1/meets/<int:planned_meet_id>/entry-sheet` | `results.read` | None | `age_group`, `gender`, `planned_meet_id*` | Club-owned planned meet and roster; no family access | 50000 |
 | `/api/v1/reports/relays` | `relays.read` | None | `age_group*`, `course*`, `gender*`, `relay_type*` | Selected club roster and championship age context | 50000 |
 | `/api/v1/standards` | `results.read` | results_page, spreadsheet_all, spreadsheet_group | None | Applied standards for the current club behind results capability | 50000 |
 | `/api/v1/meet-results/runs/<int:import_run_id>` | `imports.manage` | None | `import_run_id*` | Exact import ID in the current club namespace; no private review evidence | 50000 |
+
+Meet managers can request `edit_entries=1` on Group Times to include editable meet IDs, empty planned rows and the full event catalog. A meet link supplies `entry_roster` to select the calendar roster independently of the pool course. The entry sheet exposes `can_view` for opening the grid and `can_edit` for saving marks. Once a results file is linked, the sheet returns only recorded individual events within the authorized roster, including DQs. Counts use the same pairs. Group Times omits planned X marks for the entire linked meet, even when the file covers only some swimmers.
 
 Swimmer charts request `/api/v1/athletes/<id>?include=history,standards`; the `history` projection uses the same scoped result rows as `data.results`. `event_name` and `course` select the chart event, while `roster_key` controls membership. Chart PB milestones and age guides are derived in JavaScript; historical age/classification remain server-owned.
 

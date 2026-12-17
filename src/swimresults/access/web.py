@@ -215,6 +215,7 @@ def register_auth_routes(
         "current_season_edit",
         "current_season_edit_save",
         "spreadsheet_meet_entries_update",
+        "spreadsheet_entry_changes",
     }
     parent_results_endpoints = {"index", "results_page", "help"}
     parent_spreadsheet_endpoints = {"spreadsheet", "help"}

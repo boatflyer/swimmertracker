@@ -117,22 +117,21 @@ SwimLib.registerComponents(() => {
     virtualResultFrame: null,
     inspectorTouchStartY: null,
     inspectorTouchAllowed: false,
-    plannedMeets: [],
-    meetSearch: "",
-    selectedPlannedMeetId: "",
+    entryContext: null,
+    inlineEntries: false,
+    entryChanges: {},
     entryPlannedMeetId: "",
     entrySheet: null,
     entryLoading: false,
     entrySaving: false,
     entryError: "",
-    entryEditMode: false,
+    entryReadOnly: false,
     entryGender: "",
     entryAgeGroupsSelected: [],
     entrySearch: "",
     entryShowEnteredOnly: false,
     entryReturnUrl: "",
     meetEntries: {},
-    originalMeetEntries: {},
     canEditPreviousBests: false,
     pbEditMode: false,
     pbDrafts: {},
@@ -200,13 +199,7 @@ SwimLib.registerComponents(() => {
       this.initAbortController = new AbortController();
       const { signal } = this.initAbortController;
       const initialParams = new URLSearchParams(window.location.search);
-      const plannedMeetsNode = document.getElementById("planned-meets-data");
-      try {
-        const parsed = JSON.parse(plannedMeetsNode?.textContent || "[]");
-        this.plannedMeets = Array.isArray(parsed) ? parsed : [];
-      } catch (error) {
-        this.plannedMeets = [];
-      }
+      this.entryContext = JSON.parse(this.$root.querySelector("[data-entry-context]").textContent);
       this.onKeydown = this.handleKeydown.bind(this);
       window.addEventListener("keydown", this.onKeydown);
       this.onViewportScroll = () => {
@@ -216,6 +209,7 @@ SwimLib.registerComponents(() => {
       this.onViewportResize = () => {
         if (this.$root.hidden) return;
         this.setImmersiveMode(false);
+        if (this.inlineEntries && this.virtualResultsEnabled) this.renderTable();
         this.$nextTick(() => {
           this.measureImmersiveChrome();
           this.scheduleImmersiveSync();
@@ -231,8 +225,12 @@ SwimLib.registerComponents(() => {
         const message = this.pbDirty
           ? "Discard unsaved previous-best changes?"
           : "Discard unsaved meet-entry changes?";
-        if ((!this.entryDirty && !this.pbDirty) || window.confirm(message)) return;
-        event.preventDefault();
+        if (!this.entryDirty && !this.pbDirty) return;
+        if (!window.confirm(message)) {
+          event.preventDefault();
+          return;
+        }
+        this.entryChanges = {};
       };
       window.addEventListener("beforeunload", this.onBeforeUnload);
       document.addEventListener("swimresults:before-navigation", this.onBeforeNavigation);
@@ -304,7 +302,7 @@ SwimLib.registerComponents(() => {
       this.updateShareContext();
       const initialPlannedMeetId = String(this.$root.dataset.plannedMeetId || "");
       if (initialPlannedMeetId) {
-        await this.openMeetEntries(initialPlannedMeetId, { updateHistory: false });
+        await this.openMeetEntries(initialPlannedMeetId);
       } else if (this.hasFilters) {
         await this.generate();
       }
@@ -321,6 +319,20 @@ SwimLib.registerComponents(() => {
       if (this.initPromise) await this.initPromise;
       const url = new URL(value, window.location.href);
       const params = url.searchParams;
+      this.entryAbortController?.abort();
+      this.entryReadOnly = false;
+      this.inlineEntries = false;
+      this.filtersCollapsed = false;
+      this.entryChanges = {};
+      this.entryError = "";
+      this.entryPlannedMeetId = "";
+      this.entryReturnUrl = "";
+      const plannedMeetId = params.get("planned_meet_id");
+      if (plannedMeetId) {
+        this.entryReturnUrl = this.$root.dataset.entryReturnUrl || "";
+        await this.openMeetEntries(plannedMeetId);
+        return;
+      }
       const validSeasons = new Set((this.options?.seasons || []).map((row) => String(row.id)));
       const validGenders = new Set((this.options?.genders || []).map((row) => String(row.value)));
       const validAgeGroups = new Set((this.options?.age_groups || []).map(String));
@@ -338,67 +350,53 @@ SwimLib.registerComponents(() => {
     },
 
     async handleFilterChange() {
-      this.persistSelections();
       this.updateShareContext();
       await this.generate();
     },
 
-    openMeetPicker() {
-      this.selectedPlannedMeetId = this.entryPlannedMeetId || "";
-      this.meetSearch = "";
-      this.$refs.meetPickerDialog?.showModal();
-    },
-
-    get filteredPlannedMeets() {
-      return SwimLib.filterMeets(this.plannedMeets, this.meetSearch);
-    },
-
-    async openSelectedMeet() {
-      if (!this.selectedPlannedMeetId) return;
-      this.$refs.meetPickerDialog?.close();
-      await this.openMeetEntries(this.selectedPlannedMeetId);
-    },
-
-    async openMeetEntries(plannedMeetId, { updateHistory = true } = {}) {
-      this.pbEditMode = false;
-      const meet = this.plannedMeets.find((row) => String(row.planned_meet_id) === String(plannedMeetId));
-      if (meet) {
-        const meetCourse = String(meet.course || "").toUpperCase();
-        const normalizedMeetCourse = ["M", "S"].includes(meetCourse) ? "S" : meetCourse;
-        const meetSeason = `${meet.season_id || ""}:${normalizedMeetCourse}`;
-        if ((this.options?.seasons || []).some((row) => String(row.id) === meetSeason)) {
-          this.season = meetSeason;
-        }
-      }
-      this.entryPlannedMeetId = String(plannedMeetId || "");
-      this.selectedPlannedMeetId = this.entryPlannedMeetId;
-      this.setImmersiveMode(false);
+    async startEntryEditing() {
       this.closeInspector();
-      this.entryLoading = true;
       this.entryError = "";
-      this.entryEditMode = false;
-      this.resultsAbortController?.abort();
-      this.entryAbortController?.abort();
-      this.pbAbortController?.abort();
+      this.entryChanges = {};
+      this.entrySearch = "";
+      this.inlineEntries = true;
+      this.filtersCollapsed = this.nativePageScroll();
+      if (!this.ageGroupsSelected.length) this.ageGroupsSelected = [...this.options.age_groups];
+      await this.generate();
+    },
+
+    async openMeetEntries(plannedMeetId) {
+      const meet = this.entryContext;
+      if (!meet || String(meet.planned_meet_id) !== String(plannedMeetId) || meet.cancelled || !meet.available) {
+        this.entryError = "This meet is unavailable for entries.";
+        return;
+      }
+      if (!meet.season.course) {
+        this.entryError = "Choose a course on the meet page before marking entries.";
+        return;
+      }
+      this.entryPlannedMeetId = String(plannedMeetId);
+      if (!meet.linked) {
+        this.season = meet.season.id;
+        this.gender = "";
+        this.ageGroupsSelected = [...this.options.age_groups];
+        await this.startEntryEditing();
+        return;
+      }
+      this.entryLoading = true;
       this.entryAbortController = new AbortController();
       try {
         this.entrySheet = await SwimLib.fetchJson(
           SwimLib.clubUrl(`/api/v1/meets/${this.entryPlannedMeetId}/entry-sheet`),
           { signal: this.entryAbortController.signal },
         );
-        if (!this.entrySheet.can_edit) {
+        if (!this.entrySheet.can_view) {
           throw new Error(this.entrySheet.edit_error || "Meet entries cannot be edited.");
         }
         this.meetEntries = this.meetEntryObject(this.entrySheet.entries || []);
-        this.originalMeetEntries = { ...this.meetEntries };
-        this.entryEditMode = true;
+        this.entryReadOnly = true;
         this.closeInspector();
         this.$nextTick(() => this.renderEntryTable());
-        if (updateHistory) {
-          const url = new URL(window.location.href);
-          url.searchParams.set("planned_meet_id", this.entryPlannedMeetId);
-          window.history.replaceState({}, "", url);
-        }
       } catch (error) {
         this.entrySheet = null;
         if (error.name !== "AbortError") {
@@ -407,18 +405,6 @@ SwimLib.registerComponents(() => {
       } finally {
         this.entryLoading = false;
       }
-    },
-
-    exitEntryEditing() {
-      this.setImmersiveMode(false);
-      this.entryEditMode = false;
-      this.entrySheet = null;
-      this.entryPlannedMeetId = "";
-      this.selectedPlannedMeetId = "";
-      const url = new URL(window.location.href);
-      url.searchParams.delete("planned_meet_id");
-      window.history.replaceState({}, "", url);
-      this.$nextTick(() => this.renderTable());
     },
 
     meetEntryObject(rows) {
@@ -433,67 +419,58 @@ SwimLib.registerComponents(() => {
       return Boolean(this.meetEntries[this.meetEntryKey(swimmerId, eventKey)]);
     },
 
-    toggleMeetEntry(swimmerId, eventKey) {
-      if (!this.entrySheet?.can_edit) {
-        return;
+    toggleEntryCell(cell) {
+      if (this.loading || this.entrySaving || !this.inlineEntries || !cell?.dataset.entryMeetId) return;
+      const { entryMeetId, entrySwimmerId, entryEvent, original } = cell.dataset;
+      const key = `${entryMeetId}|${entrySwimmerId}|${entryEvent}`;
+      const entered = cell.getAttribute("aria-pressed") !== "true";
+      if (entered === (original === "true")) {
+        delete this.entryChanges[key];
+      } else {
+        this.entryChanges[key] = {
+          planned_meet_id: Number(entryMeetId), swimmer_id: Number(entrySwimmerId),
+          event_key: entryEvent, entered,
+        };
       }
-      const key = this.meetEntryKey(swimmerId, eventKey);
-      this.meetEntries[key] = !this.meetEntries[key];
-      const cell = this.$refs.entryBody?.querySelector(
-        `td[data-entry-swimmer-id="${CSS.escape(String(swimmerId))}"][data-entry-event="${CSS.escape(String(eventKey))}"]`,
-      );
-      if (cell) {
-        const entered = this.meetEntries[key];
-        cell.textContent = entered ? "X" : "";
-        cell.classList.toggle("is-entered", entered);
-        cell.setAttribute("aria-label", `${cell.dataset.entrySwimmerName}, ${eventKey}, ${entered ? "entered" : "not entered"}`);
-      }
+      cell.textContent = entered ? "X" : "";
+      cell.classList.toggle("is-entered", entered);
+      cell.setAttribute("aria-pressed", String(entered));
     },
 
-    async cancelEntryEditing() {
-      if (this.entryDirty && !window.confirm("Discard unsaved meet-entry changes?")) return;
-      this.meetEntries = { ...this.originalMeetEntries };
-      this.exitEntryEditing();
+    async finishEntries() {
+      this.entryChanges = {};
+      this.entryError = "";
+      this.entrySearch = "";
+      this.inlineEntries = false;
+      this.filtersCollapsed = false;
       if (this.entryReturnUrl) {
         await SwimNavigation.navigate(this.entryReturnUrl);
         return;
       }
-      if (this.hasFilters) {
-        await this.generate();
-      }
+      await this.generate({ force: true });
     },
 
-    async saveMeetJson(path, body) {
-      return SwimLib.apiRequest(path, { method: "POST", body, key: crypto.randomUUID() });
+    async cancelEntryEditing() {
+      if (this.entryDirty && !window.confirm("Discard unsaved meet-entry changes?")) return;
+      await this.finishEntries();
     },
 
     async saveMeetEntries() {
+      if (!this.inlineEntries || this.entrySaving) return;
       this.entrySaving = true;
       this.entryError = "";
-      const entries = Object.entries(this.meetEntries)
-        .filter(([, entered]) => entered)
-        .map(([key]) => {
-          const separator = key.indexOf("|");
-          return { swimmer_id: Number(key.slice(0, separator)), event_key: key.slice(separator + 1) };
-        });
+      this.entryAbortController = new AbortController();
       try {
-        if (!this.entrySheet?.can_edit) {
-          throw new Error(this.entrySheet?.edit_error || "Meet entries cannot be edited.");
+        const changes = Object.values(this.entryChanges);
+        if (changes.length) {
+          await SwimLib.apiRequest("/api/v1/meets/entries", {
+            method: "POST", body: { changes }, key: crypto.randomUUID(),
+            signal: this.entryAbortController.signal,
+          });
         }
-        await this.saveMeetJson(`/api/v1/meets/${this.entryPlannedMeetId}/entries`, {
-          entries,
-          gender: "",
-          age_groups: [],
-        });
-        this.originalMeetEntries = { ...this.meetEntries };
-        this.exitEntryEditing();
-        if (this.entryReturnUrl) {
-          await SwimNavigation.navigate(this.entryReturnUrl);
-          return;
-        }
-        await this.generate({ force: true });
+        await this.finishEntries();
       } catch (error) {
-        this.entryError = error.message || "Meet entries could not be saved.";
+        if (error.name !== "AbortError") this.entryError = error.message || "Meet entries could not be saved.";
       } finally {
         this.entrySaving = false;
       }
@@ -531,8 +508,13 @@ SwimLib.registerComponents(() => {
       this.$refs.exportDialog?.showModal();
     },
 
+    get seasonChoices() {
+      if (this.inlineEntries && this.entryPlannedMeetId) return [this.entryContext.season];
+      return this.options?.seasons || [];
+    },
+
     get selectedSeasonOption() {
-      return (this.options?.seasons || []).find((row) => String(row.id) === String(this.season)) || null;
+      return this.seasonChoices.find((row) => String(row.id) === String(this.season)) || null;
     },
 
     get selectedSeasonId() {
@@ -582,9 +564,11 @@ SwimLib.registerComponents(() => {
         return "Group Times";
       }
       const filters = this.sheet.filters || {};
-      const ages = (filters.age_groups || []).join(", ");
+      const ages = this.inlineEntries && filters.age_groups.length === this.options?.age_groups.length && filters.age_groups.length > 1
+        ? "All ages" : filters.age_groups.join(", ");
       const gender = filters.gender === "M" ? "Male" : filters.gender === "F" ? "Female" : "All";
-      return `${ages} ${gender} ${filters.season_label}`;
+      if (!this.inlineEntries) return `${ages} ${gender} ${filters.season_label}`;
+      return [ages, filters.gender ? gender : "", filters.season_label].filter(Boolean).join(" · ");
     },
 
     get meta() {
@@ -635,9 +619,7 @@ SwimLib.registerComponents(() => {
     },
 
     get entryDirty() {
-      const current = Object.keys(this.meetEntries).filter((key) => this.meetEntries[key]).sort();
-      const original = Object.keys(this.originalMeetEntries).filter((key) => this.originalMeetEntries[key]).sort();
-      return current.length !== original.length || current.some((key, index) => key !== original[index]);
+      return Object.keys(this.entryChanges).length > 0;
     },
 
     get pbDirty() {
@@ -682,6 +664,7 @@ SwimLib.registerComponents(() => {
           course: String(filters.course || "SCY"),
           course_code: String(filters.course_code || "Y"),
         },
+        editableMeetIds: payload.editable_meet_ids || [],
         columns: Array.isArray(payload.columns) ? payload.columns : [],
         standard_rows: Array.isArray(payload.standard_rows) ? payload.standard_rows : [],
         top_cut_rows: Array.isArray(payload.top_cut_rows) ? payload.top_cut_rows : [],
@@ -691,11 +674,11 @@ SwimLib.registerComponents(() => {
 
 
     resultsKey() {
-      return JSON.stringify([this.season, this.gender, [...this.ageGroupsSelected]]);
+      return JSON.stringify([this.season, this.gender, [...this.ageGroupsSelected], this.inlineEntries]);
     },
 
     async generate({ force = false } = {}) {
-      this.persistSelections();
+      if (!this.entryPlannedMeetId) this.persistSelections();
       const requestKey = this.resultsKey();
       if (!force && this.loading && this.activeResultsKey === requestKey) {
         return;
@@ -703,10 +686,11 @@ SwimLib.registerComponents(() => {
       this.pendingRequestId += 1;
       this.resultsAbortController?.abort();
       this.resultsAbortController = null;
-      if (this.entryEditMode) {
+      if (this.entryReadOnly) {
         return;
       }
       if (!this.hasFilters) {
+        this.loading = false;
         this.sheet = null;
         this.error = null;
         this.rowMetadata = [];
@@ -736,6 +720,10 @@ SwimLib.registerComponents(() => {
 
       try {
         const params = new URLSearchParams({ season: this.season, gender: this.gender });
+        if (this.inlineEntries) {
+          params.set("edit_entries", "1");
+          if (this.entryPlannedMeetId) params.set("entry_roster", this.entryContext.roster);
+        }
         for (const ageGroup of this.ageGroupsSelected) params.append("age_group", ageGroup);
         const payload = await SwimLib.fetchJson(
           SwimLib.clubUrl(`/api/v1/reports/group-times?${params.toString()}`),
@@ -746,11 +734,25 @@ SwimLib.registerComponents(() => {
         }
         this.sheet = this.normalizeSheetPayload(payload);
         this.loadedResultsKey = requestKey;
+        if (this.inlineEntries) {
+          this.$refs.sheetWrap.scrollTop = 0;
+          const meets = this.sheet.athletes[0]?.meets || [];
+          const focused = meets.findIndex((meet) => this.entryPlannedMeetId
+            ? String(meet.planned_meet_id) === this.entryPlannedMeetId
+            : this.sheet.editableMeetIds.includes(meet.planned_meet_id));
+          this.selectedCell = { row: focused + 1, col: 0 };
+        }
         this.inspectorOpen = false;
         this.inspectorData = null;
         this.updateShareContext();
         this.renderStandardsBand();
         this.renderTable();
+        if (this.inlineEntries && this.selectedCell.row > 0) {
+          this.$nextTick(() => {
+            this.ensureResultRowVisible(this.selectedCell.row);
+            this.selectCell(this.selectedCell.row, 0, { scroll: true });
+          });
+        }
       } catch (err) {
         if (requestId !== this.pendingRequestId || err.name === "AbortError") {
           return;
@@ -877,6 +879,7 @@ SwimLib.registerComponents(() => {
         }
       }
 
+      this.virtualResultRowHeight = this.inlineEntries && this.nativePageScroll() ? 44 : 34;
       this.virtualResultsEnabled = this.resultRows.length > 500;
       this.virtualResultStart = -1;
       this.virtualResultEnd = -1;
@@ -901,9 +904,14 @@ SwimLib.registerComponents(() => {
 
       if (row.type === "previous_best") {
         const previousBest = athlete && typeof athlete.previous_best === "object" && athlete.previous_best ? athlete.previous_best : {};
+        const gender = athlete.gender === "M" ? "Male" : athlete.gender === "F" ? "Female" : "";
+        const name = esc(athlete.name || "Unknown athlete");
+        const label = this.inlineEntries && gender
+          ? `<span class="sheet-entry-name">${name}</span><span class="sheet-entry-gender is-${gender.toLowerCase()}">${gender}</span>`
+          : name;
         return `
           <tr class="sheet-athlete-row" data-result-row="${row.rowIndex}">
-            <th class="sticky-col-1 sheet-athlete-name">${esc(athlete.name || "Unknown athlete")}</th>
+            <th class="sticky-col-1 sheet-athlete-name">${label}</th>
             <th class="sticky-col-2 sheet-best-label">Previous Best</th>
             ${columns.map((event) => {
               const cell = previousBest[event] || null;
@@ -922,14 +930,30 @@ SwimLib.registerComponents(() => {
 
       const meet = athlete.meets?.[row.meetIndex] || {};
       const meetCells = meet && typeof meet.cells === "object" && meet.cells ? meet.cells : {};
+      const label = formatMeetLabel(meet);
+      const date = meet.meet_date ? SwimLib.formatDate(meet.meet_date) : "";
       const rowClasses = ["sheet-meet-row"];
-      if (!meet.participated) rowClasses.push("sheet-meet-row-inactive");
+      const editable = this.inlineEntries && sheet.editableMeetIds.includes(meet.planned_meet_id);
+      if (editable) {
+        rowClasses.push("sheet-entry-row");
+        if (String(meet.planned_meet_id) === this.entryPlannedMeetId) rowClasses.push("is-focused-meet");
+      } else if (!meet.participated) rowClasses.push("sheet-meet-row-inactive");
       return `
         <tr class="${rowClasses.join(" ")}" data-result-row="${row.rowIndex}">
           <th class="sticky-col-1"></th>
-          <th class="sticky-col-2 sheet-meet-label">${esc(formatMeetLabel(meet))}</th>
+          <th class="sticky-col-2 sheet-meet-label" title="${esc(label)}"><span>${esc(meet.meet_name || "Meet")}</span> <small>${esc(date)}</small></th>
           ${columns.map((event) => {
             const cell = meetCells[event] || null;
+            if (editable) {
+              const key = `${meet.planned_meet_id}|${athlete.swimmer_id}|${event}`;
+              const original = cell?.entry_status === "entered";
+              const entered = this.entryChanges[key]?.entered ?? original;
+              return `<td data-row-index="${row.rowIndex}" data-col-index="${columnIndex++}"
+                data-entry-meet-id="${meet.planned_meet_id}" data-entry-swimmer-id="${athlete.swimmer_id}"
+                data-entry-event="${esc(event)}" data-original="${original}" role="button" tabindex="-1"
+                aria-label="${esc([athlete.name, meet.meet_name, event].join(", "))}" aria-pressed="${entered}"
+                class="sheet-entry-cell${entered ? " is-entered" : ""}">${entered ? "X" : ""}</td>`;
+            }
             return cellMarkup(cell, cell ? `sheet-time ${cell.standard_class || "standard-none"}` : "sheet-empty-cell", cell?.standard_appearance);
           }).join("")}
         </tr>
@@ -1024,7 +1048,7 @@ SwimLib.registerComponents(() => {
             ${events.map((event, colIndex) => {
               const eventKey = String(event.event_key || "");
               const entered = this.hasMeetEntry(swimmer.swimmer_id, eventKey);
-              return `<td data-row-index="${rowIndex}" data-col-index="${colIndex}" data-entry-swimmer-id="${esc(swimmer.swimmer_id)}" data-entry-swimmer-name="${esc(swimmerName)}" data-entry-event="${esc(eventKey)}" class="sheet-entry-cell${entered ? " is-entered" : ""}" role="button" tabindex="-1" aria-label="${esc(`${swimmerName}, ${eventKey}, ${entered ? "entered" : "not entered"}`)}">${entered ? "X" : ""}</td>`;
+              return `<td data-row-index="${rowIndex}" data-col-index="${colIndex}" data-entry-swimmer-id="${esc(swimmer.swimmer_id)}" data-entry-swimmer-name="${esc(swimmerName)}" data-entry-event="${esc(eventKey)}" class="sheet-entry-cell${entered ? " is-entered" : ""}" aria-label="${esc(`${swimmerName}, ${eventKey}, ${entered ? "entered" : "not entered"}`)}">${entered ? "X" : ""}</td>`;
             }).join("")}
           </tr>
         `;
@@ -1216,11 +1240,11 @@ SwimLib.registerComponents(() => {
     },
 
     currentGridBody() {
-      return this.entryEditMode ? this.$refs.entryBody : this.$refs.sheetBody;
+      return this.entryReadOnly ? this.$refs.entryBody : this.$refs.sheetBody;
     },
 
     currentGridWrap() {
-      return this.entryEditMode ? this.$refs.entryWrap : this.$refs.sheetWrap;
+      return this.entryReadOnly ? this.$refs.entryWrap : this.$refs.sheetWrap;
     },
 
     clearSelectedCell() {
@@ -1427,12 +1451,12 @@ SwimLib.registerComponents(() => {
 
     syncImmersiveModeFromScroll() {
       const wrap = this.currentGridWrap();
-      if (!wrap || this.$root.hidden || (!this.entryEditMode && !this.sheet)) {
+      if (!wrap || this.$root.hidden || (!this.entryReadOnly && !this.sheet)) {
         return;
       }
       this.measureImmersiveChrome();
       this.setImmersiveProgress((this.nativePageScroll() ? window.scrollY : wrap.scrollTop) / 240);
-      if (!this.entryEditMode && this.$refs.standardsWrap) {
+      if (!this.entryReadOnly && this.$refs.standardsWrap) {
         this.$refs.standardsWrap.scrollLeft = wrap.scrollLeft;
       }
     },
@@ -1453,12 +1477,10 @@ SwimLib.registerComponents(() => {
           if (this.pbEditMode && event.target.closest(".sheet-pb-input")) return;
           const cell = event.target.closest("td[data-row-index][data-col-index]");
           if (cell) {
-            if (this.entryEditMode && cell.dataset.entrySwimmerId && cell.dataset.entryEvent) {
-              this.selectedCell = { row: Number(cell.dataset.rowIndex), col: Number(cell.dataset.colIndex) };
-              this.toggleMeetEntry(Number(cell.dataset.entrySwimmerId), cell.dataset.entryEvent);
-              return;
-            }
-            this.selectCell(Number(cell.dataset.rowIndex), Number(cell.dataset.colIndex), { focusWrap: true, openInspector: true });
+            this.selectCell(Number(cell.dataset.rowIndex), Number(cell.dataset.colIndex), {
+              focusWrap: true, openInspector: !this.entryReadOnly && !this.inlineEntries,
+            });
+            if (this.inlineEntries) this.toggleEntryCell(cell);
           }
         });
         tbody.addEventListener("input", (event) => {
@@ -1469,7 +1491,7 @@ SwimLib.registerComponents(() => {
       }
 
       const cells = this.spreadsheetCells();
-      const selectedRowIsValid = this.entryEditMode
+      const selectedRowIsValid = this.entryReadOnly
         ? this.selectedCell.row >= 0 && this.selectedCell.row < this.entryVisibleSwimmerCount
         : this.selectedCell.row >= 0 && this.selectedCell.row < this.resultRows.length;
       if (!selectedRowIsValid && cells.length) {
@@ -1485,7 +1507,7 @@ SwimLib.registerComponents(() => {
         wrap.addEventListener("scroll", () => {
           if (wrap !== this.currentGridWrap()) return;
           this.scheduleImmersiveSync();
-          if (!this.entryEditMode) this.scheduleResultsWindowRender();
+          if (!this.entryReadOnly) this.scheduleResultsWindowRender();
         }, { passive: true });
         wrap._immersiveListenersBound = true;
       }
@@ -1501,7 +1523,7 @@ SwimLib.registerComponents(() => {
       }
 
       const gridWrap = this.currentGridWrap();
-      if ((!this.entryEditMode && !this.sheet) || !gridWrap || gridWrap.offsetParent === null) {
+      if ((!this.entryReadOnly && !this.sheet) || !gridWrap || gridWrap.offsetParent === null) {
         return;
       }
 
@@ -1510,11 +1532,11 @@ SwimLib.registerComponents(() => {
         return;
       }
 
-      if ((event.key === " " || event.key === "Enter") && this.entryEditMode) {
+      if ((event.key === " " || event.key === "Enter") && this.inlineEntries) {
         const cell = this.spreadsheetCell(this.selectedCell.row, this.selectedCell.col);
         if (cell?.dataset.entrySwimmerId && cell.dataset.entryEvent) {
           event.preventDefault();
-          this.toggleMeetEntry(Number(cell.dataset.entrySwimmerId), cell.dataset.entryEvent);
+          this.toggleEntryCell(cell);
         }
         return;
       }
@@ -1533,10 +1555,10 @@ SwimLib.registerComponents(() => {
       const [rowDelta, colDelta] = movement;
       const nextRow = this.selectedCell.row + rowDelta;
       const nextCol = this.selectedCell.col + colDelta;
-      const maxRow = this.entryEditMode
+      const maxRow = this.entryReadOnly
         ? this.entryVisibleSwimmerCount - 1
         : this.resultRows.length - 1;
-      const maxCol = this.entryEditMode
+      const maxCol = this.entryReadOnly
         ? (this.entrySheet?.events?.length || 0) - 1
         : (this.sheet?.columns?.length || 0) - 1;
 
@@ -1544,13 +1566,13 @@ SwimLib.registerComponents(() => {
         return;
       }
 
-      if (!this.entryEditMode) {
+      if (!this.entryReadOnly) {
         this.ensureResultRowVisible(nextRow);
       }
       const candidate = this.spreadsheetCell(nextRow, nextCol);
       if (candidate) {
         event.preventDefault();
-        this.selectCell(nextRow, nextCol, { focusWrap: true, openInspector: !this.entryEditMode });
+        this.selectCell(nextRow, nextCol, { focusWrap: true, openInspector: !this.entryReadOnly && !this.inlineEntries });
       }
     },
 

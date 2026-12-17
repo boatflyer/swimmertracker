@@ -31,6 +31,9 @@ def spreadsheet_options(connection, arguments, access):
 
 
 def spreadsheet_data(connection, arguments, access):
+    edit_entries = arguments.get("edit_entries") == "1"
+    if edit_entries and not access.can_manage_meets:
+        raise CommandError("forbidden", "Meet management access is required.", 403)
     parent_permissions = access.parent_permissions
     season_id = arguments.get("season_id", "")
     gender = arguments.get("gender", "")
@@ -54,6 +57,8 @@ def spreadsheet_data(connection, arguments, access):
             gender=gender,
             age_groups=selected_age_groups,
             course=course,
+            edit_entries=edit_entries,
+            entry_roster=arguments.get("entry_roster", "") if edit_entries else "",
         )
     except ValueError as error:
         raise CommandError("query_failed", str(error), 400)

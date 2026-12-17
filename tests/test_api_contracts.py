@@ -34,20 +34,28 @@ def test_meet_entry_scope_uses_saved_group_and_keeps_meet_date_age_and_hidden_en
     assert sheet['filters'] == {'gender':'F','age_groups':['11']}
     assert [(row['swimmer_id'],row['swimmer_age'],row['age_group']) for row in sheet['swimmers']] == [(1,11,'11')]
     assert [row['event_key'] for row in sheet['entries']] == ['100 BK','100 FR','50 FR']
-    saved = client.post(f'/club/fmc/api/v1/meets/{meet_id}/entries',json={'entries':[],'gender':'M','age_groups':['15-16']},headers=headers(client))
+    assert sheet['can_edit'] is False
+    with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
+        from swimresults.meets.repository import create_planned_meet
+        from swimresults.meets.service import validate_meet_form
+        editable_id = create_planned_meet(connection, validate_meet_form(
+            {'name':'Unlinked plan','start_date':'2026-03-18','course':'Y'}, timestamp='2026-01-01', actor='test'))
+        connection.execute("""INSERT INTO planned_meet_entries(planned_meet_id,swimmer_id,event_key,entry_status,updated_at,updated_by)
+            SELECT ?,swimmer_id,event_key,entry_status,updated_at,updated_by FROM planned_meet_entries
+            WHERE planned_meet_id=?""", (editable_id,meet_id))
+    saved = client.post(f'/club/fmc/api/v1/meets/{editable_id}/entries',json={'entries':[],'gender':'M','age_groups':['15-16']},headers=headers(client))
     assert saved.status_code == 200 and saved.json['data']['saved'] == 0
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
-        rows = connection.execute('SELECT swimmer_id,event_key FROM planned_meet_entries WHERE planned_meet_id=? ORDER BY swimmer_id,event_key',(meet_id,)).fetchall()
+        rows = connection.execute('SELECT swimmer_id,event_key FROM planned_meet_entries WHERE planned_meet_id=? ORDER BY swimmer_id,event_key',(editable_id,)).fetchall()
         assert [tuple(row) for row in rows] == [(2,'100 BK'),(5,'50 FR'),(5,'999 ZZ'),(6,'50 FR'),(7,'50 FR')]
-    forbidden = client.post(f'/club/fmc/api/v1/meets/{meet_id}/entries',json={'entries':[{'swimmer_id':2,'event_key':'50 FR'}]},headers=headers(client))
+    forbidden = client.post(f'/club/fmc/api/v1/meets/{editable_id}/entries',json={'entries':[{'swimmer_id':2,'event_key':'50 FR'}]},headers=headers(client))
     assert forbidden.status_code == 400
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         connection.execute("UPDATE coach_accounts SET scope_gender='',scope_age_group='' WHERE club_slug='fmc'")
     entries = client.get(url).json['data']['entries']
     assert entries == [
         {'swimmer_id':1,'event_key':'100 BK'}, {'swimmer_id':1,'event_key':'100 FR'},
-        {'swimmer_id':1,'event_key':'50 FR'}, {'swimmer_id':2,'event_key':'100 BK'},
-        {'swimmer_id':5,'event_key':'50 FR'},
+        {'swimmer_id':1,'event_key':'50 FR'},
     ]
     with connect_results_db(fixture.db_path,club_slug='fmc') as connection:
         connection.execute("UPDATE coach_accounts SET scope_gender='F',scope_age_group='11' WHERE club_slug='fmc'")
@@ -84,6 +92,8 @@ def test_group_times_family_options_and_report_follow_live_scope(populated):
         assert discovery.call_args.kwargs == {"allowed_season_id": 29}
     assert [row["id"] for row in response.json["data"]["seasons"]] == ["29:L", "29:Y"]
     assert response.json["data"]["default_season"] == "29:L"
+    edit = parent.get("/club/fmc/api/v1/reports/group-times?season=29:Y&age_group=15-16&edit_entries=1")
+    assert edit.status_code == 403 and edit.json["error"]["code"] == "forbidden"
     report = parent.get("/club/fmc/api/v1/reports/group-times?season=30:Y&gender=M&age_group=11-12")
     data = report.json["data"]
     assert data["filters"]["season_id"] == 29 and data["filters"]["gender"] == "F"

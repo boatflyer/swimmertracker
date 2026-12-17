@@ -60,7 +60,7 @@
     {% if can_plan and (dashboard.upcoming_meets or dashboard.past_meets) %}
     <div class="dashboard-meet-list">
       {% for meet in dashboard.upcoming_meets[:3] %}
-      <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}"><span class="dashboard-meet-date">{{ meet.date_label }}</span><span><strong>{{ meet.name }}</strong><small>{{ meet.entry_count }} saved planned entries</small></span><span aria-hidden="true">→</span></a>
+      <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}"><span class="dashboard-meet-date">{{ meet.date_label }}</span><span><strong>{{ meet.name }}</strong><small>{% if meet.imported_meet_count %}Results added{% else %}{{ meet.entry_count }} saved planned entries{% endif %}</small></span><span aria-hidden="true">→</span></a>
       {% endfor %}
       {% for meet in dashboard.past_meets[:2] %}
       <a href="{{ url_for('planned_meet_detail', planned_meet_id=meet.planned_meet_id) }}"><span class="dashboard-meet-date">{{ meet.date_label }}</span><span><strong>{{ meet.name }}</strong><small>{{ 'Results added' if meet.imported_meet_count else 'Waiting for results' }}</small></span><span aria-hidden="true">→</span></a>

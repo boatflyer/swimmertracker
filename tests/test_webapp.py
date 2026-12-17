@@ -4854,10 +4854,8 @@ class WebAppTests(unittest.TestCase):
                 [*map(str, planned_meet_ids[::-1]), "new", ""],
             )
         group_page = BeautifulSoup(client.get("/club/fmc/team-results/group-sheet").data, "html.parser")
-        self.assertEqual(
-            [meet["planned_meet_id"] for meet in json.loads(group_page.select_one("#planned-meets-data").string)],
-            planned_meet_ids[::-1],
-        )
+        self.assertIsNone(group_page.select_one(".meet-picker-dialog"))
+        self.assertIsNone(json.loads(group_page.select_one("[data-entry-context]").string))
         meets_page = BeautifulSoup(client.get("/club/fmc/meets").data, "html.parser")
         self.assertEqual(
             [int(row["data-meet-row"]) for row in meets_page.select("[data-meet-row]")],
@@ -4910,7 +4908,7 @@ class WebAppTests(unittest.TestCase):
         connection.close()
         self.assertEqual([(row[0], row[1]) for row in links], [(planned_meet_ids[0], 1), (planned_meet_ids[1], 1)])
 
-    def test_planned_meet_entries_are_always_editable_and_export_current_state(self) -> None:
+    def test_planned_meet_entries_are_editable_until_results_and_export_current_state(self) -> None:
         manager_email = "entry-manager@fmcaquatic.com"
         manager_password = "EntryManager123!"
         insert_coach_account(
@@ -4949,49 +4947,12 @@ class WebAppTests(unittest.TestCase):
         )
         planned_meet_id = int(create_response.headers["Location"].rsplit("/", 1)[-1])
 
-        connection = connect_test_db(self.db_path)
-        try:
-            linked_result = connection.execute(
-                """
-                SELECT meet_id, source_url, event_distance, event_stroke
-                FROM results
-                WHERE swimmer_id = 1 AND event_stroke IN ('1', '2', '3', '4', '5')
-                ORDER BY meet_id
-                LIMIT 1
-                """
-            ).fetchone()
-            connection.execute(
-                """
-                INSERT INTO planned_meet_result_links (
-                    planned_meet_id, imported_meet_id, source_file, linked_at, linked_by
-                ) VALUES (?, ?, ?, '2026-09-14T12:00:00+00:00', 'entry-manager@fmcaquatic.com')
-                """,
-                (planned_meet_id, linked_result[0], linked_result[1]),
-            )
-            connection.commit()
-        finally:
-            connection.close()
-
         sheet_response = client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet")
         self.assertEqual(sheet_response.status_code, 200)
         initial_sheet = response_data(sheet_response)
         self.assertTrue(initial_sheet["can_edit"])
         self.assertEqual(len(initial_sheet["events"]), 18)
         self.assertTrue(all("attendance_status" not in row for row in initial_sheet["swimmers"]))
-        self.assertIn(
-            {
-                "swimmer_id": 1,
-                "event_key": f"{linked_result[2]} { {'1': 'FR', '2': 'BK', '3': 'BR', '4': 'FL', '5': 'IM'}[linked_result[3]] }",
-            },
-            initial_sheet["entries"],
-        )
-        updated_detail = client.get(f"/club/fmc/meets/{planned_meet_id}", follow_redirects=True)
-        self.assertIn(b"Update results", updated_detail.data)
-        self.assertNotIn(b">Add results</span>", updated_detail.data)
-        self.assertIn(
-            b"Update results for Entry Test Meet",
-            client.get(f"/club/fmc/upload/?planned_meet_id={planned_meet_id}").data,
-        )
         event_key = initial_sheet["events"][0]["event_key"]
         entry_response = client.post(
             f"/club/fmc/api/v1/meets/{planned_meet_id}/entries",
@@ -5037,6 +4998,54 @@ class WebAppTests(unittest.TestCase):
         ).fetchone()[0]
         connection.close()
         self.assertEqual(entry_count, 1)
+
+        connection = connect_test_db(self.db_path)
+        try:
+            linked_result = connection.execute(
+                """
+                SELECT meet_id, source_url, event_distance, event_stroke
+                FROM results
+                WHERE swimmer_id = 1 AND event_stroke IN ('1', '2', '3', '4', '5')
+                ORDER BY meet_id
+                LIMIT 1
+                """
+            ).fetchone()
+            connection.execute(
+                """
+                INSERT INTO planned_meet_result_links (
+                    planned_meet_id, imported_meet_id, source_file, linked_at, linked_by
+                ) VALUES (?, ?, ?, '2026-09-14T12:00:00+00:00', 'entry-manager@fmcaquatic.com')
+                """,
+                (planned_meet_id, linked_result[0], linked_result[1]),
+            )
+            connection.commit()
+        finally:
+            connection.close()
+
+        linked_sheet = response_data(client.get(f"/club/fmc/api/v1/meets/{planned_meet_id}/entry-sheet"))
+        self.assertFalse(linked_sheet["can_edit"])
+        self.assertNotIn({"swimmer_id": 1, "event_key": event_key}, linked_sheet["entries"])
+        rejected = client.post(
+            f"/club/fmc/api/v1/meets/{planned_meet_id}/entries",
+            json={"entries": [{"swimmer_id": 1, "event_key": event_key}]},
+            headers={"Idempotency-Key": __import__("uuid").uuid4().hex, "X-CSRF-Token": csrf_token},
+        )
+        self.assertEqual(rejected.status_code, 403)
+        self.assertIn("read-only", rejected.get_data(as_text=True))
+        self.assertIn(
+            {
+                "swimmer_id": 1,
+                "event_key": f"{linked_result[2]} { {'1': 'FR', '2': 'BK', '3': 'BR', '4': 'FL', '5': 'IM'}[linked_result[3]] }",
+            },
+            linked_sheet["entries"],
+        )
+        updated_detail = client.get(f"/club/fmc/meets/{planned_meet_id}", follow_redirects=True)
+        self.assertIn(b"Update results", updated_detail.data)
+        self.assertNotIn(b">Add results</span>", updated_detail.data)
+        self.assertIn(
+            b"Update results for Entry Test Meet",
+            client.get(f"/club/fmc/upload/?planned_meet_id={planned_meet_id}").data,
+        )
 
     def test_full_event_catalog_filters_hidden_entries_blank_courses_and_csv_attendance(self) -> None:
         manager_email = "entry-scope@fmcaquatic.com"

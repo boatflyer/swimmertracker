@@ -33,9 +33,14 @@ def _filter_meets(
 
 
 def filter_meets_for_group_participation(
-    athletes: list[dict[str, Any]],
+    athletes: list[dict[str, Any]], *, editable_ids: tuple[int, ...] = (),
 ) -> list[dict[str, Any]]:
-    return _filter_meets(athletes, _participated_meet_keys(athletes))
+    included = _participated_meet_keys(athletes)
+    if editable_ids and athletes:
+        included.update(
+            meet["meet_key"] for meet in athletes[0]["meets"] if meet["planned_meet_id"] in editable_ids
+        )
+    return _filter_meets(athletes, included)
 
 
 def build_athletes_payload(

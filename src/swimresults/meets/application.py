@@ -39,12 +39,56 @@ def scoped_meet_payload(
         "gender": normalized_gender,
         "age_groups": list(normalized_age_groups),
     }
-    payload["can_edit"] = access.can_manage_meets and bool(payload.get("course"))
+    payload["can_view"] = access.can_manage_meets and bool(payload["course"])
+    payload["can_edit"] = payload["can_view"] and not payload["edit_error"]
     if not access.can_manage_meets:
         payload["edit_error"] = (
             "Your account does not have permission to edit meet entries."
         )
     return payload
+
+
+def save_entry_changes(connection, access, payload, *, actor, timestamp):
+    from swimresults.meets.service import save_meet_entries
+    from swimresults.shared.commands import CommandError
+
+    changes = payload.get("changes")
+    if not access.can_manage_meets:
+        raise CommandError("forbidden", "Meet management access is required.", 403)
+    if set(payload) != {"changes"} or not isinstance(changes, list) or not 1 <= len(changes) <= 10000:
+        raise CommandError("invalid_entries", "Send between 1 and 10000 entry changes.")
+    by_meet = {}
+    for change in changes:
+        if (
+            not isinstance(change, dict)
+            or set(change) != {"planned_meet_id", "swimmer_id", "event_key", "entered"}
+            or type(change["planned_meet_id"]) is not int
+            or not 0 < change["planned_meet_id"] < 2**63
+            or type(change["swimmer_id"]) is not int
+            or not isinstance(change["event_key"], str)
+            or not isinstance(change["entered"], bool)
+        ):
+            raise CommandError("invalid_entries", "Invalid entry change.")
+        pairs = by_meet.setdefault(change["planned_meet_id"], {})
+        pair = (change["swimmer_id"], change["event_key"])
+        if pair in pairs:
+            raise CommandError("invalid_entries", "A cell can only be changed once.")
+        pairs[pair] = change
+
+    for meet_id, pairs in by_meet.items():
+        sheet = scoped_meet_payload(connection, access, meet_id)
+        if sheet is None:
+            raise CommandError("not_found", "Meet not found.", 404)
+        if not sheet["can_edit"]:
+            raise CommandError("forbidden", sheet["edit_error"], 403)
+        try:
+            save_meet_entries(
+                connection, sheet, list(pairs.values()), actor=actor,
+                updated_at=timestamp, changed_only=True,
+            )
+        except ValueError as error:
+            raise CommandError("invalid_entries", str(error)) from error
+    return {"saved": len(changes), "planned_meet_ids": sorted(by_meet)}
 
 
 def save_entries(connection, access, meet_id, payload, *, actor, timestamp):

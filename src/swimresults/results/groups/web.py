@@ -20,7 +20,7 @@ from swimresults.shared.season import roster_season_label
 
 from swimresults.shared.web_security import is_valid_csrf_request
 
-from swimresults.meets.service import list_meet_choices
+from swimresults.meets.service import entry_meet_context
 
 from swimresults.results.groups.service import build_spreadsheet_payload
 
@@ -36,21 +36,12 @@ def register_spreadsheet_routes(app: Flask, *, csrf_enabled: bool = True) -> Non
     @app.get("/spreadsheet")
     def spreadsheet() -> str:
         connection = get_results_db()
-        planned_meets = (
-            list_meet_choices(connection) if meet_entry_edit_allowed() else []
-        )
         planned_meet_id = request.args.get("planned_meet_id", type=int)
-        selected_planned_meet = next(
-            (
-                meet
-                for meet in planned_meets
-                if int(meet["planned_meet_id"]) == planned_meet_id
-            ),
-            None,
-        )
+        selected_planned_meet = None
+        if planned_meet_id and meet_entry_edit_allowed():
+            selected_planned_meet = entry_meet_context(connection, planned_meet_id)
         return render_template(
             "spreadsheet.html",
-            planned_meets=planned_meets,
             planned_meet_id=planned_meet_id,
             selected_planned_meet=selected_planned_meet,
             entry_return_url=(

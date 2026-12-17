@@ -416,22 +416,17 @@
 .sheet-view-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; margin-left: auto; }
 .sheet-view-actions .split-menu-panel { right: 0; }
 .sheet-view-actions .split-menu-panel form { margin: 0; }
-.sheet-pb-edit-banner { display: flex; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--rule); background: #fff4df; }
-.sheet-pb-edit-banner span { color: var(--ink-2); font-size: 13px; }
-.sheet-pb-edit-banner { background: var(--accent-soft); }
+.sheet-edit-banner { display: flex; align-items: center; gap: 10px 18px; padding: 12px 16px; border-bottom: 1px solid var(--rule); background: var(--accent-soft); }
+.sheet-edit-banner span { color: var(--ink-2); font-size: 13px; }
 .sheet-pb-editable { cursor: pointer; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 .sheet-pb-editable:hover { box-shadow: inset 0 0 0 2px var(--accent); }
-.meet-picker-options { display: grid; max-height: min(48vh, 360px); overflow-y: auto; border: 1px solid var(--rule); border-radius: var(--radius-sm); }
-.meet-picker-options > button { display: grid; gap: 2px; padding: 9px 11px; border: 0; border-bottom: 1px solid var(--rule); background: var(--paper-raised); font: inherit; text-align: left; }
-.meet-picker-options > button:last-of-type { border-bottom: 0; }
-.meet-picker-options > button:hover,
-.meet-picker-options > button.is-selected { background: var(--accent-soft); }
-.meet-picker-options > button span { color: var(--ink-3); font-size: 11px; }
-.meet-picker-options > p { padding: 4px 11px; }
+.sheet-table .sheet-entry-row .sheet-meet-label { background: var(--accent-soft); color: var(--ink); }
+.sheet-table .is-focused-meet .sheet-meet-label { box-shadow: inset 4px 0 var(--accent); font-weight: 800; }
+.sheet-table .sheet-entry-cell[role="button"] { background: #fff8eb; }
+.sheet-table .sheet-entry-cell[role="button"].is-entered { background: #ffd38a; }
+
 .sheet-entry-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-entry-heading { display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
-.sheet-entry-help { flex: 0 0 auto; color: var(--ink-3); cursor: help; }
-.sheet-entry-help:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
 .sheet-entry-filters { display: grid; grid-template-columns: minmax(11rem, .7fr) minmax(9rem, .4fr) minmax(18rem, 1.4fr) auto auto; gap: 0.75rem; align-items: end; }
 .sheet-entry-filters > label { display: grid; gap: 0.35rem; }
 .sheet-entry-filters > label > span,
@@ -464,8 +459,9 @@
 .sheet-entry-row.is-female .sheet-athlete-name { box-shadow: inset 3px 0 0 #c96b97; }
 .sheet-entry-row.is-male .sheet-athlete-name { box-shadow: inset 3px 0 0 #5b8fbd; }
 .sheet-entry-row .sheet-athlete-name small { display: block; color: var(--ink-3); font-size: 0.68rem; font-weight: 500; margin-top: 0.15rem; }
-.sheet-entry-cell { min-width: 5rem; background: var(--paper); color: var(--ink); cursor: pointer; font-size: 16px; font-weight: 800; text-align: center; }
-.sheet-entry-cell:hover,
+.sheet-entry-cell { min-width: 5rem; background: var(--paper); color: var(--ink); cursor: default; font-size: 16px; font-weight: 800; text-align: center; }
+.sheet-entry-cell[role="button"] { cursor: pointer; }
+.sheet-entry-cell[role="button"]:hover,
 .sheet-entry-cell.sheet-selected-cell { background: #ffe4b5; outline: 2px solid var(--accent); outline-offset: -2px; }
 .sheet-entry-cell.is-entered { background: #ffd38a; color: #5f250f; }
 .meet-entry-workspace { display: flex; flex-direction: column; min-width: 0; min-height: 0; width: 100%; height: 100%; }
@@ -491,7 +487,7 @@
   .sheet-view-actions { justify-content: flex-start; margin-left: 0; }
   .sheet-view-actions > button { flex: 1 1 auto; }
   .sheet-view-actions .export-menu { margin-left: auto; }
-  .sheet-pb-edit-banner { align-items: flex-start; flex-direction: column; }
+  .sheet-edit-banner { align-items: flex-start; flex-direction: column; }
   .meet-entry-panel { min-height: 70vh; }
   .meet-entry-filters { grid-template-columns: 1fr; }
   .meet-entry-filters .age-multi-filter { grid-column: auto; }
@@ -889,6 +885,8 @@
   z-index: 5;
 }
 
+.sheet-meet-label small { font: inherit; }
+
 .sheet-meet-label {
   background: var(--paper-2);
   font-weight: 600;
@@ -1098,4 +1096,33 @@
 @media (max-width: 680px) {
   .sheet-filter-toggle { display: inline-flex; align-self: flex-start; }
   .sheet-filters.mobile-collapsed { display: none !important; }
+}
+
+
+.spreadsheet-page .sheet-root.sheet-editing-entries { --fixed-col-2-width: 14rem; }
+.sheet-editing-entries .sheet-athlete-name .sheet-entry-name { display: inline; }
+.sheet-editing-entries .sheet-entry-gender { margin: 0 0 0 0.45rem; vertical-align: middle; }
+.sheet-editing-entries .sheet-table tbody td,
+.sheet-editing-entries .sheet-table tbody th { padding-block: 0.25rem; line-height: 1.2rem; }
+.sheet-editing-entries .sheet-entry-cell { scroll-margin-left: calc(var(--fixed-col-1-width) + var(--fixed-col-2-width)); }
+@media (max-width: 768px) {
+  .spreadsheet-page .sheet-root.sheet-editing-entries { --fixed-col-1-width: 8.5rem; --fixed-col-2-width: 0px; }
+  .sheet-editing-entries .sheet-wrap { scrollbar-gutter: auto; }
+  .sheet-editing-entries .sheet-table tbody tr:not(.sheet-virtual-spacer) { height: 44px; }
+  .sheet-editing-entries .sheet-meet-label span { display: block; overflow: hidden; text-overflow: ellipsis; }
+  .sheet-editing-entries .sheet-meet-label small { display: block; font-size: 0.65rem; font-weight: 500; line-height: 0.8rem; }
+  .sheet-editing-entries .sheet-table thead .sticky-col-2,
+  .sheet-editing-entries .sheet-meet-row .sticky-col-1,
+  .sheet-editing-entries .sheet-entry-gender { display: none; }
+  .sheet-editing-entries .sheet-table tbody .sticky-col-2 {
+    position: sticky;
+    left: 0;
+    width: var(--fixed-col-1-width);
+    min-width: var(--fixed-col-1-width);
+    max-width: var(--fixed-col-1-width);
+    font-size: 0.72rem;
+  }
+  .sheet-editing-entries .sheet-athlete-row .sheet-best-label { display: none; }
+  .sheet-editing-entries .sheet-athlete-name .sheet-entry-name { display: block; }
+  .sheet-editing-entries .sheet-athlete-name::after { content: "Previous best"; display: block; font-size: 0.64rem; line-height: 0.8rem; }
 }

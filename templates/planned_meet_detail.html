@@ -22,7 +22,7 @@
     </div>
     <div class="meet-workspace-actions">
       <a class="button-primary button-with-icon" href="{{ url_for('import_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>{{ 'Update results' if meet.imported_meet_count else 'Add results' }}</span></a>
-      <a class="button-secondary button-with-icon meet-entry-action" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Mark entries</span></a>
+      {% if meet.status != 'cancelled' %}<a class="button-secondary button-with-icon meet-entry-action" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>{{ 'View entries' if meet.imported_meet_count else 'Mark entries' }}</span></a>{% endif %}
       <button class="button-secondary button-with-icon" type="button" data-dialog-open="edit-meet-dialog">{{ icon('edit') }}<span>Edit meet</span></button>
       {% if meet.imported_meet_count %}<a class="button-secondary" href="{{ results_url }}">Open results</a>{% endif %}
       {{ icon_button('more', 'More actions for ' ~ meet.name, 'icon-menu-button', {'data-dialog-open': 'meet-action-dialog'}) }}
@@ -32,7 +32,7 @@
           <div class="action-dialog-list">
           <form method="post" action="{{ url_for('planned_meet_delete', planned_meet_id=meet.planned_meet_id) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
-            <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? {{ deletion_summary.results }} linked times and {{ deletion_summary.entries }} entries will be removed. Times supported by another saved source will remain.">Delete meet</button>
+            <button class="danger-action" type="submit" data-confirm="Delete {{ meet.name }}? {{ deletion_summary.results }} linked times and {{ meet.entry_count }} entries will be removed. Times supported by another saved source will remain.">Delete meet</button>
           </form>
           </div>
         </div>
@@ -45,10 +45,10 @@
   <section class="meet-detail-overview" aria-label="Meet overview">
     <article class="meet-detail-feature-card">
       <h2>{% if meet.status == 'cancelled' %}This meet is cancelled{% elif meet.imported_meet_count %}Results are connected{% elif meet_is_past %}Results are ready to be added{% else %}Prepare entries before the deadline{% endif %}</h2>
-      <p>{% if meet.status == 'cancelled' %}The meet remains available for reference and can be edited from the actions menu.{% elif meet.imported_meet_count %}You can update the source file, review Individual Times, or adjust saved entries.{% elif meet_is_past %}Upload the meet results file to connect swims and complete the meet record.{% else %}Mark swimmer events now, then return after the meet to add the meet results file.{% endif %}</p>
+      <p>{% if meet.status == 'cancelled' %}The meet remains available for reference and can be edited from the actions menu.{% elif meet.imported_meet_count %}You can update the source file, review Individual Times, or view entries from the linked results.{% elif meet_is_past %}Upload the meet results file to connect swims and complete the meet record.{% else %}Mark swimmer events now, then return after the meet to add the meet results file.{% endif %}</p>
       <div class="meet-detail-feature-actions">
         {% if meet.status != 'cancelled' %}<a class="button-primary button-with-icon" href="{{ url_for('import_upload', planned_meet_id=meet.planned_meet_id) }}">{{ icon('upload') }}<span>{{ 'Update result file' if meet.imported_meet_count else 'Upload result file' }}</span></a>{% endif %}
-        <a class="button-secondary button-with-icon" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Open entries</span></a>
+        {% if meet.status != 'cancelled' %}<a class="button-secondary button-with-icon" href="{{ url_for('spreadsheet', planned_meet_id=meet.planned_meet_id) }}">{{ icon('list-check') }}<span>Open entries</span></a>{% endif %}
       </div>
     </article>
 
