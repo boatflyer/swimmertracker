@@ -12,8 +12,8 @@ Illustrated current structure, flows, API and full schema catalog: [structural-r
 
 ## Baseline and protection
 
-- Source baseline: `a7b48f1`; local and deployment host schema head: 26.
-- Read-only deployment host aggregate baseline: 823 swimmers, 12,456 results, 44 planned meets, 75 import runs, 1,639 roster memberships. No private rows or credentials copied into documentation.
+- Source baseline: `a7b48f1`; local and the deployment host schema head: 26.
+- Read-only the deployment host aggregate baseline: 823 swimmers, 12,456 results, 44 planned meets, 75 import runs, 1,639 roster memberships. No private rows or credentials copied into documentation.
 - Baseline integration run: 230 passed, 36 deselected, 124 subtests passed.
 - Preserve the user's local database changes and both HTML documents.
 - Rehearse migrations on disposable SQLite copies. Verify populated results, identity, rosters, entries, sharing and exports; empty-page smoke tests are insufficient.
@@ -102,7 +102,7 @@ Exit evidence: no-copy transfer assertions, membership-only versus historical gr
 
 ## Phases 1–3 migration rehearsal
 
-A private disposable copy of the user's schema-26 database was migrated to 27. All 43 pre-existing protected table counts were unchanged. The live local database and deployment host database were not migrated by this implementation. Production read-only inspection confirmed version 26 with populated feature data before work began.
+A private disposable copy of the user's schema-26 database was migrated to 27. All 43 pre-existing protected table counts were unchanged. The live local database and the deployment host database were not migrated by this implementation. Production read-only inspection confirmed version 26 with populated feature data before work began.
 
 ## Phases 1–3 delivery map
 
@@ -125,7 +125,7 @@ Original proposal: [cleanup-architecture-plan.html](../cleanup-architecture-plan
 
 ## Phase 4–6 rehearsal and handoff
 
-A fresh private copy of the user's schema-27 database was upgraded to 29. The cutover inventoried **40 legacy tables and 6,600 rows**, with no foreign-key violations or identity conflicts in that copy. The live local database was not migrated. Read-only deployment host inspection confirmed **schema 26** and two clubs; no production service changes were performed.
+A fresh private copy of the user's schema-27 database was upgraded to 29. The cutover inventoried **40 legacy tables and 6,600 rows**, with no foreign-key violations or identity conflicts in that copy. The live local database was not migrated. Read-only the deployment host inspection confirmed **schema 26** and two clubs; no production service changes were performed.
 
 The current implementation includes conservative boundaries: ambiguous historical identities stay separate, missing discarded provenance is not guessed, internal parser progress is indeterminate, grants cover existing results only, and transfer scheduling is not implemented. These are explicit product/data rules, not unfinished hidden background work.
 

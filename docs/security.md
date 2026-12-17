@@ -12,7 +12,7 @@ These are voluntary crawler instructions, not request blocking, authentication, 
 
 ## Trust boundaries
 
-- Cloudflare terminates public TLS. Its tunnel reaches loopback-bound Waitress on deployment host.
+- Cloudflare terminates public TLS. Its tunnel reaches loopback-bound Waitress on the deployment host.
 - The application, its secret key, writable SQLite database, and retained upload directory share one host trust boundary.
 - Club coaches are authenticated editors with optional feature/data restrictions.
 - Families possess bearer links and receive a narrowly scoped read-only session.

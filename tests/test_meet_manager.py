@@ -1,6 +1,7 @@
 from __future__ import annotations
 from tests._submission_helpers import confirm_review, upload_review
 
+import os
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,11 +19,10 @@ from tests._test_auth_helpers import insert_coach_account
 from tests._test_data import connect_test_db
 
 
-BACKUP_FIXTURE = (
-    Path(__file__).resolve().parents[1]
-    / "resources"
-    / "coaches-swmm8bkup2025-isi-11-14-age-group-championships-03102025-08_086874.zip"
-)
+BACKUP_FIXTURE = Path(os.environ.get(
+    "SWIMRESULTS_TEST_MDB_BACKUP",
+    "results/test-fixtures/meet-manager-backup.zip",
+))
 
 
 def _upload(name: str, contents: bytes) -> FileStorage:

@@ -18,11 +18,11 @@ def _resend_module() -> Any | None:
 
 
 def from_address() -> str:
-    return (os.getenv("SWIMRESULTS_FROM_EMAIL") or "noreply@example.invalid").strip()
+    return (os.getenv("SWIMRESULTS_FROM_EMAIL") or "").strip()
 
 
 def is_configured() -> bool:
-    return bool((os.getenv("RESEND_API_KEY") or "").strip())
+    return bool((os.getenv("RESEND_API_KEY") or "").strip() and from_address())
 
 
 def send_email(*, to: str, subject: str, html: str, text: str | None = None) -> bool:
@@ -30,12 +30,16 @@ def send_email(*, to: str, subject: str, html: str, text: str | None = None) -> 
     if not api_key:
         logger.warning("RESEND_API_KEY not set; skipping email to %s", to)
         return False
+    sender = from_address()
+    if not sender:
+        logger.warning("SWIMRESULTS_FROM_EMAIL not set; skipping transactional email")
+        return False
     resend = _resend_module()
     if resend is None:
         return False
     resend.api_key = api_key
     payload: dict[str, Any] = {
-        "from": from_address(),
+        "from": sender,
         "to": [to],
         "subject": subject,
         "html": html,

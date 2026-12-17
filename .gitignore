@@ -2,6 +2,22 @@
 .vscode/
 .env
 .env*
+!.env.example
+mylogin.txt*
+apppassword.txt*
+/.private/
+/docs/hosting.local.md
+/archives/
+/docs/*.xlsx
+/resources/*.xlsx
+/resources/*.hy3
+/resources/*.mdb
+/resources/*.accdb
+/resources/*.zip
+*.sqlite
+*.sqlite-*
+*.db
+!/resources/standards.sqlite
 deprecated/*
 
 
@@ -18,3 +34,5 @@ wheels/
 # Runtime database backups
 # results/*.bak
 /results/
+/.coverage
+/.coverage.*

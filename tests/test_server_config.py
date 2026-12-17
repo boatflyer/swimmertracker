@@ -52,7 +52,7 @@ def test_waitress_rejects_proxy_trust_on_a_public_bind() -> None:
 def test_direct_cloudflare_origin_keeps_host_redirect_and_visitor_identity() -> None:
     app = Flask(__name__)
     app.config.update(MAX_CONTENT_LENGTH=25 * 1024 * 1024, TRUST_PROXY_HEADERS="1")
-    canonical_host = "www.example.invalid"
+    canonical_host = "www.example.com"
     limiter = Limiter(request_client_ip, app=app, storage_uri="memory://")
 
     @app.get("/health")
@@ -99,7 +99,7 @@ def test_direct_cloudflare_origin_keeps_host_redirect_and_visitor_identity() -> 
         assert app.json.loads(body) == {
             "client_ip": "2001:db8::123",
             "remote_addr": "2001:db8::123",
-            "url": "https://www.example.invalid/health",
+            "url": "https://www.example.com/health",
         }
         assert call("/limited", Host=canonical_host, **edge_headers)[0].status == 204
         forwarded_chain = {**edge_headers, "X-Forwarded-For": "192.0.2.10, 198.51.100.6"}
@@ -107,9 +107,9 @@ def test_direct_cloudflare_origin_keeps_host_redirect_and_visitor_identity() -> 
         second_visitor = {**forwarded_chain, "CF-Connecting-IP": "203.0.113.7"}
         assert call("/limited", Host=canonical_host, **second_visitor)[0].status == 204
         assert call("/limited", Host=canonical_host, **second_visitor)[0].status == 429
-        response, _ = call("/a%2Fb?next=%2Fclub", Host="example.invalid", **edge_headers)
+        response, _ = call("/a%2Fb?next=%2Fclub", Host="example.com", **edge_headers)
         assert response.status == 308
-        assert response.getheader("Location") == "https://www.example.invalid/a%2Fb?next=%2Fclub"
+        assert response.getheader("Location") == "https://www.example.com/a%2Fb?next=%2Fclub"
         assert response.getheader("Strict-Transport-Security")
     finally:
         connection.close()
@@ -118,7 +118,7 @@ def test_direct_cloudflare_origin_keeps_host_redirect_and_visitor_identity() -> 
 
 
 def test_deploy_script_excludes_local_databases_and_import_uploads() -> None:
-    script_path = Path(__file__).resolve().parents[1] / "scripts" / "rsync_deploy-host.sh"
+    script_path = Path(__file__).resolve().parents[1] / "scripts" / "deploy.sh"
     script = script_path.read_text(encoding="utf-8")
     installer_path = script_path.with_name("install_systemd_service.sh")
     installer = installer_path.read_text(encoding="utf-8")

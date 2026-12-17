@@ -2,12 +2,12 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REMOTE_HOST="${REMOTE_HOST:-deploy-host}"
+REMOTE_HOST="${REMOTE_HOST:-}"
 REMOTE_USER="${REMOTE_USER:-}"
 REMOTE_DIR="${REMOTE_DIR:-~/projects/swimresults}"
 SERVICE_NAME="${SERVICE_NAME:-swimresults-web}"
 LOCAL_HEALTH_URL="${LOCAL_HEALTH_URL:-http://127.0.0.1:5000/health}"
-PUBLIC_HEALTH_URL="${PUBLIC_HEALTH_URL:-https://www.example.invalid/health}"
+PUBLIC_HEALTH_URL="${PUBLIC_HEALTH_URL:-}"
 SSH_CONNECT_TIMEOUT="${SSH_CONNECT_TIMEOUT:-10}"
 RSYNC_TIMEOUT="${RSYNC_TIMEOUT:-90}"
 RSYNC_RETRIES="${RSYNC_RETRIES:-3}"
@@ -57,6 +57,11 @@ done
 
 if [[ $DEPLOY -ne 1 && ( $ALLOW_INTENDED_DATA_CHANGES -eq 1 || $REFRESH_STANDARDS -eq 1 ) ]]; then
   echo "--allow-intended-data-changes and --refresh-standards require --deploy." >&2
+  exit 2
+fi
+
+if [[ -z "$REMOTE_HOST" || -z "$PUBLIC_HEALTH_URL" ]]; then
+  echo "Set REMOTE_HOST and PUBLIC_HEALTH_URL in your deployment environment." >&2
   exit 2
 fi
 
@@ -126,8 +131,18 @@ rsync_args=(
   --rsh="$rsync_remote_shell"
   --exclude=.git/
   --exclude=.venv/
-  --exclude=.env
-  --exclude=mylogin.txt
+  --exclude=.env*
+  --exclude=mylogin.txt*
+  --exclude=apppassword.txt*
+  --exclude=/.private/
+  --exclude=/archives/
+  --exclude=/docs/hosting.local.md
+  --exclude=/docs/*.xlsx
+  --exclude=/resources/*.xlsx
+  --exclude=/resources/*.hy3
+  --exclude=/resources/*.mdb
+  --exclude=/resources/*.zip
+  --exclude=/resources/*.accdb
   --exclude=.claude/
   --exclude=.gh-cli/
   --exclude=.python-version
@@ -232,7 +247,7 @@ fi
 uv_bin="$(command -v uv || true)"
 if [[ -z "$uv_bin" && -x "$HOME/.local/bin/uv" ]]; then uv_bin="$HOME/.local/bin/uv"; fi
 if [[ -z "$uv_bin" ]]; then
-  echo "uv was not found on deployment host." >&2
+  echo "uv was not found on the deployment host." >&2
   exit 1
 fi
 
@@ -269,7 +284,10 @@ rollback() {
     stop_worker_if_active
     systemctl --user stop "${service_name}.service" || true
     rsync -a --delete \
-      --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
+      --exclude=/.venv/ --exclude=.env* --exclude=mylogin.txt* --exclude=apppassword.txt* \
+      --exclude=/.private/ --exclude=/archives/ --exclude=/docs/hosting.local.md \
+      --exclude=/docs/*.xlsx --exclude=/resources/*.xlsx --exclude=/resources/*.hy3 \
+      --exclude=/resources/*.mdb --exclude=/resources/*.zip --exclude=/resources/*.accdb --exclude=/results/ \
       "$backup_dir/code/" "$project_dir/"
     if [[ -f "$backup_dir/swimresults.sqlite" ]]; then
       python3 - "$backup_dir/swimresults.sqlite" "$database_path" <<'PY'
@@ -323,7 +341,10 @@ trap rollback ERR
 stop_worker_if_active
 systemctl --user stop "${service_name}.service"
 rsync -a \
-  --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt --exclude=/results/ \
+  --exclude=/.venv/ --exclude=.env* --exclude=mylogin.txt* --exclude=apppassword.txt* \
+      --exclude=/.private/ --exclude=/archives/ --exclude=/docs/hosting.local.md \
+      --exclude=/docs/*.xlsx --exclude=/resources/*.xlsx --exclude=/resources/*.hy3 \
+      --exclude=/resources/*.mdb --exclude=/resources/*.zip --exclude=/resources/*.accdb --exclude=/results/ \
   "$project_dir/" "$backup_dir/code/"
 if [[ -f "$unit_path" ]]; then cp "$unit_path" "$backup_dir/${service_name}.service"; fi
 if [[ -f "$worker_unit_path" ]]; then cp "$worker_unit_path" "$backup_dir/${service_name}-imports.service"; fi
@@ -480,7 +501,10 @@ for old_db in fmc_swimcloud.sqlite hy3_swimmers.sqlite; do
 done
 
 rsync -a --delete \
-  --exclude=/.venv/ --exclude=/.env --exclude=/mylogin.txt \
+  --exclude=/.venv/ --exclude=.env* --exclude=mylogin.txt* --exclude=apppassword.txt* \
+      --exclude=/.private/ --exclude=/archives/ --exclude=/docs/hosting.local.md \
+      --exclude=/docs/*.xlsx --exclude=/resources/*.xlsx --exclude=/resources/*.hy3 \
+      --exclude=/resources/*.mdb --exclude=/resources/*.zip --exclude=/resources/*.accdb \
   --exclude=/results/ \
   --include=/resources/standards.sqlite --exclude=*.sqlite --exclude=*.sqlite-* \
   "$stage_dir/" "$project_dir/"

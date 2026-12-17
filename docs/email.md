@@ -6,7 +6,7 @@ Swimresults sends coach signup verification, password-reset, club invitation, an
 
 ```bash
 RESEND_API_KEY=<resend-api-key>
-SWIMRESULTS_FROM_EMAIL=noreply@example.invalid
+SWIMRESULTS_FROM_EMAIL=noreply@your-domain.example
 ```
 
 In production these values normally live in `~/.config/swimresults.env`, read by the user systemd service. Verify the sender domain in Resend and publish the provider's SPF/DKIM records.
