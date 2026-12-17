@@ -36,7 +36,7 @@ Recommended initial scope: HY3/MDB parse and application, Group Times XLSX/CSV/C
 | `scripts/install_systemd_service.sh` | One user service, watchdog, `MemoryMax=768M`; removes the former imports service | Keep one installed service for the recommended design; add delegation, not the obsolete worker unit |
 | `src/swimresults/platform/runtime_metrics.py` | `time.process_time()` and `/proc/self/statm` measure the web process | Add worker cgroup metrics; existing CPU values cannot demonstrate worker isolation |
 | `src/swimresults/clubs/repository.py` | Club retirement directly cancels imports and clears import leases | Migrate this path to invalidate all affected execution envelopes atomically |
-| `scripts/rsync_deploy-host.sh` | Offline migration, protected row counts, source/unit/database rollback | Explicitly reconcile renamed attempt/status tables; exclude new private artifact directories |
+| `scripts/deploy.sh` | Offline migration, protected row counts, source/unit/database rollback | Explicitly reconcile renamed attempt/status tables; exclude new private artifact directories |
 
 Relevant contracts reviewed: runtime/setup, architecture/source layout, hosting, schema/multi-club, API/query API, security, feature/design/acceptance docs, timing and matching performance, active backlog, coach audit, and import incidents. The September 2 incident describes an older synchronous implementation; do not mistake its already-fixed causes for current behavior. It recorded two logical CPUs at that time, not a verified current hardware allocation.
 
@@ -454,6 +454,6 @@ Update installer/deploy/rollback to manage web, worker, and target together, sto
 
 The implementation is complete only when ordinary browsing and writes meet the agreed load targets while heavy jobs run, actual worker CPU usage is bounded, supported imports/exports preserve exact content and access scope, restart/cancellation/publication failure tests pass, and production deployment/rollback are rehearsed.
 
-Facts still to establish during P0: current deployment host CPU allocation/systemd/controller availability; measured largest supported import/export memory and transaction durations; external consumers of the old binary POST responses; and whether upload/roster intake needs the P8 extension to satisfy the desired protection scope. These are named investigation tasks with release gates, not assumed answers.
+Facts still to establish during P0: current the deployment host CPU allocation/systemd/controller availability; measured largest supported import/export memory and transaction durations; external consumers of the old binary POST responses; and whether upload/roster intake needs the P8 extension to satisfy the desired protection scope. These are named investigation tasks with release gates, not assumed answers.
 
 Recommendation remains the custom extension because the app already owns durable domain commands and recovery. Reconsider RQ or Celery if operational requirements change; reconsider Huey for simpler independent jobs. Do not replace proven import semantics solely to obtain a queue decorator.

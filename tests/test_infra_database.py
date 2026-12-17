@@ -688,7 +688,23 @@ class InfraDatabaseTests(unittest.TestCase):
         connection.close()
 
     def test_retained_hy3_files_backfill_meet_event_eligibility(self) -> None:
-        source_file = Path("resources/Meet Results-2025 SC Illinois Senior Championships-06Mar2025-001.hy3").resolve()
+        from tests.test_hy3_importer import (
+            build_b1_line, build_d1_line, build_e1_line, build_e2_line,
+        )
+
+        source_file = Path(self.enterContext(TemporaryDirectory())) / "eligibility.hy3"
+        source_file.write_text(
+            "\n".join([
+                build_b1_line(name="Senior Championships", start_date="03062025", end_date="03062025"),
+                build_d1_line(source_member_number="12345", gender="F"),
+                build_e1_line(member_number="12345", gender="F", low_age=0, high_age=109),
+                build_e2_line(course="Y"),
+                build_d1_line(source_member_number="67890", gender="M"),
+                build_e1_line(member_number="67890", gender="M", low_age=0, high_age=109),
+                build_e2_line(course="Y"),
+            ]) + "\n",
+            encoding="ascii",
+        )
         connection = sqlite3.connect(":memory:")
         configure_sqlite_runtime(connection)
         from swimresults.platform.migrations import run_migrations

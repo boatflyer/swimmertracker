@@ -5,6 +5,9 @@ import sqlite3
 import unittest
 from datetime import date
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from tests._synthetic_roster import write_roster
 from pathlib import Path
 
 from swimresults.platform.schema import LATEST_SCHEMA_VERSION, migrate_database
@@ -146,10 +149,13 @@ class SeasonalRosterTests(unittest.TestCase):
 
     def test_migration_025_restores_over_18_members_to_official_and_proven_copy(self) -> None:
         connection = _legacy_connection()
+        resources = Path(self.enterContext(TemporaryDirectory()))
+        roster_path = write_roster(resources / "FMC_LCM_2026_Roster.xlsx")
+        self.enterContext(patch("swimresults.platform.schema.RESOURCES_DIR", resources))
         workbook_members = [
             member
             for member in parse_roster_file(
-                Path("resources/FMC_LCM_2026_Roster.xlsx"),
+                roster_path,
                 swimmers_only=True,
             )
             if member.birthday
@@ -267,10 +273,13 @@ class SeasonalRosterTests(unittest.TestCase):
 
     def test_migration_025_does_not_expand_a_modified_current_roster(self) -> None:
         connection = _legacy_connection()
+        resources = Path(self.enterContext(TemporaryDirectory()))
+        roster_path = write_roster(resources / "FMC_LCM_2026_Roster.xlsx")
+        self.enterContext(patch("swimresults.platform.schema.RESOURCES_DIR", resources))
         workbook_members = [
             member
             for member in parse_roster_file(
-                Path("resources/FMC_LCM_2026_Roster.xlsx"),
+                roster_path,
                 swimmers_only=True,
             )
             if member.birthday and member.id_card_number

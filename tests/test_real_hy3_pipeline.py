@@ -1,4 +1,4 @@
-"""End-to-end tests that import a real HY3 file and verify that the data
+"""End-to-end tests that import a synthetic HY3 file and verify that the data
 flowing through the API is *useful*, not just well-formed.
 
 These tests are aimed at catching bugs that "200 OK" smoke tests miss —
@@ -9,10 +9,13 @@ that a swim achieved because the lookup keys don't line up.
 from __future__ import annotations
 
 from tests._query_helpers import response_data
+from tests.test_hy3_importer import build_b1_line, build_c1_line, build_d1_line, build_e1_line, build_e2_line
 
 import os
 import sqlite3
 import unittest
+from datetime import date, timedelta
+from string import ascii_uppercase
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,21 +31,29 @@ _TEST_COACH_PASSWORD = "1234"
 _TEST_COACH_PASSWORD_HASH = generate_password_hash(_TEST_COACH_PASSWORD)
 
 
-REAL_HY3_FIXTURE = (
-    Path(__file__).resolve().parents[1]
-    / "results"
-    / "hy3_uploads"
-    / "20260411T020949-01-Meet_Results-2025_SC_Illinois_Senior_Championships-06Mar2025-001.hy3"
-)
+def _meet_fixture() -> bytes:
+    today = date.today()
+    stamp = today.strftime("%m%d%Y")
+    records = [build_b1_line(name="Example Invitational", start_date=stamp, end_date=stamp), build_c1_line()]
+    for index in range(1, 65):
+        member = f"{index:05}"
+        suffix = ascii_uppercase[(index - 1) // 26] + ascii_uppercase[(index - 1) % 26]
+        birthday = (date(today.year - 15, 1, 1) + timedelta(days=index - 1)).strftime("%m%d%Y")
+        records.append(build_d1_line(
+            source_member_number=member, first_name=f"Swimmer{suffix}", last_name="Example",
+            preferred_name="", usaswimming_id=f"A{index:013X}", dob=birthday, age="15",
+        ))
+        for distance, stroke, seconds in (
+            (50, "A", 24.0), (100, "A", 53.0), (100, "B", 59.0),
+            (100, "C", 65.0), (100, "D", 58.0),
+        ):
+            records.append(build_e1_line(member_number=member, distance=distance, stroke=stroke, low_age=0, high_age=109))
+            records.append(build_e2_line(course="Y", time_seconds=seconds))
+    return ("\n".join(records) + "\n").encode("ascii")
 
 
 class RealHy3PipelineTests(unittest.TestCase):
-    """Import a real meet, then verify the API serves usable data."""
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        if not REAL_HY3_FIXTURE.exists():
-            raise unittest.SkipTest(f"Real HY3 fixture not present: {REAL_HY3_FIXTURE}")
+    """Import a representative HY3 meet, then verify the API serves usable data."""
 
     def setUp(self) -> None:
         self.tmpdir = TemporaryDirectory()
@@ -83,14 +94,9 @@ class RealHy3PipelineTests(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
 
     def _import_real_hy3(self) -> None:
-        upload_dir = self.db_path.parent / "hy3_uploads" / "fmc"
-        upload_dir.mkdir(parents=True, exist_ok=True)
-        imported_path = upload_dir / REAL_HY3_FIXTURE.name
-        imported_path.write_bytes(REAL_HY3_FIXTURE.read_bytes())
-        token = self._csrf_token("/club/fmc/upload/")
         from tests.test_submission_api import upload, headers, BASE
         from tests._submission_helpers import drain
-        response = upload(self.client, imported_path.read_bytes())
+        response = upload(self.client, _meet_fixture())
         self.assertEqual(response.status_code, 202, response.data)
         job_id = response.json['data']['submissions'][0]['id']
         drain(self.client)
@@ -102,8 +108,8 @@ class RealHy3PipelineTests(unittest.TestCase):
         row = connection.execute("SELECT status,swimmer_rows,results_written FROM import_runs ORDER BY import_run_id DESC LIMIT 1").fetchone()
         connection.close()
         self.assertEqual(row[0], 'completed')
-        self.assertGreater(row[1], 0)
-        self.assertGreater(row[2], 0)
+        self.assertEqual(row[1], 64)
+        self.assertEqual(row[2], 320)
 
     def _spreadsheet(self, season_id: int, gender: str, age_group: str, course: str = "Y") -> dict:
         response = self.client.get(
@@ -296,7 +302,7 @@ class RealHy3PipelineTests(unittest.TestCase):
 
     def test_relays_endpoint_returns_lineup(self) -> None:
         """Relay Manager should produce a non-empty lineup for at least
-        one course/gender/age combo after a real meet is imported."""
+        one course/gender/age combo after a meet is imported."""
         self._configure_relay_roster()
 
         found = None
@@ -338,12 +344,7 @@ class RealHy3PipelineTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         swimmers = response_data(self.client.get("/club/fmc/api/v1/athletes"))["swimmers"]
         # All imported swimmers should be visible (no filter applied to /api/swimmers).
-        # We had 71 FMC swimmers in the IL Senior Champs file.
-        self.assertGreaterEqual(
-            len(swimmers),
-            50,
-            f"Only {len(swimmers)} swimmers in /api/swimmers; expected ~71 from the fixture.",
-        )
+        self.assertEqual(len(swimmers), 64)
 
     # -- bug 7: top_cut_rows label format matches inspector lookup -------
 
@@ -426,7 +427,7 @@ class RealHy3PipelineTests(unittest.TestCase):
 
     def test_relay_optimal_lineup_has_four_legs(self) -> None:
         """The Relay Manager card shows an "optimal lineup" of 4 legs.
-        After importing real data, at least one combo should produce a
+        After importing the fixture, at least one combo should produce a
         full 4-leg optimal lineup — otherwise the page is empty cards.
         """
         self._configure_relay_roster()
